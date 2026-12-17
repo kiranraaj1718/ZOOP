@@ -5,10 +5,10 @@ import * as t from '../validators/transportSchemas.js';
 const entry =
   (method) =>
   (path, access, tag, summary, more = {}) => ({ method, path, access, tag, summary, ...more });
-const [get, post, patch, put] = ['get', 'post', 'patch', 'put'].map(entry);
+export const [get, post, patch, put, remove] = ['get', 'post', 'patch', 'put', 'delete'].map(entry);
 
 /** A list as a CSV file. Taking a whole list away is recorded, because it can contain personal data. */
-const exportOf = (path, also, tag, query, service) =>
+export const exportOf = (path, also, tag, query, service) =>
   get(`${path}/export`, 'reports.read', tag, 'The filtered list as a CSV file', {
     ...{ also, query, download: true },
     handler: async ({ actor, query: filters, req }) => {

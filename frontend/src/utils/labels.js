@@ -118,6 +118,41 @@ export const DOCUMENT_KINDS = {
   licence: 'Driving licence',
 };
 
+export const DIRECTION = {
+  morning: { label: 'Morning', long: 'Morning pickup' },
+  evening: { label: 'Evening', long: 'Evening drop-off' },
+};
+export const DIRECTIONS = Object.entries(DIRECTION).map(([value, { long }]) => ({ value, label: long }));
+export const ROUTE_STATUS = {
+  draft: { tone: 'warn', label: 'Draft' },
+  published: { tone: 'good', label: 'Published' },
+  inactive: { tone: 'neutral', label: 'Inactive' },
+  archived: { tone: 'neutral', label: 'Archived' },
+};
+export const SEAT_STATE = {
+  none: { tone: 'warn', label: 'No seat' },
+  waiting: { tone: 'warn', label: 'Waiting list' },
+  current: { tone: 'good', label: 'Has a seat' },
+  upcoming: { tone: 'good', label: 'Seat begins later' },
+  suspended: { tone: 'neutral', label: 'Break' },
+  ended: { tone: 'neutral', label: 'Ended' },
+  cancelled: { tone: 'neutral', label: 'Cancelled' },
+};
+export const WAITING_STATE = {
+  waiting: { tone: 'warn', label: 'Waiting' },
+  seat_available: { tone: 'good', label: 'Seat available' },
+  allocated: { tone: 'good', label: 'Allocated' },
+  cancelled: { tone: 'neutral', label: 'Cancelled' },
+  expired: { tone: 'neutral', label: 'Expired' },
+};
+const EVENTS = {
+  ...{ allocated: 'Seat given', reassigned: 'Moved to another seat', cancelled: 'Cancelled', suspended: 'Break entered' },
+  ...{ resumed: 'Break ended', requested: 'Put on the waiting list', prioritised: 'Priority changed', expired: 'Expired' },
+};
+export const eventLabel = (action) => EVENTS[action] ?? action;
+export const shortDays = (days) =>
+  days.length === 7 ? 'Every day' : days.map((weekday) => DAY_NAMES[weekday].slice(0, 3)).join(', ') || 'No days';
+
 const ACTIONS = {
   'auth.login': 'Login',
   'auth.logout': 'Logout',
@@ -168,6 +203,24 @@ const ACTIONS = {
   'import.completed': 'Student import completed',
   'import.cancelled': 'Student import cancelled',
   'settings.updated': 'Settings changed',
+  'route.created': 'Route created',
+  'route.updated': 'Route renamed',
+  'route.draft_saved': 'Route draft saved',
+  'route.draft_discarded': 'Route draft discarded',
+  'route.calculated': 'Route distances calculated',
+  'route.published': 'Route published',
+  'route.version_restored': 'Earlier route version restored',
+  'route.deactivated': 'Route taken out of service',
+  'route.archived': 'Route archived',
+  'allocation.created': 'Seat given',
+  'allocation.reassigned': 'Seat changed',
+  'allocation.cancelled': 'Seat cancelled',
+  'allocation.suspended': 'Break of a seat entered',
+  'allocation.resumed': 'Break of a seat ended',
+  'allocation.refused': 'Seat refused',
+  'waiting.added': 'Added to the waiting list',
+  'waiting.cancelled': 'Removed from the waiting list',
+  'waiting.prioritised': 'Waiting order changed',
 };
 export const actionLabel = (action) => ACTIONS[action] ?? action;
 export const ACTION_OPTIONS = Object.entries(ACTIONS).map(([value, label]) => ({ value, label }));

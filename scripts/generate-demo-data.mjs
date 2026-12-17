@@ -13,6 +13,7 @@ import { loadEnv, selectedCity } from './lib/env.mjs';
 import { distanceMeters, isInside, offset } from './lib/geo.mjs';
 import { DATA, fromRoot } from './lib/paths.mjs';
 import { createRandom } from './lib/random.mjs';
+import { planDemoRoutes } from './lib/demo-routes.mjs';
 
 const SEED = 20261216;
 const STOPS = 160;
@@ -144,6 +145,7 @@ export async function generateDemoData(city, osrmUrl) {
   const stops = await createStops({ city, osrm, places, random });
   const { students, parents } = createFamilies({ stops, random });
   const files = { stops, students, parents, drivers: createDrivers(random), buses: createBuses(random) };
+  files.routes = await planDemoRoutes({ osrm, school: city.demoSchool.location, ...files });
 
   const dir = fromRoot('data', 'demo', city.key);
   await mkdir(dir, { recursive: true });

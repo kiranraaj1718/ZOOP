@@ -4,7 +4,8 @@ import { AppError, notFound } from '../utils/errors.js';
 import { assertCanManage, assertGrants, canManage, effectivePermissions } from './accessService.js';
 import { recordAudit } from './auditService.js';
 import { driverFields } from './driverService.js';
-import { contains, day } from './records.js';
+import { contains, day, today as todayIn } from './records.js';
+import { driverTrips, seatsOfStudents } from './transportView.js';
 import { studentsById, toStudent } from './studentService.js';
 
 const { trusted } = mongoose;
@@ -45,24 +46,33 @@ async function keepOneSuperAdmin(models, user, session) {
     throw new AppError(409, 'LAST_SUPER_ADMIN', 'This is the last active Super Admin, so this change is not possible.');
 }
 
-async function childrenOf(models, parent) {
+async function childrenOf(models, parent, today) {
   if (!parent?.children.length) return [];
   const students = await studentsById(
     models,
     parent.children.map((child) => child.studentId),
   );
   const relationships = new Map(parent.children.map((child) => [String(child.studentId), child.relationship]));
-  return students.map((student) => ({ ...toStudent(student), relationship: relationships.get(String(student._id)) }));
+  const seats = await seatsOfStudents(
+    models,
+    students.map((student) => student._id),
+    today,
+  );
+  return students.map((student) => ({
+    ...toStudent(student),
+    relationship: relationships.get(String(student._id)),
+    ...{ morningSeat: seats.get(`${student._id} morning`) ?? null, eveningSeat: seats.get(`${student._id} evening`) ?? null },
+  }));
 }
 
-async function profileOf(models, userId, portal) {
+async function profileOf(models, userId, portal, today) {
   const type = PROFILE_OF[portal];
   const profile = await modelOf(models, portal).findOne({ userId }).lean();
   if (type === 'parent') {
     const { name = '', phone = '' } = profile?.secondaryContact ?? {};
     return {
       type,
-      children: await childrenOf(models, profile),
+      children: await childrenOf(models, profile, today),
       secondaryContact: { name, phone },
       notifyBy: profile?.notifyBy ?? ['app'],
     };
@@ -77,6 +87,7 @@ async function profileOf(models, userId, portal) {
       licenceExpiry: day(profile.licenceExpiry),
       availability: profile.availability ?? 'available',
       bus: bus && { name: bus.name, registrationNumber: bus.registrationNumber },
+      trips: await driverTrips(models, profile._id, today),
     };
   }
   return { type, employeeCode: profile.employeeCode, jobTitle: profile.jobTitle };
@@ -106,7 +117,8 @@ async function releaseBus(models, userId, session) {
   return String(bus._id);
 }
 
-export function createUserService({ auth }) {
+export function createUserService({ auth, city }) {
+  const today = () => todayIn(city.timeZone);
   /** Runs a change to one account, with its audit entry, as a single transaction. */
   async function change(actor, id, request, work) {
     const { models, environment } = actor;
@@ -166,7 +178,7 @@ export function createUserService({ auth }) {
     if (!user) throw notFound('This user was not found.');
     const role = await readRole(models, user.role);
     const [profile, activeSessions] = await Promise.all([
-      profileOf(models, user._id, role.portal),
+      profileOf(models, user._id, role.portal, today()),
       models.Session.countDocuments({ userId: user._id, revokedAt: null, expiresAt: trusted({ $gt: new Date() }) }),
     ]);
     return {
@@ -322,7 +334,7 @@ export function createUserService({ auth }) {
       portal: role.portal,
       permissions: [...permissions],
       environment: environment.name,
-      profile: await profileOf(models, id, role.portal),
+      profile: await profileOf(models, id, role.portal, today()),
     };
   }
 

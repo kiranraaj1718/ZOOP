@@ -19,11 +19,11 @@ Names are fixed now so that none is lost. "Started" means that the underlying me
 
 | # | Scenario | Test name | Phase | State |
 |---|---|---|---|---|
-| R01 | Concurrent seat allocation | `R01 concurrent allocation never exceeds capacity` | 4 | Started: mechanism tested in `database.test.js` |
-| R02 | Insufficient seats | `R02 no seats gives a reason and a waiting-list place` | 4 | Planned |
+| R01 | Concurrent seat allocation | `R01 concurrent allocation never exceeds capacity` | 4 | Done: 200 requests for 40 seats through two servers, and changes of capacity and version at the same time, in `concurrency.test.js` |
+| R02 | Insufficient seats | `R02 no seats gives a reason and a waiting-list place` | 4 | Done in `seats.test.js` and `waiting.test.js` |
 | R03 | Impossible route constraints | `R03 impossible problems are proven and explained` | 8 | Started: exact check tested in `test_libraries.py` |
 | R04 | Unavailable buses | `R04 unavailable bus cannot be assigned` | 3 | Started: buses that cannot be used are marked with the reason, and an unavailable driver cannot be assigned, in `fleet.test.js`. Trips follow in Phase 5 |
-| R05 | Conflicting driver assignments | `R05 driver cannot have two trips at once` | 4 | Planned |
+| R05 | Conflicting driver assignments | `R05 driver cannot have two trips at once` | 4 | Done for planned routes in `routes.test.js`. Trips follow in Phase 5 |
 | R06 | Duplicate GPS updates | `R06 duplicate point is stored once` | 5 | Planned |
 | R07 | Impossible GPS jumps | `R07 impossible jump is rejected` | 5 | Planned |
 | R08 | Late GPS updates | `R08 late point enters history only` | 5 | Planned |
@@ -66,6 +66,19 @@ Names are fixed now so that none is lost. "Started" means that the underlying me
 | Requests from other applications | `unit/app.test.js` |
 | Repeated seeding, records from before Phase 3 | `seed.test.js` |
 | The same work in a browser at three screen sizes | `frontend/tests/e2e/management.spec.js` |
+
+## Phase 4 scenarios
+
+| Scenario from the approval | Test file in `backend/tests/integration` |
+|---|---|
+| Giving, changing, cancelling, breaks, both ways, many at once, refusals, capacity reduction, figures, suggestions | `seats.test.js` |
+| 200 requests for 40 seats, seats given and cancelled together, capacity reduced meanwhile, duplicate requests, failed transaction, simultaneous versions | `concurrency.test.js` |
+| Order, priority, duplicates, free seats, expiry, approval | `waiting.test.js` |
+| Drafts, order of locations, timetable, road routing down, publishing rules, conflicts of buses and drivers, versions, restoring, schedules | `routes.test.js` |
+| Contract for the later optimiser | `optimisation.test.js` |
+| Demonstration routes are added once and overfill nothing | `seed.test.js` |
+| Parents, drivers and staff | `seats.test.js`, `waiting.test.js`, and every address against every role in `access.test.js` |
+| The same work in a browser at three screen sizes | `frontend/tests/e2e/planning.spec.js` |
 
 ## Planned load tests
 

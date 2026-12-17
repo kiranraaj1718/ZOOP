@@ -10,6 +10,14 @@
   import { createResource } from '../stores/resource.svelte.js';
   import { session } from '../stores/session.svelte.js';
 
+  /** Name, label, hint, smallest and largest value. */
+  const ROUTE_FIELDS = [
+    ['maxRouteMinutes', 'Longest route (minutes)', 'A longer route cannot be published', 10, 300],
+    ['turnaroundMinutes', 'Time between two trips (minutes)', 'For the same bus or driver', 0, 120],
+    ['defaultDwellSeconds', 'Usual stay at a location (seconds)', 'Used for locations added to a route', 0, 1800],
+    ['defaultBufferPercent', 'Extra time for traffic (%)', 'Added to the driving time of new routes', 0, 200],
+  ];
+
   const settings = createResource(api.settings);
   let form = $state({});
   let message = $state(null);
@@ -28,6 +36,7 @@
         maintenanceWarningDays: s.maintenanceWarningDays,
         defaultGeofenceRadius: s.defaultGeofenceRadius,
         duplicateStopMeters: s.duplicateStopMeters,
+        ...Object.fromEntries(ROUTE_FIELDS.map(([name]) => [name, s[name]])),
       };
     }
   });
@@ -42,6 +51,7 @@
       maintenanceWarningDays: Number(form.maintenanceWarningDays),
       defaultGeofenceRadius: Number(form.defaultGeofenceRadius),
       duplicateStopMeters: Number(form.duplicateStopMeters),
+      ...Object.fromEntries(ROUTE_FIELDS.map(([name]) => [name, Number(form[name])])),
     });
     message = 'The settings are saved.';
     await settings.reload();
@@ -144,6 +154,21 @@
           bind:value={form.duplicateStopMeters}
           error={save.field('duplicateStopMeters')}
         />
+      </div>
+    </Card>
+
+    <Card title="Routes">
+      <div class="grid gap-4 sm:grid-cols-2">
+        {#each ROUTE_FIELDS as [name, label, hint, min, max] (name)}
+          <Field
+            {...{ label, hint, min, max }}
+            type="number"
+            required
+            disabled={!canEdit}
+            bind:value={form[name]}
+            error={save.field(name)}
+          />
+        {/each}
       </div>
     </Card>
 

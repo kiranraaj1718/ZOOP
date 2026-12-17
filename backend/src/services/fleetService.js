@@ -2,6 +2,7 @@ import { toCsv } from '../utils/csv.js';
 import { AppError } from '../utils/errors.js';
 import { busProblems, driverProblems, expiryState } from './eligibility.js';
 import * as r from './records.js';
+import { countBusLoad, periodsFrom } from './seatRules.js';
 import { readSettings } from './settingsService.js';
 
 /** "Assigned" is an available bus that has a driver, so the two can never contradict each other. */
@@ -93,9 +94,15 @@ export function createFleetService({ city }) {
     await r.transact(actor, request, async (session, models) => {
       const bus = await r.load(models.Bus, id, 'bus', session);
       r.assertVersion(bus, version);
+      // Counted again under the lock of this bus: seats that have ended in the meantime no longer count.
+      if (fields.capacity !== undefined) bus.occupied = await countBusLoad(models, bus._id, now(), session);
       const seatsInUse = Math.max(bus.occupied.morning, bus.occupied.evening);
       if (fields.capacity < seatsInUse)
-        throw new AppError(409, 'SEATS_IN_USE', `${seatsInUse} seats of this bus are allocated. Move those students first.`);
+        throw new AppError(
+          409,
+          'SEATS_IN_USE',
+          `${seatsInUse} seats are in use on the fullest trip of this bus. Move those students first.`,
+        );
       const from = bus.capacity;
       const changed = r.apply(bus, withDates(fields));
       await bus.save({ session });
@@ -103,6 +110,18 @@ export function createFleetService({ city }) {
       return { audit: { action: 'bus.updated', target: target(bus), changes } };
     });
     return get(actor, id);
+  }
+
+  /** Names of the published routes that use something now or later. */
+  async function routesOf(models, filter, session) {
+    const routes = await models.Route.find({ ...filter, status: 'published' })
+      .session(session)
+      .lean();
+    const [[field, id]] = Object.entries(filter);
+    const name = field.replace('periods.', '');
+    return routes
+      .filter((route) => periodsFrom(route, now()).some((period) => String(period[name]) === String(id)))
+      .map((route) => route.name);
   }
 
   /** Sets a bus to available, unavailable or inactive. "Maintenance" follows from maintenance records. */
@@ -113,8 +132,11 @@ export function createFleetService({ city }) {
       if (bus.state === state) throw new AppError(409, 'NO_CHANGE', 'The bus already has this status.');
       if (await models.Maintenance.exists({ busId: bus._id, status: 'in_progress' }).session(session))
         throw new AppError(409, 'IN_MAINTENANCE', 'This bus is in maintenance. Complete or cancel that record first.');
-      if (state === 'inactive' && bus.occupied.morning + bus.occupied.evening > 0)
-        throw new AppError(409, 'SEATS_IN_USE', 'Students have seats on this bus. Move them first.');
+      if (state === 'inactive') {
+        const routes = await routesOf(models, { 'periods.busId': bus._id }, session);
+        if (routes.length > 0)
+          throw new AppError(409, 'BUS_ON_ROUTE', `This bus is on ${routes.join(', ')}. Give those routes another bus first.`);
+      }
       const changes = { status: { from: busStatus(bus), to: state } };
       if (state === 'inactive' && bus.driverId) {
         changes.driver = { from: String(bus.driverId), to: null };

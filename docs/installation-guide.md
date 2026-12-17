@@ -68,6 +68,10 @@ More accounts are listed in [09, section 8](09-authentication.md#8-accounts-for-
 
 To add a city, add an entry to `config/cities.json` with its centre, service area, time zone and map source. Then run `npm run setup`, select the city, restart, and run `npm run demo-data` and `npm run seed`.
 
+### Demonstration routes in an older installation
+
+After updating from Phase 3, run `npm run demo-data` and `npm run seed` once for each city. This adds routes and seats to a school that has no routes. Existing records stay as they are.
+
 ## 5. Your other programs
 
 - Nothing is installed outside the project folder. No services, registry entries or environment variables are added.

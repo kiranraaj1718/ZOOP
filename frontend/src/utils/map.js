@@ -6,7 +6,7 @@ import '../styles/map.css';
 export const toLeaflet = ([longitude, latitude]) => [latitude, longitude];
 
 /** A map of the service area, with OpenStreetMap below it. */
-export function createMap(element, serviceArea) {
+export function createMap(element, serviceArea, { outline = true } = {}) {
   const map = L.map(element, { scrollWheelZoom: false, zoomSnap: 0.5 });
   const [west, south, east, north] = serviceArea;
   const area = L.latLngBounds([south, west], [north, east]);
@@ -14,7 +14,7 @@ export function createMap(element, serviceArea) {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(map);
-  L.rectangle(area, { color: '#16699b', weight: 2, dashArray: '6 6', fill: false, interactive: false }).addTo(map);
+  if (outline) L.rectangle(area, { color: '#16699b', weight: 2, dashArray: '6 6', fill: false, interactive: false }).addTo(map);
   map.fitBounds(area);
   return map;
 }

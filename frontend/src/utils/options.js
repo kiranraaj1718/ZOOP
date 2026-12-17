@@ -22,6 +22,8 @@ export const toStopFields = ({ name, address, longitude, latitude, morning, even
   ...{ location: [Number(longitude), Number(latitude)], geofenceRadius: Number(geofenceRadius) },
 });
 
+export const allRoutes = (filters) => readAll((page) => api.routes({ ...filters, page, limit: 100 }));
+
 export const stopLabel = (stop) => `${stop.name} (${stop.code})`;
 
 /** All classes and sections of the given schools, class 9 before class 10. */

@@ -1,9 +1,15 @@
 import Activity from '@lucide/svelte/icons/activity';
+import Armchair from '@lucide/svelte/icons/armchair';
 import BusFront from '@lucide/svelte/icons/bus-front';
+import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import GraduationCap from '@lucide/svelte/icons/graduation-cap';
+import History from '@lucide/svelte/icons/history';
 import House from '@lucide/svelte/icons/house';
 import IdCard from '@lucide/svelte/icons/id-card';
+import ListOrdered from '@lucide/svelte/icons/list-ordered';
 import MapPin from '@lucide/svelte/icons/map-pin';
+import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
+import RouteIcon from '@lucide/svelte/icons/route';
 import School from '@lucide/svelte/icons/school';
 import ScrollText from '@lucide/svelte/icons/scroll-text';
 import Settings from '@lucide/svelte/icons/settings';
@@ -16,6 +22,7 @@ import { wrap } from 'svelte-spa-router/wrap';
 
 const accessDenied = () => import('./pages/AccessDeniedPage.svelte');
 const RECORDS = 'Transport';
+const PLANNING = 'Seats and routes';
 const ADMINISTRATION = 'Administration';
 
 /**
@@ -98,6 +105,62 @@ const PAGES = [
     group: RECORDS,
     needs: ['drivers.read'],
   },
+  {
+    path: '/seats',
+    page: () => import('./pages/SeatsPage.svelte'),
+    label: 'Seat Allocation',
+    icon: Armchair,
+    group: PLANNING,
+    needs: ['students.read'],
+  },
+  { path: '/seats/:id', page: () => import('./pages/StudentSeatsPage.svelte'), needs: ['students.read'] },
+  {
+    path: '/waiting-list',
+    page: () => import('./pages/WaitingListPage.svelte'),
+    label: 'Waiting List',
+    icon: ListOrdered,
+    group: PLANNING,
+    needs: ['students.read'],
+  },
+  {
+    path: '/routes',
+    page: () => import('./pages/RoutesPage.svelte'),
+    label: 'Route Management',
+    icon: RouteIcon,
+    group: PLANNING,
+    needs: ['students.read'],
+  },
+  {
+    path: '/route-builder',
+    page: () => import('./pages/RouteBuilderStartPage.svelte'),
+    label: 'Route Builder',
+    icon: PencilRuler,
+    group: PLANNING,
+    needs: ['students.read', 'allocations.manage'],
+  },
+  {
+    path: '/route-builder/:id',
+    page: () => import('./pages/RouteBuilderPage.svelte'),
+    needs: ['students.read', 'allocations.manage'],
+  },
+  {
+    path: '/schedules',
+    page: () => import('./pages/SchedulesPage.svelte'),
+    label: 'Transport Schedules',
+    icon: CalendarClock,
+    group: PLANNING,
+    needs: ['students.read'],
+  },
+  {
+    path: '/route-versions',
+    page: () => import('./pages/RouteVersionsPage.svelte'),
+    label: 'Route Version History',
+    icon: History,
+    group: PLANNING,
+    needs: ['students.read'],
+  },
+  { path: '/routes/:id', page: () => import('./pages/RoutePage.svelte'), needs: ['students.read'] },
+  { path: '/routes/:id/compare', page: () => import('./pages/RouteComparePage.svelte'), needs: ['students.read'] },
   {
     path: '/users',
     page: () => import('./pages/UsersPage.svelte'),

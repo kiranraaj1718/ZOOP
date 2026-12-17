@@ -23,6 +23,26 @@ const data = {
   drivers: people('DRIVER', 20, (index) => ({ licenceNumber: `L-${index}`, licenceExpiry: '2030-01-01' })),
 };
 
+const road = (direction, number, stops, more) => ({
+  ...{ direction, number, busCode: `BUS-0${number}`, name: `${number} Test`, stops },
+  schoolTime: direction === 'morning' ? 29_700 : 56_700,
+  legs: stops.map(() => ({ distanceMeters: 2000, drivingSeconds: 300 })),
+  geometry: {
+    type: 'LineString',
+    coordinates: [
+      [76.9, 11],
+      [76.97, 11.03],
+    ],
+  },
+  ...more,
+});
+const earlier = road('morning', 1, ['STOP-3', 'STOP-1']);
+data.routes = [
+  road('morning', 1, ['STOP-1', 'STOP-3'], { earlier }),
+  road('evening', 1, ['STOP-2']),
+  road('morning', 4, ['STOP-5'], { draft: road('morning', 4, ['STOP-5', 'STOP-6']) }),
+];
+
 let system;
 let hash;
 beforeAll(async () => {
@@ -84,6 +104,33 @@ describe('demonstration accounts', () => {
       expect.arrayContaining(['insurance', 'fitness', 'registration', 'licence']),
     );
     expect(body.maintenance.map((item) => item.status)).toEqual(['in_progress', 'scheduled', 'scheduled']);
+  });
+
+  it('fill buses without overfilling one, with waiting students and versions', async () => {
+    const admin = await system.loginAs({ email: 'admin1@example.com' }, 'simulation');
+    const schoolId = (await admin.send('get', '/schools')).body.items[0].id;
+    const { body } = await admin.send('get', `/allocations/summary?schoolId=${schoolId}`);
+    // 60 students, less 1 inactive, 3 without transport and 2 without a location. The bus has 50 seats.
+    expect(body.morning).toMatchObject({ demand: 56, allocated: 50, waiting: 4, unallocated: 2 });
+    expect(body.fullTrips).toBe(2);
+    expect(body.conflicts).toEqual([]);
+    const { items } = (await admin.send('get', `/routes?schoolId=${schoolId}&direction=morning&sort=code`)).body;
+    expect(items.map((item) => [item.code, item.number, item.students])).toEqual([
+      ['COI-M01', 2, 50],
+      ['COI-M04', 1, 0],
+    ]);
+    const route = (await admin.send('get', `/routes/${items[1].id}`)).body;
+    expect(route.draft.number).toBe(2);
+    expect((await admin.send('get', `/routes/${route.id}/draft/check`)).body.problems).toEqual([]);
+  });
+
+  it('never touch routes and seats again after the first time', async () => {
+    const { SeatAllocation, Route } = system.simulation.models;
+    const seat = await SeatAllocation.findOne({ direction: 'morning' });
+    await SeatAllocation.collection.updateOne({ _id: seat._id }, { $set: { status: 'cancelled', open: false } });
+    expect(await run()).toMatchObject({ Route: 0, RouteVersion: 0, SeatAllocation: 0, Waiting: 0 });
+    expect((await SeatAllocation.findById(seat._id)).status).toBe('cancelled');
+    expect(await Route.countDocuments({ code: /^COI/ })).toBe(3);
   });
 
   it('leave a bus alone that somebody sent to the workshop in the meantime', async () => {

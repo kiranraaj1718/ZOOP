@@ -10,6 +10,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   maintenanceWarningDays: 7,
   defaultGeofenceRadius: 100,
   duplicateStopMeters: 100,
+  /** A route may not take longer than this, from the first to the last point. */
+  maxRouteMinutes: 90,
+  /** Time a bus or driver needs between two trips. */
+  turnaroundMinutes: 10,
+  defaultDwellSeconds: 45,
+  /** Added to the driving time of the road network, which knows no traffic. */
+  defaultBufferPercent: 25,
 });
 
 export async function readSettings(models) {

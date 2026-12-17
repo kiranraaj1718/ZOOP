@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDistance, formatDuration, todayIso } from '../../src/utils/format.js';
+import { formatClock, formatDate, formatDistance, formatDuration, todayIso, toSeconds } from '../../src/utils/format.js';
 
 describe('format', () => {
+  it.each([
+    [29_700, '08:15'],
+    [29_729, '08:15'],
+    [29_731, '08:16'],
+    [0, '00:00'],
+    [-600, '23:50 (day before)'],
+    [86_400, '00:00 (next day)'],
+    [null, 'Not known'],
+  ])('clock time %d', (value, expected) => expect(formatClock(value)).toBe(expected));
+  it('a typed time comes back', () => expect(formatClock(toSeconds('07:05'))).toBe('07:05'));
+
   it('a calendar day stays the same day', () => {
     expect(formatDate('2027-01-05')).toBe('5 Jan 2027');
     expect(todayIso()).toMatch(/^\d{4}-\d{2}-\d{2}$/);

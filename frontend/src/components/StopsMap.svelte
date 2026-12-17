@@ -40,7 +40,10 @@
         maxZoom: 15,
         padding: [40, 40],
       });
-    return () => map.remove();
+    return () => {
+      map.stop(); // A running animation would go on after the map is gone.
+      map.remove();
+    };
   }
 </script>
 

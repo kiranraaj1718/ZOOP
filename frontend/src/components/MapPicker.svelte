@@ -21,6 +21,7 @@
     created.on('click', ({ latlng }) => choose(latlng));
     map = created;
     return () => {
+      created.stop(); // A running animation would go on after the map is gone.
       created.remove();
       marker = undefined;
     };
@@ -32,7 +33,7 @@
     else {
       marker = L.marker(point, { draggable: true, icon: markerIcon(kind), title: 'Chosen position', alt: 'Chosen position' });
       marker.on('dragend', () => choose(marker.getLatLng())).addTo(map);
-      map.setView(point, 15);
+      map.setView(point, 15, { animate: false });
     }
     if (!map.getBounds().contains(point)) map.panTo(point);
   });

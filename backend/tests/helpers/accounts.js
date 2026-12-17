@@ -34,7 +34,8 @@ export async function startTestSystem({ osrmClient, importHooks, ...settings } =
 
   async function clear() {
     for (const { models } of [live, simulation])
-      for (const [name, model] of Object.entries(models)) await model.deleteMany(name === 'Role' ? { system: false } : {});
+      for (const [name, model] of Object.entries(models))
+        await model.collection.deleteMany(name === 'Role' ? { system: false } : {});
   }
 
   let counter = 0;

@@ -98,7 +98,10 @@ After five consecutive ETA failures, Node.js stops calling for 30 seconds and us
 }
 ```
 
-- `vehicles` lists only buses that have an available driver. Node.js decides that before calling.
+- `vehicles` lists only what can be used: every published route whose bus and driver are ready (`vehicleId` is the route, because one bus can make two trips), and every other ready bus that has a driver (`vehicleId` is the bus). Node.js decides that before calling.
+- `timeWindow` is null until times at locations become a wish that has to be kept.
+- `trafficFactor` is 1 plus the extra time for traffic from the settings.
+- **Since Phase 4** [`optimisationInput.js`](../backend/src/services/optimisationInput.js) builds this request from the stored data. A test compares it with this contract. Nothing sends it yet.
 - `schoolTime` is the arrival deadline in the morning and the departure time in the evening. Here 29,700 is 08:15.
 - `keepStopTogether` is `require`, `prefer` (split only when necessary) or `off`.
 
@@ -139,6 +142,8 @@ After five consecutive ETA failures, Node.js stops calling for 30 seconds and us
 
 With one stop there is nothing to improve, so every total is the same. The duration is 225 s of driving × 1.25 traffic, plus 40 s at the stop.
 
+**From proposal to route:** each proposed route becomes a normal draft (`draftFromProposal`). Node.js calculates its distances again, compares it with the version in force on the same page that compares versions, and a person approves it. Seats are moved only after that, by the usual seat functions.
+
 ### 2.3 Status values
 
 | Status | Meaning | Shown to the administrator |
@@ -169,6 +174,13 @@ The packing check also supplies a valid starting solution when the normal starti
 
 **Current:** the active routes, when they exist.
 
+**Ready for your review.** The demonstration routes of Phase 4 were made with exactly this method, so it can be looked at on a map ([`demo-routes.mjs`](../scripts/lib/demo-routes.mjs)). Two additions were needed to make it fair:
+
+- A group that would take longer than the time limit gives its last locations to the next bus. Otherwise the baseline would break a rule that the optimiser has to keep.
+- The last buses make a second trip if locations are left over, as the optimiser may do too.
+
+For a fair comparison, both must get the same students, buses, matrix, traffic factor and stay at locations, and the result is reported for both cities and both directions, also where the baseline is better.
+
 Both use the same matrix, capacities and distance rule as the optimiser. A baseline that breaks a rule is marked `"feasible": false` and is not used to claim savings.
 
 ### 2.5 Checks by Node.js
@@ -191,6 +203,20 @@ expected speed = max(1.5 m/s, OSRM segment speed x time-of-day factor)
 - Segment 1 starts at the bus's current position on the route.
 - If the bus is waiting at a stop, the unused part of that stop's planned time is added.
 - Time-of-day factors are calculated from training trips only, saved in `shared/eta-baseline.json` and versioned.
+
+#### Proposal for Phase 5: what the figures are taken from
+
+This makes the formula exact, now that route versions exist. **It needs your approval before Phase 5 uses it** (decision M2).
+
+| Term | Taken from |
+|---|---|
+| Distance of a segment | `calculation.legs[i].distanceMeters` of the version the trip follows. For the first segment, the part that is still ahead |
+| OSRM segment speed | `distanceMeters / drivingSeconds` of the same leg |
+| Time-of-day factor, until it has been learned | `1 / (1 + bufferPercent / 100)`, so 0.8 for the usual 25%. At the start of a trip the ETA then equals the timetable |
+| Planned stop time | `dwellSeconds` of the location |
+| Smallest speed | 1.5 m/s, so that a standing bus does not give an endless time |
+
+The same baseline is used in both languages, for the fallback and for judging the model. It is fixed before any model is trained.
 
 Node.js and Python each implement this formula. Both must match the same values in `shared/eta-baseline-vectors.json` to within 0.5 seconds, and a mismatch fails the build.
 

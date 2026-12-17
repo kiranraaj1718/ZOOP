@@ -138,6 +138,17 @@ const student = z.object({
   morning: service,
   evening: service,
 });
+/** The present or next seat of a child, as a parent sees it. */
+const ownSeat = z
+  .object({
+    ...{ state: z.string(), from: date, operatingDays: z.array(z.number()), time: z.number().nullable() },
+    bus: z.object({ name: z.string(), registrationNumber: z.string() }).nullable(),
+  })
+  .nullable();
+const ownTrip = z.object({
+  ...{ route: z.string(), direction: z.string(), start: z.number(), end: z.number(), stops: z.number() },
+  ...{ operatingDays: z.array(z.number()), from: date, to: date.nullable() },
+});
 const profile = z
   .discriminatedUnion('type', [
     z.object({ type: z.literal('staff'), employeeCode: z.string(), jobTitle: z.string() }),
@@ -148,10 +159,11 @@ const profile = z
       licenceExpiry: date,
       availability: z.string(),
       bus: z.object({ name: z.string(), registrationNumber: z.string() }).nullable(),
+      trips: z.array(ownTrip),
     }),
     z.object({
       type: z.literal('parent'),
-      children: z.array(student.extend({ relationship })),
+      children: z.array(student.extend({ relationship, morningSeat: ownSeat, eveningSeat: ownSeat })),
       secondaryContact: z.object({ name: z.string(), phone: z.string() }),
       notifyBy: z.array(notifyBy),
     }),

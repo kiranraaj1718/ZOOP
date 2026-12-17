@@ -22,14 +22,14 @@ export const PEOPLE = {
   inactive: `parent${40 * (1 + Math.floor(Math.random() * 33))}@${CITY}.example.com`,
 };
 
-/** Every test fails if the page reports an error. Refused requests are expected in some tests. */
+/** Every test fails if the page reports an error. Refused requests and simulated outages are expected in some tests. */
 export const test = base.extend({
   problems: [
     async ({ page }, use) => {
       const problems = [];
       page.on('pageerror', (error) => problems.push(error.message));
       page.on('console', (message) => {
-        if (message.type() === 'error' && !/status of 4\d\d|ERR_FAILED/.test(message.text())) problems.push(message.text());
+        if (message.type() === 'error' && !/status of (4\d\d|503)|ERR_FAILED/.test(message.text())) problems.push(message.text());
       });
       await use(problems);
       expect(problems).toEqual([]);
@@ -67,3 +67,22 @@ export async function chooseSchool(page) {
   const school = page.getByLabel('School', { exact: true });
   if (await school.isVisible()) await school.selectOption({ label: city.demoSchool.name });
 }
+
+/** Calls the API directly, to prepare records that a test needs but does not test. */
+export async function apiOf(request, email) {
+  const headers = { 'X-Requested-With': 'bell' };
+  const login = await request.post('/api/v1/auth/login', {
+    headers,
+    data: { email, password: DEMO_PASSWORD, environment: 'simulation' },
+  });
+  const { accessToken } = await login.json();
+  return async (method, path, data) => {
+    const answer = await request.fetch(`/api/v1${path}`, {
+      ...{ method, data },
+      headers: { ...headers, Authorization: `Bearer ${accessToken}` },
+    });
+    if (!answer.ok()) throw new Error(`${method} ${path}: ${await answer.text()}`);
+    return answer.status() === 204 ? null : answer.json();
+  };
+}
+export const inDays = (days) => new Date(Date.now() + days * 86_400_000).toLocaleDateString('sv-SE');

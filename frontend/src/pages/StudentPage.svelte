@@ -168,6 +168,9 @@
         </Card>
 
         <Card title="Transport">
+          {#snippet action()}
+            {#if session.can('students.read')}<Button href="#/seats/{id}">Seats on buses</Button>{/if}
+          {/snippet}
           <ul class="divide-y divide-line text-sm">
             {#each [['Morning pickup', s.morning], ['Evening drop-off', s.evening]] as [label, direction] (label)}
               <li class="py-3">

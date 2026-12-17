@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import mongoose from 'mongoose';
+import { saveBusLoads } from '../backend/src/services/seatRules.js';
+import { ONE_WAY } from './lib/demo-routes.mjs';
+import { addRoutesAndSeats } from './lib/demo-seats.mjs';
 import { readJson } from './lib/paths.mjs';
 
 /** The same name always gives the same ID, so a second run finds the records of the first one. */
@@ -110,8 +113,8 @@ export function buildRecords(cityKey, data, now = new Date()) {
   };
   stops.forEach(({ code, name, location }, index) => {
     // A few places are used in one direction only.
-    const direction = { 20: { evening: false }, 60: { evening: false }, 40: { morning: false }, 80: { morning: false } }[index];
-    addStop(code, { name, location: point(location), ...direction });
+    const only = ONE_WAY[index];
+    addStop(code, { name, location: point(location), ...(only && { morning: only === 'morning', evening: only === 'evening' }) });
   });
   stops.slice(0, 2).forEach(({ name, location: [longitude, latitude] }, index) =>
     addStop(`STOP-OLD-${index + 1}`, {
@@ -222,6 +225,8 @@ export function buildRecords(cityKey, data, now = new Date()) {
       }),
   );
 
+  if (data.routes) addRoutesAndSeats({ records, routes: data.routes, cityKey, prefix, idFor, inDays, dateAt, now });
+
   for (const list of Object.values(records))
     for (const record of list) Object.assign(record, { createdAt: now, updatedAt: now, __v: 0 });
   return records;
@@ -243,6 +248,35 @@ async function completeOlderRecords(models, records) {
   }
 }
 
+/** Routes and seats depend on each other, so they are added all at once or not at all. */
+const TOGETHER = ['Route', 'RouteVersion', 'SeatAllocation', 'Waiting'];
+
+/**
+ * Only for a school without any route. Once there are routes, somebody may have moved students or changed
+ * buses, and generated seats could then overfill a bus.
+ */
+async function addRoutesOnce({ models, transaction }, records) {
+  const none = Object.fromEntries(TOGETHER.filter((name) => records[name]).map((name) => [name, 0]));
+  if (!records.Route?.length || (await models.Route.exists({ schoolId: records.School[0]._id }))) return none;
+  // Students whose location was changed by hand in the meantime get no generated seat.
+  const students = await models.Student.find({ schoolId: records.School[0]._id, status: 'active' }).lean();
+  const studentOf = new Map(students.map((student) => [String(student._id), student]));
+  const fits = ({ studentId, direction, stopId }) => {
+    const side = studentOf.get(studentId)?.[direction];
+    return side?.enabled && String(side.stopId) === stopId;
+  };
+  const chosen = {
+    ...Object.fromEntries(['Route', 'RouteVersion'].map((name) => [name, records[name]])),
+    ...{ SeatAllocation: records.SeatAllocation.filter(fits), Waiting: records.Waiting.filter(fits) },
+  };
+  await transaction(async (session) => {
+    for (const name of TOGETHER) await models[name].insertMany(chosen[name], { session });
+    const buses = chosen.RouteVersion.map((version) => version.busId);
+    await saveBusLoads(models, buses, day(new Date()), session);
+  });
+  return Object.fromEntries(TOGETHER.map((name) => [name, chosen[name].length]));
+}
+
 /**
  * Adds missing records and changes nothing that exists: no duplicates, no deletions, and edits made
  * while trying out the application stay. It accepts only the simulation environment.
@@ -252,6 +286,7 @@ export async function seed(environment, records, passwordHash, { resetPasswords 
   const { models } = environment;
   const added = {};
   for (const [name, list] of Object.entries(records)) {
+    if (TOGETHER.includes(name)) continue;
     added[name] = 0;
     if (list.length === 0) continue;
     const operations = list.map(({ _id, ...record }) => {
@@ -267,6 +302,7 @@ export async function seed(environment, records, passwordHash, { resetPasswords 
     added[name] = result.upsertedCount;
   }
   await completeOlderRecords(models, records);
+  Object.assign(added, await addRoutesOnce(environment, records));
   if (resetPasswords) {
     const ids = records.User.filter((user) => user.status !== 'invited').map((user) => user._id);
     const updates = ids.map((_id) => ({ updateOne: { filter: { _id }, update: { $set: { passwordHash } } } }));
@@ -291,10 +327,9 @@ async function main() {
   const folder = fromRoot('data', 'demo', city.key);
   if (!existsSync(folder)) throw new Error('There is no demonstration data for this city yet. Run: npm run demo-data');
   const data = Object.fromEntries(
-    ['students', 'parents', 'drivers', 'stops', 'buses'].map((name) => [
-      name,
-      JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8')),
-    ]),
+    ['students', 'parents', 'drivers', 'stops', 'buses', 'routes']
+      .filter((name) => existsSync(`${folder}/${name}.json`))
+      .map((name) => [name, JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8'))]),
   );
 
   const passwordFile = fromRoot('.env.demo');

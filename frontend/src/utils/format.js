@@ -21,6 +21,16 @@ export const formatDate = (value) =>
 /** Today as YYYY-MM-DD on this computer. toISOString() would give yesterday before 5:30 in India. */
 export const todayIso = () => new Date().toLocaleDateString('sv-SE');
 
+/** Seconds after midnight as 08:15. A draft can start before midnight, which is shown as such. */
+export function formatClock(seconds) {
+  if (seconds === null || seconds === undefined) return 'Not known';
+  const minutes = Math.round(seconds / 60);
+  const inDay = ((minutes % 1440) + 1440) % 1440;
+  const text = `${String(Math.floor(inDay / 60)).padStart(2, '0')}:${String(inDay % 60).padStart(2, '0')}`;
+  return minutes < 0 ? `${text} (day before)` : minutes >= 1440 ? `${text} (next day)` : text;
+}
+export const toSeconds = (text) => Number(text.slice(0, 2)) * 3600 + Number(text.slice(3, 5)) * 60;
+
 export const formatMoney = (value) => `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 const BROWSERS = [

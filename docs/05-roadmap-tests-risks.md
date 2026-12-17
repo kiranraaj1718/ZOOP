@@ -2,7 +2,7 @@
 
 ## 1. Roadmap
 
-**Progress:** Phases 1 to 3 complete. Phase 4 not started.
+**Progress:** Phases 1 to 4 complete. Phase 5 not started.
 
 All 15 phases from the specification are kept. Items in *italics* were moved earlier because a later phase depends on them. Size is relative effort.
 

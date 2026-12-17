@@ -51,8 +51,8 @@ A Super Admin can add roles on the Roles page. No code is needed.
 | Create, change and import students and locations (`students.manage`) | 3 | Yes | Yes | If granted | – | – |
 | View buses, drivers and maintenance (`drivers.read`) | 2 | Yes | Yes | If granted | – | – |
 | Create and change buses, drivers and maintenance (`fleet.manage`) | 3 | Yes | Yes | If granted | – | – |
-| Allocate seats (`allocations.manage`) | 4 | Yes | Yes | If granted | – | – |
-| Approve routes (`routes.approve`) | 4 | Yes | Yes | – | – | – |
+| Allocate seats and prepare routes (`allocations.manage`) | 4 | Yes | Yes | If granted | – | – |
+| Approve routes and changes of the waiting order (`routes.approve`) | 4 | Yes | Yes | – | – | – |
 | Create and cancel trips (`trips.manage`) | 5 | Yes | Yes | If granted | – | – |
 | Track all buses (`tracking.view_all`) | 6 | Yes | Yes | If granted | – | – |
 | Run the simulator (`simulator.manage`) | 7 | Yes | Yes | – | – | – |
@@ -237,7 +237,7 @@ The full description with fields is at <http://127.0.0.1:4100/api/v1/docs/> whil
 | GET | `/audit-logs` | `audit.read` | Audit log, newest first |
 | GET | `/city` | Any logged-in user | Configured city |
 
-The addresses for schools, buses, students and the rest of the transport office are in [10, section 5](10-administration.md#5-addresses-of-the-api).
+The addresses for schools, buses, students and the rest of the transport office are in [10, section 5](10-administration.md#5-addresses-of-the-api), those for seats and routes in [11, section 6](11-seats-and-routes.md#6-addresses-of-the-api).
 
 Requests from other applications are refused: the host name must be this server's, and a browser's `Origin` must be the project's own web page.
 

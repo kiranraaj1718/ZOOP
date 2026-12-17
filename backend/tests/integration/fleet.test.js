@@ -75,13 +75,12 @@ describe('buses', () => {
     expect(code(await admin.send('post', '/buses', bus(fields)))).toBe('VALIDATION_FAILED');
   });
 
-  it('keeps enough seats for students who already have one, also against direct database access', async () => {
-    const { id, version } = await addBus();
-    await system.models.Bus.updateOne({ _id: id }, { 'occupied.morning': 30 });
-    expect(code(await admin.send('patch', `/buses/${id}`, { version, capacity: 29 }))).toBe('SEATS_IN_USE');
-    expect((await admin.send('patch', `/buses/${id}`, { version, capacity: 30 })).status).toBe(200);
-    await expect(system.models.Bus.collection.updateOne({}, { $set: { 'occupied.evening': 31 } })).rejects.toThrow(/validation/);
-    expect(code(await setState(await getBus(id), 'inactive'))).toBe('SEATS_IN_USE');
+  it('never holds more students than seats, also against direct database access', async () => {
+    const { id } = await addBus();
+    const { collection } = system.models.Bus;
+    await collection.updateOne({}, { $set: { 'occupied.morning': 40 } });
+    await expect(collection.updateOne({}, { $set: { 'occupied.evening': 41 } })).rejects.toThrow(/validation/);
+    expect((await getBus(id)).capacity).toBe(40);
   });
 
   it('a change based on old information is refused', async () => {

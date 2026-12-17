@@ -154,9 +154,9 @@ Three independent safeguards protect capacity:
 2. **Transaction.** The seat count, allocation record and audit entry are saved together or not at all.
 3. **Database rule.** MongoDB rejects any bus record where occupied seats exceed capacity, even if application code has a bug.
 
-Morning and evening seats are counted separately. A unique index allows one active allocation per student per direction.
+Morning and evening seats are counted separately, and since Phase 4 each trip of a bus on its own, because one bus can make several trips. A unique index allows one open allocation per student per direction. Details: [11 Seats and routes](11-seats-and-routes.md).
 
-Refusals return a code and a plain explanation, for example `NO_SEATS`, `BUS_UNAVAILABLE`, `STOP_GROUP_TOO_LARGE`, `TRANSPORT_DISABLED` or `ALREADY_ALLOCATED`. Reducing a bus below its occupied seats is refused until the administrator chooses which students to move or put on the waiting list.
+Refusals return a code and a plain explanation, for example `NO_SEATS` or `BUS_UNAVAILABLE`. Reducing a bus below the seats in use is refused until somebody has moved those students.
 
 ## 5. Route optimisation and approval
 
@@ -249,8 +249,8 @@ Base path `/api/v1`. The full definition will be generated from the validation r
 | People | `/users`, `/drivers`, `/students`, `/parents`, `/student-imports` |
 | Fleet | `/buses`, `/maintenance` |
 | Places | `/schools`, `/stops` |
-| Allocation | `POST /allocations/auto`, `POST /allocations`, `POST /allocations/:id/move`, `GET /allocations/waiting` |
-| Routes | `/routes`, `/routes/:id/versions` |
+| Allocation | `/allocations`, `/allocations/plan`, `/allocations/suggestions`, `/waiting-list` |
+| Routes | `/routes`, `/routes/:id/draft`, `/routes/:id/versions`, `/route-versions`, `/schedules` |
 | Optimisation | `POST /route-proposals`, `GET /route-proposals/:id`, `POST /route-proposals/:id/approve`, `POST /route-proposals/:id/reject` |
 | Trips | `/trips`, `POST /trips/:id/{ready,start,interrupt,resume,complete,cancel}` |
 | Driver | `GET /driver/current-trip`, `POST /trips/:id/gps`, `POST /trips/:id/stops/:stopId/arrive`, `POST /trips/:id/attendance`, `POST /trips/:id/incidents` |

@@ -1,6 +1,6 @@
 # 06 Decisions
 
-**Updated:** 17 December 2026, Phase 3
+**Updated:** 17 December 2026, Phase 4
 
 ## 1. The nine mentor decisions
 
@@ -18,7 +18,7 @@
 | M8 | How many schools? | One. Records keep a school reference, so more can be added | Technical default | – | Phase 3 |
 | M9 | Which optional features are included? | Web Push and email: yes. QR attendance and Docker: only if time allows | **Approval needed.** Affects scope | Mentor | Phase 12 |
 
-None of the open decisions blocks Phase 4. M8: Phase 3 works with one school or several, without separate tenants.
+None of the open decisions blocks Phase 5 except M2, the shared ETA baseline. A precise proposal is in [04, section 3.1](04-ai-integration-contract.md#31-shared-baseline). M8: Phase 3 works with one school or several, without separate tenants.
 
 ## 2. Principles approved on 16 December 2026
 
@@ -85,3 +85,21 @@ These were made without asking. All can be changed.
 | Every export of a list is written to the audit log | A list can contain personal data |
 | Warning times: licences 60 days, other documents 30, maintenance 7. Locations closer than 100 m count as possible duplicates | Can be changed under Settings |
 | Pages are downloaded when they are opened | Parents do not wait for the maps and charts of the office |
+
+## 7. Decisions made during Phase 4
+
+These were made without asking. All can be changed.
+
+| Decision | Reason |
+|---|---|
+| A seat belongs to a route, not directly to a bus | One bus can make several trips, and each has all its seats |
+| Students can get seats only on published routes that stop at their location | Otherwise a child could have a seat on a bus that never comes |
+| No new permissions. Staff with the duty "seats" prepare routes, administrators approve them | Follows the approved permission table. Existing roles stay as they are |
+| A break keeps the seat reserved | A child who was ill must not lose the bus. To free the seat, cancel it from a day on |
+| Free seats are kept for waiting students, also against direct allocation | First come, first served would mean little otherwise. An administrator can pass over them with a reason |
+| Two trips of a bus or driver need 10 minutes in between, a route takes at most 90 minutes | Starting values under Settings. 90 minutes comes from the contract for the optimiser |
+| 25% extra driving time for traffic | The road network knows none. Same factor as in the contract for the optimiser |
+| An approved route stays published if its bus breaks down later. The problem is shown, and no new seats are given | Taking it off automatically would leave children without a plan |
+| "Seat available" and "expired" are worked out when reading, not stored | They can never be out of date |
+| No separate collections for timetables and allocation history | See [11, section 1](11-seats-and-routes.md#1-the-main-idea) |
+| Demonstration routes are added only to a school that has no route yet | Afterwards they could overfill a bus that somebody has changed |

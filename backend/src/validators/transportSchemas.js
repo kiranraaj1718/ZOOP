@@ -22,6 +22,9 @@ const code = (max) =>
 const day = date.refine((value) => value >= '1990-01-01' && value <= '2100-12-31', 'is not a realistic date');
 const unique = (list) => new Set(list).size === list.length;
 
+/** Building blocks that the route and seat schemas use too. */
+export { activity, contact, day, exportOf, optional, sortBy, unique, version };
+
 /** Sorting is possible only by the named columns, in both directions. */
 const sortBy = (first, ...others) => {
   const names = [first.replace('-', ''), ...others];
@@ -358,6 +361,10 @@ const settingFields = {
   maintenanceWarningDays: days,
   defaultGeofenceRadius: stopFields.geofenceRadius,
   duplicateStopMeters: z.number().int().min(1).max(500),
+  maxRouteMinutes: z.number().int().min(10).max(300),
+  turnaroundMinutes: z.number().int().min(0).max(120),
+  defaultDwellSeconds: z.number().int().min(0).max(1800),
+  defaultBufferPercent: z.number().int().min(0).max(200),
 };
 export const settingsBody = changeOf(settingFields);
 export const settingsResponse = z.object({ ...settingFields, version }).openapi('Settings');

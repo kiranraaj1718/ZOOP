@@ -2,7 +2,8 @@ import { expect, expectGoodLayout, expectHeading, login, PEOPLE, test, unique } 
 
 const OFFICE_MENU = [
   ...['Dashboard', 'School Management', 'Fleet Management', 'Driver Management', 'Student Management', 'Parent Management'],
-  ...['Pickup & Drop-off Locations', 'Maintenance', 'User Management', 'Roles & Permissions', 'Audit Logs', 'Settings'],
+  ...['Pickup & Drop-off Locations', 'Maintenance', 'Seat Allocation', 'Waiting List', 'Route Management', 'Route Builder'],
+  ...['Transport Schedules', 'Route Version History', 'User Management', 'Roles & Permissions', 'Audit Logs', 'Settings'],
   ...['System Status', 'My Account'],
 ];
 const openMenu = async (page) => {

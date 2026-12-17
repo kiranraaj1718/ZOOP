@@ -2,6 +2,15 @@ import { SUPER_ADMIN, SYSTEM_ROLES } from '../config/permissions.js';
 
 /** Rules that MongoDB itself checks, whatever program writes the data. */
 const VALIDATORS = {
+  // A seat cannot end before it starts, and "open" always says whether a last day is known.
+  SeatAllocation: {
+    $expr: {
+      $and: [
+        { $or: [{ $eq: ['$endDate', null] }, { $gte: ['$endDate', '$startDate'] }, { $eq: ['$status', 'cancelled'] }] },
+        { $eq: ['$open', { $and: [{ $eq: ['$status', 'active'] }, { $eq: ['$endDate', null] }] }] },
+      ],
+    },
+  },
   Bus: {
     $expr: {
       $and: [

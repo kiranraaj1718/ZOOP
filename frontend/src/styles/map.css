@@ -61,3 +61,29 @@
   display: grid;
   place-items: center;
 }
+
+/* Numbered locations of a route. Round in the morning, square in the evening, with a ring at the first or last. */
+.route-stop {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: var(--color-brand-600);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 50%);
+}
+
+.route-stop-evening {
+  border-radius: 6px;
+  background: #a3520b;
+}
+
+.route-start,
+.route-end {
+  outline: 3px solid var(--color-ink);
+}

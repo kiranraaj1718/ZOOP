@@ -2,7 +2,7 @@
 
 Manages school buses, students, routes and trips, with live tracking and predicted arrival times for parents.
 
-**Status:** Phase 3 of 15 is complete: schools, buses, drivers, students, parents, pickup and drop-off locations, maintenance, CSV import and the dashboard. Seat allocation and routes follow in Phase 4. See the [Phase 3 report](docs/phase-3-report.md).
+**Status:** Phase 4 of 15 is complete: seats on buses, waiting list, routes with versions and timetables. Trips and the driver portal follow in Phase 5. See the [Phase 4 report](docs/phase-4-report.md).
 
 ## Start and stop
 
@@ -48,6 +48,6 @@ The scripts only stop programs they started themselves. Everything they install 
 
 - [Review package](docs/00-review-package.md) · [Requirements](docs/01-requirements.md) · [Architecture](docs/02-architecture.md) · [Database](docs/03-database.md)
 - [AI integration contract](docs/04-ai-integration-contract.md) · [Roadmap, tests and risks](docs/05-roadmap-tests-risks.md) · [Decisions](docs/06-decisions.md)
-- [Tool review](docs/07-tool-review.md) · [Login, users and permissions](docs/09-authentication.md) · [Administration](docs/10-administration.md) · [Test plan](docs/test-plan.md) · [Installation guide](docs/installation-guide.md)
+- [Tool review](docs/07-tool-review.md) · [Login, users and permissions](docs/09-authentication.md) · [Administration](docs/10-administration.md) · [Seats and routes](docs/11-seats-and-routes.md) · [Test plan](docs/test-plan.md) · [Installation guide](docs/installation-guide.md)
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database Licence.

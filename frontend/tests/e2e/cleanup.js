@@ -4,15 +4,20 @@ import { openAccounts } from '../../../scripts/lib/accounts.mjs';
 /** Removes only what the browser tests created in the simulated data. All of it has "E2E" in its name. */
 export default async function cleanup() {
   const { database, close } = await openAccounts(loadEnv());
-  const { User, Parent, Driver, Staff, Session, Role, Bus, Maintenance, Stop, Student, Import } =
+  const { User, Parent, Driver, Staff, Session, Role, Bus, Maintenance, Stop, Student, Import, ...planning } =
     database.environments.simulation.models;
   const ids = (await User.collection.find({ email: /^e2e-/ }).toArray()).map((user) => user._id);
   await User.collection.deleteMany({ _id: { $in: ids } });
   const buses = await Bus.collection.distinct('_id', { code: /^E2E-/ });
+  const { Route, RouteVersion, SeatAllocation, Waiting } = planning;
+  const routes = await Route.collection.distinct('_id', { name: /^E2E / });
+  await RouteVersion.collection.deleteMany({ routeId: { $in: routes } });
+  await Route.collection.deleteMany({ _id: { $in: routes } });
   await Maintenance.collection.deleteMany({ busId: { $in: buses } });
   await Bus.collection.deleteMany({ _id: { $in: buses } });
   const students = await Student.collection.distinct('_id', { admissionNumber: /^E2E-/ });
   await Parent.collection.updateMany({}, { $pull: { children: { studentId: { $in: students } } } });
+  for (const model of [SeatAllocation, Waiting]) await model.collection.deleteMany({ studentId: { $in: students } });
   await Student.collection.deleteMany({ _id: { $in: students } });
   await Stop.collection.deleteMany({ name: /^E2E / });
   // Only the browser tests import files into the simulated data as this person.

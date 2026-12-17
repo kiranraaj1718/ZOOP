@@ -1,6 +1,7 @@
 import { toCsv } from '../utils/csv.js';
 import { AppError } from '../utils/errors.js';
 import * as r from './records.js';
+import { periodsFrom } from './seatRules.js';
 import { readSettings } from './settingsService.js';
 
 const MAP_LIMIT = 2000;
@@ -198,6 +199,18 @@ export function createStopService({ city, osrmClient }) {
     for (const direction of ['morning', 'evening']) {
       if (!lost[direction]) continue;
       const filter = { status: 'active', [`${direction}.enabled`]: true, [`${direction}.stopId`]: stop._id };
+      const routes = await models.Route.find({ direction, status: 'published', 'periods.stopIds': stop._id })
+        .session(session)
+        .lean();
+      const on = routes.filter((route) =>
+        periodsFrom(route, r.today(city.timeZone)).some((period) => period.stopIds.some((id) => String(id) === String(stop._id))),
+      );
+      if (on.length > 0)
+        throw new AppError(
+          409,
+          'STOP_ON_ROUTE',
+          `${stop.name} is on ${on.map((route) => route.name).join(', ')}. Change the route first.`,
+        );
       const count = await models.Student.countDocuments(filter).session(session);
       if (count > 0)
         throw new AppError(

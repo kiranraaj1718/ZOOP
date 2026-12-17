@@ -2,6 +2,7 @@ import { toCsv } from '../utils/csv.js';
 import { AppError } from '../utils/errors.js';
 import { studentForActor } from './accessService.js';
 import * as r from './records.js';
+import { currentOrLater } from './seatRules.js';
 
 const DIRECTIONS = ['morning', 'evening'];
 const target = (student) => ({ type: 'student', id: student._id, name: student.name });
@@ -74,10 +75,35 @@ export function assertClass(school, { class: className, section }) {
   if (section !== undefined && !school.sections.includes(section)) wrong('section', `${school.name} has no section ${section}`);
 }
 
+/**
+ * A seat belongs to a location. The student record cannot drift away from it unnoticed: the seat has to be
+ * changed or cancelled first, which also keeps the history right.
+ */
+async function assertSeatsFit(models, students, today, session) {
+  const seats = await models.SeatAllocation.find({
+    studentId: r.ids(students.map((student) => student._id)),
+    ...currentOrLater(today),
+  })
+    .session(session)
+    .lean();
+  const byId = new Map(students.map((student) => [String(student._id), student]));
+  for (const { studentId, direction, stopId } of seats) {
+    const student = byId.get(String(studentId));
+    const isKept =
+      student.status === 'active' && student[direction].enabled && String(student[direction].stopId) === String(stopId);
+    if (!isKept && (student.isModified(direction) || student.isModified('status')))
+      throw new AppError(
+        409,
+        'SEAT_ALLOCATED',
+        `${student.name} has a seat in the ${direction}. Change or cancel the seat first.`,
+      );
+  }
+}
+
 const stopIds = (fields) =>
   Object.fromEntries(DIRECTIONS.map((direction) => [direction, fields[direction]?.stopId ? [fields[direction].stopId] : []]));
 
-export function createStudentService() {
+export function createStudentService({ city }) {
   async function list(actor, { search, schoolId, class: className, section, status, transport, stopId, ...paging }) {
     const conditions = [
       r.searchIn(search, ['name', 'studentCode', 'admissionNumber']),
@@ -158,6 +184,7 @@ export function createStudentService() {
         Object.fromEntries(newStops.map((direction) => [direction, [String(student[direction].stopId)]])),
         session,
       );
+      await assertSeatsFit(models, [student], r.today(city.timeZone), session);
       await student.save({ session });
       const action = from === student.status ? 'student.updated' : returns ? 'student.reactivated' : 'student.deactivated';
       return { audit: { action, target: target(student), changes: { fields: changed } } };
@@ -204,6 +231,7 @@ export function createStudentService() {
           ];
         if (changed.length > 0) await assertStops(models, { _id: schoolId }, wanted, session);
       }
+      await assertSeatsFit(models, changed, r.today(city.timeZone), session);
       const operations = changed.map((student) => ({
         updateOne: { filter: { _id: student._id, __v: student.__v }, update: { $set: set, $inc: { __v: 1 } } },
       }));

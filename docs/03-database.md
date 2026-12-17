@@ -4,7 +4,7 @@ MongoDB 9.0 as a single-node replica set, accessed through Mongoose 9. A single 
 
 ## 1. Changes to the proposed collections
 
-The specification lists 29 collections and asks for a review. The result was also 29. Phase 2 added `staff`, `roles` and `rateLimits`, which makes 32. Phase 3 added `importHistory`, which makes 33.
+The specification lists 29 collections and asks for a review. The result was also 29. Phase 2 added `staff`, `roles` and `rateLimits`, which makes 32. Phase 3 added `importHistory`, which makes 33. Phase 4 added `waitingList`, which makes 34.
 
 | Change | Reason |
 |---|---|
@@ -16,7 +16,7 @@ The specification lists 29 collections and asks for a review. The result was als
 | `sessions` added | Needed to revoke logins |
 | `concerns` added | Parents can submit concerns, but no collection was listed for them |
 
-Waiting-list entries are `seatAllocations` records with status `waiting`. `latestBusPositions` stays separate from `trips` because it changes every 10 seconds.
+Waiting-list entries have their own collection since Phase 4, as the approval asks: they have an order, a priority and an end of their own. `latestBusPositions` stays separate from `trips` because it changes every 10 seconds.
 
 `gpsHistory` is a normal collection, not a MongoDB time-series collection. Time-series collections do not support the unique index used to prevent duplicates.
 
@@ -78,10 +78,11 @@ Every record has `createdAt` and `updatedAt`. Records that people edit also have
 | `schools` | code, name, address, city, phone, email, location, timeZone, openingTime, closingTime, morningArrival, eveningDeparture, operatingDays[], holidays[{date, name}], classes[], sections[], status | Unique code; location (2dsphere) |
 | `stops` | code, name, address, city, schoolId, location, morning, evening, geofenceRadius, status, notes | Unique code; location (2dsphere); schoolId + status + name |
 | `importHistory` | fileHash, fileSize, schoolId, createdBy, status, counts, problems[], rows (until finished), nextRow, lockedUntil, expireAt | createdAt; automatic deletion of unconfirmed files after a day |
-| `routes` | name, schoolId, direction, busId, driverId, activeVersionId, status | Unique schoolId + direction + name |
-| `routeVersions` | routeId, version, stops[{stopId, order, plannedTime, dwellSeconds, distance, duration}], geometry, totals, source, approvedBy | Unique routeId + version |
+| `routes` | code, name, schoolId, city, direction, status (draft, published, inactive, archived), lastNumber, periods[{versionId, number, from, to, busId, driverId, start, end, days[], stopIds[]}] | Unique code; unique schoolId + direction + name while not archived; status + schoolId + direction; bus, driver and locations of the periods |
+| `routeVersions` | routeId, number, status (draft, published), basedOn, reason, busId, driverId, stops[{stopId, code, name, location, dwellSeconds}], schoolTime, bufferPercent, operatingDays[], effectiveFrom, effectiveTo, calculation{legs[], distance, times, arrivals[], geometry, inputHash}, createdBy, publishedBy, publishedAt, approved{students, capacity} | Unique routeId + number; unique routeId while draft; publishedAt |
 | `routeProposals` | status, direction, inputHash, request, proposals[], baselines, solverStatus, reviewedBy | status + createdAt |
-| `seatAllocations` | studentId, direction, busId, routeId, stopId, status (active, waiting, ended), reason, priority | Unique studentId + direction while active or waiting; busId + direction + status |
+| `seatAllocations` | studentId, schoolId, direction, routeId, stopId, startDate, endDate, status (active, cancelled), open, suspension{from, to, reason}, source, events[] | Unique studentId + direction while open; studentId + startDate; routeId + status + startDate; schoolId + direction + status; stopId + status |
+| `waitingList` | studentId, schoolId, direction, stopId, preferredRouteId, requestedAt, priority, priorityReason, reason, expiresOn, status, allocationId, events[] | Unique studentId + direction while waiting; status + schoolId + direction + priority + requestedAt |
 
 ### Trips and tracking
 
@@ -120,6 +121,10 @@ Those marked "tested" were run against MongoDB 9.0.8 on this computer.
 | One driver has at most one bus | Partial unique index on `buses` | Yes |
 | A bus is in the workshop only once at a time | Partial unique index on `maintenanceRecords` | Yes |
 | A location cannot be switched off while a student is being assigned to it | Both transactions change the same record, so one of them has to repeat | Yes |
+| One open seat for each student and direction | Partial unique index on `seatAllocations` | Yes |
+| A seat cannot end before it starts | Collection validator on `seatAllocations` | Yes |
+| One draft for each route | Partial unique index on `routeVersions` | Yes |
+| One open request for each student and direction | Partial unique index on `waitingList` | Yes |
 | One trip per driver per day and direction, ignoring cancelled trips | Partial unique index on `trips` | Yes |
 | Same rule for buses | Partial unique index on `trips` | Same mechanism |
 | Late GPS cannot replace a newer position | Update only where the stored time is older | Yes |

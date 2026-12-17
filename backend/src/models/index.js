@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { ALL_PERMISSIONS, PORTALS } from '../config/permissions.js';
+import { routeSchema, routeVersionSchema, seatAllocationSchema, waitingSchema } from './transport.js';
 
 const { Schema } = mongoose;
 const { ObjectId } = Schema.Types;
@@ -153,6 +154,7 @@ const studentSchema = new Schema(
     /** Visible only to people who may change students. */
     notes: optionalText(500),
     status: { type: String, enum: ['active', 'inactive'], default: 'active' },
+    guard,
   },
   options,
 );
@@ -239,8 +241,12 @@ const busSchema = new Schema(
     fitnessExpiry: { type: Date, required: true },
     registrationExpiry: { type: Date, required: true },
     notes: optionalText(500),
-    /** Seats in use. Changed only by seat allocation (Phase 4). The database refuses more than the capacity. */
+    /**
+     * Seats in use on the fullest trip of each direction, now or on any later day. One bus can make several
+     * trips. Changed only by seat allocation. The database refuses more than the capacity.
+     */
     occupied: { morning: { type: Number, default: 0, min: 0 }, evening: { type: Number, default: 0, min: 0 } },
+    guard,
   },
   options,
 );
@@ -349,6 +355,10 @@ const SCHEMAS = {
   Stop: [stopSchema, 'stops'],
   Bus: [busSchema, 'buses'],
   Maintenance: [maintenanceSchema, 'maintenanceRecords'],
+  Route: [routeSchema, 'routes'],
+  RouteVersion: [routeVersionSchema, 'routeVersions'],
+  SeatAllocation: [seatAllocationSchema, 'seatAllocations'],
+  Waiting: [waitingSchema, 'waitingList'],
   Import: [importSchema, 'importHistory'],
   Setting: [settingSchema, 'systemSettings'],
   Student: [studentSchema, 'students'],

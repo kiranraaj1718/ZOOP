@@ -16,7 +16,7 @@
 | Maintenance | Planned work, work in progress, history | Transport Admin, granted staff | The same |
 | Settings | Warning times and limits | Office | Super Admin |
 
-Each dashboard section appears only for people who may open the list behind it. Seat allocation, trips, live positions and notifications are named as "not available yet", without figures.
+Each dashboard section appears only for people who may open the list behind it. Trips, live positions and notifications are named as "not available yet", without figures.
 
 ## 2. Rules
 
@@ -33,8 +33,9 @@ Each dashboard section appears only for people who may open the list behind it. 
 - One driver has at most one bus. Moving a driver from another bus has to be chosen explicitly.
 - A driver who is inactive, unavailable or without a valid licence cannot be assigned.
 - Deactivating a driver's account ends the login and frees the bus in one step.
-- The capacity cannot be set below the number of allocated seats. MongoDB checks this as well, ready for Phase 4.
-- [`eligibility.js`](../backend/src/services/eligibility.js) says why a bus or driver cannot be used on a day. Seat allocation and trips must use it.
+- The capacity cannot be set below the number of allocated seats. MongoDB checks this as well.
+- A bus that has a route cannot be set to inactive. Its routes need another bus first.
+- [`eligibility.js`](../backend/src/services/eligibility.js) says why a bus or driver cannot be used on a day. Seat allocation and routes use it, and trips must use it too.
 
 ### Students and guardians
 
@@ -43,6 +44,8 @@ Each dashboard section appears only for people who may open the list behind it. 
 | Without transport | Neither morning nor evening |
 | Stop missing | Transport is wanted, but a stop has not been chosen |
 | Ready | Everything that seat allocation needs is known |
+
+A student's location or transport wish cannot be changed, and the student cannot be deactivated, while a seat depends on it. The seat has to be changed or cancelled first. See [11 Seats and routes](11-seats-and-routes.md).
 
 - An admission number is unique within a school, a student ID everywhere.
 - A change for many students happens for all of them or for none.
