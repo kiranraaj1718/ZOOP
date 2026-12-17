@@ -34,6 +34,13 @@ describe('health checks', () => {
     expect(body.services.filter((service) => service.status === 'down').map((service) => service.name)).toEqual([name]);
   });
 
+  it('is ready when the cache is switched off on purpose', async () => {
+    const { app } = createTestApp({ services: { cache: { enabled: false } } });
+    const { body } = await request(app).get('/api/v1/health/ready').expect(200);
+    expect(body.status).toBe('ready');
+    expect(body.services.find((service) => service.name === 'cache').status).toBe('off');
+  });
+
   it('is unavailable when the database is down', async () => {
     const { app } = createTestApp({ services: { database: { check: failing() } } });
     const { body } = await request(app).get('/api/v1/health/ready').expect(503);

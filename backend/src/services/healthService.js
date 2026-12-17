@@ -24,7 +24,7 @@ function rootCause(error) {
 export function createHealthService({ database, cache, aiClient, osrmClient, city, logger }) {
   const checks = [
     { name: 'database', required: true, run: () => database.check() },
-    { name: 'cache', required: false, run: () => cache.check() },
+    { name: 'cache', required: false, off: cache.enabled === false, run: () => cache.check() },
     {
       name: 'routing',
       required: false,
@@ -46,7 +46,9 @@ export function createHealthService({ database, cache, aiClient, osrmClient, cit
   const lastState = new Map();
   let cached;
 
-  async function runCheck({ name, required, run }) {
+  async function runCheck({ name, required, off, run }) {
+    // Switched off on purpose is not a fault.
+    if (off) return { name, required, status: 'off', latencyMs: null, info: {} };
     const startedAt = performance.now();
     let timer;
     let result;

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { portOf, selectedCity } from './env.mjs';
+import { portOf, redisEnabled, selectedCity } from './env.mjs';
 import { connectMongo, findMongod, MONGO_CONFIG, MONGO_PREPARED, writeMongoConfig } from './mongo.mjs';
 import { backgroundPython, DATA, fromRoot, programs } from './paths.mjs';
 
@@ -91,6 +91,7 @@ export function serviceList(env) {
     },
     {
       name: 'redis',
+      enabled: redisEnabled(env),
       label: 'Redis',
       writesOwnLog: true,
       port: portOf(env.REDIS_URL),
@@ -162,5 +163,7 @@ export function serviceList(env) {
       }),
       ready: () => httpOk(`http://127.0.0.1:${env.FRONTEND_PORT}/`),
     },
-  ].map((service) => ({ timeout: 30_000, ...service }));
+  ]
+    .filter((service) => service.enabled !== false)
+    .map((service) => ({ timeout: 30_000, ...service }));
 }

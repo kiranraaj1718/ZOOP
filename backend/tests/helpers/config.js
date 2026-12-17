@@ -11,6 +11,7 @@ export const unitEnv = {
   CITY: 'coimbatore',
   CORS_ORIGINS: 'http://127.0.0.1:5173',
   MONGODB_URI: 'mongodb://user:pass@127.0.0.1:27018/?replicaSet=test',
+  REDIS_ENABLED: 'false',
   REDIS_URL: 'redis://127.0.0.1:6379',
   AI_SERVICE_URL: 'http://127.0.0.1:8000',
   AI_INTERNAL_KEY: 'unit-test-key-0123456789-0123456789',
@@ -23,5 +24,5 @@ export function integrationConfig() {
   const env = { ...unitEnv, ...file, ...process.env, NODE_ENV: 'test', LOG_LEVEL: 'silent' };
   const redis = new URL(env.REDIS_URL);
   redis.pathname = '/15';
-  return loadConfig({ ...env, REDIS_URL: redis.href, MONGODB_DB_LIVE: 'bell_test', MONGODB_DB_SIMULATION: 'bell_test_unused' });
+  return loadConfig({ ...env, REDIS_URL: redis.href, MONGODB_DB_LIVE: 'bell_test', MONGODB_DB_SIMULATION: 'bell_test_sim' });
 }

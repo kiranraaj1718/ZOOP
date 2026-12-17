@@ -43,8 +43,8 @@ npm stop
 
 | Service | Address |
 |---|---|
-| Web application | <http://127.0.0.1:5173> |
-| API documentation | <http://127.0.0.1:4000/api/v1/docs/> |
+| Web application | <http://127.0.0.1:5273> |
+| API documentation | <http://127.0.0.1:4100/api/v1/docs/> |
 | Python AI service | 127.0.0.1:8000 (internal) |
 | Road routing | 127.0.0.1:5001 (internal) |
 | MongoDB | 127.0.0.1:27018 (internal) |

@@ -6,7 +6,7 @@ describe('loadConfig', () => {
   it('accepts valid settings and splits the list of origins', () => {
     const config = loadConfig({ ...unitEnv, CORS_ORIGINS: 'http://a.test, http://b.test' });
     expect(config.CORS_ORIGINS).toEqual(['http://a.test', 'http://b.test']);
-    expect(config.BACKEND_PORT).toBe(4000);
+    expect(config.BACKEND_PORT).toBe(4100);
   });
 
   it.each([

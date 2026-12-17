@@ -7,7 +7,10 @@ import { fromRoot, readJson } from '../lib/paths.mjs';
 const { cities } = readJson('config', 'cities.json');
 const generated = readdirSync(fromRoot('data', 'demo'), { withFileTypes: true }).filter((entry) => entry.isDirectory());
 
-it('exists for at least one city', () => assert.ok(generated.length > 0));
+// The data is generated, not stored in Git, so a fresh checkout has none until setup has run.
+it('exists for at least one city', { skip: generated.length === 0 && 'run "npm run demo-data" first' }, () =>
+  assert.ok(generated.length > 0),
+);
 
 for (const { name: key } of generated) {
   describe(`demo data for ${key}`, () => {

@@ -43,6 +43,7 @@
       icon: Zap,
       up: () => 'Speeds up live positions.',
       down: 'The database is used directly. Nothing is lost.',
+      off: 'Switched off. The database is used directly.',
     },
     routing: {
       title: 'Road routing',
@@ -85,7 +86,7 @@
   </div>
 
   <ul class="grid gap-4 lg:grid-cols-2">
-    {#each Object.entries(services) as [name, { title, icon: Icon, up, down }] (name)}
+    {#each Object.entries(services) as [name, { title, icon: Icon, up, down, off }] (name)}
       {@const service = health.data?.services.find((item) => item.name === name)}
       <li class="flex gap-4 rounded-xl border border-line bg-white p-5">
         <span class="grid size-11 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
@@ -98,12 +99,16 @@
               <Skeleton class="h-7 w-24" />
             {:else if service.status === 'up'}
               <StatusBadge tone="good" label="Running" />
+            {:else if service.status === 'off'}
+              <StatusBadge tone="neutral" label="Off" />
             {:else}
               <StatusBadge tone={service.required ? 'bad' : 'warn'} label="Not running" />
             {/if}
           </div>
           {#if service}
-            <p class="mt-1.5 text-sm text-muted">{service.status === 'up' ? up(service.info) : down}</p>
+            <p class="mt-1.5 text-sm text-muted">
+              {{ up: () => up(service.info), down: () => down, off: () => off }[service.status]()}
+            </p>
           {:else}
             <div class="mt-2.5"><Skeleton class="h-4 w-4/5" /></div>
           {/if}

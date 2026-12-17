@@ -14,7 +14,7 @@ npm start
 npm stop
 ```
 
-You can also double-click `start.cmd` and `stop.cmd`. Then open <http://127.0.0.1:5173>.
+You can also double-click `start.cmd` and `stop.cmd`. Then open <http://127.0.0.1:5273>.
 
 | Command             | Purpose                                                      |
 | ------------------- | ------------------------------------------------------------ |

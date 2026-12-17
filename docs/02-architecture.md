@@ -54,8 +54,8 @@ All services listen on this computer only (127.0.0.1) by default.
 
 | Service | Port |
 |---|---|
-| Frontend (development) | 5173 |
-| Backend API and Socket.IO | 4000 |
+| Frontend (development) | 5273 |
+| Backend API and Socket.IO | 4100 |
 | Python service | 8000 |
 | OSRM | 5001 |
 | Project MongoDB | 27018 (the existing service stays on 27017) |

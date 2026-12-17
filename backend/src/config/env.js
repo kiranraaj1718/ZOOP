@@ -17,7 +17,7 @@ const schema = z
     LOG_LEVEL: z.enum(['silent', 'fatal', 'error', 'warn', 'info', 'debug']).default('info'),
     CITY: z.string().min(1),
     BACKEND_HOST: z.string().min(1).default('127.0.0.1'),
-    BACKEND_PORT: port.default(4000),
+    BACKEND_PORT: port.default(4100),
     CORS_ORIGINS: z
       .string()
       .transform((value) => value.split(',').map((origin) => origin.trim()))
@@ -25,12 +25,19 @@ const schema = z
     MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//, 'must be a MongoDB address'),
     MONGODB_DB_LIVE: z.string().min(1).default('bell'),
     MONGODB_DB_SIMULATION: z.string().min(1).default('bell_sim'),
-    REDIS_URL: z.string().regex(/^rediss?:\/\//, 'must be a Redis address'),
+    REDIS_ENABLED: z.stringbool().default(false),
+    REDIS_URL: z
+      .string()
+      .regex(/^rediss?:\/\//, 'must be a Redis address')
+      .optional(),
     AI_SERVICE_URL: httpUrl,
     AI_INTERNAL_KEY: z.string().min(32, 'must have at least 32 characters'),
     OSRM_URL: httpUrl,
   })
   .superRefine((env, context) => {
+    if (env.REDIS_ENABLED && !env.REDIS_URL) {
+      context.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'is needed when REDIS_ENABLED is true' });
+    }
     if (env.MONGODB_DB_LIVE === env.MONGODB_DB_SIMULATION) {
       context.addIssue({
         code: 'custom',

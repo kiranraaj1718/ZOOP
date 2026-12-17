@@ -39,14 +39,13 @@ async function findRunning(services) {
   return running;
 }
 
-async function waitUntilReady(service, pid) {
+async function waitUntilReady(service, child) {
   const deadline = Date.now() + service.timeout;
   while (Date.now() < deadline) {
     if (await Promise.resolve(service.ready()).catch(() => false)) return;
-    try {
-      process.kill(pid, 0); // Signal 0 only checks that the process exists.
-    } catch {
-      throw new Error(`${service.label} stopped while starting. See ${logFile(service.name)}`);
+    if (child.exitCode !== null) {
+      const code = `0x${child.exitCode.toString(16)}`;
+      throw new Error(`${service.label} stopped while starting (exit code ${code}). See ${logFile(service.name)}`);
     }
     await sleep(400);
   }
@@ -85,7 +84,7 @@ async function launch(service) {
   const details = (await describeProcesses([child.pid])).get(child.pid);
   if (!details) throw new Error(`${service.label} stopped immediately. See ${logFile(service.name)}`);
   await writeFile(recordFile(service.name), JSON.stringify({ pid: child.pid, created: details.created }));
-  await waitUntilReady(service, child.pid);
+  await waitUntilReady(service, child);
   return child.pid;
 }
 

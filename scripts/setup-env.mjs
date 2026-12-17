@@ -1,14 +1,27 @@
-/** Writes .env and .env.admin with new random secrets. Existing files are never changed. */
+/** Writes .env and .env.admin with new random secrets. Existing values are never changed; new settings are added. */
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { fromRoot } from './lib/paths.mjs';
 import { ADMIN_ENV_FILE, ENV_FILE } from './lib/env.mjs';
 
 const secret = () => randomBytes(32).toString('base64url');
 
+/** Settings that a newer version of the project needs and an older .env does not have yet. */
+export function missingLines(current, example) {
+  const existing = parseEnv(current);
+  return example
+    .split('\n')
+    .filter((line) => /^[A-Z_]+=/.test(line) && !Object.hasOwn(existing, line.split('=', 1)[0]))
+    .map((line) => line.replaceAll('<generated>', secret));
+}
+
 export function setupEnv() {
   if (existsSync(ENV_FILE)) {
-    console.log('  .env: kept');
+    const missing = missingLines(readFileSync(ENV_FILE, 'utf8'), readFileSync(fromRoot('.env.example'), 'utf8'));
+    if (missing.length > 0) appendFileSync(ENV_FILE, `\n${missing.join('\n')}\n`);
+    const added = missing.map((line) => line.split('=', 1)[0]);
+    console.log(`  .env: kept${added.length > 0 ? `, added ${added.join(', ')}` : ''}`);
   } else {
     const template = readFileSync(fromRoot('.env.example'), 'utf8');
     const body = template.slice(template.indexOf('\n') + 1).replaceAll('<generated>', secret);

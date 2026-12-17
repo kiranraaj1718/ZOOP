@@ -1,7 +1,9 @@
 /** Installs the pinned programs into .tools/. Safe to run again: verified tools are skipped. */
+import { existsSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { downloadVerified, exists } from './lib/download.mjs';
+import { ENV_FILE, loadEnv, redisEnabled } from './lib/env.mjs';
 import { run } from './lib/run.mjs';
 import { DOWNLOADS, programs, toolConfig, toolDir, uvEnv } from './lib/paths.mjs';
 
@@ -12,7 +14,12 @@ export async function setupTools() {
   if (`${process.platform}-${process.arch}` !== toolConfig.platform) {
     throw new Error(`These tools are for ${toolConfig.platform}. See docs/installation-guide.md for other systems.`);
   }
+  const useRedis = existsSync(ENV_FILE) && redisEnabled(loadEnv());
   for (const [name, tool] of Object.entries(toolConfig.tools)) {
+    if (name === 'redis' && !useRedis) {
+      console.log('  redis: skipped, because REDIS_ENABLED is not true');
+      continue;
+    }
     const target = toolDir(name);
     const marker = path.join(target, '.verified');
     if (await exists(marker)) {

@@ -1,10 +1,20 @@
 import { createClient } from 'redis';
 
+const disabledCache = {
+  enabled: false,
+  connect() {},
+  getJson: async () => null,
+  setJson: async () => false,
+  remove: async () => {},
+  close: async () => {},
+};
+
 /**
  * Temporary cache. Redis is optional: when it is down, reads return null and writes do nothing,
  * and callers use MongoDB instead. Never store anything here that is not also in MongoDB.
  */
 export function createCache(config, logger) {
+  if (!config.REDIS_ENABLED) return disabledCache;
   const client = createClient({
     url: config.REDIS_URL,
     disableOfflineQueue: true,
@@ -33,6 +43,7 @@ export function createCache(config, logger) {
   };
 
   return {
+    enabled: true,
     connect() {
       // Resolves only once Redis is reachable, so it is not awaited.
       client.connect().catch(() => {});

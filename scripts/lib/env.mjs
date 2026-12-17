@@ -14,6 +14,9 @@ const read = (file) => {
 export const loadEnv = () => read(ENV_FILE);
 export const loadAdminEnv = () => read(ADMIN_ENV_FILE);
 
+/** Redis is optional and stays off until REDIS_ENABLED=true. */
+export const redisEnabled = (env) => env.REDIS_ENABLED === 'true';
+
 export const portOf = (url) => Number(new URL(url).port);
 
 export function selectedCity(env) {

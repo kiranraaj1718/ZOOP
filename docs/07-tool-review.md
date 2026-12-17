@@ -18,6 +18,16 @@ A matching checksum shows that a file is the one its publisher released. It does
 
 ## Redis review
 
+**Status, 17 December 2026: switched off.** The file is not used until its virus scan is complete. The platform runs without it.
+
+| Detail | Value |
+|---|---|
+| Download | `https://github.com/redis-windows/redis-windows/releases/download/8.12.2/Redis-8.12.2-Windows-x64-msys2.zip` |
+| Version | 8.12.2, MSYS2 build without the Windows service |
+| SHA-256 | `885bbe7c561448d65b7330a74b173a215a9003ef6299eaf765d6e0f9f775c16a`, checked after download |
+
+To allow it after a clean scan of `.tools\redis`: set `REDIS_ENABLED=true` in `.env`, then run `npm run setup` and `npm restart`.
+
 Redis has no official Windows version, so a community build is used for local development.
 
 ### Origin
@@ -49,6 +59,6 @@ Redis has no official Windows version, so a community build is used for local de
 
 ### Conclusion
 
-Accepted for local development with synthetic data. **Not for deployment:** use the official Redis on Linux there. The version that adds a Windows service was avoided, because it includes another program that is not needed.
+Suitable for local development with synthetic data **once the virus scan is clean**. **Not for deployment:** use the official Redis on Linux there. The version that adds a Windows service was avoided, because it includes another program that is not needed.
 
 The platform also runs without Redis, so it can be removed at any time.

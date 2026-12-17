@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { loadEnv } from './scripts/lib/env.mjs';
 
 /** Browser tests against the running platform. Start it first with "npm start". */
 export default defineConfig({
@@ -7,7 +8,7 @@ export default defineConfig({
   reporter: [['list']],
   retries: 0,
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: `http://127.0.0.1:${loadEnv().FRONTEND_PORT}`,
     // The installed Chrome is used, so no browser is downloaded.
     channel: 'chrome',
     screenshot: 'only-on-failure',

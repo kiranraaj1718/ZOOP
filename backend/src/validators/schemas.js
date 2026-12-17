@@ -30,7 +30,7 @@ export const readinessResponse = z
       z.object({
         name: z.enum(['database', 'cache', 'routing', 'ai']),
         required: z.boolean(),
-        status: z.enum(['up', 'down']),
+        status: z.enum(['up', 'down', 'off']),
         latencyMs: z.number().int().nullable(),
         info: z.record(z.string(), z.union([z.string(), z.boolean()])),
       }),

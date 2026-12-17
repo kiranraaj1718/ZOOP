@@ -2,7 +2,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 
-const backend = process.env.BACKEND_URL ?? 'http://127.0.0.1:4000';
+const backend = process.env.BACKEND_URL ?? 'http://127.0.0.1:4100';
 
 export default defineConfig(({ mode }) => ({
   plugins: [svelte(), tailwindcss()],

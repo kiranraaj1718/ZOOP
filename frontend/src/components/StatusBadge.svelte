@@ -1,5 +1,6 @@
 <script>
   import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import CircleMinus from '@lucide/svelte/icons/circle-minus';
   import CircleX from '@lucide/svelte/icons/circle-x';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
@@ -7,6 +8,7 @@
   let { tone, label } = $props();
 
   const tones = {
+    neutral: { icon: CircleMinus, style: 'bg-canvas text-muted' },
     good: { icon: CircleCheck, style: 'bg-good-50 text-good-700' },
     warn: { icon: TriangleAlert, style: 'bg-warn-50 text-warn-700' },
     bad: { icon: CircleX, style: 'bg-bad-50 text-bad-700' },

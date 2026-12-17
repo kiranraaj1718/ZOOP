@@ -25,6 +25,8 @@ jobs:
       CORS_ORIGINS: http://127.0.0.1:5173
       # Throwaway login for a database that exists only while this job runs.
       MONGODB_URI: mongodb://bell_app:ci-only@127.0.0.1:27018/?replicaSet=bell-rs&authSource=admin
+      REDIS_ENABLED: 'true'
+      JWT_SECRET: ci-only-jwt-0123456789-0123456789-01234
       REDIS_URL: redis://127.0.0.1:6379
       AI_SERVICE_URL: http://127.0.0.1:8000
       AI_INTERNAL_KEY: ci-only-key-0123456789-0123456789-0123
@@ -51,7 +53,7 @@ jobs:
             while (!db.hello().isWritablePrimary) sleep(200);
             db.createUser({ user: "admin", pwd: "ci-only", roles: ["root"] });
             db.auth("admin", "ci-only");
-            db.createUser({ user: "bell_app", pwd: "ci-only", roles: [{ role: "readWrite", db: "bell_test" }, { role: "dbAdmin", db: "bell_test" }] });'
+            db.createUser({ user: "bell_app", pwd: "ci-only", roles: [{ role: "readWrite", db: "bell_test" }, { role: "dbAdmin", db: "bell_test" }, { role: "readWrite", db: "bell_test_sim" }, { role: "dbAdmin", db: "bell_test_sim" }] });'
       - run: npm run test:backend
 
   python:

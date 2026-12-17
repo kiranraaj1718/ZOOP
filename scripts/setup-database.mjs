@@ -46,21 +46,23 @@ export async function setupDatabase() {
   try {
     await waitForPrimary(client);
     const { username, password } = new URL(env.MONGODB_URI);
+    // The application can use its own databases and nothing else on the server.
+    const databases = [env.MONGODB_DB_LIVE, env.MONGODB_DB_SIMULATION, 'bell_test', 'bell_test_sim'];
+    const roles = databases.flatMap((db) => [
+      { role: 'readWrite', db },
+      { role: 'dbAdmin', db },
+    ]);
     const { users } = await client.db('admin').command({ usersInfo: username });
     if (users.length > 0) {
-      console.log('  application user: already present');
+      await client.db('admin').command({ grantRolesToUser: username, roles });
+      console.log('  application user: already present, permissions up to date');
       await writeFile(MONGO_PREPARED, '');
       return;
     }
-    // The application can use its own databases and nothing else on the server.
-    const databases = [env.MONGODB_DB_LIVE, env.MONGODB_DB_SIMULATION, 'bell_test'];
     await client.db('admin').command({
       createUser: username,
       pwd: decodeURIComponent(password),
-      roles: databases.flatMap((db) => [
-        { role: 'readWrite', db },
-        { role: 'dbAdmin', db },
-      ]),
+      roles,
     });
     await writeFile(MONGO_PREPARED, '');
     console.log(`  application user: created, limited to ${databases.join(', ')}`);
