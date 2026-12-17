@@ -22,7 +22,7 @@ Names are fixed now so that none is lost. "Started" means that the underlying me
 | R01 | Concurrent seat allocation | `R01 concurrent allocation never exceeds capacity` | 4 | Started: mechanism tested in `database.test.js` |
 | R02 | Insufficient seats | `R02 no seats gives a reason and a waiting-list place` | 4 | Planned |
 | R03 | Impossible route constraints | `R03 impossible problems are proven and explained` | 8 | Started: exact check tested in `test_libraries.py` |
-| R04 | Unavailable buses | `R04 unavailable bus cannot be assigned` | 3 | Planned |
+| R04 | Unavailable buses | `R04 unavailable bus cannot be assigned` | 3 | Started: buses that cannot be used are marked with the reason, and an unavailable driver cannot be assigned, in `fleet.test.js`. Trips follow in Phase 5 |
 | R05 | Conflicting driver assignments | `R05 driver cannot have two trips at once` | 4 | Planned |
 | R06 | Duplicate GPS updates | `R06 duplicate point is stored once` | 5 | Planned |
 | R07 | Impossible GPS jumps | `R07 impossible jump is rejected` | 5 | Planned |
@@ -51,3 +51,26 @@ Names are fixed now so that none is lost. "Started" means that the underlying me
 | Repeated seeding | `seed.test.js` |
 | First administrator | `create-admin.test.js` |
 | Login, roles and account handling at three screen sizes, with accessibility checks | `frontend/tests/e2e/accounts.spec.js` |
+
+## Phase 3 scenarios
+
+| Scenario from the approval | Test file in `backend/tests/integration` |
+|---|---|
+| Buses, duplicate registration, capacity, driver conflicts, simultaneous assignment, deactivated drivers, maintenance, expiry dates | `fleet.test.js` |
+| Students, guardians, bulk changes, search, sorting, pages, export and formulas, locations, coordinates, distance search, road distances | `students.test.js` |
+| Import of 1,000 students, duplicates, invalid lines and files, two imports at once, interruption and continuation | `import.test.js` |
+| Schools, settings, dashboard figures, separation of simulated and real data | `office.test.js` |
+| Every address against every role, and against visitors | `access.test.js` (made from the list of addresses, so new ones are included automatically) |
+| A parent linking an unrelated child by any address | `students.test.js` |
+| Production database is never prepared automatically | `database.test.js` |
+| Requests from other applications | `unit/app.test.js` |
+| Repeated seeding, records from before Phase 3 | `seed.test.js` |
+| The same work in a browser at three screen sizes | `frontend/tests/e2e/management.spec.js` |
+
+## Planned load tests
+
+`npm run test:load` measures the health checks only. Phase 14 adds:
+
+- many people logging in at the same moment, with the real password setting (bcrypt cost 12)
+- reading lists and the dashboard while an import runs
+- 20 buses sending positions while parents watch

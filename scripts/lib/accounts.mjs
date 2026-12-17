@@ -1,10 +1,12 @@
+import { loadCity } from '../../backend/src/config/city.js';
 import { loadConfig } from '../../backend/src/config/env.js';
-import { createAccountServices } from '../../backend/src/services/accounts.js';
 import { createDatabase } from '../../backend/src/services/database.js';
+import { createServices } from '../../backend/src/services/index.js';
 
 /** Opens the project database for a command. Uses the same code as the backend, including its checks. */
 export async function openAccounts(env) {
   const config = loadConfig(env);
+  const city = loadCity(config.CITY);
   const quiet = { info() {}, warn() {}, error() {} };
   const database = createDatabase(config, quiet);
   await database.connect();
@@ -12,5 +14,10 @@ export async function openAccounts(env) {
     await database.close();
     throw new Error('The project database is not running. Start it with: npm start');
   }
-  return { config, database, accounts: createAccountServices({ config, database }), close: database.close };
+  return {
+    config,
+    database,
+    accounts: createServices({ config, city, database, logger: quiet }),
+    close: database.close,
+  };
 }

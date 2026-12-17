@@ -2,12 +2,11 @@ import { createServer } from 'node:http';
 import { createApp } from './app.js';
 import { loadCity } from './config/city.js';
 import { loadConfig } from './config/env.js';
-import { createAccountServices } from './services/accounts.js';
 import { createAiClient } from './services/aiClient.js';
 import { createCache } from './services/cache.js';
 import { createDatabase } from './services/database.js';
-import { createDemoDataService } from './services/demoDataService.js';
 import { createHealthService } from './services/healthService.js';
+import { createServices } from './services/index.js';
 import { createOsrmClient } from './services/osrmClient.js';
 import { createSocketServer } from './sockets/index.js';
 import { createLogger } from './utils/logger.js';
@@ -30,12 +29,10 @@ const cache = createCache(config, logger);
 const osrmClient = createOsrmClient({ baseUrl: config.OSRM_URL });
 const aiClient = createAiClient({ baseUrl: config.AI_SERVICE_URL, internalKey: config.AI_INTERNAL_KEY, logger });
 const healthService = createHealthService({ database, cache, aiClient, osrmClient, city, logger });
-const demoDataService = createDemoDataService({ city, osrmClient });
+const services = createServices({ config, city, database, osrmClient, logger });
 
-const accounts = createAccountServices({ config, database });
-
-const server = createServer(createApp({ config, logger, city, healthService, demoDataService, ...accounts }));
-const io = createSocketServer(server, { config, auth: accounts.auth });
+const server = createServer(createApp({ config, logger, city, healthService, ...services }));
+const io = createSocketServer(server, { config, auth: services.auth });
 
 let stopping = false;
 async function shutdown(reason, exitCode = 0) {

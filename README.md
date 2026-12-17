@@ -2,7 +2,7 @@
 
 Manages school buses, students, routes and trips, with live tracking and predicted arrival times for parents.
 
-**Status:** Phase 2 of 15 is complete: login, users, roles and permissions. Bus, student and route management follow in Phase 3 and later. See the [Phase 2 report](docs/phase-2-report.md).
+**Status:** Phase 3 of 15 is complete: schools, buses, drivers, students, parents, pickup and drop-off locations, maintenance, CSV import and the dashboard. Seat allocation and routes follow in Phase 4. See the [Phase 3 report](docs/phase-3-report.md).
 
 ## Start and stop
 
@@ -11,21 +11,22 @@ Requires Windows 10 or 11 (64-bit), Node.js 24.2 or later and an installed Mongo
 ```sh
 npm run setup     # first time only
 npm start
-npm run seed      # adds simulated accounts for trying it out
+npm run seed      # adds simulated people, buses and locations for trying it out
 npm stop
 ```
 
 You can also double-click `start.cmd` and `stop.cmd`. Then open <http://127.0.0.1:5273>, choose "Use simulated data" and log in as `admin1@example.com`. The password is in `.env.demo`. [More accounts](docs/09-authentication.md#8-accounts-for-trying-it-out)
 
-| Command                | Purpose                                                                   |
-| ---------------------- | ------------------------------------------------------------------------- |
-| `npm run status`       | Shows what is running                                                     |
-| `npm restart`          | Applies changes to `.env`                                                 |
-| `npm test`             | Runs the automated tests (MongoDB must be running)                        |
-| `npm run test:e2e`     | Runs the browser tests (everything must be running, after `npm run seed`) |
-| `npm run demo-data`    | Creates the synthetic demonstration data again                            |
-| `npm run seed`         | Adds simulated accounts. Can be repeated                                  |
-| `npm run create-admin` | Creates the first administrator for real data                             |
+| Command                    | Purpose                                                                   |
+| -------------------------- | ------------------------------------------------------------------------- |
+| `npm run status`           | Shows what is running                                                     |
+| `npm restart`              | Applies changes to `.env`                                                 |
+| `npm test`                 | Runs the automated tests (MongoDB must be running)                        |
+| `npm run test:e2e`         | Runs the browser tests (everything must be running, after `npm run seed`) |
+| `npm run demo-data`        | Creates the synthetic demonstration data again                            |
+| `npm run seed`             | Adds simulated records. Can be repeated without duplicates                |
+| `npm run create-admin`     | Creates the first administrator for real data                             |
+| `npm run prepare-database` | Shows what a production database is missing. Never needed for development |
 
 The scripts only stop programs they started themselves. Everything they install stays in this folder. More in the [installation guide](docs/installation-guide.md).
 
@@ -47,6 +48,6 @@ The scripts only stop programs they started themselves. Everything they install 
 
 - [Review package](docs/00-review-package.md) · [Requirements](docs/01-requirements.md) · [Architecture](docs/02-architecture.md) · [Database](docs/03-database.md)
 - [AI integration contract](docs/04-ai-integration-contract.md) · [Roadmap, tests and risks](docs/05-roadmap-tests-risks.md) · [Decisions](docs/06-decisions.md)
-- [Tool review](docs/07-tool-review.md) · [Login, users and permissions](docs/09-authentication.md) · [Test plan](docs/test-plan.md) · [Installation guide](docs/installation-guide.md)
+- [Tool review](docs/07-tool-review.md) · [Login, users and permissions](docs/09-authentication.md) · [Administration](docs/10-administration.md) · [Test plan](docs/test-plan.md) · [Installation guide](docs/installation-guide.md)
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database Licence.

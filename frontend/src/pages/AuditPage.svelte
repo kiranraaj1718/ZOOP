@@ -51,7 +51,7 @@
 
 <Loadable resource={log} rows={8}>
   {#snippet children({ items, total, limit })}
-    <div class={['space-y-4', log.loading && 'opacity-60']}>
+    <div class="space-y-4">
       <Card><ActivityList {items} {who} /></Card>
       <Pages bind:page {total} {limit} />
     </div>

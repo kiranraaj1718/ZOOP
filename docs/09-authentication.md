@@ -45,18 +45,18 @@ A Super Admin can add roles on the Roles page. No code is needed.
 | View roles and permissions (`roles.read`) | 2 | Yes | Yes | – | – | – |
 | Create and change roles (`roles.manage`) | 2 | Yes | – | – | – | – |
 | View the audit log (`audit.read`) | 2 | Yes | Yes | – | – | – |
-| View system status and city map (`system.read`) | 2 | Yes | Yes | Yes | – | – |
-| Change system settings (`settings.manage`) | 3 | Yes | – | – | – | – |
-| View students (`students.read`) | 2 | Yes | Yes | If granted | – | – |
-| Create and change students (`students.manage`) | 3 | Yes | Yes | If granted | – | – |
-| View driver profiles (`drivers.read`) | 2 | Yes | Yes | If granted | – | – |
-| Manage buses and drivers (`fleet.manage`) | 3 | Yes | Yes | If granted | – | – |
+| View dashboard, schools, settings and system status (`system.read`) | 2 | Yes | Yes | Yes | – | – |
+| Change schools and settings (`settings.manage`) | 3 | Yes | – | – | – | – |
+| View students and locations (`students.read`) | 2 | Yes | Yes | If granted | – | – |
+| Create, change and import students and locations (`students.manage`) | 3 | Yes | Yes | If granted | – | – |
+| View buses, drivers and maintenance (`drivers.read`) | 2 | Yes | Yes | If granted | – | – |
+| Create and change buses, drivers and maintenance (`fleet.manage`) | 3 | Yes | Yes | If granted | – | – |
 | Allocate seats (`allocations.manage`) | 4 | Yes | Yes | If granted | – | – |
 | Approve routes (`routes.approve`) | 4 | Yes | Yes | – | – | – |
 | Create and cancel trips (`trips.manage`) | 5 | Yes | Yes | If granted | – | – |
 | Track all buses (`tracking.view_all`) | 6 | Yes | Yes | If granted | – | – |
 | Run the simulator (`simulator.manage`) | 7 | Yes | Yes | – | – | – |
-| View and export reports (`reports.read`) | 11 | Yes | Yes | If granted | – | – |
+| Export lists and view reports (`reports.read`) | 3 | Yes | Yes | If granted | – | – |
 | Decide deletion requests (`privacy.decide`) | 13 | Yes | Yes | – | – | – |
 | View own children's transport (`own.children`) | 2 | – | – | – | – | Yes |
 | Run own assigned trips (`own.trips`) | 5 | – | – | – | Yes | – |
@@ -213,6 +213,7 @@ The full description with fields is at <http://127.0.0.1:4100/api/v1/docs/> whil
 | POST | `/auth/change-password` | Any logged-in user | Change own password |
 | GET | `/me` | Any logged-in user | Own account and permissions |
 | PATCH | `/me` | Any logged-in user | Change own name or phone number |
+| PATCH | `/me/parent` | `own.children` | Change own second contact and message channels. Never children |
 | GET | `/me/sessions` | Any logged-in user | Own active sessions |
 | DELETE | `/me/sessions/:id` | Any logged-in user | End one of the own sessions |
 | GET | `/me/activity` | Any logged-in user | Own account activity |
@@ -234,11 +235,11 @@ The full description with fields is at <http://127.0.0.1:4100/api/v1/docs/> whil
 | PATCH | `/roles/:key` | `roles.manage` | Change a role |
 | DELETE | `/roles/:key` | `roles.manage` | Delete an unused custom role |
 | GET | `/audit-logs` | `audit.read` | Audit log, newest first |
-| GET | `/students` | `students.read` | Search students |
-| GET | `/students/:id` | Any logged-in user | One student. Parents can open only their own children |
-| GET | `/drivers/:id` | Any logged-in user | One driver profile. Drivers can open only their own |
 | GET | `/city` | Any logged-in user | Configured city |
-| GET | `/demo/map-preview` | `system.read` | Simulated stops and one sample road route (development only) |
+
+The addresses for schools, buses, students and the rest of the transport office are in [10, section 5](10-administration.md#5-addresses-of-the-api).
+
+Requests from other applications are refused: the host name must be this server's, and a browser's `Origin` must be the project's own web page.
 
 Open addresses need the header `X-Requested-With: bell`. The two health checks are open without it.
 

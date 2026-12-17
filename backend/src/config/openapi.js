@@ -2,6 +2,7 @@ import { OpenApiGeneratorV31, OpenAPIRegistry } from '@asteasolutions/zod-to-ope
 import * as schemas from '../validators/schemas.js';
 
 const json = (description, schema) => ({ description, content: { 'application/json': { schema } } });
+const csv = { 'text/csv': { schema: { type: 'string' } } };
 const failure = (description) => json(description, schemas.errorResponse);
 
 /** API description built from the same list and the same rules that run the API. */
@@ -17,7 +18,8 @@ export function createOpenApiDocument(endpoints) {
     503: json('The database is unavailable', schemas.readinessResponse),
   });
 
-  for (const { method, path, access, tag, summary, params, query, body, response, status = 200 } of endpoints) {
+  for (const endpoint of endpoints) {
+    const { method, path, access, also, tag, summary, params, query, body, response, status = 200 } = endpoint;
     const open = access === 'public';
     const rule = { public: 'No login needed. Send the header `X-Requested-With: bell`.', authenticated: 'Any logged-in user.' }[
       access
@@ -27,11 +29,16 @@ export function createOpenApiDocument(endpoints) {
       path: path.replace(/:(\w+)/g, '{$1}'),
       tags: [tag],
       summary,
-      description: rule ?? `Needs the permission \`${access}\`.`,
+      description: rule ?? `Needs the permission \`${access}\`${also ? ` and \`${also}\`` : ''}.`,
       security: open ? [] : [{ accessToken: [] }],
-      request: { params, query, ...(body && { body: { required: true, content: { 'application/json': { schema: body } } } }) },
+      request: {
+        ...{ params, query },
+        ...(body && { body: { required: true, content: { 'application/json': { schema: body } } } }),
+        ...(endpoint.upload && { body: { required: true, content: csv } }),
+      },
       responses: {
-        ...(response ? { [status]: json('Success', response) } : { 204: { description: 'Success' } }),
+        ...(endpoint.download && { 200: { description: 'A CSV file', content: csv } }),
+        ...(response ? { [status]: json('Success', response) } : !endpoint.download && { 204: { description: 'Success' } }),
         ...((body || query || params) && { 400: failure('The information sent is not valid') }),
         401: failure('Not logged in, or the session has ended'),
         ...(access !== 'authenticated' && { 403: failure('Not allowed') }),
@@ -44,7 +51,7 @@ export function createOpenApiDocument(endpoints) {
     openapi: '3.1.0',
     info: {
       title: 'School Transport Platform API',
-      version: '0.2.0',
+      version: '0.3.0',
       description: 'All times are UTC. Coordinates are [longitude, latitude].',
     },
     servers: [{ url: '/api/v1' }],

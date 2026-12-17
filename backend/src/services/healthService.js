@@ -1,9 +1,8 @@
 import { z } from 'zod';
+import { MAX_ROAD_DISTANCE_METERS } from './osrmClient.js';
 
 const CACHE_MS = 2000;
 const CHECK_TIMEOUT_MS = 3000;
-/** A road further away than this means the wrong city's map is loaded. */
-const MAX_ROAD_DISTANCE_METERS = 2000;
 
 const aiHealth = z.object({
   status: z.literal('ok'),

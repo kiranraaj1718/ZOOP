@@ -126,7 +126,14 @@
 
       <div class="grid items-start gap-5 lg:grid-cols-2">
         <Card title="Details">
-          {#snippet action()}{#if manageable}<Button onclick={() => open('edit')}>Edit details</Button>{/if}{/snippet}
+          {#snippet action()}
+            <div class="flex flex-wrap gap-3">
+              {#if user.profile?.type === 'driver' && session.can('drivers.read')}
+                <Button href="#/drivers/{user.profile.id}">Driver record</Button>
+              {/if}
+              {#if manageable}<Button onclick={() => open('edit')}>Edit details</Button>{/if}
+            </div>
+          {/snippet}
           <dl class="grid gap-4 text-sm sm:grid-cols-2 [&_dd]:font-medium [&_dt]:text-muted">
             <div>
               <dt>Phone</dt>

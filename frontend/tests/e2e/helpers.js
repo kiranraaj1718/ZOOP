@@ -8,6 +8,9 @@ const file = new URL('../../../.env.demo', import.meta.url);
 if (!existsSync(file)) throw new Error('There are no simulated accounts yet. Run: npm run seed');
 export const { DEMO_PASSWORD } = parseEnv(readFileSync(file, 'utf8'));
 const { CITY } = loadEnv();
+const { cities } = JSON.parse(readFileSync(new URL('../../../config/cities.json', import.meta.url), 'utf8'));
+export const city = cities[CITY];
+export const unique = (info) => `${info.project.name}-${Date.now().toString(36)}`.toUpperCase();
 
 export const PEOPLE = {
   superAdmin: 'superadmin1@example.com',
@@ -50,8 +53,17 @@ export async function expectGoodLayout(page) {
   expect(await overflow()).toBe(0);
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    // Leaflet's own attribution and zoom controls are not part of this code.
+    // Leaflet's own attribution and zoom controls are not part of this code. Markers lie where the places
+    // are, so some are close together; every place is also in a list.
     .exclude('.leaflet-control-container')
+    .exclude('.leaflet-marker-pane')
     .analyze();
   expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target).join(' | ')}`)).toEqual([]);
+}
+
+/** Forms ask for the school only when the simulated data holds more than one. */
+export async function chooseSchool(page) {
+  await page.getByRole('main').locator('form').first().waitFor();
+  const school = page.getByLabel('School', { exact: true });
+  if (await school.isVisible()) await school.selectOption({ label: city.demoSchool.name });
 }

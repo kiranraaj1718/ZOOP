@@ -8,32 +8,35 @@ test('every service is running', async ({ page }) => {
   await expectGoodLayout(page);
 });
 
-test('the map shows the city, the stops and a route along real roads', async ({ page }) => {
-  await login(page, PEOPLE.admin, { path: '/map' });
-  const map = page.getByRole('region', { name: /^Map of/ });
+test('the map shows the school and the locations as groups that open', async ({ page }) => {
+  await login(page, PEOPLE.admin, { path: '/stops' });
+  const map = page.getByRole('region', { name: 'Map of schools, pickup and drop-off locations' });
   await expect(map).toBeVisible();
-  await expect(page.getByRole('main').getByText('Simulated data')).toBeVisible();
-  await expect(page.getByText(/1\d\d pickup stops/)).toBeVisible();
-  await expect(page.getByText(/Sample route: \d+ stops, [\d.]+ km, about\s+\d+ (min|h)/)).toBeVisible();
-  // Only stops can be clicked; the route and the border cannot.
-  await expect(map.locator('path.leaflet-interactive')).toHaveCount(160);
+  await expect(map.locator('.map-marker-school')).toHaveCount(1);
+  const groups = map.locator('.map-cluster');
+  expect(await groups.count()).toBeGreaterThan(3);
   await expect(map.getByRole('link', { name: 'OpenStreetMap' })).toBeVisible();
+  for (let step = 0; step < 4; step += 1) {
+    await map.getByRole('button', { name: 'Zoom in' }).click();
+    await page.waitForTimeout(400);
+  }
+  expect(await map.locator('.leaflet-marker-pane .map-marker').count()).toBeGreaterThan(1);
   await expectGoodLayout(page);
 });
 
 test('the menu works with the keyboard at every screen size', async ({ page }) => {
   await login(page, PEOPLE.admin);
-  await expectHeading(page, 'Home');
+  await expectHeading(page, 'Dashboard');
   const open = page.getByRole('button', { name: 'Open menu' });
   if (await open.isVisible()) {
     await open.focus();
     await page.keyboard.press('Enter');
   }
-  const link = page.getByRole('link', { name: 'City map' });
+  const link = page.getByRole('link', { name: 'School Management' });
   await link.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { level: 1, name: 'City map' })).toBeVisible();
-  await expect(page).toHaveTitle(/City map/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Schools' })).toBeVisible();
+  await expect(page).toHaveTitle(/Schools/);
 });
 
 test('an unknown address offers a way back', async ({ page }) => {

@@ -1,0 +1,124 @@
+import { toCsv } from '../utils/csv.js';
+import { AppError, notFound } from '../utils/errors.js';
+import * as r from './records.js';
+
+/** Parent accounts as the transport office sees them. Accounts themselves are managed by the user service. */
+export function createParentService({ auth }) {
+  const toParent = (user) => ({
+    id: String(user._id),
+    name: user.name,
+    email: user.email,
+    phone: user.phone ?? null,
+    status: user.status,
+    children: (user.children ?? []).map((child) => ({
+      id: String(child._id),
+      name: child.name,
+      class: child.class,
+      section: child.section,
+    })),
+  });
+
+  async function list(actor, { search, status, children, ...paging }) {
+    const { Role, User, Student, Parent } = actor.models;
+    const roles = await Role.distinct('key', { portal: 'parent' });
+    // Searching for a child finds the parents too.
+    let byChild = [];
+    if (search) {
+      const students = await Student.distinct('_id', r.searchIn(search, ['name', 'studentCode', 'admissionNumber']));
+      byChild = await Parent.distinct('userId', { 'children.studentId': r.ids(students) });
+    }
+    const match = {
+      role: { $in: roles },
+      ...(status && { status }),
+      ...(search && { $or: [...r.searchIn(search, ['name', 'email', 'phone']).$or, { _id: { $in: byChild } }] }),
+      ...(children === false && { _id: { $nin: await Parent.distinct('userId', { 'children.0': r.exists }) } }),
+    };
+    const result = await r.listPage(User, { match, ...paging });
+    const profiles = await Parent.find({ userId: r.ids(result.items.map((user) => user._id)) }).lean();
+    const studentIds = profiles.flatMap((profile) => profile.children.map((child) => child.studentId));
+    const students = new Map(
+      (await Student.find({ _id: r.ids(studentIds) }).lean()).map((student) => [String(student._id), student]),
+    );
+    const childrenOf = new Map(
+      profiles.map((profile) => [
+        String(profile.userId),
+        profile.children.map((child) => students.get(String(child.studentId))).filter(Boolean),
+      ]),
+    );
+    return { ...result, items: result.items.map((user) => toParent({ ...user, children: childrenOf.get(String(user._id)) })) };
+  }
+
+  /** The parent's own contact details and wishes. There is no way to change children here. */
+  async function updateOwn(actor, fields, request) {
+    await r.transact(actor, request, async (session, models) => {
+      const parent = await models.Parent.findOne({ userId: actor.id }).session(session);
+      if (!parent) throw notFound('This account has no parent details.');
+      const changed = r.apply(parent, fields);
+      await parent.save({ session });
+      return {
+        audit: {
+          action: 'profile.updated',
+          target: { type: 'user', id: actor.id, name: actor.name },
+          changes: { fields: changed },
+        },
+      };
+    });
+  }
+
+  /** Chooses all guardians of a student at once. Every account is checked to be an active parent account. */
+  async function setGuardians(actor, studentId, { guardians }, request) {
+    const affected = new Set();
+    await r.transact(actor, request, async (session, models) => {
+      affected.clear();
+      const student = await r.load(models.Student, studentId, 'student', session);
+      const wanted = new Map(guardians.map((guardian) => [guardian.userId, guardian.relationship]));
+      if (wanted.size !== guardians.length) throw new AppError(400, 'DUPLICATE_GUARDIAN', 'A guardian can be linked only once.');
+      const linked = await models.Parent.find({ 'children.studentId': student._id }).session(session);
+      const from = linked.map((parent) => String(parent.userId));
+      const added = [...wanted.keys()].filter((userId) => !from.includes(userId));
+      const roles = await models.Role.distinct('key', { portal: 'parent' }).session(session);
+      const valid = await models.User.countDocuments(
+        { _id: r.ids(added), role: r.ids(roles), status: r.not('inactive') },
+        { session },
+      );
+      if (valid !== added.length) throw new AppError(400, 'NOT_A_PARENT', 'One of the accounts is not an active parent account.');
+
+      const isThisChild = (child) => String(child.studentId) === String(student._id);
+      for (const parent of linked) {
+        const userId = String(parent.userId);
+        const relationship = wanted.get(userId);
+        const child = parent.children.find(isThisChild);
+        if (relationship === child.relationship) continue;
+        if (relationship) child.relationship = relationship;
+        else parent.children = parent.children.filter((item) => !isThisChild(item));
+        await parent.save({ session });
+        affected.add(userId);
+      }
+      for (const userId of added) {
+        const child = { studentId: student._id, relationship: wanted.get(userId) };
+        await models.Parent.updateOne({ userId }, { $push: { children: child }, $inc: { __v: 1 } }, { session, upsert: true });
+        affected.add(userId);
+      }
+      const target = { type: 'student', id: student._id, name: student.name };
+      return { audit: { action: 'student.guardians_changed', target, changes: { guardians: { from, to: [...wanted.keys()] } } } };
+    });
+    // Open real-time connections are checked again with the new rights.
+    for (const userId of affected) auth.announce({ userId });
+  }
+
+  const exportCsv = async (actor, query) => ({
+    fileName: 'parents.csv',
+    text: toCsv(
+      [
+        ['Name', (parent) => parent.name],
+        ['Email', (parent) => parent.email],
+        ['Phone', (parent) => parent.phone],
+        ['Account', (parent) => parent.status],
+        ['Children', (parent) => parent.children.map((child) => `${child.name} (${child.class} ${child.section})`).join('; ')],
+      ],
+      (await list(actor, { ...query, all: true })).items,
+    ),
+  });
+
+  return { list, updateOwn, setGuardians, exportCsv };
+}

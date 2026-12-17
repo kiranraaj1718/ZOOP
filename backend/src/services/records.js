@@ -1,0 +1,115 @@
+import mongoose from 'mongoose';
+import { AppError, notFound } from '../utils/errors.js';
+import { recordAudit } from './auditService.js';
+
+const { trusted, Types } = mongoose;
+const EXPORT_LIMIT = 10_000;
+
+export const toId = (value) => new Types.ObjectId(String(value));
+export const ids = (values) => trusted({ $in: values });
+/** Text typed by a user, as a search pattern in which no character has a special meaning. */
+export const contains = (text) => trusted({ $regex: RegExp.escape(text), $options: 'i' });
+export const searchIn = (text, fields) => (text ? { $or: fields.map((field) => ({ [field]: contains(text) })) } : {});
+
+export const day = (date) => date?.toISOString().slice(0, 10) ?? null;
+/** Calendar days are stored as midnight UTC, so they never shift with the time zone. */
+export const toDate = (text) => (text ? new Date(`${text}T00:00:00Z`) : null);
+export const today = (timeZone) => new Date().toLocaleDateString('sv-SE', { timeZone });
+export const addDays = (text, days) => day(new Date(Date.parse(text) + days * 86_400_000));
+
+/**
+ * One page of a list. "join" adds data of other collections before filtering and sorting. The database does
+ * all of it, so only one page travels. Numbers inside text sort as numbers: class 9 comes before class 10.
+ */
+export async function listPage(Model, { match = {}, join = [], matchJoined, sort, page, limit, all = false }) {
+  const descending = sort.startsWith('-');
+  const field = descending ? sort.slice(1) : sort;
+  const paging = all ? [{ $limit: EXPORT_LIMIT }] : [{ $skip: (page - 1) * limit }, { $limit: limit }];
+  const [result] = await Model.aggregate([
+    { $match: match },
+    ...join,
+    ...(matchJoined ? [{ $match: matchJoined }] : []),
+    { $sort: { [field]: descending ? -1 : 1, _id: 1 } },
+    { $facet: { items: paging, total: [{ $count: 'count' }] } },
+  ]).collation({ locale: 'en', numericOrdering: true, strength: 2 });
+  return { items: result.items, total: result.total[0]?.count ?? 0, page, limit };
+}
+
+/** Limits a list to one school, if one was chosen. */
+export const ofSchool = (schoolId) => (schoolId ? { schoolId: toId(schoolId) } : {});
+
+/** Adds one related record as "as", or leaves it out. */
+export const lookup = (from, localField, as, foreignField = '_id') => [
+  { $lookup: { from, localField, foreignField, as } },
+  { $unwind: { path: `$${as}`, preserveNullAndEmptyArrays: true } },
+];
+
+export async function load(Model, id, name, session = null) {
+  const record = await Model.findById(id).session(session);
+  if (!record) throw notFound(`This ${name} was not found.`);
+  return record;
+}
+
+/** The form was opened with an older version of the record: saving it would undo somebody else's change. */
+export function assertVersion(record, version) {
+  if (version !== record.__v)
+    throw new AppError(409, 'CONFLICT', 'Someone else changed this in the meantime. Reload the page and try again.');
+}
+
+/** Sets fields and returns the names of those that really changed. */
+export function apply(record, fields) {
+  record.set(fields);
+  return Object.keys(fields).filter((field) => record.isModified(field));
+}
+
+/** Runs a change and its audit entries as one transaction. "work" returns { audit, result }. */
+export async function transact(actor, request, work) {
+  let outcome;
+  await actor.environment.transaction(async (session) => {
+    outcome = await work(session, actor.models);
+    for (const entry of [outcome.audit].flat().filter(Boolean))
+      await recordAudit(actor.models, request, { actor, ...entry }, session);
+  });
+  return outcome.result;
+}
+
+/** The next free codes of a series, such as STU-00001. */
+export async function nextCodes(models, prefix, Model, field, amount, session) {
+  const codes = [];
+  while (codes.length < amount) {
+    const missing = amount - codes.length;
+    const counter = await models.Setting.findOneAndUpdate(
+      { key: `counter.${prefix}` },
+      { $inc: { value: missing } },
+      { upsert: true, returnDocument: 'after', session },
+    ).lean();
+    const found = Array.from(
+      { length: missing },
+      (_, index) => `${prefix}-${String(counter.value - missing + index + 1).padStart(5, '0')}`,
+    );
+    const taken = new Set(await Model.distinct(field, { [field]: ids(found) }).session(session));
+    codes.push(...found.filter((code) => !taken.has(code)));
+  }
+  return codes;
+}
+
+/** There is usually one school. Then nobody has to choose it. */
+export async function resolveSchool(models, schoolId, session = null) {
+  if (schoolId) {
+    const school = await models.School.findOne({ _id: schoolId, status: 'active' }).session(session).lean();
+    if (!school) throw new AppError(400, 'UNKNOWN_SCHOOL', 'This school does not exist or is not active.');
+    return school;
+  }
+  const schools = await models.School.find({ status: 'active' }).limit(2).session(session).lean();
+  if (schools.length === 0) throw new AppError(409, 'NO_SCHOOL', 'Please register the school first.');
+  if (schools.length > 1) throw new AppError(400, 'SCHOOL_REQUIRED', 'Please choose a school.');
+  return schools[0];
+}
+
+export const toPoint = ([longitude, latitude]) => ({ type: 'Point', coordinates: [longitude, latitude] });
+export const not = (value) => trusted({ $ne: value });
+export const trustedNotNull = trusted({ $ne: null });
+export const notIn = (values) => trusted({ $nin: values });
+export const atMost = (value) => trusted({ $lte: value });
+export const atLeast = (value) => trusted({ $gte: value });
+export const exists = trusted({ $exists: true });

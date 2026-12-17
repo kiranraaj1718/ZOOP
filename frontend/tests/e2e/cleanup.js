@@ -1,12 +1,23 @@
 import { loadEnv } from '../../../scripts/lib/env.mjs';
 import { openAccounts } from '../../../scripts/lib/accounts.mjs';
 
-/** Removes only the accounts and roles that the browser tests created in the simulated data. */
+/** Removes only what the browser tests created in the simulated data. All of it has "E2E" in its name. */
 export default async function cleanup() {
   const { database, close } = await openAccounts(loadEnv());
-  const { User, Parent, Driver, Staff, Session, Role } = database.environments.simulation.models;
+  const { User, Parent, Driver, Staff, Session, Role, Bus, Maintenance, Stop, Student, Import } =
+    database.environments.simulation.models;
   const ids = (await User.collection.find({ email: /^e2e-/ }).toArray()).map((user) => user._id);
   await User.collection.deleteMany({ _id: { $in: ids } });
+  const buses = await Bus.collection.distinct('_id', { code: /^E2E-/ });
+  await Maintenance.collection.deleteMany({ busId: { $in: buses } });
+  await Bus.collection.deleteMany({ _id: { $in: buses } });
+  const students = await Student.collection.distinct('_id', { admissionNumber: /^E2E-/ });
+  await Parent.collection.updateMany({}, { $pull: { children: { studentId: { $in: students } } } });
+  await Student.collection.deleteMany({ _id: { $in: students } });
+  await Stop.collection.deleteMany({ name: /^E2E / });
+  // Only the browser tests import files into the simulated data as this person.
+  const importer = await User.collection.findOne({ email: 'admin2@example.com' });
+  await Import.collection.deleteMany({ createdBy: importer?._id });
   for (const model of [Parent, Driver, Staff, Session]) await model.collection.deleteMany({ userId: { $in: ids } });
   await Role.collection.deleteMany({ key: /^e2e_/ });
   await close();

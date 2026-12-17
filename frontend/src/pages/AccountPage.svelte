@@ -7,6 +7,7 @@
   import NewPassword from '../components/NewPassword.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeading from '../components/PageHeading.svelte';
+  import ParentPreferences from '../components/ParentPreferences.svelte';
   import Pages from '../components/Pages.svelte';
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
@@ -70,6 +71,8 @@
       <p class="text-sm text-muted">Your email address and role can be changed by an administrator.</p>
     </form>
   </Card>
+
+  {#if user.profile?.type === 'parent'}<ParentPreferences />{/if}
 
   <Card title="Change password">
     <form class="space-y-4" onsubmit={submit(savePassword)}>

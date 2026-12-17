@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@lucide/svelte": "1.93.0",
+    "chart.js": "4.6.3",
     "leaflet": "1.9.4",
+    "leaflet.markercluster": "2.0.0",
     "svelte": "5.61.1",
     "svelte-spa-router": "5.1.1"
   },

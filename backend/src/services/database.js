@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { createModels } from '../models/index.js';
-import { prepareDatabase } from '../models/prepare.js';
+import { missingParts, prepareDatabase } from '../models/prepare.js';
 
 // Query filters built from user input cannot contain MongoDB operators such as $gt or $where.
 mongoose.set('sanitizeFilter', true);
@@ -24,6 +24,7 @@ export function createDatabase(config, logger) {
     live: { name: 'live', models: createModels(live), transaction },
     simulation: { name: 'simulation', models: createModels(simulation), transaction },
   };
+  const used = config.SIMULATION_ENABLED ? Object.values(environments) : [environments.live];
   let prepared = false;
   let closing = false;
   let retryTimer;
@@ -41,7 +42,14 @@ export function createDatabase(config, logger) {
         autoIndex: false,
         autoCreate: false,
       });
-      for (const environment of Object.values(environments)) await prepareDatabase(environment.models);
+      for (const { name, models } of used) {
+        // A production database is never changed automatically. Somebody prepares it on purpose.
+        if (!config.isProduction) await prepareDatabase(models);
+        else {
+          const missing = await missingParts(models);
+          if (missing.length > 0) throw new Error(`the ${name} database is not prepared: ${missing.slice(0, 5).join(', ')}`);
+        }
+      }
       prepared = true;
     } catch (error) {
       if (closing) return;

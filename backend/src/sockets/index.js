@@ -1,4 +1,5 @@
 import { Server } from 'socket.io';
+import { ownClient } from '../middleware/access.js';
 
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
@@ -7,7 +8,9 @@ const LONGEST_TIMER_MS = 2 ** 31 - 1;
  * session ends. The client then connects again with a new token, which repeats every check.
  */
 export function createSocketServer(httpServer, { config, auth }) {
+  const isOwn = ownClient(config);
   const io = new Server(httpServer, {
+    allowRequest: (req, done) => done(null, isOwn(req)),
     cors: { origin: config.CORS_ORIGINS, credentials: true },
     serveClient: false,
     maxHttpBufferSize: 100_000,

@@ -58,7 +58,7 @@
     {#if total === 0}
       <Message title="No users found" text="Try another name or remove a filter." />
     {:else}
-      <div class={['space-y-4', users.loading && 'opacity-60']}>
+      <div class="space-y-4">
         <ul class="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
           {#each items as user (user.id)}
             <li>

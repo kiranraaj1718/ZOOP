@@ -25,7 +25,7 @@ The CI workflow has been updated but has never run, because nothing is pushed. F
 |---|---|
 | Unsigned Redis program | **Switched off and not started.** Source, version and checksum are in the [tool review](07-tool-review.md#redis-review). Your virus scan of `.tools\redis` is still needed |
 | AI service sometimes closed at start | 20 further starts without a failure. What closed it in Phase 1 was never proven ([details](08-startup-investigation.md)) |
-| Independence from your other programs | Your other project uses ports 4000 and 5173, so this one now uses 4100 and 5273. Both ran side by side. While this project still used port 4000, it received one login request from your other project on 16 December. It answered "not found" and stored nothing from it except the address and time |
+| Independence from your other programs | Your other project uses ports 4000 and 5173, so this one now uses 4100 and 5273. Both ran side by side. While this project still used port 4000, it received three login requests from your other project on 16 December (18:01:29, 18:01:51 and 18:02:13 UTC). It answered "not found" each time and stored nothing except the address and time. *Corrected in Phase 3: this report first said one request. Since Phase 3 the backend also refuses requests that come from other applications* |
 | Baseline commit | `e84e594` |
 
 ## 3. Completed features

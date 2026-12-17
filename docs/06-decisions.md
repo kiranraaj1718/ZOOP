@@ -1,6 +1,6 @@
 # 06 Decisions
 
-**Updated:** 17 December 2026, Phase 2
+**Updated:** 17 December 2026, Phase 3
 
 ## 1. The nine mentor decisions
 
@@ -18,7 +18,7 @@
 | M8 | How many schools? | One. Records keep a school reference, so more can be added | Technical default | – | Phase 3 |
 | M9 | Which optional features are included? | Web Push and email: yes. QR attendance and Docker: only if time allows | **Approval needed.** Affects scope | Mentor | Phase 12 |
 
-None of the open decisions blocks Phase 3. M8 (one school) is the default that Phase 3 will use. M4 and M7 become more important now that parent accounts and audit logs exist.
+None of the open decisions blocks Phase 4. M8: Phase 3 works with one school or several, without separate tenants.
 
 ## 2. Principles approved on 16 December 2026
 
@@ -63,3 +63,25 @@ These were made without asking, because the project needed an answer. All can be
 | Collections, indexes and the five standard roles are created when the backend starts | Only missing things are added, in the project's own database. Existing records are not changed, except that Super Admin always receives every permission |
 | Ports 4100 and 5273 | Another project on this computer uses 4000 and 5173 |
 | Redis is optional and off | It must not run before its virus scan |
+
+Approved on 17 December with the start of Phase 3: the session times, the limits of Transport Admins, separate staff and parent accounts, automatic preparation of the development and simulation databases only, and the ports.
+
+## 6. Decisions made during Phase 3
+
+These were made without asking. All can be changed.
+
+| Decision | Reason |
+|---|---|
+| A production server never prepares its database. It refuses to work and says what is missing until somebody runs `npm run prepare-database -- --apply` | Follows the approval of Phase 3 |
+| No new permissions. Schools and settings can be changed by Super Admins only; Transport Admins can see them | Follows the approved permission table, and existing roles stay as they are |
+| "Assigned" is an available bus with a driver, not a separate stored status | The two can never contradict each other |
+| A bus under maintenance follows its maintenance record. It cannot be set by hand | Same reason |
+| A driver always has a login account, and is deactivated through that account | One switch ends the login and frees the bus together |
+| People with the duty "buses and drivers" may correct a driver's name and phone number, but not the email address or account | Otherwise every phone number would need a Transport Admin |
+| Linking a child to a guardian needs the right to manage accounts, also in an import | A link gives a person access to a child's data |
+| An import only adds students. It never changes existing ones | "Never silently overwrite" |
+| Import files link only parent accounts that exist already | New accounts need a one-time link for each person, which a file cannot hand over safely |
+| Coordinates in an import choose the closest existing location within 500 m in a straight line | Prevents hundreds of nearly equal locations |
+| Every export of a list is written to the audit log | A list can contain personal data |
+| Warning times: licences 60 days, other documents 30, maintenance 7. Locations closer than 100 m count as possible duplicates | Can be changed under Settings |
+| Pages are downloaded when they are opened | Parents do not wait for the maps and charts of the office |

@@ -244,10 +244,10 @@ Base path `/api/v1`. The full definition will be generated from the validation r
 
 | Area | Main endpoints |
 |---|---|
-| Setup | `GET /city`, and `GET /demo/map-preview` until Phase 3 |
+| Setup | `GET /city`, `GET /dashboard`, `/settings` |
 | Auth | `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/set-password`, `/auth/change-password` |
-| People | `/users`, `/drivers`, `/students`, `/parents`, `POST /students/import` |
-| Fleet | `/buses`, `/buses/:id/maintenance` |
+| People | `/users`, `/drivers`, `/students`, `/parents`, `/student-imports` |
+| Fleet | `/buses`, `/maintenance` |
 | Places | `/schools`, `/stops` |
 | Allocation | `POST /allocations/auto`, `POST /allocations`, `POST /allocations/:id/move`, `GET /allocations/waiting` |
 | Routes | `/routes`, `/routes/:id/versions` |
@@ -258,7 +258,7 @@ Base path `/api/v1`. The full definition will be generated from the validation r
 | Notifications | `/notifications`, `POST /notifications/:id/read`, `/notifications/preferences` |
 | Simulator | `POST /simulations`, `POST /simulations/:id/{pause,resume,stop}`, `POST /simulations/datasets` |
 | Reports and AI | `GET /reports/:type`, `/ai/models`, `POST /ai/models/train`, `POST /ai/models/:id/activate` |
-| Operations | `GET /health`, `GET /health/ready`, `/audit-logs`, `/settings` |
+| Operations | `GET /health`, `GET /health/ready`, `/audit-logs` |
 
 ### Socket.IO events
 
@@ -284,4 +284,5 @@ In live simulation, buses send GPS through the same API as a phone, so demonstra
 | OSRM down | Saved route shapes and distances still serve trips. New optimisation is paused |
 | MongoDB down | Requests fail clearly. Driver phones keep queuing GPS points and send them later |
 | Phone offline | Points are queued on the phone and sent in order on reconnection |
-| Backend restart | Outbox and trip state continue from MongoDB |
+| Backend restart | Outbox and trip state continue from MongoDB. A student import that was running can be continued |
+| Wrong city's road map loaded | No road distance is given, instead of a wrong one |

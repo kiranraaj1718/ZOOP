@@ -8,6 +8,19 @@ const OUTAGE =
 const isDatabaseOutage = (error) =>
   OUTAGE.test(error?.name ?? '') || /before initial connection|bufferCommands = false/.test(error?.message ?? '');
 
+const LABELS = {
+  email: 'email address',
+  licenceNumber: 'licence number',
+  employeeCode: 'employee code',
+  registrationNumber: 'registration number',
+  admissionNumber: 'admission number',
+  studentCode: 'student ID',
+  driverId: 'driver',
+  code: 'ID',
+  name: 'name',
+  key: 'key',
+};
+
 function toAppError(error) {
   if (error instanceof AppError) return error;
   if (error instanceof ZodError) {
@@ -16,9 +29,9 @@ function toAppError(error) {
     });
   }
   if (error?.code === 11000) {
-    const field = Object.keys(error.keyPattern ?? {})[0];
-    const what =
-      { email: 'email address', licenceNumber: 'licence number', employeeCode: 'employee code' }[field] ?? field ?? 'value';
+    // The last field of a combined index is the one a person typed.
+    const field = Object.keys(error.keyPattern ?? {}).at(-1);
+    const what = LABELS[field] ?? 'value';
     return new AppError(409, 'ALREADY_EXISTS', `This ${what} is already in use.`, {
       details: [{ field: field ?? '', message: 'is already in use' }],
     });

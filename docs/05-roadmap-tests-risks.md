@@ -2,7 +2,7 @@
 
 ## 1. Roadmap
 
-**Progress:** Phase 1 complete. Phase 2 not started.
+**Progress:** Phases 1 to 3 complete. Phase 4 not started.
 
 All 15 phases from the specification are kept. Items in *italics* were moved earlier because a later phase depends on them. Size is relative effort.
 
@@ -21,7 +21,7 @@ All 15 phases from the specification are kept. Items in *italics* were moved ear
 | 11 Reports | Attendance reports, 16 reports, filters, CSV, printing | Totals match known data | M |
 | 12 PWA | Install, offline shell, push, email, accessibility | Passes offline and accessibility checks | M |
 | 13 Privacy | Deletion, retention, security hardening, backup and restore | Deletion is verified and one restore completed | M |
-| 14 Testing | Full regression, load test, failure test | Every acceptance criterion has a recorded result | M |
+| 14 Testing | Full regression, load test *including simultaneous logins with the real password setting*, failure test | Every acceptance criterion has a recorded result | M |
 | 15 Handover | Documents, demonstration script, deployment guide | A new person can install and run it from the guide | M |
 
 Each phase ends with passing tests, updated documents and a short review. Critical defects are fixed before the next phase starts.
@@ -88,7 +88,8 @@ The specification asks for no unnecessary dependencies. These are the only addit
 | zod, zod-to-openapi | One set of rules validates requests and produces the Swagger documents |
 | express-rate-limit, cors | Required by §20; not part of Express |
 | pino | Structured logs that can hide sensitive fields (§23) |
-| csv-parse | Safe reading of CSV files with quotes and line breaks (§5.1) |
+| papaparse | Safe reading of CSV files with quotes and line breaks (§5.1). Replaces csv-parse, as named in the Phase 3 approval |
+| chart.js, leaflet.markercluster | Charts on the dashboard, and groups of nearby map markers (Phase 3) |
 | svelte-spa-router | Page navigation. Svelte with Vite does not include a router |
 | idb | Small wrapper that makes the offline GPS queue safer to write (§8) |
 | vite-plugin-pwa | Builds the service worker and its file list (§22) |

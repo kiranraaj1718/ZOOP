@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { missingParts, prepareDatabase } from '../../src/models/prepare.js';
 import { createDatabase } from '../../src/services/database.js';
 import { captureLogs } from '../helpers/app.js';
 import { integrationConfig } from '../helpers/config.js';
@@ -56,6 +57,28 @@ describe('MongoDB', () => {
     const User = database.live.model('FilterProbe', new mongoose.Schema({ email: String }));
     await User.create({ email: 'a@example.com' });
     await expect(User.findOne({ email: JSON.parse('{"$ne":null}') })).rejects.toThrow(/Cast to string failed/);
+  });
+
+  it('never changes a production database on its own, and says what is missing', async () => {
+    await database.live.dropDatabase();
+    const { logger, lines } = captureLogs();
+    const production = createDatabase({ ...integrationConfig(), isProduction: true, SIMULATION_ENABLED: false }, logger);
+    await production.connect();
+    await expect(production.check()).rejects.toThrow();
+    expect(await database.live.db.listCollections().toArray()).toEqual([]);
+    expect(lines.find((line) => line.reason)?.reason).toContain('the live database is not prepared: roles');
+    await production.close();
+  });
+
+  it('starts in production once somebody has prepared the database', async () => {
+    const config = { ...integrationConfig(), isProduction: true, SIMULATION_ENABLED: false };
+    const { models } = database.environments.live;
+    await prepareDatabase(models);
+    expect(await missingParts(models)).toEqual([]);
+    const production = createDatabase(config, captureLogs().logger);
+    await production.connect();
+    expect((await production.check()).transactions).toBe(true);
+    await production.close();
   });
 
   it('keeps simulated data in a different database', () => {

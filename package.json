@@ -1,6 +1,6 @@
 {
   "name": "school-transport-platform",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "School transport operations, route optimisation and live ETA platform",
@@ -19,6 +19,7 @@
     "status": "node scripts/services.mjs status",
     "demo-data": "node scripts/generate-demo-data.mjs",
     "seed": "node scripts/seed-demo.mjs",
+    "prepare-database": "node scripts/prepare-database.mjs",
     "create-admin": "node scripts/create-admin.mjs",
     "test": "npm run test:scripts && npm run test:backend && npm run test:frontend && npm run test:ai",
     "test:scripts": "node --test \"scripts/tests/*.test.mjs\"",

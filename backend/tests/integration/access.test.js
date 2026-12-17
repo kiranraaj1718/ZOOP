@@ -33,12 +33,12 @@ describe('every address and every role', () => {
 
   const matrix = closed
     .filter((endpoint) => endpoint.access !== 'authenticated')
-    .flatMap(({ method, path, access }) => ROLES.map((role) => [role, method, path, access]));
-  it.each(matrix)('%s: %s %s (%s)', async (role, method, path, access) => {
-    const allowed = SYSTEM_ROLES.find((item) => item.key === role).permissions.includes(access);
+    .flatMap(({ method, path, access, also }) => ROLES.map((role) => [role, method, path, [access, also].filter(Boolean)]));
+  it.each(matrix)('%s: %s %s (%j)', async (role, method, path, access) => {
+    const own = SYSTEM_ROLES.find((item) => item.key === role).permissions;
     const response = await browsers[role].send(method, url(path), method === 'get' ? undefined : {});
     expect(response.status).toBeLessThan(500);
-    if (allowed) expect([401, 403]).not.toContain(response.status);
+    if (access.every((permission) => own.includes(permission))) expect([401, 403]).not.toContain(response.status);
     else expect([response.status, code(response)]).toEqual([403, 'FORBIDDEN']);
   });
 
@@ -65,7 +65,11 @@ describe('single records', () => {
   it('a parent sees all own children and no other child', async () => {
     const browser = await system.loginAs(ids.parent);
     expect((await browser.send('get', '/me')).body.profile.children.map((child) => child.name)).toEqual(['Anu', 'Bala']);
-    expect((await browser.send('get', `/students/${ids.bala}`)).body).toMatchObject({ name: 'Bala', parents: null });
+    expect((await browser.send('get', `/students/${ids.bala}`)).body).toMatchObject({
+      name: 'Bala',
+      guardians: null,
+      notes: null,
+    });
     const refused = await browser.send('get', `/students/${ids.chitra}`);
     const missing = await browser.send('get', `/students/${'f'.repeat(24)}`);
     expect([refused.status, refused.body.error.message]).toEqual([404, missing.body.error.message]);
@@ -83,8 +87,13 @@ describe('single records', () => {
 
   it('a driver sees only their own profile, and no students', async () => {
     const browser = await system.loginAs(ids.driver);
-    expect((await browser.send('get', `/drivers/${ids.driver.id}`)).body.licenceNumber).toMatch(/^TEST-/);
-    expect((await browser.send('get', `/drivers/${ids.otherDriver.id}`)).status).toBe(404);
+    const idOf = async (user) => String((await system.models.Driver.findOne({ userId: user.id }))._id);
+    const own = (await browser.send('get', '/me')).body.profile;
+    expect(own.id).toBe(await idOf(ids.driver));
+    expect((await browser.send('get', `/drivers/${own.id}`)).body.licenceNumber).toMatch(/^TEST-/);
+    expect((await browser.send('get', `/drivers/${await idOf(ids.otherDriver)}`)).status).toBe(404);
+    for (const change of [{ availability: 'unavailable' }, { employment: 'contract' }])
+      expect((await browser.send('patch', `/drivers/${own.id}`, { version: 0, ...change })).status).toBe(403);
     expect((await browser.send('get', `/students/${ids.anu}`)).status).toBe(404);
   });
 

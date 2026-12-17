@@ -1,9 +1,10 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import { createOpenApiDocument } from '../config/openapi.js';
 import { createHealthController } from '../controllers/healthController.js';
 import { guards } from '../middleware/access.js';
 import { apiRateLimit } from '../middleware/rateLimit.js';
+import { MAX_FILE_BYTES } from '../services/importFile.js';
 import { createEndpoints } from './endpoints.js';
 
 /** Turns one entry of the endpoint list into a request handler: check the input, do the work, filter the answer. */
@@ -12,14 +13,20 @@ const handle = (endpoint) => async (req, res) => {
     actor: req.actor,
     params: endpoint.params?.parse(req.params),
     query: endpoint.query?.parse(req.query),
-    body: endpoint.body?.parse(req.body ?? {}),
+    body: endpoint.upload ? req.body : endpoint.body?.parse(req.body ?? {}),
     req,
     res,
   });
-  if (!endpoint.response) res.status(204).end();
+  if (endpoint.download) {
+    const fileName = String(data.fileName).replace(/["\\\r\n]/g, '');
+    res.set('Content-Disposition', `attachment; filename="${fileName}"`).type('text/csv').send(data.text);
+  } else if (!endpoint.response) res.status(204).end();
   // Only described fields are sent, so a secret cannot leave by accident.
   else res.status(endpoint.status ?? 200).json(endpoint.response.parse(data));
 };
+
+/** A file is read only after the access checks, and as plain bytes. */
+const readFile = express.raw({ type: 'text/csv', limit: MAX_FILE_BYTES });
 
 /** All routes under /api/v1. */
 export function createApiRouter({ config, healthService, rateLimitOptions, ...services }) {
@@ -37,7 +44,8 @@ export function createApiRouter({ config, healthService, rateLimitOptions, ...se
   router.use(apiRateLimit({ limit: config.RATE_LIMIT_PER_MINUTE, ...rateLimitOptions }));
   const endpoints = createEndpoints({ config, ...services });
   for (const endpoint of endpoints) {
-    router[endpoint.method](endpoint.path, ...guards(endpoint.access, { auth: services.auth, config }), handle(endpoint));
+    const checks = guards(endpoint, { auth: services.auth, config });
+    router[endpoint.method](endpoint.path, ...checks, ...(endpoint.upload ? [readFile] : []), handle(endpoint));
   }
 
   if (!config.isProduction) {

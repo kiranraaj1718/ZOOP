@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import mongoose from 'mongoose';
+import { readJson } from './lib/paths.mjs';
 
 /** The same name always gives the same ID, so a second run finds the records of the first one. */
 const idFor = (name) => createHash('sha256').update(`demo:${name}`).digest('hex').slice(0, 24);
@@ -22,10 +24,32 @@ const STAFF_NAMES = ['Asha N', 'Bhuvan R', 'Charan K', 'Diya S', 'Ezhil M', 'Far
 /** Most accounts are active. Every 40th is switched off and every 60th has not been activated yet. */
 const statusOf = (number) => (number % 40 === 0 ? 'inactive' : number % 60 === 0 ? 'invited' : 'active');
 
+/** Fields that existed before Phase 3. They may have been edited, so they are left alone. */
+const OLDER_FIELDS = [
+  ...['createdAt', 'updatedAt', '__v', 'userId'],
+  ...['studentCode', 'name', 'class', 'section', 'status', 'licenceNumber', 'licenceExpiry'],
+];
+
+const day = (date) => date.toISOString().slice(0, 10);
+const addDays = (date, days) => new Date(date.getTime() + days * 86_400_000);
+const point = (location) => ({ type: 'Point', coordinates: location });
+const dateAt = (text) => new Date(`${text}T00:00:00Z`);
+
 /** Builds all records. "data" holds the generated files of one city. */
 export function buildRecords(cityKey, data, now = new Date()) {
   const prefix = cityKey.toUpperCase().slice(0, 3);
-  const records = { User: [], Student: [], Parent: [], Driver: [], Staff: [] };
+  const city = readJson('config', 'cities.json').cities[cityKey];
+  const records = {
+    User: [],
+    Student: [],
+    Parent: [],
+    Driver: [],
+    Staff: [],
+    School: [],
+    Stop: [],
+    Bus: [],
+    Maintenance: [],
+  };
   const addUser = (key, user) => {
     const _id = idFor(key);
     records.User.push({ _id, phone: null, grants: [], ...user });
@@ -46,37 +70,177 @@ export function buildRecords(cityKey, data, now = new Date()) {
       });
     });
 
+  // The school and everything that belongs to transport.
+  const students = data.students ?? [];
+  const stops = data.stops ?? [];
+  const distinct = (field) => [...new Set(students.map((student) => student[field]))];
+  const schoolId = idFor(`${cityKey}:school`);
+  records.School.push({
+    ...{
+      _id: schoolId,
+      code: `${prefix}-DEMO`,
+      name: city.demoSchool.name,
+      address: `1 School Road, ${city.name}`,
+      city: cityKey,
+    },
+    ...{ phone: '+91 00000 00000', email: `office@${cityKey}.example.com`, timeZone: city.timeZone },
+    location: point(city.demoSchool.location),
+    ...{ openingTime: '08:30', closingTime: '15:30', morningArrival: '08:15', eveningDeparture: '15:45' },
+    operatingDays: [1, 2, 3, 4, 5],
+    holidays: [
+      { date: dateAt('2027-01-15'), name: 'Pongal' },
+      { date: dateAt('2027-01-26'), name: 'Republic Day' },
+      { date: dateAt('2027-08-15'), name: 'Independence Day' },
+    ],
+    classes: distinct('class').sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    sections: distinct('section').sort(),
+    status: 'active',
+  });
+
+  // Codes start with the city, because both cities can be in the same simulated database.
+  const stopOf = new Map();
+  const addStop = (code, fields) => {
+    const stop = {
+      ...{ _id: idFor(`${cityKey}:${code}`), code: `${prefix}-${code}`, address: '', city: cityKey, schoolId },
+      ...{ morning: true, evening: true, geofenceRadius: 100, status: 'active', notes: '', guard: 0 },
+      ...fields,
+    };
+    records.Stop.push(stop);
+    stopOf.set(code, stop);
+  };
+  stops.forEach(({ code, name, location }, index) => {
+    // A few places are used in one direction only.
+    const direction = { 20: { evening: false }, 60: { evening: false }, 40: { morning: false }, 80: { morning: false } }[index];
+    addStop(code, { name, location: point(location), ...direction });
+  });
+  stops.slice(0, 2).forEach(({ name, location: [longitude, latitude] }, index) =>
+    addStop(`STOP-OLD-${index + 1}`, {
+      ...{ name: `${name} (old place)`, location: point([longitude + 0.0015, latitude + 0.0015]), status: 'inactive' },
+      notes: 'Replaced by a safer place nearby',
+    }),
+  );
+
   const studentId = (code) => idFor(`${cityKey}:${code}`);
-  for (const { code, name, class: className, section } of data.students)
+  const HELP = ['Needs help with the steps', 'Uses a folding wheelchair', 'Please seat near the front'];
+  students.forEach(({ code, name, class: className, section, ...services }, index) => {
+    // Most students travel. Some do not, and for some the stop is still unknown.
+    const service = (direction) => {
+      const stop = stopOf.get(services[direction]?.stopCode);
+      const enabled = Boolean(services[direction]?.enabled && stop?.[direction]) && index % 25 !== 7;
+      return { enabled, stopId: enabled && index % 40 !== 3 ? stop._id : null };
+    };
     records.Student.push({
-      _id: studentId(code),
-      studentCode: `${prefix}-${code}`,
-      name,
-      class: className,
-      section,
-      status: 'active',
+      ...{ _id: studentId(code), studentCode: `${prefix}-${code}`, admissionNumber: `${prefix}-${code.replace('STU', 'ADM')}` },
+      ...{ name, class: className, section, schoolId, morning: service('morning'), evening: service('evening') },
+      ...{ assistance: index % 90 === 11 ? HELP[Math.floor(index / 90) % HELP.length] : '', notes: '' },
+      status: index % 50 === 49 ? 'inactive' : 'active',
     });
+  });
 
   const addPeople = (role, people, profile) =>
     people.forEach((person, index) => {
       const number = index + 1;
       const key = `${cityKey}:${person.code}`;
       const email = `${role}${number}@${cityKey}.example.com`;
-      const userId = addUser(key, { email, name: person.name, phone: person.phone, role, status: statusOf(number) });
-      profile({ _id: idFor(`${key}:profile`), userId }, person);
+      const status = person.status ?? statusOf(number);
+      const userId = addUser(key, { email, name: person.name, phone: person.phone, role, status });
+      profile({ _id: idFor(`${key}:profile`), userId }, person, index);
     });
-  addPeople('parent', data.parents, (base, { studentCodes }) => {
+  addPeople('parent', data.parents ?? [], (base, { studentCodes }, index) => {
     records.Parent.push({
       ...base,
       children: studentCodes.map((code) => ({ studentId: studentId(code), relationship: 'guardian' })),
+      secondaryContact: index % 4 === 0 ? { name: `Relative ${index + 1}`, phone: '+91 00000 00000' } : { name: '', phone: '' },
+      notifyBy: index % 3 === 0 ? ['app', 'email'] : ['app'],
     });
   });
-  addPeople('driver', data.drivers, (base, { licenceNumber, licenceExpiry }) => {
-    records.Driver.push({ ...base, licenceNumber: `${prefix}-${licenceNumber}`, licenceExpiry: new Date(licenceExpiry) });
+
+  // Four more drivers show what can be wrong with one. The others are ready to drive.
+  const inDays = (days) => day(addDays(now, days));
+  const SPECIAL_DRIVERS = [
+    { name: 'Gopi R', status: 'inactive' },
+    { name: 'Hema S', availability: 'unavailable', notes: 'On leave' },
+    { name: 'Ilango K', licenceExpiry: inDays(-10) },
+    { name: 'Jothi M', licenceExpiry: inDays(20) },
+  ];
+  const regular = data.drivers ?? [];
+  const special = SPECIAL_DRIVERS.map((driver, index) => {
+    const number = regular.length + index + 1;
+    const licence = { licenceNumber: `DEMO-LICENCE-${number}`, licenceExpiry: '2031-06-30' };
+    return { code: `DRIVER-${number}`, phone: `+91 00000 9${String(number).padStart(4, '0')}`, ...licence, ...driver };
   });
+  addPeople('driver', [...regular, ...special], (base, { licenceNumber, licenceExpiry, availability, notes }, index) => {
+    records.Driver.push({
+      ...{ ...base, licenceNumber: `${prefix}-${licenceNumber}`, licenceExpiry: dateAt(licenceExpiry), licenceCategory: 'HMV' },
+      ...{ experienceYears: 2 + ((index * 5) % 23), employment: ['permanent', 'permanent', 'contract', 'temporary'][index % 4] },
+      ...{ availability: availability ?? 'available', notes: notes ?? '', guard: 0 },
+      emergencyContact: { name: `Contact of driver ${index + 1}`, phone: '+91 00000 00000' },
+    });
+  });
+
+  // Most buses are ready with a driver. The last ones show the other states.
+  const STATES = { 17: 'unavailable', 18: 'maintenance', 19: 'inactive' };
+  const DOCUMENTS = {
+    3: { insuranceExpiry: inDays(12) },
+    5: { fitnessExpiry: inDays(-5) },
+    8: { registrationExpiry: inDays(25) },
+  };
+  const MODELS = ['City 50', 'Metro 60', 'School 40'];
+  const busId = (number) => idFor(`${cityKey}:BUS-${String(number).padStart(2, '0')}`);
+  (data.buses ?? []).forEach((bus, index) => {
+    const number = index + 1;
+    const dates = { ...bus, ...DOCUMENTS[number] };
+    records.Bus.push({
+      ...{ _id: busId(number), code: `${prefix}-${bus.code}`, name: `Bus ${number}`, schoolId },
+      registrationNumber: bus.registrationNumber.replace('DEMO', `${prefix}-DEMO`),
+      ...{ manufacturer: 'Demo Motors', model: MODELS[index % MODELS.length], year: 2015 + (index % 10), capacity: bus.capacity },
+      ...{ vehicleType: 'bus', fuelType: index % 6 === 5 ? 'cng' : 'diesel', kmPerUnit: bus.kmPerLitre },
+      ...{ state: STATES[number] ?? 'available', driverId: number <= 14 ? (records.Driver[index]?._id ?? null) : null },
+      insuranceExpiry: dateAt(dates.insuranceExpiry),
+      fitnessExpiry: dateAt(dates.fitnessExpiry),
+      registrationExpiry: dateAt(dates.registrationExpiry ?? dates.fitnessExpiry),
+      ...{ notes: '', occupied: { morning: 0, evening: 0 } },
+    });
+  });
+
+  // Bus, type, description, status, start, expected end, end and cost. Days are counted from today.
+  const WORK = [
+    [18, 'repair', 'Brake pads and clutch', 'in_progress', -1, 2, null, 8500],
+    [2, 'service', 'Regular service and oil change', 'scheduled', 3, 4, null, null],
+    [6, 'tyres', 'Replace two front tyres', 'scheduled', -2, 0, null, 18000],
+    [4, 'inspection', 'Preparation for the fitness certificate', 'completed', -20, -18, -18, 1500],
+    [9, 'service', 'Regular service and oil change', 'completed', -45, -44, -44, 6200],
+    [18, 'service', 'Regular service and oil change', 'completed', -120, -119, -118, 6400],
+    [12, 'other', 'New seat covers', 'cancelled', -30, -29, null, null],
+  ];
+  WORK.filter(([number]) => number <= (data.buses ?? []).length).forEach(
+    ([number, type, description, status, start, expected, end, cost], index) =>
+      records.Maintenance.push({
+        ...{ _id: idFor(`${cityKey}:maintenance:${index + 1}`), busId: busId(number), type, description, status, cost },
+        ...{ startDate: dateAt(inDays(start)), expectedEnd: dateAt(inDays(expected)) },
+        completedOn: end === null ? null : dateAt(inDays(end)),
+      }),
+  );
+
   for (const list of Object.values(records))
     for (const record of list) Object.assign(record, { createdAt: now, updatedAt: now, __v: 0 });
   return records;
+}
+
+/**
+ * Simulated students and drivers from Phase 2 have no school, stops or employment details yet. They are
+ * recognised by the missing field, so a record is completed once and never overwritten later.
+ */
+async function completeOlderRecords(models, records) {
+  for (const [name, marker] of Object.entries({ Student: 'schoolId', Driver: 'employment' })) {
+    const operations = records[name].map(({ _id, ...fields }) => ({
+      updateOne: {
+        filter: { _id, [marker]: mongoose.trusted({ $exists: false }) },
+        update: { $set: Object.fromEntries(Object.entries(fields).filter(([field]) => !OLDER_FIELDS.includes(field))) },
+      },
+    }));
+    if (operations.length > 0) await models[name].bulkWrite(operations, { ordered: false });
+  }
 }
 
 /**
@@ -88,14 +252,21 @@ export async function seed(environment, records, passwordHash, { resetPasswords 
   const { models } = environment;
   const added = {};
   for (const [name, list] of Object.entries(records)) {
+    added[name] = 0;
+    if (list.length === 0) continue;
     const operations = list.map(({ _id, ...record }) => {
       if (name === 'User' && record.status !== 'invited')
         Object.assign(record, { passwordHash, passwordChangedAt: record.createdAt });
       return { updateOne: { filter: { _id }, update: { $setOnInsert: record }, upsert: true, timestamps: false } };
     });
-    const { upsertedCount } = await models[name].bulkWrite(operations, { ordered: false });
-    added[name] = upsertedCount;
+    const result = await models[name].bulkWrite(operations, { ordered: false }).catch((error) => {
+      // Somebody may have used a number, a driver or a bus by hand that a generated record wants. Theirs stays.
+      if (![error.writeErrors].flat().every((item) => item?.code === 11000)) throw error;
+      return error.result;
+    });
+    added[name] = result.upsertedCount;
   }
+  await completeOlderRecords(models, records);
   if (resetPasswords) {
     const ids = records.User.filter((user) => user.status !== 'invited').map((user) => user._id);
     const updates = ids.map((_id) => ({ updateOne: { filter: { _id }, update: { $set: { passwordHash } } } }));
@@ -120,7 +291,10 @@ async function main() {
   const folder = fromRoot('data', 'demo', city.key);
   if (!existsSync(folder)) throw new Error('There is no demonstration data for this city yet. Run: npm run demo-data');
   const data = Object.fromEntries(
-    ['students', 'parents', 'drivers'].map((name) => [name, JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8'))]),
+    ['students', 'parents', 'drivers', 'stops', 'buses'].map((name) => [
+      name,
+      JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8')),
+    ]),
   );
 
   const passwordFile = fromRoot('.env.demo');

@@ -68,21 +68,6 @@ async function createStops({ city, osrm, places, random }) {
   return stops;
 }
 
-/** Marks a few stops that lie on the way from a distant stop to the school, for the map preview. */
-async function markSampleRoute({ stops, school, osrm }) {
-  const { distanceMeters: matrix } = await osrm.table([...stops.map((stop) => stop.location), school], { timeout: 30_000 });
-  const end = stops.length;
-  const toSchool = stops.map((_, index) => matrix[index][end]);
-  const start = toSchool.indexOf(Math.max(...toSchool));
-  const onTheWay = stops
-    .map((_, index) => index)
-    .filter((index) => index !== start && matrix[start][index] + toSchool[index] < toSchool[start] * 1.12)
-    .sort((a, b) => toSchool[b] - toSchool[a]);
-  const step = Math.max(1, onTheWay.length / 8);
-  const chosen = [start, ...Array.from({ length: Math.min(8, onTheWay.length) }, (_, i) => onTheWay[Math.floor(i * step)])];
-  chosen.forEach((index, order) => (stops[index].sampleRouteOrder = order + 1));
-}
-
 function createFamilies({ stops, random }) {
   const students = [];
   const parents = [];
@@ -147,6 +132,7 @@ const createBuses = (random) =>
     kmPerLitre: Number(random.between(4.5, 6.5).toFixed(1)),
     insuranceExpiry: isoDate(random, 2027, 2028),
     fitnessExpiry: isoDate(random, 2027, 2028),
+    registrationExpiry: isoDate(random, 2027, 2028),
     simulated: true,
   }));
 
@@ -156,7 +142,6 @@ export async function generateDemoData(city, osrmUrl) {
   const random = createRandom(SEED);
 
   const stops = await createStops({ city, osrm, places, random });
-  await markSampleRoute({ stops, school: city.demoSchool.location, osrm });
   const { students, parents } = createFamilies({ stops, random });
   const files = { stops, students, parents, drivers: createDrivers(random), buses: createBuses(random) };
 

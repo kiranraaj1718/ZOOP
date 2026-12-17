@@ -1,6 +1,10 @@
-import { expect, expectGoodLayout, expectHeading, login, PEOPLE, test } from './helpers.js';
+import { expect, expectGoodLayout, expectHeading, login, PEOPLE, test, unique } from './helpers.js';
 
-const unique = (info) => `${info.project.name}-${Date.now()}`;
+const OFFICE_MENU = [
+  ...['Dashboard', 'School Management', 'Fleet Management', 'Driver Management', 'Student Management', 'Parent Management'],
+  ...['Pickup & Drop-off Locations', 'Maintenance', 'User Management', 'Roles & Permissions', 'Audit Logs', 'Settings'],
+  ...['System Status', 'My Account'],
+];
 const openMenu = async (page) => {
   const button = page.getByRole('button', { name: 'Open menu' });
   if (await button.isVisible()) await button.click();
@@ -27,14 +31,14 @@ test('simulated accounts cannot log in to real data', async ({ page }) => {
 });
 
 for (const [role, menu, text] of [
-  ['superAdmin', ['Home', 'Users', 'Roles', 'Audit log', 'City map', 'System status', 'My account'], 'Latest events'],
-  ['admin', ['Home', 'Users', 'Roles', 'Audit log', 'City map', 'System status', 'My account'], 'Latest events'],
-  ['driver', ['Home', 'My account'], 'Driving licence'],
-  ['parent', ['Home', 'My account'], 'Your children'],
+  ['superAdmin', OFFICE_MENU, 'Recent activity'],
+  ['admin', OFFICE_MENU, 'Recent activity'],
+  ['driver', ['Home', 'My Account'], 'Driving licence'],
+  ['parent', ['Home', 'My Account'], 'Your children'],
 ])
   test(`${role} sees the home page and menu of that role`, async ({ page }) => {
     await login(page, PEOPLE[role]);
-    await expectHeading(page, 'Home');
+    await expectHeading(page, menu[0]);
     await expect(page.getByRole('heading', { name: text })).toBeVisible();
     await expect(page.getByText('Simulated data', { exact: true })).toBeVisible();
     await expectGoodLayout(page);
@@ -72,7 +76,7 @@ test('a logout in one tab logs out the other tab', async ({ page, context }) => 
 
 test('an ended session leads to the login page and back to the same place', async ({ page, request }) => {
   await login(page, PEOPLE.admin);
-  await expectHeading(page, 'Home');
+  await expectHeading(page, 'Dashboard');
   const [cookie] = await page.context().cookies('http://127.0.0.1/api/v1/auth');
   const headers = { 'X-Requested-With': 'bell', Cookie: `${cookie.name}=${cookie.value}` };
   expect((await request.post('/api/v1/auth/logout', { headers })).status()).toBe(204);
@@ -86,8 +90,9 @@ test('an administrator registers a driver, who activates the account and is late
   page,
   browser,
 }, info) => {
+  test.slow();
   const id = unique(info);
-  const email = `e2e-${id}@example.com`;
+  const email = `e2e-${id}@example.com`.toLowerCase();
   await login(page, PEOPLE.admin, { path: '/users' });
   await page.getByRole('link', { name: 'Add user' }).click();
   await page.getByLabel('Role').selectOption({ label: 'Driver' });
@@ -115,7 +120,7 @@ test('an administrator registers a driver, who activates the account and is late
   await driver.getByRole('button', { name: 'Save password' }).click();
   await driver.getByRole('button', { name: 'Go to login' }).click();
   await login(driver, email, { password: 'four-unrelated-words' });
-  await expect(driver.getByText(`E2E-${id}`.toUpperCase())).toBeVisible();
+  await expect(driver.getByText(`E2E-${id}`)).toBeVisible();
 
   await page.getByRole('link', { name: 'Open account' }).click();
   await expect(page.getByText('Active', { exact: true })).toBeVisible();
@@ -164,7 +169,7 @@ test('a Super Admin adds and deletes a role', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Add role' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill(name);
-  await dialog.getByLabel('View students').first().check();
+  await dialog.getByLabel('View students and stops').first().check();
   await expectGoodLayout(page);
   await dialog.getByRole('button', { name: 'Save role' }).click();
   await expect(page.getByText(`The role ${name} is saved.`)).toBeVisible();

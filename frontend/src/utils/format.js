@@ -11,7 +11,17 @@ export const formatTime = (iso) =>
   new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 
 export const formatDateTime = (iso) => new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
-export const formatDate = (iso) => new Date(iso).toLocaleDateString('en-IN', { dateStyle: 'medium' });
+
+/** Calendar dates arrive as YYYY-MM-DD. Adding a time keeps them on the same day in every time zone. */
+export const formatDate = (value) =>
+  new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value).toLocaleDateString('en-IN', {
+    dateStyle: 'medium',
+  });
+
+/** Today as YYYY-MM-DD on this computer. toISOString() would give yesterday before 5:30 in India. */
+export const todayIso = () => new Date().toLocaleDateString('sv-SE');
+
+export const formatMoney = (value) => `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 const BROWSERS = [
   ['Edg/', 'Edge'],

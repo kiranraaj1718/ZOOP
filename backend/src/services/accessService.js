@@ -35,7 +35,7 @@ export function assertGrants(actor, role, grants) {
 }
 
 /*
- * Access to single records. Every route and socket subscription that shows one child or one driver must
+ * Access to single records. Every route and socket subscription that shows one child must
  * go through these. A refusal looks the same as a missing record, so nobody can test which ones exist.
  */
 export async function studentForActor(actor, studentId) {
@@ -46,12 +46,4 @@ export async function studentForActor(actor, studentId) {
   const student = allowed ? await Student.findById(studentId).lean() : null;
   if (!student) throw notFound('This student was not found.');
   return student;
-}
-
-export async function driverForActor(actor, userId) {
-  const { Driver, User } = actor.models;
-  const allowed = actor.permissions.has('drivers.read') || String(userId) === actor.id;
-  const [driver, user] = allowed ? await Promise.all([Driver.findOne({ userId }).lean(), User.findById(userId).lean()]) : [];
-  if (!driver || !user) throw notFound('This driver was not found.');
-  return { driver, user };
 }

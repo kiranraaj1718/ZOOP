@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { formatDistance, formatDuration } from '../../src/utils/format.js';
+import { formatDate, formatDistance, formatDuration, todayIso } from '../../src/utils/format.js';
 
 describe('format', () => {
+  it('a calendar day stays the same day', () => {
+    expect(formatDate('2027-01-05')).toBe('5 Jan 2027');
+    expect(todayIso()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(Number(todayIso().slice(-2))).toBe(new Date().getDate());
+  });
+
   it.each([
     [0, '0 m'],
     [999, '999 m'],

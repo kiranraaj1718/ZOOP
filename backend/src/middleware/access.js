@@ -31,10 +31,35 @@ export const sameSite = (allowedOrigins) => (req, _res, next) => {
   next();
 };
 
+const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
+
+/**
+ * Refuses requests that belong to another application: a page or development server of another project on
+ * this computer, or a foreign web address that points here. Programs without an Origin still need a login.
+ */
+export function ownClient(config) {
+  const hosts = new Set([...LOOPBACK, config.BACKEND_HOST, ...config.CORS_ORIGINS.map((origin) => new URL(origin).hostname)]);
+  return ({ headers: { host = '', origin } }) => {
+    if (!hosts.has(host.replace(/:\d+$/, ''))) return false;
+    // The second one is the API description, which this server shows itself.
+    return !origin || config.CORS_ORIGINS.includes(origin) || origin === `http://${host}`;
+  };
+}
+
+export function ownClientsOnly(config) {
+  const isOwn = ownClient(config);
+  return (req, _res, next) => {
+    if (!isOwn(req)) throw forbidden('This request belongs to another application.', 'FOREIGN_REQUEST');
+    next();
+  };
+}
+
 /** The checks for one access rule. An address without a valid rule stops the server from starting. */
-export function guards(access, { auth, config }) {
+export function guards({ access, also }, { auth, config }) {
   if (access === 'public') return [sameSite(config.CORS_ORIGINS)];
   if (access === 'authenticated') return [authenticated(auth)];
-  if (ALL_PERMISSIONS.includes(access)) return [authenticated(auth), requirePermission(access)];
-  throw new Error(`Unknown access rule: ${access}`);
+  const needed = [access, also].filter(Boolean);
+  for (const permission of needed)
+    if (!ALL_PERMISSIONS.includes(permission)) throw new Error(`Unknown access rule: ${permission}`);
+  return [authenticated(auth), ...needed.map(requirePermission)];
 }

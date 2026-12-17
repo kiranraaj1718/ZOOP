@@ -2,8 +2,8 @@ import { createServer } from 'node:http';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
 import { loadCity } from '../../src/config/city.js';
-import { createAccountServices } from '../../src/services/accounts.js';
 import { createDatabase } from '../../src/services/database.js';
+import { createServices } from '../../src/services/index.js';
 import { createSocketServer } from '../../src/sockets/index.js';
 import { captureLogs } from './app.js';
 import { integrationConfig } from './config.js';
@@ -12,7 +12,7 @@ export const PASSWORD = 'Correct-Horse-Battery-9';
 export const ORIGIN = 'http://127.0.0.1:5273';
 
 /** The complete application on the test databases, with one account for each role. */
-export async function startTestSystem(settings = {}) {
+export async function startTestSystem({ osrmClient, importHooks, ...settings } = {}) {
   const config = { ...integrationConfig(), CORS_ORIGINS: [ORIGIN], RATE_LIMIT_PER_MINUTE: 100_000, ...settings };
   const { logger, lines } = captureLogs('debug');
   // The tests delete data, so they run on the two test databases only.
@@ -23,9 +23,9 @@ export async function startTestSystem(settings = {}) {
   if (database.live.readyState !== 1)
     throw new Error('MongoDB is not running. Start it with: node scripts/services.mjs start mongo');
 
-  const accounts = createAccountServices({ config, database });
-  const demoDataService = { mapPreview: async () => ({ simulated: true, stops: [], sampleRoute: null }) };
-  const app = createApp({ config, logger, city: loadCity(config.CITY), demoDataService, ...accounts });
+  const city = loadCity(config.CITY);
+  const accounts = createServices({ config, city, database, osrmClient, logger, importHooks });
+  const app = createApp({ config, logger, city, ...accounts });
   const server = createServer(app);
   const io = createSocketServer(server, { config, auth: accounts.auth });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -48,9 +48,36 @@ export async function startTestSystem(settings = {}) {
     else await models.Staff.create({ userId, employeeCode: `EMP-${counter}`, jobTitle: 'Office' });
     return { id: String(userId), email: user.email };
   }
-  async function addStudent(name, models = live.models) {
+  async function addStudent(name, models = live.models, fields = {}) {
     counter += 1;
-    return String((await models.Student.create({ studentCode: `TEST-${counter}`, name, class: '5', section: 'A' }))._id);
+    const student = { studentCode: `TEST-${counter}`, name, class: '5', section: 'A', ...fields };
+    return String((await models.Student.create(student))._id);
+  }
+  async function addSchool(fields = {}, models = live.models) {
+    counter += 1;
+    const school = {
+      ...{ code: `SCH-${counter}`, name: 'Test School', address: 'Main Road', city: config.CITY, timeZone: 'Asia/Kolkata' },
+      ...{ location: { coordinates: city.center }, openingTime: '08:30', closingTime: '15:30' },
+      ...{ morningArrival: '08:15', eveningDeparture: '15:45', operatingDays: [1, 2, 3, 4, 5] },
+      ...{ classes: ['1', '5', '10'], sections: ['A', 'B'] },
+    };
+    return String((await models.School.create({ ...school, ...fields }))._id);
+  }
+  /** A stop that lies the given number of metres north of the city centre. */
+  async function addStop(schoolId, metersNorth, fields = {}) {
+    counter += 1;
+    const [longitude, latitude] = city.center;
+    const location = { coordinates: [longitude, latitude + metersNorth / 111_195] };
+    const stop = { code: `T-STOP-${counter}`, name: `Stop ${counter}`, city: config.CITY, schoolId, location };
+    const more = { morning: true, evening: true, geofenceRadius: 100 };
+    return String((await live.models.Stop.create({ ...stop, ...more, ...fields }))._id);
+  }
+  async function addBus(schoolId, fields = {}) {
+    counter += 1;
+    const bus = { code: `T-BUS-${counter}`, name: `Bus ${counter}`, registrationNumber: `TN-00-T-${counter}`, schoolId };
+    const more = { capacity: 40, vehicleType: 'bus', fuelType: 'diesel' };
+    const dates = { insuranceExpiry: '2040-01-01', fitnessExpiry: '2040-01-01', registrationExpiry: '2040-01-01' };
+    return String((await live.models.Bus.create({ ...bus, ...more, ...dates, ...fields }))._id);
   }
 
   /** A browser: it keeps its cookie and access token and sends the headers the real application sends. */
@@ -86,6 +113,6 @@ export async function startTestSystem(settings = {}) {
   };
   return {
     ...{ config, lines, database, server, models: live.models, simulation, accounts },
-    ...{ clear, addUser, addStudent, client, loginAs, stop },
+    ...{ clear, addUser, addStudent, addSchool, addStop, addBus, client, loginAs, stop, city },
   };
 }

@@ -4,12 +4,13 @@ MongoDB 9.0 as a single-node replica set, accessed through Mongoose 9. A single 
 
 ## 1. Changes to the proposed collections
 
-The specification lists 29 collections and asks for a review. The result was also 29. Phase 2 added `staff`, `roles` and `rateLimits`, which makes 32.
+The specification lists 29 collections and asks for a review. The result was also 29. Phase 2 added `staff`, `roles` and `rateLimits`, which makes 32. Phase 3 added `importHistory`, which makes 33.
 
 | Change | Reason |
 |---|---|
 | `staff` kept as its own collection | The plan merged it into `users`. The Phase 2 approval asks for staff profiles, which hold the employee code and job title |
 | `roles` added | Roles and their permissions can be changed without new code |
+| `importHistory` added | Keeps the result of each student import, and lets an interrupted one continue |
 | `rateLimits` added | Counts login attempts, so a restart does not reset them |
 | `tripStops` stored inside `trips` | Always read with the trip, and limited to one route's stops |
 | `sessions` added | Needed to revoke logins |
@@ -62,20 +63,21 @@ Every record has `createdAt` and `updatedAt`. Records that people edit also have
 | `roles` | key, name, description, portal, system, permissions[], grantable[] | Unique key; unique name |
 | `users` | email, name, phone, role, grants[], status (invited, active, inactive), passwordHash, link{hash, purpose, expiresAt}, lastLoginAt | Unique email; role + status + name; name; unique link hash where present |
 | `sessions` | userId, tokenHash, previousHash, device, expiresAt, absoluteExpiresAt, revokedAt, revokedReason | userId + revokedAt; automatic deletion 7 days after the end |
-| `parents` | userId, children[{studentId, relationship}] | Unique userId; children.studentId |
-| `drivers` | userId, licenceNumber, licenceExpiry (availability in Phase 3) | Unique userId; unique licenceNumber; licenceExpiry |
+| `parents` | userId, children[{studentId, relationship}], secondaryContact{name, phone}, notifyBy[] | Unique userId; children.studentId |
+| `drivers` | userId, licenceNumber, licenceExpiry, licenceCategory, experienceYears, employment, availability, emergencyContact{name, phone}, notes | Unique userId; unique licenceNumber; licenceExpiry |
 | `staff` | userId, employeeCode, jobTitle | Unique userId; unique employeeCode |
 | `rateLimits` | _id (hash of account or address), count, expireAt | Automatic deletion |
-| `students` | studentCode, name, class, section, schoolId, morning{enabled, stopId}, evening{enabled, stopId}, status | Unique schoolId + studentCode; stop IDs; class + section. Phase 2 holds only the identity: studentCode (unique), name, class, section and status |
+| `students` | studentCode, admissionNumber, name, class, section, schoolId, morning{enabled, stopId}, evening{enabled, stopId}, assistance, notes, status | Unique studentCode; unique schoolId + admissionNumber; stop IDs; status + class + section; name |
 
 ### Fleet, places and routes
 
 | Collection | Main fields | Important indexes |
 |---|---|---|
-| `buses` | registrationNumber, capacity, occupied{morning, evening}, status, defaultDriverId, kmPerLitre, garageLocation, insuranceExpiry, fitnessExpiry | Unique registrationNumber; status; expiry dates |
-| `maintenanceRecords` | busId, type, date, odometer, cost, notes, nextDueDate | busId + date |
-| `schools` | name, location, timeZone, morningArrival, eveningDeparture, geofenceRadius | Location (2dsphere) |
-| `stops` | name, location, geofenceRadius, active | Location (2dsphere) |
+| `buses` | code, name, registrationNumber, schoolId, manufacturer, model, year, capacity, vehicleType, fuelType, kmPerUnit, state, driverId, insuranceExpiry, fitnessExpiry, registrationExpiry, notes, occupied{morning, evening} | Unique code; unique registrationNumber; unique driverId where present; state + name; each expiry date |
+| `maintenanceRecords` | busId, type, description, startDate, expectedEnd, completedOn, status, cost | busId + startDate; status + startDate; unique busId while in progress |
+| `schools` | code, name, address, city, phone, email, location, timeZone, openingTime, closingTime, morningArrival, eveningDeparture, operatingDays[], holidays[{date, name}], classes[], sections[], status | Unique code; location (2dsphere) |
+| `stops` | code, name, address, city, schoolId, location, morning, evening, geofenceRadius, status, notes | Unique code; location (2dsphere); schoolId + status + name |
+| `importHistory` | fileHash, fileSize, schoolId, createdBy, status, counts, problems[], rows (until finished), nextRow, lockedUntil, expireAt | createdAt; automatic deletion of unconfirmed files after a day |
 | `routes` | name, schoolId, direction, busId, driverId, activeVersionId, status | Unique schoolId + direction + name |
 | `routeVersions` | routeId, version, stops[{stopId, order, plannedTime, dwellSeconds, distance, duration}], geometry, totals, source, approvedBy | Unique routeId + version |
 | `routeProposals` | status, direction, inputHash, request, proposals[], baselines, solverStatus, reviewedBy | status + createdAt |
@@ -115,6 +117,9 @@ Those marked "tested" were run against MongoDB 9.0.8 on this computer.
 |---|---|---|
 | Occupied seats never exceed capacity | Collection validator on `buses` | Yes |
 | Simultaneous allocations cannot oversell | Conditional update inside a transaction | Yes |
+| One driver has at most one bus | Partial unique index on `buses` | Yes |
+| A bus is in the workshop only once at a time | Partial unique index on `maintenanceRecords` | Yes |
+| A location cannot be switched off while a student is being assigned to it | Both transactions change the same record, so one of them has to repeat | Yes |
 | One trip per driver per day and direction, ignoring cancelled trips | Partial unique index on `trips` | Yes |
 | Same rule for buses | Partial unique index on `trips` | Same mechanism |
 | Late GPS cannot replace a newer position | Update only where the stored time is older | Yes |

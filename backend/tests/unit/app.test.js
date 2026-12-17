@@ -85,19 +85,19 @@ describe('errors', () => {
   });
 
   it('hides unexpected errors from users and logs them', async () => {
-    const { app, lines } = createTestApp({ demoDataService: { mapPreview: failing('secret path C:/x') } });
-    const { body, text } = await get(app, '/demo/map-preview').expect(500);
+    const { app, lines } = createTestApp({ routes: { schools: { list: failing('secret path C:/x') } } });
+    const { body, text } = await get(app, '/schools').expect(500);
     expect(body.error.code).toBe('INTERNAL_ERROR');
     expect(text).not.toContain('secret path');
     expect(lines.some((line) => line.err?.message === 'secret path C:/x')).toBe(true);
   });
 
   it('passes on expected errors', async () => {
-    const mapPreview = async () => {
-      throw new AppError(404, 'NO_DEMO_DATA', 'Nothing here.');
+    const list = async () => {
+      throw new AppError(404, 'NOT_FOUND', 'Nothing here.');
     };
-    const { app } = createTestApp({ demoDataService: { mapPreview } });
-    const { body } = await get(app, '/demo/map-preview').expect(404);
+    const { app } = createTestApp({ routes: { schools: { list } } });
+    const { body } = await get(app, '/schools').expect(404);
     expect(body.error.message).toBe('Nothing here.');
   });
 });
@@ -117,6 +117,16 @@ describe('protection', () => {
     const origin = async (value) => (await get(app, '/city').set('Origin', value)).headers['access-control-allow-origin'];
     expect(await origin('http://127.0.0.1:5173')).toBe('http://127.0.0.1:5173');
     expect(await origin('https://evil.test')).toBeUndefined();
+  });
+
+  it('refuses requests of other applications, also those on this computer', async () => {
+    const { app } = createTestApp();
+    const send = (headers) => request(app).get('/api/v1/health').set(headers);
+    for (const headers of [{ Origin: 'http://localhost:3999' }, { Host: 'other-app.test' }, { Origin: 'null' }]) {
+      const { body } = await send(headers).expect(403);
+      expect(body.error.code).toBe('FOREIGN_REQUEST');
+    }
+    await send({ Host: '127.0.0.1:4100', Origin: 'http://127.0.0.1:4100' }).expect(200);
   });
 
   it('limits repeated requests, but not health checks', async () => {
@@ -159,8 +169,8 @@ describe('API description', () => {
     await request(app).get('/api/v1/docs/').expect(200);
   });
 
-  it('is not available in production, and neither is demo data', async () => {
+  it('is not available in production', async () => {
     const { app } = createTestApp({ env: { NODE_ENV: 'production', BCRYPT_COST: '12' } });
-    for (const path of ['/openapi.json', '/docs/', '/demo/map-preview']) await get(app, path).expect(404);
+    for (const path of ['/openapi.json', '/docs/']) await get(app, path).expect(404);
   });
 });

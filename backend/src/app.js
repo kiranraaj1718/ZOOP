@@ -1,6 +1,7 @@
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import { ownClientsOnly } from './middleware/access.js';
 import { errorHandler, unknownRoute } from './middleware/errorHandler.js';
 import { requestContext } from './middleware/requestContext.js';
 import { createApiRouter } from './routes/index.js';
@@ -13,6 +14,7 @@ export function createApp({ config, logger, ...services }) {
   app.set('trust proxy', 'loopback');
   app.use(requestContext(logger));
   app.use(helmet());
+  app.use(ownClientsOnly(config));
   app.use(cors({ origin: config.CORS_ORIGINS, credentials: true, exposedHeaders: ['X-Request-Id'] }));
   app.use(express.json({ limit: '100kb' }));
   app.use('/api/v1', createApiRouter({ config, ...services }));

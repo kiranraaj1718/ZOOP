@@ -1,5 +1,7 @@
 # 08 AI service start-up investigation
 
+**State: unresolved.** The symptom has not come back since the fix, but its root cause was never found. The investigation stays open: if the service ever closes at start again, note the time and the exit code from `npm start`, and continue here.
+
 **Symptom (Phase 1):** in a clean copy of the project, the Python service sometimes closed two to three seconds after starting, with no error message.
 
 | Evidence | Finding |

@@ -10,9 +10,17 @@ const people = (kind, count, extra) =>
     ...extra(index),
   }));
 const data = {
-  students: people('STU', 10, () => ({ class: '4', section: 'B' })),
-  parents: people('PARENT', 60, (index) => ({ studentCodes: index === 0 ? ['STU-1', 'STU-2'] : [`STU-${(index % 10) + 1}`] })),
-  drivers: people('DRIVER', 3, (index) => ({ licenceNumber: `L-${index}`, licenceExpiry: '2030-01-01' })),
+  students: people('STU', 60, () => ({
+    ...{ class: '4', section: 'B' },
+    ...{ morning: { enabled: true, stopCode: 'STOP-1' }, evening: { enabled: true, stopCode: 'STOP-2' } },
+  })),
+  parents: people('PARENT', 60, (index) => ({ studentCodes: index === 0 ? ['STU-1', 'STU-2'] : [`STU-${(index % 60) + 1}`] })),
+  stops: people('STOP', 100, (index) => ({ location: [76.9 + index / 500, 11] })),
+  buses: people('BUS', 20, (index) => ({
+    ...{ code: `BUS-${String(index + 1).padStart(2, '0')}`, registrationNumber: `TN-00-DEMO-${index + 1}`, capacity: 50 },
+    ...{ kmPerLitre: 5, insuranceExpiry: '2030-01-01', fitnessExpiry: '2030-01-01', registrationExpiry: '2030-01-01' },
+  })),
+  drivers: people('DRIVER', 20, (index) => ({ licenceNumber: `L-${index}`, licenceExpiry: '2030-01-01' })),
 };
 
 let system;
@@ -61,7 +69,50 @@ describe('demonstration accounts', () => {
 
   it('for two cities can exist side by side', async () => {
     const added = await seed(system.simulation, buildRecords('chennai', data), hash);
-    expect(added).toMatchObject({ Student: 10, Parent: 60, Driver: 3, Staff: 0 });
+    expect(added).toMatchObject({ Student: 60, Parent: 60, Driver: 24, Staff: 0, Stop: 102, Bus: 20, School: 1, Maintenance: 7 });
+  });
+
+  it('show every state of buses, drivers, stops and students on the dashboard', async () => {
+    const admin = await system.loginAs({ email: 'admin1@example.com' }, 'simulation');
+    const { items } = (await admin.send('get', '/schools')).body;
+    const { body } = await admin.send('get', `/dashboard?schoolId=${items[0].id}`);
+    expect(body.buses).toMatchObject({ total: 20, available: 3, assigned: 14, maintenance: 1, unavailable: 1, inactive: 1 });
+    expect(body.students).toMatchObject({ registered: 59, inactive: 1, stopMissing: 2 });
+    expect(body.students.wanted).toBeLessThan(body.students.registered);
+    expect(body.stops).toEqual({ active: 100, inactive: 2, pickup: 98, dropOff: 98 });
+    expect(body.expiring.items.map((item) => item.kind)).toEqual(
+      expect.arrayContaining(['insurance', 'fitness', 'registration', 'licence']),
+    );
+    expect(body.maintenance.map((item) => item.status)).toEqual(['in_progress', 'scheduled', 'scheduled']);
+  });
+
+  it('leave a bus alone that somebody sent to the workshop in the meantime', async () => {
+    const { Maintenance } = system.simulation.models;
+    const generated = await Maintenance.findOneAndDelete({ status: 'in_progress' });
+    const { busId } = generated;
+    const byHand = { ...generated.toObject(), _id: undefined };
+    await Maintenance.create({ ...byHand, description: 'By hand' });
+    expect(await run()).toMatchObject({ Maintenance: 0 });
+    expect(await Maintenance.find({ status: 'in_progress', busId })).toMatchObject([{ description: 'By hand' }]);
+  });
+
+  it('complete records from before Phase 3 once, without touching later changes', async () => {
+    const { Student } = system.simulation.models;
+    const [old, edited] = await Student.find({ studentCode: /^COI-STU-[12]$/ }).sort({ studentCode: 1 });
+    await Student.collection.updateOne(
+      { _id: old._id },
+      { $set: { name: 'Kept' }, $unset: { schoolId: 1, morning: 1, evening: 1, admissionNumber: 1 } },
+    );
+    await Student.updateOne({ _id: edited._id }, { $set: { 'morning.enabled': false, assistance: 'By hand' } });
+    await run();
+    const after = await Student.findById(old._id);
+    expect(after).toMatchObject({
+      name: 'Kept',
+      admissionNumber: 'COI-ADM-1',
+      schoolId: edited.schoolId,
+      morning: { enabled: true },
+    });
+    expect(await Student.findById(edited._id)).toMatchObject({ morning: { enabled: false }, assistance: 'By hand' });
   });
 
   it('can never be added to real data', async () => {

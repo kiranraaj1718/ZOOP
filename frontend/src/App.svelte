@@ -1,6 +1,7 @@
 <script>
   import Router, { push, router } from 'svelte-spa-router';
   import Message from './components/Message.svelte';
+  import PageFailed from './components/PageFailed.svelte';
   import AppLayout from './layouts/AppLayout.svelte';
   import LoginPage from './pages/LoginPage.svelte';
   import SetPasswordPage from './pages/SetPasswordPage.svelte';
@@ -42,12 +43,7 @@
       <svelte:boundary onerror={(error) => console.error(error)}>
         <Router routes={routesFor(user)} />
         {#snippet failed(_error, reset)}
-          <Message
-            tone="bad"
-            title="This page stopped working"
-            text="Try again. If it keeps happening, reload the browser."
-            action={{ label: 'Try again', run: reset }}
-          />
+          <PageFailed {reset} />
         {/snippet}
       </svelte:boundary>
     </AppLayout>

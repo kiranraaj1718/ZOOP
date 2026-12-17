@@ -1,4 +1,5 @@
 <script>
+  import { router } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
   import ChildrenEditor from '../components/ChildrenEditor.svelte';
@@ -23,7 +24,7 @@
   });
 
   const empty = () => ({ name: '', email: '', phone: '', role: '', grants: [], profile: emptyProfile(), children: [] });
-  let form = $state(empty());
+  let form = $state({ ...empty(), role: new URLSearchParams(router.querystring).get('role') ?? '' });
   let created = $state.raw(null);
   const role = $derived(choices.data?.roles.find((item) => item.key === form.role));
   const type = $derived(role && PROFILE_TYPE[role.portal]);

@@ -21,6 +21,31 @@ let onSessionEnded = () => {};
 export const setAccessToken = (token) => (accessToken = token);
 export const whenSessionEnds = (callback) => (onSessionEnded = callback);
 
+const unreachable = (response) =>
+  new ApiError('The server cannot be reached. Check that it is running and try again.', {
+    code: 'UNREACHABLE',
+    status: response?.status,
+  });
+
+const failure = async (response) => {
+  let answer = null;
+  try {
+    answer = await response.json();
+  } catch {
+    // A failed answer that is not JSON, for example from a proxy, keeps the general message.
+  }
+  return new ApiError(answer?.error?.message ?? 'The request failed. Please try again.', {
+    ...answer?.error,
+    status: response.status,
+  });
+};
+
+const headersFor = (extra = {}) => ({
+  'X-Requested-With': 'bell',
+  ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
+  ...extra,
+});
+
 /** Sends a request to the backend. Statuses in acceptStatuses are returned like a normal answer. */
 async function send(path, { method = 'GET', body, acceptStatuses = [] } = {}) {
   let response;
@@ -28,27 +53,37 @@ async function send(path, { method = 'GET', body, acceptStatuses = [] } = {}) {
   try {
     response = await fetch(`/api/v1${path}`, {
       method,
-      headers: {
-        'X-Requested-With': 'bell',
-        ...(body && { 'Content-Type': 'application/json' }),
-        ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
-      },
+      headers: headersFor(body ? { 'Content-Type': 'application/json' } : {}),
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (response.status !== 204) answer = await response.json();
   } catch {
     // Covers no connection, no answer in time, and an answer that did not come from the backend.
-    throw new ApiError('The server cannot be reached. Check that it is running and try again.', {
-      code: 'UNREACHABLE',
-      status: response?.status,
-    });
+    throw unreachable(response);
   }
   if (response.ok || acceptStatuses.includes(response.status)) return answer;
-  throw new ApiError(answer.error?.message ?? 'The request failed. Please try again.', {
-    ...answer.error,
+  throw new ApiError(answer?.error?.message ?? 'The request failed. Please try again.', {
+    ...answer?.error,
     status: response.status,
   });
+}
+
+/** A file download or upload has another body type, so it does not go through send(). */
+async function sendRaw(path, { method = 'GET', body, contentType } = {}) {
+  let response;
+  try {
+    response = await fetch(`/api/v1${path}`, {
+      method,
+      headers: headersFor(contentType ? { 'Content-Type': contentType } : {}),
+      body,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    throw unreachable(response);
+  }
+  if (response.ok) return response;
+  throw await failure(response);
 }
 
 async function renewOnce() {
@@ -75,14 +110,14 @@ export function renew() {
 }
 
 /** A request for a logged-in user. Expired access is renewed once without the user noticing. */
-async function request(path, options) {
+async function withRenew(work) {
   try {
     try {
-      return await send(path, options);
+      return await work();
     } catch (error) {
       if (error.code !== 'TOKEN_EXPIRED') throw error;
       await renew();
-      return await send(path, options);
+      return await work();
     }
   } catch (error) {
     if (error.status === 401) onSessionEnded();
@@ -90,24 +125,38 @@ async function request(path, options) {
   }
 }
 
+const request = (path, options) => withRenew(() => send(path, options));
+const raw = (path, options) => withRenew(() => sendRaw(path, options));
+
+/** Returns the text and the file name of a CSV download. */
+async function download(path) {
+  const response = await raw(path);
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const fileName = /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'download.csv';
+  return { fileName, text: await response.text() };
+}
+
 const query = (values = {}) => {
   const filled = Object.entries(values).filter(([, value]) => value !== undefined && value !== null && value !== '');
   return filled.length > 0 ? `?${new URLSearchParams(filled)}` : '';
 };
 const post = (path, body) => request(path, { method: 'POST', body });
+const patch = (path, body) => request(path, { method: 'PATCH', body });
+const put = (path, body) => request(path, { method: 'PUT', body });
 
 export const api = {
   // Status 503 still carries the full report of what is down.
   readiness: () => send('/health/ready', { acceptStatuses: [503] }),
   city: () => request('/city'),
-  mapPreview: () => request('/demo/map-preview'),
+  dashboard: (values) => request(`/dashboard${query(values)}`),
 
   login: (body) => send('/auth/login', { method: 'POST', body }),
   logout: () => send('/auth/logout', { method: 'POST' }),
   setPassword: (body) => send('/auth/set-password', { method: 'POST', body }),
   changePassword: (body) => post('/auth/change-password', body),
 
-  updateMe: (body) => request('/me', { method: 'PATCH', body }),
+  updateMe: (body) => patch('/me', body),
+  updateParent: (body) => patch('/me/parent', body),
   mySessions: () => request('/me/sessions'),
   endMySession: (id) => request(`/me/sessions/${id}`, { method: 'DELETE' }),
   myActivity: (values) => request(`/me/activity${query(values)}`),
@@ -117,9 +166,9 @@ export const api = {
   user: (id) => request(`/users/${id}`),
   userActivity: (id, values) => request(`/users/${id}/activity${query(values)}`),
   createUser: (body) => post('/users', body),
-  updateUser: (id, body) => request(`/users/${id}`, { method: 'PATCH', body }),
-  setRole: (id, body) => request(`/users/${id}/role`, { method: 'PUT', body }),
-  setChildren: (id, children) => request(`/users/${id}/children`, { method: 'PUT', body: { children } }),
+  updateUser: (id, body) => patch(`/users/${id}`, body),
+  setRole: (id, body) => put(`/users/${id}/role`, body),
+  setChildren: (id, children) => put(`/users/${id}/children`, { children }),
   deactivate: (id, reason) => post(`/users/${id}/deactivate`, { reason }),
   reactivate: (id) => post(`/users/${id}/reactivate`),
   resetPassword: (id) => post(`/users/${id}/reset-password`),
@@ -128,9 +177,71 @@ export const api = {
   permissions: () => request('/permissions'),
   roles: () => request('/roles'),
   createRole: (body) => post('/roles', body),
-  updateRole: (key, body) => request(`/roles/${key}`, { method: 'PATCH', body }),
+  updateRole: (key, body) => patch(`/roles/${key}`, body),
   deleteRole: (key) => request(`/roles/${key}`, { method: 'DELETE' }),
 
   auditLogs: (values) => request(`/audit-logs${query(values)}`),
+
+  schools: () => request('/schools'),
+  school: (id) => request(`/schools/${id}`),
+  createSchool: (body) => post('/schools', body),
+  updateSchool: (id, body) => patch(`/schools/${id}`, body),
+
+  buses: (values) => request(`/buses${query(values)}`),
+  bus: (id) => request(`/buses/${id}`),
+  createBus: (body) => post('/buses', body),
+  updateBus: (id, body) => patch(`/buses/${id}`, body),
+  setBusState: (id, body) => put(`/buses/${id}/state`, body),
+  setBusDriver: (id, body) => put(`/buses/${id}/driver`, body),
+  exportBuses: (values) => download(`/buses/export${query(values)}`),
+
+  maintenance: (values) => request(`/maintenance${query(values)}`),
+  createMaintenance: (body) => post('/maintenance', body),
+  updateMaintenance: (id, body) => patch(`/maintenance/${id}`, body),
+  exportMaintenance: (values) => download(`/maintenance/export${query(values)}`),
+
+  drivers: (values) => request(`/drivers${query(values)}`),
+  driver: (id) => request(`/drivers/${id}`),
+  driverAccounts: () => request('/drivers/accounts'),
+  createDriver: (body) => post('/drivers', body),
+  updateDriver: (id, body) => patch(`/drivers/${id}`, body),
+  exportDrivers: (values) => download(`/drivers/export${query(values)}`),
+
   students: (values) => request(`/students${query(values)}`),
+  student: (id) => request(`/students/${id}`),
+  createStudent: (body) => post('/students', body),
+  updateStudent: (id, body) => patch(`/students/${id}`, body),
+  bulkStudents: (body) => post('/students/bulk', body),
+  setStudentGuardians: (id, guardians) => put(`/students/${id}/guardians`, { guardians }),
+  exportStudents: (values) => download(`/students/export${query(values)}`),
+
+  parents: (values) => request(`/parents${query(values)}`),
+  exportParents: (values) => download(`/parents/export${query(values)}`),
+
+  stops: (values) => request(`/stops${query(values)}`),
+  stop: (id) => request(`/stops/${id}`),
+  stopsMap: () => request('/stops/map'),
+  duplicateStops: () => request('/stops/duplicates'),
+  createStop: (body) => post('/stops', body),
+  updateStop: (id, body) => patch(`/stops/${id}`, body),
+  bulkStops: (body) => post('/stops/bulk', body),
+  stopRoadDistance: (id) => request(`/stops/${id}/road-distance`),
+  exportStops: (values) => download(`/stops/export${query(values)}`),
+
+  imports: (values) => request(`/student-imports${query(values)}`),
+  checkImport: (schoolId, bytes) =>
+    raw(`/student-imports${query({ schoolId })}`, {
+      method: 'POST',
+      body: bytes,
+      contentType: 'text/csv',
+    }).then((response) => response.json()),
+  importJob: (id) => request(`/student-imports/${id}`),
+  confirmImport: (id) => post(`/student-imports/${id}/confirm`),
+  cancelImport: (id) => post(`/student-imports/${id}/cancel`),
+  importTemplate: () => download('/student-imports/template'),
+  importExample: () => download('/student-imports/example'),
+  importProblems: (id) => download(`/student-imports/${id}/problems`),
+
+  settings: () => request('/settings'),
+  updateSettings: (body) => patch('/settings', body),
 };

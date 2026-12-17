@@ -3,22 +3,11 @@ import { PROFILE_OF, SUPER_ADMIN } from '../config/permissions.js';
 import { AppError, notFound } from '../utils/errors.js';
 import { assertCanManage, assertGrants, canManage, effectivePermissions } from './accessService.js';
 import { recordAudit } from './auditService.js';
+import { driverFields } from './driverService.js';
+import { contains, day } from './records.js';
+import { studentsById, toStudent } from './studentService.js';
 
 const { trusted } = mongoose;
-
-/** Text typed by a user, as a search pattern in which no character has a special meaning. */
-export const contains = (text) => trusted({ $regex: RegExp.escape(text), $options: 'i' });
-
-const day = (date) => date.toISOString().slice(0, 10);
-
-export const toStudent = (student) => ({
-  id: String(student._id),
-  studentCode: student.studentCode,
-  name: student.name,
-  class: student.class,
-  section: student.section,
-  status: student.status,
-});
 
 const toUser = (user, role) => ({
   id: String(user._id),
@@ -58,33 +47,63 @@ async function keepOneSuperAdmin(models, user, session) {
 
 async function childrenOf(models, parent) {
   if (!parent?.children.length) return [];
-  const ids = parent.children.map((child) => child.studentId);
-  const students = await models.Student.find({ _id: trusted({ $in: ids }) }).lean();
-  const byId = new Map(students.map((student) => [String(student._id), student]));
-  return parent.children
-    .filter((child) => byId.has(String(child.studentId)))
-    .map((child) => ({ ...toStudent(byId.get(String(child.studentId))), relationship: child.relationship }));
+  const students = await studentsById(
+    models,
+    parent.children.map((child) => child.studentId),
+  );
+  const relationships = new Map(parent.children.map((child) => [String(child.studentId), child.relationship]));
+  return students.map((student) => ({ ...toStudent(student), relationship: relationships.get(String(student._id)) }));
 }
 
 async function profileOf(models, userId, portal) {
   const type = PROFILE_OF[portal];
   const profile = await modelOf(models, portal).findOne({ userId }).lean();
-  if (type === 'parent') return { type, children: await childrenOf(models, profile) };
+  if (type === 'parent') {
+    const { name = '', phone = '' } = profile?.secondaryContact ?? {};
+    return {
+      type,
+      children: await childrenOf(models, profile),
+      secondaryContact: { name, phone },
+      notifyBy: profile?.notifyBy ?? ['app'],
+    };
+  }
   if (!profile) return null;
-  if (type === 'driver') return { type, licenceNumber: profile.licenceNumber, licenceExpiry: day(profile.licenceExpiry) };
+  if (type === 'driver') {
+    const bus = await models.Bus.findOne({ driverId: profile._id }).lean();
+    return {
+      type,
+      id: String(profile._id),
+      licenceNumber: profile.licenceNumber,
+      licenceExpiry: day(profile.licenceExpiry),
+      availability: profile.availability ?? 'available',
+      bus: bus && { name: bus.name, registrationNumber: bus.registrationNumber },
+    };
+  }
   return { type, employeeCode: profile.employeeCode, jobTitle: profile.jobTitle };
 }
 
-async function assertStudents(models, children, session) {
+/** Children who are linked already may have left the school. Only new links need an active student. */
+async function assertStudents(models, children, session, linked = []) {
   const ids = [...new Set(children.map((child) => child.studentId))];
   if (ids.length !== children.length) throw new AppError(400, 'DUPLICATE_CHILD', 'A child can be linked only once.');
-  const found = await models.Student.countDocuments({ _id: trusted({ $in: ids }), status: 'active' }, { session });
-  if (found !== ids.length) throw new AppError(400, 'UNKNOWN_STUDENT', 'One of the students does not exist or is not active.');
+  const added = ids.filter((id) => !linked.includes(id));
+  const found = await models.Student.countDocuments({ _id: trusted({ $in: added }), status: 'active' }, { session });
+  if (found !== added.length) throw new AppError(400, 'UNKNOWN_STUDENT', 'One of the students does not exist or is not active.');
 }
 
 function checkProfile(portal, profile) {
-  if (profile.type !== PROFILE_OF[portal])
+  if (profile?.type !== PROFILE_OF[portal])
     throw new AppError(400, 'WRONG_PROFILE', `This role needs ${PROFILE_OF[portal]} details.`);
+}
+
+/** An inactive driver cannot keep a bus. Returns the ID of the bus that is free again. */
+async function releaseBus(models, userId, session) {
+  const driver = await models.Driver.findOneAndUpdate({ userId }, { $inc: { guard: 1 } }, { session }).lean();
+  const bus = driver && (await models.Bus.findOne({ driverId: driver._id }).session(session));
+  if (!bus) return null;
+  bus.driverId = null;
+  await bus.save({ session });
+  return String(bus._id);
 }
 
 export function createUserService({ auth }) {
@@ -169,13 +188,17 @@ export function createUserService({ auth }) {
       const role = await readRole(models, input.role, session);
       assertCanManage(actor, { role });
       assertGrants(actor, role, input.grants);
-      checkProfile(role.portal, input.profile);
+      // A driver's details can follow later, from the driver pages.
+      if (input.profile || role.portal !== 'driver') checkProfile(role.portal, input.profile);
       const { email, name, phone, grants } = input;
       const account = { email, name, phone, role: role.key, grants, status: 'invited', link: link.stored };
       const [user] = await models.User.create([account], { session });
-      const { type, ...profile } = input.profile;
-      if (type === 'parent') await assertStudents(models, profile.children, session);
-      await modelOf(models, role.portal).create([{ ...profile, userId: user._id }], { session });
+      if (input.profile) {
+        const { type, ...profile } = input.profile;
+        if (type === 'parent') await assertStudents(models, profile.children, session);
+        const fields = type === 'driver' ? driverFields(profile) : profile;
+        await modelOf(models, role.portal).create([{ ...fields, userId: user._id }], { session });
+      }
       const changes = { role: role.key, grants };
       await recordAudit(models, request, { action: 'user.created', actor, target: targetOf(user), changes }, session);
       id = user._id;
@@ -193,7 +216,11 @@ export function createUserService({ auth }) {
         checkProfile(role.portal, profile);
         const { type, ...values } = profile;
         const options = { session, runValidators: true, upsert: true };
-        await modelOf(models, role.portal).updateOne({ userId: user._id }, { $set: values }, options);
+        await modelOf(models, role.portal).updateOne(
+          { userId: user._id },
+          { $set: type === 'driver' ? driverFields(values) : values },
+          options,
+        );
         changed.push(`${type} details`);
       }
       // Which fields changed is recorded, but not the personal values themselves.
@@ -229,6 +256,8 @@ export function createUserService({ auth }) {
       user.set({ status: 'inactive', link: undefined });
       await user.save({ session });
       await auth.endSessions(models, { userId: user._id }, 'account deactivated', session);
+      const bus = await releaseBus(models, user._id, session);
+      if (bus) changes.busReleased = bus;
       return { audit: { action: 'user.deactivated', changes, reason }, endAccess: true };
     });
     return get(actor, id);
@@ -270,10 +299,11 @@ export function createUserService({ auth }) {
   async function setChildren(actor, id, { children }, request) {
     await change(actor, id, request, async ({ user, role, models, session }) => {
       if (role.portal !== 'parent') throw new AppError(400, 'NOT_A_PARENT', 'Only parent accounts can have children.');
-      await assertStudents(models, children, session);
+      const ids = (list) => list.map((child) => String(child.studentId));
+      const linked = await models.Parent.findOne({ userId: user._id }).session(session).lean();
+      await assertStudents(models, children, session, ids(linked?.children ?? []));
       const options = { session, upsert: true, runValidators: true };
       const before = await models.Parent.findOneAndUpdate({ userId: user._id }, { $set: { children } }, options).lean();
-      const ids = (list) => list.map((child) => String(child.studentId));
       const changes = { children: { from: ids(before?.children ?? []), to: ids(children) } };
       // Sockets reconnect and are checked against the new list.
       return { audit: { action: 'user.children_changed', changes }, endAccess: true };

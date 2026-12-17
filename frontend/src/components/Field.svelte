@@ -2,8 +2,8 @@
   import Eye from '@lucide/svelte/icons/eye';
   import EyeOff from '@lucide/svelte/icons/eye-off';
 
-  /** A labelled input or choice list with its hint and error. Give "options" for a choice list. */
-  let { label, value = $bindable(), type = 'text', hint, error, options, ...rest } = $props();
+  /** A labelled input, text area or choice list with its hint and error. Give "options" for a choice list. */
+  let { label, value = $bindable(), type = 'text', hint, error, options, textarea = false, rows = 3, ...rest } = $props();
 
   const id = $props.id();
   let visible = $state(false);
@@ -22,6 +22,8 @@
     <select class={style} bind:value {...shared}>
       {#each options as option (option.value)}<option value={option.value}>{option.label}</option>{/each}
     </select>
+  {:else if textarea}
+    <textarea class={[...style, 'py-2']} {rows} bind:value {...shared}></textarea>
   {:else}
     <div class="relative">
       <input type={visible ? 'text' : type} class={style} bind:value {...shared} />

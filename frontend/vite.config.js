@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => ({
       '/socket.io': { target: backend, ws: true },
     },
   },
+  // Pages are loaded later. Packages found only then would make the development server reload the browser.
+  optimizeDeps: { entries: ['index.html', 'src/**/*.{js,svelte}'] },
   // Tests need Svelte's browser build, not its server build.
   resolve: mode === 'test' ? { conditions: ['browser'] } : undefined,
   test: {

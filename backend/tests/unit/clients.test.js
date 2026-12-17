@@ -35,6 +35,19 @@ describe('road routing client', () => {
     expect(result).toEqual({ location: [76.95, 11.01], road: 'Avinashi Road', distanceMeters: 4.2 });
   });
 
+  it('gives no distance for places that the loaded map does not cover', async () => {
+    const far = [{ distance: 12 }, { distance: 350_000 }];
+    const route = { geometry: {}, distance: 0, duration: 0, legs: [] };
+    const answer = { routes: [route], waypoints: far, distances: [[0]], durations: [[0]], sources: far };
+    const client = createOsrmClient({ baseUrl: await serve((_req, res) => res.end(JSON.stringify(answer))) });
+    const places = [
+      [80.2, 13.1],
+      [80.3, 13.1],
+    ];
+    await expect(client.route(places)).rejects.toMatchObject({ code: 'OUTSIDE_MAP' });
+    await expect(client.table(places)).rejects.toMatchObject({ code: 'OUTSIDE_MAP' });
+  });
+
   it.each([
     ['an error status', (_req, res) => res.writeHead(400).end('{}')],
     ['a reply that is not JSON', (_req, res) => res.end('<html>')],

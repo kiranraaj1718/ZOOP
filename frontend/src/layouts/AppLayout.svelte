@@ -18,6 +18,15 @@
 
   const { user } = $derived(session);
   const links = $derived(menuFor(user));
+  const groups = $derived.by(() => {
+    const grouped = [];
+    for (const link of links) {
+      const last = grouped.at(-1);
+      if (last && last.name === link.group) last.items.push(link);
+      else grouped.push({ name: link.group, items: [link] });
+    }
+    return grouped;
+  });
   let menuOpen = $state(false);
   let main = $state();
 
@@ -57,24 +66,27 @@
       </button>
     </div>
     <nav id="main-menu" aria-label="Main" class={['px-3 pb-3 md:block', !menuOpen && 'hidden']}>
-      <ul class="space-y-1">
-        {#each links as { path, label, icon: Icon } (path)}
-          <li>
-            <a
-              href="#{path}"
-              aria-current={isCurrent(path) ? 'page' : undefined}
-              class={[
-                'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm',
-                isCurrent(path) ? 'bg-white/15 font-semibold' : 'text-white/85 hover:bg-white/10',
-              ]}
-              onclick={() => (menuOpen = false)}
-            >
-              <Icon size={18} aria-hidden="true" />
-              {label}
-            </a>
-          </li>
-        {/each}
-      </ul>
+      {#each groups as { name, items } (name)}
+        {#if name}<p class="px-3 pt-4 pb-1 text-xs font-semibold tracking-wide text-white/65 uppercase">{name}</p>{/if}
+        <ul class="space-y-1">
+          {#each items as { path, label, icon: Icon } (path)}
+            <li>
+              <a
+                href="#{path}"
+                aria-current={isCurrent(path) ? 'page' : undefined}
+                class={[
+                  'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm',
+                  isCurrent(path) ? 'bg-white/15 font-semibold' : 'text-white/85 hover:bg-white/10',
+                ]}
+                onclick={() => (menuOpen = false)}
+              >
+                <Icon size={18} aria-hidden="true" />
+                {label}
+              </a>
+            </li>
+          {/each}
+        </ul>
+      {/each}
     </nav>
   </div>
 

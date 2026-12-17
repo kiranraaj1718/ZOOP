@@ -21,6 +21,7 @@ const status = z.enum(['invited', 'active', 'inactive']);
 const environment = z.enum(['live', 'simulation']);
 const date = z.iso.date();
 const time = z.iso.datetime();
+const notifyBy = z.enum(['app', 'email', 'push']);
 const relationship = z.enum(['mother', 'father', 'guardian']);
 
 /** Length protects better than required symbols. bcrypt ignores everything after 72 bytes, so that is the limit. */
@@ -66,7 +67,8 @@ export const createUserBody = z.strictObject({
   phone: phone.default(null),
   role: key,
   grants: permissionList.default([]),
-  profile: z.discriminatedUnion('type', [staffProfile, driverProfile, parentProfile]),
+  /** Only a driver's details may follow later. */
+  profile: z.discriminatedUnion('type', [staffProfile, driverProfile, parentProfile]).optional(),
 });
 export const updateUserBody = z.strictObject({
   email: email.optional(),
@@ -95,7 +97,16 @@ export const updateRoleBody = z.strictObject({
 });
 
 export const usersQuery = z.strictObject({ ...page, search, role: key.optional(), status: status.optional() });
-export const studentsQuery = z.strictObject({ ...page, search, class: z.string().trim().max(10).optional() });
+export const parentBody = z.strictObject({
+  secondaryContact: z
+    .strictObject({ name: z.string().trim().max(100), phone: z.union([z.literal(''), phone.unwrap()]) })
+    .optional(),
+  notifyBy: z
+    .array(notifyBy)
+    .max(3)
+    .refine((list) => new Set(list).size === list.length, 'must not repeat a choice')
+    .optional(),
+});
 export const pageQuery = z.strictObject(page);
 export const auditQuery = z.strictObject({
   ...page,
@@ -110,19 +121,40 @@ export const auditQuery = z.strictObject({
 
 // What the server answers. Fields that are not listed here are removed before sending.
 const roleName = z.object({ key: z.string(), name: z.string() });
+const service = z.object({
+  enabled: z.boolean(),
+  stop: z.object({ id, code: z.string(), name: z.string() }).nullable(),
+});
 const student = z.object({
   id,
+  version: z.number().int(),
   studentCode: z.string(),
+  admissionNumber: z.string().nullable(),
   name: z.string(),
   class: z.string(),
   section: z.string(),
   status: z.string(),
+  transport: z.enum(['none', 'stop_missing', 'ready']),
+  morning: service,
+  evening: service,
 });
 const profile = z
   .discriminatedUnion('type', [
     z.object({ type: z.literal('staff'), employeeCode: z.string(), jobTitle: z.string() }),
-    z.object({ type: z.literal('driver'), licenceNumber: z.string(), licenceExpiry: date }),
-    z.object({ type: z.literal('parent'), children: z.array(student.extend({ relationship })) }),
+    z.object({
+      type: z.literal('driver'),
+      id,
+      licenceNumber: z.string(),
+      licenceExpiry: date,
+      availability: z.string(),
+      bus: z.object({ name: z.string(), registrationNumber: z.string() }).nullable(),
+    }),
+    z.object({
+      type: z.literal('parent'),
+      children: z.array(student.extend({ relationship })),
+      secondaryContact: z.object({ name: z.string(), phone: z.string() }),
+      notifyBy: z.array(notifyBy),
+    }),
   ])
   .nullable();
 const person = { id, email: z.string(), name: z.string(), phone: z.string().nullable(), role: roleName };
@@ -180,10 +212,6 @@ export const auditResponse = pageOf(
 export const activityResponse = pageOf(
   z.object({ id, at: time, action: z.string(), outcome: z.string(), reason: z.string().nullable(), byMe: z.boolean() }),
 ).openapi('MyActivity');
-export const studentResponse = student
-  .extend({ parents: z.array(z.object({ id, name: z.string(), relationship })).nullable() })
-  .openapi('Student');
-export const studentsResponse = pageOf(student).openapi('Students');
-export const driverResponse = z
-  .object({ id, name: z.string(), phone: z.string().nullable(), status, licenceNumber: z.string(), licenceExpiry: date })
-  .openapi('Driver');
+
+/** Building blocks that the transport schemas use too. */
+export const fields = { id, text, email, phone, date, time, page, search, pageOf, relationship, status, student };

@@ -20,7 +20,15 @@
         <div>
           <h3 class="font-semibold">{child.name}</h3>
           <p class="text-sm text-muted">Class {child.class}, section {child.section}</p>
-          <p class="mt-2 text-sm text-muted">No bus has been assigned yet.</p>
+          <dl class="mt-3 space-y-1.5 text-sm">
+            {#each [['Morning pickup', child.morning], ['Evening drop-off', child.evening]] as [label, service] (label)}
+              <div>
+                <dt class="inline text-muted">{label}:</dt>
+                <dd class="inline">{!service.enabled ? 'Not used' : (service.stop?.name ?? 'Location not chosen yet')}</dd>
+              </div>
+            {/each}
+          </dl>
+          <p class="mt-3 text-sm text-muted">Buses and live positions are not available yet.</p>
         </div>
       </li>
     {/each}

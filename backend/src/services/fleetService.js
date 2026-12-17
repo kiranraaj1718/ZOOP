@@ -1,0 +1,187 @@
+import { toCsv } from '../utils/csv.js';
+import { AppError } from '../utils/errors.js';
+import { busProblems, driverProblems, expiryState } from './eligibility.js';
+import * as r from './records.js';
+import { readSettings } from './settingsService.js';
+
+/** "Assigned" is an available bus that has a driver, so the two can never contradict each other. */
+export const busStatus = (bus) => (bus.state === 'available' && bus.driverId ? 'assigned' : bus.state);
+export const STATUS_FILTER = {
+  available: { state: 'available', driverId: null },
+  assigned: { state: 'available', driverId: r.trustedNotNull },
+  maintenance: { state: 'maintenance' },
+  unavailable: { state: 'unavailable' },
+  inactive: { state: 'inactive' },
+};
+const target = (bus) => ({ type: 'bus', id: bus._id, name: `${bus.name} (${bus.registrationNumber})` });
+const DATES = ['insuranceExpiry', 'fitnessExpiry', 'registrationExpiry'];
+const withDates = (fields) =>
+  Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, DATES.includes(name) ? r.toDate(value) : value]));
+
+const JOIN_DRIVER = [...r.lookup('drivers', 'driverId', 'driver'), ...r.lookup('users', 'driver.userId', 'driverUser')];
+
+export function createFleetService({ city }) {
+  const now = () => r.today(city.timeZone);
+
+  function toBus(bus, settings) {
+    const on = now();
+    const { driver, driverUser } = bus;
+    return {
+      id: String(bus._id),
+      version: bus.__v,
+      code: bus.code,
+      name: bus.name,
+      registrationNumber: bus.registrationNumber,
+      schoolId: String(bus.schoolId),
+      manufacturer: bus.manufacturer,
+      model: bus.model,
+      year: bus.year,
+      capacity: bus.capacity,
+      vehicleType: bus.vehicleType,
+      fuelType: bus.fuelType,
+      kmPerUnit: bus.kmPerUnit,
+      status: busStatus(bus),
+      driver: driver ? { id: String(driver._id), name: driverUser?.name ?? '' } : null,
+      insuranceExpiry: r.day(bus.insuranceExpiry),
+      insuranceState: expiryState(bus.insuranceExpiry, settings.insuranceWarningDays, on),
+      fitnessExpiry: r.day(bus.fitnessExpiry),
+      fitnessState: expiryState(bus.fitnessExpiry, settings.fitnessWarningDays, on),
+      registrationExpiry: r.day(bus.registrationExpiry),
+      registrationState: expiryState(bus.registrationExpiry, settings.registrationWarningDays, on),
+      notes: bus.notes,
+      problems: busProblems(bus, driver, driverUser, on),
+    };
+  }
+
+  async function list(actor, { search, schoolId, status, vehicleType, attention, ...paging }) {
+    const settings = await readSettings(actor.models);
+    const soon = (days) => ({ $lte: r.toDate(r.addDays(now(), days)) });
+    const match = {
+      ...r.searchIn(search, ['code', 'name', 'registrationNumber', 'manufacturer', 'model']),
+      ...r.ofSchool(schoolId),
+      ...(status && STATUS_FILTER[status]),
+      ...(vehicleType && { vehicleType }),
+    };
+    const expiring = attention && {
+      state: { $ne: 'inactive' },
+      $or: [
+        { insuranceExpiry: soon(settings.insuranceWarningDays) },
+        { fitnessExpiry: soon(settings.fitnessWarningDays) },
+        { registrationExpiry: soon(settings.registrationWarningDays) },
+      ],
+    };
+    const result = await r.listPage(actor.models.Bus, { match, join: JOIN_DRIVER, matchJoined: expiring, ...paging });
+    return { ...result, items: result.items.map((bus) => toBus(bus, settings)) };
+  }
+
+  async function get(actor, id) {
+    await r.load(actor.models.Bus, id, 'bus');
+    const [bus] = await actor.models.Bus.aggregate([{ $match: { _id: r.toId(id) } }, ...JOIN_DRIVER]);
+    return toBus(bus, await readSettings(actor.models));
+  }
+
+  async function create(actor, { schoolId, ...fields }, request) {
+    const id = await r.transact(actor, request, async (session, models) => {
+      const school = await r.resolveSchool(models, schoolId, session);
+      const [bus] = await models.Bus.create([{ ...withDates(fields), schoolId: school._id }], { session });
+      return { audit: { action: 'bus.created', target: target(bus), changes: { capacity: bus.capacity } }, result: bus._id };
+    });
+    return get(actor, id);
+  }
+
+  async function update(actor, id, { version, ...fields }, request) {
+    await r.transact(actor, request, async (session, models) => {
+      const bus = await r.load(models.Bus, id, 'bus', session);
+      r.assertVersion(bus, version);
+      const seatsInUse = Math.max(bus.occupied.morning, bus.occupied.evening);
+      if (fields.capacity < seatsInUse)
+        throw new AppError(409, 'SEATS_IN_USE', `${seatsInUse} seats of this bus are allocated. Move those students first.`);
+      const from = bus.capacity;
+      const changed = r.apply(bus, withDates(fields));
+      await bus.save({ session });
+      const changes = { fields: changed, ...(from !== bus.capacity && { capacity: { from, to: bus.capacity } }) };
+      return { audit: { action: 'bus.updated', target: target(bus), changes } };
+    });
+    return get(actor, id);
+  }
+
+  /** Sets a bus to available, unavailable or inactive. "Maintenance" follows from maintenance records. */
+  async function setState(actor, id, { version, state, reason }, request) {
+    await r.transact(actor, request, async (session, models) => {
+      const bus = await r.load(models.Bus, id, 'bus', session);
+      r.assertVersion(bus, version);
+      if (bus.state === state) throw new AppError(409, 'NO_CHANGE', 'The bus already has this status.');
+      if (await models.Maintenance.exists({ busId: bus._id, status: 'in_progress' }).session(session))
+        throw new AppError(409, 'IN_MAINTENANCE', 'This bus is in maintenance. Complete or cancel that record first.');
+      if (state === 'inactive' && bus.occupied.morning + bus.occupied.evening > 0)
+        throw new AppError(409, 'SEATS_IN_USE', 'Students have seats on this bus. Move them first.');
+      const changes = { status: { from: busStatus(bus), to: state } };
+      if (state === 'inactive' && bus.driverId) {
+        changes.driver = { from: String(bus.driverId), to: null };
+        bus.driverId = null;
+      }
+      bus.state = state;
+      await bus.save({ session });
+      const action =
+        { inactive: 'bus.deactivated' }[state] ?? (changes.status.from === 'inactive' ? 'bus.reactivated' : 'bus.status_changed');
+      return { audit: { action, target: target(bus), changes, reason } };
+    });
+    return get(actor, id);
+  }
+
+  /**
+   * Assigns, changes or removes the driver. One driver can have one bus: a unique index guarantees it even
+   * if two people do this at the same moment. Taking a driver from another bus needs "move".
+   */
+  async function setDriver(actor, id, { version, driverId, move }, request) {
+    await r.transact(actor, request, async (session, models) => {
+      const bus = await r.load(models.Bus, id, 'bus', session);
+      r.assertVersion(bus, version);
+      const from = bus.driverId && String(bus.driverId);
+      const audit = [];
+      if (driverId) {
+        if (bus.state === 'inactive') throw new AppError(409, 'BUS_INACTIVE', 'This bus is inactive. Reactivate it first.');
+        const driver = await r.load(models.Driver, driverId, 'driver', session);
+        // Waits for, or stops, a simultaneous change that makes the driver unavailable.
+        await models.Driver.updateOne({ _id: driver._id }, { $inc: { guard: 1 } }, { session });
+        const user = await models.User.findById(driver.userId).session(session).lean();
+        const [problem] = driverProblems(driver, user, now());
+        if (problem) throw new AppError(409, 'DRIVER_NOT_AVAILABLE', `${problem}.`);
+        const other = await models.Bus.findOne({ driverId: driver._id, _id: r.not(bus._id) }).session(session);
+        if (other && !move) throw new AppError(409, 'DRIVER_ASSIGNED', `${user.name} already drives ${other.name}.`);
+        if (other) {
+          other.driverId = null;
+          await other.save({ session });
+          audit.push({ action: 'bus.driver_changed', target: target(other), changes: { driver: { from: driverId, to: null } } });
+        }
+      }
+      bus.driverId = driverId;
+      await bus.save({ session });
+      audit.push({ action: 'bus.driver_changed', target: target(bus), changes: { driver: { from, to: driverId } } });
+      return { audit };
+    });
+    return get(actor, id);
+  }
+
+  const exportCsv = async (actor, query) => ({
+    fileName: 'buses.csv',
+    text: toCsv(
+      [
+        ['Bus ID', (bus) => bus.code],
+        ['Name', (bus) => bus.name],
+        ['Registration number', (bus) => bus.registrationNumber],
+        ['Manufacturer', (bus) => bus.manufacturer],
+        ['Model', (bus) => bus.model],
+        ['Seats', (bus) => bus.capacity],
+        ['Status', (bus) => bus.status],
+        ['Driver', (bus) => bus.driver?.name],
+        ['Insurance until', (bus) => bus.insuranceExpiry],
+        ['Fitness certificate until', (bus) => bus.fitnessExpiry],
+        ['Registration until', (bus) => bus.registrationExpiry],
+      ],
+      (await list(actor, { ...query, all: true })).items,
+    ),
+  });
+
+  return { list, get, create, update, setState, setDriver, exportCsv };
+}

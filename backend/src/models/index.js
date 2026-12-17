@@ -68,16 +68,101 @@ sessionSchema.index({ userId: 1, revokedAt: 1 });
 // Kept for a week after they end, so it stays clear why a session stopped.
 sessionSchema.index({ absoluteExpiresAt: 1 }, { expireAfterSeconds: 7 * 24 * 3600 });
 
-const studentSchema = new Schema(
+/** GeoJSON point: [longitude, latitude]. */
+const pointSchema = new Schema(
   {
-    studentCode: { ...text(30), unique: true },
-    name: text(100),
-    class: text(10),
-    section: text(5),
+    type: { type: String, enum: ['Point'], default: 'Point' },
+    coordinates: {
+      type: [Number],
+      required: true,
+      validate: ([longitude, latitude]) => Math.abs(longitude) <= 180 && Math.abs(latitude) <= 90,
+    },
+  },
+  { _id: false },
+);
+const optionalText = (maxlength) => ({ type: String, trim: true, maxlength, default: '' });
+const time = { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ };
+/** Raised by changes to other records that depend on this one, so that they cannot pass each other. */
+const guard = { type: Number, default: 0, select: false };
+
+const schoolSchema = new Schema(
+  {
+    code: { ...text(20), uppercase: true, unique: true },
+    name: text(120),
+    address: text(300),
+    city: text(40),
+    phone: optionalText(20),
+    email: optionalText(254),
+    location: { type: pointSchema, required: true },
+    timeZone: text(60),
+    openingTime: time,
+    closingTime: time,
+    morningArrival: time,
+    eveningDeparture: time,
+    /** 0 is Sunday. */
+    operatingDays: { type: [{ type: Number, min: 0, max: 6 }], required: true },
+    holidays: [new Schema({ date: { type: Date, required: true }, name: text(80) }, { _id: false })],
+    classes: { type: [String], required: true },
+    sections: { type: [String], required: true },
     status: { type: String, enum: ['active', 'inactive'], default: 'active' },
   },
   options,
 );
+schoolSchema.index({ location: '2dsphere' });
+
+const stopSchema = new Schema(
+  {
+    code: { ...text(30), uppercase: true, unique: true },
+    name: text(120),
+    address: optionalText(300),
+    city: text(40),
+    schoolId: { type: ObjectId, required: true, ref: 'School' },
+    location: { type: pointSchema, required: true },
+    /** Used for pickup in the morning, for drop-off in the evening, or both. */
+    morning: { type: Boolean, required: true },
+    evening: { type: Boolean, required: true },
+    geofenceRadius: { type: Number, required: true, min: 20, max: 1000 },
+    status: { type: String, enum: ['active', 'inactive'], default: 'active' },
+    notes: optionalText(500),
+    guard,
+  },
+  options,
+);
+stopSchema.index({ location: '2dsphere' });
+stopSchema.index({ schoolId: 1, status: 1, name: 1 });
+
+const service = {
+  type: new Schema(
+    { enabled: { type: Boolean, default: false }, stopId: { type: ObjectId, ref: 'Stop', default: null } },
+    { _id: false },
+  ),
+  default: () => ({}),
+};
+const studentSchema = new Schema(
+  {
+    studentCode: { ...text(30), unique: true },
+    admissionNumber: { type: String, trim: true, maxlength: 30 },
+    name: text(100),
+    class: text(10),
+    section: text(5),
+    schoolId: { type: ObjectId, ref: 'School' },
+    morning: service,
+    evening: service,
+    /** Help the student needs on the bus. Visible to everyone who may see the student. */
+    assistance: optionalText(300),
+    /** Visible only to people who may change students. */
+    notes: optionalText(500),
+    status: { type: String, enum: ['active', 'inactive'], default: 'active' },
+  },
+  options,
+);
+studentSchema.index(
+  { schoolId: 1, admissionNumber: 1 },
+  { unique: true, partialFilterExpression: { admissionNumber: { $type: 'string' } } },
+);
+studentSchema.index({ 'morning.stopId': 1 });
+studentSchema.index({ 'evening.stopId': 1 });
+studentSchema.index({ status: 1, class: 1, section: 1 });
 studentSchema.index({ name: 1, _id: 1 });
 studentSchema.index({ class: 1, section: 1 });
 
@@ -102,6 +187,10 @@ const parentSchema = new Schema(
         message: 'A child can be linked only once',
       },
     },
+    /** Somebody else to call. The first contact is the account itself. */
+    secondaryContact: { name: optionalText(100), phone: optionalText(20) },
+    /** Channels the parent wants. Messages are sent from Phase 10 on. */
+    notifyBy: { type: [{ type: String, enum: ['app', 'email', 'push'] }], default: ['app'] },
   },
   options,
 );
@@ -112,6 +201,13 @@ const driverSchema = new Schema(
     userId: profileOf,
     licenceNumber: { ...text(30), uppercase: true, unique: true },
     licenceExpiry: { type: Date, required: true },
+    licenceCategory: optionalText(30),
+    experienceYears: { type: Number, min: 0, max: 60, default: null },
+    employment: { type: String, enum: ['permanent', 'contract', 'temporary'], default: 'permanent' },
+    availability: { type: String, enum: ['available', 'unavailable'], default: 'available' },
+    emergencyContact: { name: optionalText(100), phone: optionalText(20) },
+    notes: optionalText(500),
+    guard,
   },
   options,
 );
@@ -119,6 +215,99 @@ driverSchema.index({ licenceExpiry: 1 });
 
 const staffSchema = new Schema(
   { userId: profileOf, employeeCode: { ...text(30), uppercase: true, unique: true }, jobTitle: text(60) },
+  options,
+);
+
+const busSchema = new Schema(
+  {
+    code: { ...text(20), uppercase: true, unique: true },
+    name: text(60),
+    registrationNumber: { ...text(20), uppercase: true, unique: true },
+    schoolId: { type: ObjectId, required: true, ref: 'School' },
+    manufacturer: optionalText(60),
+    model: optionalText(60),
+    year: { type: Number, min: 1980, max: 2100, default: null },
+    capacity: { type: Number, required: true, min: 1, max: 100, validate: Number.isInteger },
+    vehicleType: { type: String, enum: ['bus', 'minibus', 'van'], required: true },
+    fuelType: { type: String, enum: ['diesel', 'petrol', 'cng', 'electric'], required: true },
+    /** Kilometres per litre, per kilogram (CNG) or per kilowatt-hour (electric). */
+    kmPerUnit: { type: Number, min: 0.5, max: 50, default: null },
+    /** "Assigned" is not stored: it is an available bus with a driver. */
+    state: { type: String, enum: ['available', 'maintenance', 'unavailable', 'inactive'], default: 'available' },
+    driverId: { type: ObjectId, ref: 'Driver', default: null },
+    insuranceExpiry: { type: Date, required: true },
+    fitnessExpiry: { type: Date, required: true },
+    registrationExpiry: { type: Date, required: true },
+    notes: optionalText(500),
+    /** Seats in use. Changed only by seat allocation (Phase 4). The database refuses more than the capacity. */
+    occupied: { morning: { type: Number, default: 0, min: 0 }, evening: { type: Number, default: 0, min: 0 } },
+  },
+  options,
+);
+busSchema.index({ driverId: 1 }, { unique: true, partialFilterExpression: { driverId: { $type: 'objectId' } } });
+busSchema.index({ state: 1, name: 1 });
+for (const field of ['insuranceExpiry', 'fitnessExpiry', 'registrationExpiry']) busSchema.index({ [field]: 1 });
+
+const maintenanceSchema = new Schema(
+  {
+    busId: { type: ObjectId, required: true, ref: 'Bus' },
+    type: { type: String, enum: ['service', 'repair', 'inspection', 'tyres', 'other'], required: true },
+    description: text(500),
+    startDate: { type: Date, required: true },
+    expectedEnd: { type: Date, default: null },
+    completedOn: { type: Date, default: null },
+    status: { type: String, enum: ['scheduled', 'in_progress', 'completed', 'cancelled'], required: true },
+    cost: { type: Number, min: 0, max: 100_000_000, default: null },
+  },
+  options,
+);
+maintenanceSchema.index({ busId: 1, startDate: -1 });
+maintenanceSchema.index({ status: 1, startDate: 1 });
+// One bus can be in the workshop only once at a time.
+maintenanceSchema.index(
+  { busId: 1 },
+  { name: 'one_in_progress', unique: true, partialFilterExpression: { status: 'in_progress' } },
+);
+
+const importSchema = new Schema(
+  {
+    fileHash: { type: String, required: true },
+    fileSize: { type: Number, required: true },
+    schoolId: { type: ObjectId, required: true, ref: 'School' },
+    createdBy: { type: ObjectId, required: true, ref: 'User' },
+    createdByName: String,
+    status: { type: String, enum: ['checked', 'running', 'completed', 'cancelled'], required: true },
+    counts: {
+      total: Number,
+      valid: Number,
+      invalid: Number,
+      duplicate: Number,
+      imported: { type: Number, default: 0 },
+      skipped: { type: Number, default: 0 },
+    },
+    /** Problems by line number. They do not repeat personal values. */
+    problems: [
+      new Schema(
+        { line: Number, column: String, kind: { type: String, enum: ['invalid', 'duplicate'] }, message: String },
+        { _id: false },
+      ),
+    ],
+    /** Checked lines that wait for confirmation. Removed when the import is finished or cancelled. */
+    rows: { type: [Schema.Types.Mixed], select: false, default: undefined },
+    nextRow: { type: Number, default: 0 },
+    /** While an import runs, this time is moved forward. If it passes, the import was interrupted. */
+    lockedUntil: Date,
+    finishedAt: Date,
+    /** Files that nobody confirms are deleted after a day. */
+    expireAt: Date,
+  },
+  options,
+);
+importSchema.index({ createdAt: -1 });
+importSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
+const settingSchema = new Schema(
+  { key: { type: String, required: true, unique: true }, value: Schema.Types.Mixed, updatedBy: { type: ObjectId, ref: 'User' } },
   options,
 );
 
@@ -156,6 +345,12 @@ const SCHEMAS = {
   Role: [roleSchema, 'roles'],
   User: [userSchema, 'users'],
   Session: [sessionSchema, 'sessions'],
+  School: [schoolSchema, 'schools'],
+  Stop: [stopSchema, 'stops'],
+  Bus: [busSchema, 'buses'],
+  Maintenance: [maintenanceSchema, 'maintenanceRecords'],
+  Import: [importSchema, 'importHistory'],
+  Setting: [settingSchema, 'systemSettings'],
   Student: [studentSchema, 'students'],
   Parent: [parentSchema, 'parents'],
   Driver: [driverSchema, 'drivers'],

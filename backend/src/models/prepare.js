@@ -1,12 +1,24 @@
 import { SUPER_ADMIN, SYSTEM_ROLES } from '../config/permissions.js';
 
+/** Rules that MongoDB itself checks, whatever program writes the data. */
+const VALIDATORS = {
+  Bus: {
+    $expr: {
+      $and: [
+        { $lte: [{ $ifNull: ['$occupied.morning', 0] }, '$capacity'] },
+        { $lte: [{ $ifNull: ['$occupied.evening', 0] }, '$capacity'] },
+      ],
+    },
+  },
+};
+
 /**
  * Creates missing collections, indexes and the standard roles. Existing data is never changed:
  * a standard role that an administrator has adjusted keeps its adjustments.
  */
 export async function prepareDatabase(models) {
-  for (const model of Object.values(models)) {
-    await model.createCollection();
+  for (const [name, model] of Object.entries(models)) {
+    await model.createCollection(VALIDATORS[name] && { validator: VALIDATORS[name] });
     await model.createIndexes();
   }
   for (const role of SYSTEM_ROLES) {
@@ -15,4 +27,21 @@ export async function prepareDatabase(models) {
   // The one exception: Super Admin always has everything, including permissions added by an update.
   const { permissions } = SYSTEM_ROLES.find((role) => role.key === SUPER_ADMIN);
   await models.Role.updateOne({ key: SUPER_ADMIN }, { $set: { permissions } });
+}
+
+/** Names what prepareDatabase would add. Reads only. */
+export async function missingParts(models) {
+  const missing = [];
+  for (const model of Object.values(models)) {
+    const existing = await model.listIndexes().catch(() => null);
+    if (!existing) missing.push(model.collection.name);
+    else {
+      const names = new Set(existing.map((index) => JSON.stringify(index.key)));
+      for (const [keys] of model.schema.indexes()) {
+        if (!names.has(JSON.stringify(keys))) missing.push(`${model.collection.name} index ${Object.keys(keys)}`);
+      }
+    }
+  }
+  for (const role of SYSTEM_ROLES) if (!(await models.Role.exists({ key: role.key }))) missing.push(`role ${role.key}`);
+  return missing;
 }

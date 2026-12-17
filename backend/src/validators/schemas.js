@@ -50,18 +50,3 @@ export const cityResponse = z
     demoSchool: z.object({ name: z.string(), location: coordinates }),
   })
   .openapi('City');
-
-export const mapPreviewResponse = z
-  .object({
-    simulated: z.literal(true),
-    stops: z.array(z.object({ code: z.string(), name: z.string(), location: coordinates })),
-    sampleRoute: z
-      .object({
-        stopCodes: z.array(z.string()),
-        distanceMeters: z.number(),
-        durationSeconds: z.number(),
-        geometry: z.object({ type: z.literal('LineString'), coordinates: z.array(coordinates) }),
-      })
-      .nullable(),
-  })
-  .openapi('MapPreview');

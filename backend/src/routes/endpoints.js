@@ -1,5 +1,6 @@
 import * as base from '../validators/schemas.js';
 import * as s from '../validators/accountSchemas.js';
+import { createTransportEndpoints } from './transportEndpoints.js';
 import { activityFilter, listAudit } from '../services/auditService.js';
 import mongoose from 'mongoose';
 
@@ -9,11 +10,11 @@ const { trusted } = mongoose;
  * Every address of the API except the health checks, with its access rule:
  *   'public'          no login; requests that use the login cookie are protected against forged requests
  *   'authenticated'   any logged-in user, for their own data or with a check on the single record
- *   'some.permission' only users with this permission
+ *   'some.permission' only users with this permission; "also" names a second one that is needed
  * The router, the API description and the access tests are all made from this list, so a new address
  * cannot be added without a rule, and cannot be left out of the tests.
  */
-export function createEndpoints({ config, city, auth, users, roles, records, demoDataService }) {
+export function createEndpoints({ config, city, auth, users, roles, ...transport }) {
   const COOKIE = {
     name: 'bell_refresh',
     options: { httpOnly: true, sameSite: 'strict', secure: config.isProduction, path: '/api/v1/auth' },
@@ -32,7 +33,7 @@ export function createEndpoints({ config, city, auth, users, roles, records, dem
     return { accessToken: result.accessToken, user: await users.me(result.actor) };
   }
 
-  const endpoints = [
+  return [
     {
       ...{ method: 'post', path: '/auth/login', access: 'public', tag: 'Login', summary: 'Log in' },
       ...{ body: s.loginBody, response: s.loginResponse },
@@ -89,6 +90,15 @@ export function createEndpoints({ config, city, auth, users, roles, records, dem
       },
       ...{ body: s.meBody, response: s.meResponse },
       handler: ({ actor, body, req }) => users.updateMe(actor, body, req),
+    },
+    {
+      ...{ method: 'patch', path: '/me/parent', access: 'own.children', tag: 'Own account' },
+      summary: 'Change own second contact and how to be notified. Children cannot be changed here',
+      ...{ body: s.parentBody, response: s.meResponse },
+      handler: async ({ actor, body, req }) => {
+        await transport.parents.updateOwn(actor, body, req);
+        return users.me(actor);
+      },
     },
     {
       ...{ method: 'get', path: '/me/sessions', access: 'authenticated', tag: 'Own account', summary: 'Own active sessions' },
@@ -253,23 +263,7 @@ export function createEndpoints({ config, city, auth, users, roles, records, dem
       },
     },
 
-    {
-      ...{ method: 'get', path: '/students', access: 'students.read', tag: 'Students', summary: 'Search students' },
-      ...{ query: s.studentsQuery, response: s.studentsResponse },
-      handler: ({ actor, query }) => records.listStudents(actor, query),
-    },
-    {
-      ...{ method: 'get', path: '/students/:id', access: 'authenticated', tag: 'Students' },
-      summary: 'One student. Parents can open only their own children',
-      ...{ params: s.idParams, response: s.studentResponse },
-      handler: ({ actor, params }) => records.getStudent(actor, params.id),
-    },
-    {
-      ...{ method: 'get', path: '/drivers/:id', access: 'authenticated', tag: 'Drivers' },
-      summary: 'One driver profile. Drivers can open only their own',
-      ...{ params: s.idParams, response: s.driverResponse },
-      handler: ({ actor, params }) => records.getDriver(actor, params.id),
-    },
+    ...createTransportEndpoints(transport),
 
     {
       ...{ method: 'get', path: '/city', access: 'authenticated', tag: 'Setup', summary: 'Configured city' },
@@ -277,15 +271,6 @@ export function createEndpoints({ config, city, auth, users, roles, records, dem
       handler: () => city,
     },
   ];
-  if (!config.isProduction) {
-    endpoints.push({
-      ...{ method: 'get', path: '/demo/map-preview', access: 'system.read', tag: 'Setup' },
-      summary: 'Simulated stops and one sample road route (development only)',
-      response: base.mapPreviewResponse,
-      handler: () => demoDataService.mapPreview(),
-    });
-  }
-  return endpoints;
 }
 
 const nextDay = (day) => new Date(Date.parse(day) + 24 * 3600_000).toISOString().slice(0, 10);

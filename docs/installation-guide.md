@@ -73,6 +73,7 @@ To add a city, add an entry to `config/cities.json` with its centre, service are
 - Nothing is installed outside the project folder. No services, registry entries or environment variables are added.
 - The MongoDB service on port 27017 is never contacted. The project refuses to start if its settings point to that port.
 - If another program uses one of the ports, nothing starts and a message names the program.
+- If another program uses one of the ports, the start stops with a message. The other program is left alone.
 - Before stopping anything, the scripts check that it is the same process they started.
 
 To remove everything, run `npm stop` and delete the project folder. npm and Node.js may keep small log files of their own in your user folder.
@@ -86,6 +87,8 @@ To remove everything, run `npm stop` and delete the project folder. npm and Node
 | "Checksum mismatch" | Run setup again. If it repeats, do not bypass the check: the file at the source has changed |
 | "Download failed (404)" for the map | Geofabrik removes dated files after a while. Choose a newer date on their site and update `url` and `checksum` in `config/cities.json` |
 | "mongod.exe was not found" | Set the `MONGOD_PATH` environment variable for that window to the full path of the program |
+| "the live database is not prepared" (production only) | Make a backup, run `npm run prepare-database` to see what is missing, then add `-- --apply` |
+| "This request belongs to another application" | The backend was called from a web page that is not in `CORS_ORIGINS`, or under an unknown host name |
 | A service "was not ready" | Read its log in `.data/logs/` |
 
 ## 7. Other systems
