@@ -1,0 +1,68 @@
+import mongoose from 'mongoose';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createDatabase } from '../../src/services/database.js';
+import { captureLogs } from '../helpers/app.js';
+import { integrationConfig } from '../helpers/config.js';
+
+let database;
+
+beforeAll(async () => {
+  database = createDatabase(integrationConfig(), captureLogs().logger);
+  await database.connect();
+  if (database.live.readyState !== 1)
+    throw new Error('MongoDB is not running. Start it with: node scripts/services.mjs start mongo redis');
+  if (database.live.name !== 'bell_test') throw new Error('Refusing to run: this is not the test database');
+  await database.live.dropDatabase();
+});
+
+afterAll(async () => {
+  if (database?.live.readyState === 1) await database.live.dropDatabase();
+  await database?.close();
+});
+
+describe('MongoDB', () => {
+  it('is a replica set that supports transactions', async () => {
+    expect(await database.check()).toEqual({ replicaSet: expect.any(String), transactions: true });
+  });
+
+  it('undoes every change when a transaction fails', async () => {
+    const Item = database.live.model('RollbackItem', new mongoose.Schema({ name: String }));
+    await Item.init();
+    await expect(
+      database.live.transaction(async (session) => {
+        await Item.create([{ name: 'a' }], { session });
+        throw new Error('stop');
+      }),
+    ).rejects.toThrow('stop');
+    expect(await Item.countDocuments()).toBe(0);
+  });
+
+  it('never sells more seats than exist when requests arrive together', async () => {
+    const Bus = database.live.model('SeatProbe', new mongoose.Schema({ capacity: Number, occupied: Number }));
+    const { _id } = await Bus.create({ capacity: 10, occupied: 0 });
+    const takeSeat = () =>
+      database.live.transaction(async (session) => {
+        const filter = { _id, $expr: mongoose.trusted({ $lt: ['$occupied', '$capacity'] }) };
+        const { modifiedCount } = await Bus.updateOne(filter, { $inc: { occupied: 1 } }, { session });
+        if (modifiedCount === 0) throw new Error('FULL');
+      });
+    const results = await Promise.allSettled(Array.from({ length: 60 }, takeSeat));
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(10);
+    expect(results.filter((result) => result.reason?.message === 'FULL')).toHaveLength(50);
+    expect((await Bus.findById(_id)).occupied).toBe(10);
+  });
+
+  it('does not run MongoDB operators that arrive in user input', async () => {
+    const User = database.live.model('FilterProbe', new mongoose.Schema({ email: String }));
+    await User.create({ email: 'a@example.com' });
+    await expect(User.findOne({ email: JSON.parse('{"$ne":null}') })).rejects.toThrow(/Cast to string failed/);
+  });
+
+  it('keeps simulated data in a different database', () => {
+    expect(database.simulation.name).not.toBe(database.live.name);
+  });
+
+  it('cannot open databases that do not belong to the project', async () => {
+    await expect(database.live.useDb('someone_elses').collection('x').findOne()).rejects.toThrow(/not authorized/);
+  });
+});

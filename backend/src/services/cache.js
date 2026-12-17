@@ -1,0 +1,61 @@
+import { createClient } from 'redis';
+
+/**
+ * Temporary cache. Redis is optional: when it is down, reads return null and writes do nothing,
+ * and callers use MongoDB instead. Never store anything here that is not also in MongoDB.
+ */
+export function createCache(config, logger) {
+  const client = createClient({
+    url: config.REDIS_URL,
+    disableOfflineQueue: true,
+    socket: { connectTimeout: 2000, reconnectStrategy: (retries) => Math.min(250 * 2 ** retries, 10_000) },
+  });
+  let available = false;
+
+  // Redis reports an error on each retry. Only changes between up and down are logged.
+  client.on('ready', () => {
+    available = true;
+    logger.info('Redis connected');
+  });
+  client.on('error', (error) => {
+    if (available) logger.warn({ reason: error.message }, 'Redis unavailable; continuing without the cache');
+    available = false;
+  });
+
+  const attempt = async (action) => {
+    if (!client.isReady) return null;
+    try {
+      return await action();
+    } catch (error) {
+      logger.warn({ reason: error.message }, 'Redis command failed; continuing without the cache');
+      return null;
+    }
+  };
+
+  return {
+    connect() {
+      // Resolves only once Redis is reachable, so it is not awaited.
+      client.connect().catch(() => {});
+    },
+    async getJson(key) {
+      const value = await attempt(() => client.get(key));
+      return value === null ? null : JSON.parse(value);
+    },
+    async setJson(key, value, ttlSeconds) {
+      if (!(ttlSeconds > 0)) throw new TypeError('Cached values need an expiry time');
+      return (await attempt(() => client.set(key, JSON.stringify(value), { EX: ttlSeconds }))) === 'OK';
+    },
+    async remove(key) {
+      await attempt(() => client.del(key));
+    },
+    async check() {
+      if (!client.isReady) throw new Error('not connected');
+      await client.ping();
+      return {};
+    },
+    async close() {
+      if (client.isReady) await client.close();
+      else if (client.isOpen) client.destroy();
+    },
+  };
+}

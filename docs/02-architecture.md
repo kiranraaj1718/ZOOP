@@ -1,0 +1,285 @@
+# 02 System architecture
+
+The diagrams use Mermaid, which GitHub displays directly. Some editors need a Mermaid preview extension.
+
+## 1. Components
+
+```mermaid
+flowchart TB
+  subgraph Browser["Svelte frontend"]
+    A[Admin portal]
+    D[Driver portal PWA]
+    P[Parent portal PWA]
+  end
+  SIM[Simulator]
+  subgraph Node["Node.js backend"]
+    API[Express REST API]
+    IO[Socket.IO]
+    W[Workers: outbox, ETA, retention]
+  end
+  M[(MongoDB replica set)]
+  R[(Redis cache)]
+  subgraph Py["Python FastAPI"]
+    OPT[OR-Tools optimiser]
+    ETA[LightGBM ETA]
+  end
+  OSRM[OSRM road routing]
+
+  A & D & P --> API
+  A & P <--> IO
+  SIM -->|same API as a driver phone| API
+  API --> M
+  W --> M
+  API -.-> R
+  API --> IO
+  W --> IO
+  API -->|internal key| OPT
+  W -->|internal key| ETA
+  API --> OSRM
+```
+
+| Component | Owns | Must not do |
+|---|---|---|
+| Backend | All business decisions, permissions, data writes and notifications | Rely on Redis or Python being available for core functions |
+| Python service | Calculations only | Read or write MongoDB, or contact users |
+| Redis | Latest position and latest ETA, with expiry | Hold anything that is not already in MongoDB |
+| Simulator | Generating movement and faults | Bypass the driver API when running live |
+| OSRM | Distances, durations and road shapes | Receive names or student IDs |
+
+OSRM runs locally. The public OSRM demo server would receive children's home locations, so it is not used.
+
+### Local ports
+
+All services listen on this computer only (127.0.0.1) by default.
+
+| Service | Port |
+|---|---|
+| Frontend (development) | 5173 |
+| Backend API and Socket.IO | 4000 |
+| Python service | 8000 |
+| OSRM | 5001 |
+| Project MongoDB | 27018 (the existing service stays on 27017) |
+| Redis | 6379 |
+
+### Changes to the recommended folder structure
+
+These folders are added:
+
+- `config/` holds the list of cities and the tool versions.
+- `data/demo/` holds the synthetic demonstration data.
+- `shared/` will hold the ETA baseline parameters and test values that Node.js and Python both read (Phase 5).
+- `.tools/` and `.data/` hold local programs and databases. Git ignores them.
+
+## 2. GPS update flow
+
+```mermaid
+sequenceDiagram
+  participant D as Driver phone
+  participant B as Backend
+  participant M as MongoDB
+  participant R as Redis
+  participant P as Parent
+  participant Y as Python ETA
+  D->>B: GPS batch (1 or more points)
+  B->>B: Check driver, trip status, coordinates, speed
+  B->>M: Insert history (unique trip + device time)
+  B->>M: Update latest position only if newer
+  alt Position is newer
+    B->>R: Cache latest position
+    B-->>P: Live position
+    B->>Y: Request ETA (short timeout)
+    Y-->>B: Prediction or failure
+    B-->>P: ETA from model or baseline
+  else Late or duplicate
+    B->>B: Keep in history or ignore
+  end
+  B-->>D: Accepted, duplicate and rejected points
+```
+
+The position is sent to parents before the ETA is requested, so a slow AI service cannot delay live tracking.
+
+### Point validation
+
+Limits are settings; these are the starting values.
+
+| Check | Rule | Result |
+|---|---|---|
+| Trip | Trip is in progress and assigned to this driver | Reject |
+| After completion | Point recorded before completion, received within 30 minutes | History only |
+| After completion | Point recorded after completion | Reject; not stored |
+| Coordinates | Valid range and inside the service area | Reject |
+| Accuracy | Worse than 100 m | History only; not shown as the live position |
+| Speed | Above 120 km/h between neighbouring points | Reject |
+| Clock | More than 2 minutes in the future after clock correction | Reject |
+| Duplicate | Same trip and device time | Ignore, and report success so the phone stops retrying |
+
+If the first accepted point was itself wrong, every correct point after it would look like a jump. After three rejected points that agree with each other, the backend accepts the new position as the reference.
+
+### Tracking status
+
+| Status | Condition |
+|---|---|
+| Live | Position under 20 seconds old |
+| Delayed update | Position 20–60 seconds old |
+| GPS signal lost | Position over 60 seconds old, but the phone is still in contact |
+| Offline | No contact for over 60 seconds |
+| Trip completed | Trip has ended |
+
+## 3. Trip lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> Scheduled
+  Scheduled --> Ready: bus, driver and route confirmed
+  Ready --> InProgress: driver starts
+  InProgress --> Completed: driver completes
+  InProgress --> Interrupted: breakdown or emergency
+  Interrupted --> InProgress: resumed, same or replacement bus
+  Interrupted --> Cancelled: admin, with reason
+  Scheduled --> Cancelled: admin, with reason
+  Ready --> Cancelled: admin, with reason
+  Completed --> [*]
+  Cancelled --> [*]
+```
+
+- Each change records who made it, when and why.
+- A trip keeps its own copy of the route version and student list, so later route edits do not alter past or running trips.
+- A trip cannot be completed or cancelled while a student is recorded as on board. Each must first be dropped off or resolved by an administrator.
+
+## 4. Seat allocation
+
+Three independent safeguards protect capacity:
+
+1. **Conditional update.** A seat is taken only if `occupied < capacity`, checked and changed in one database operation.
+2. **Transaction.** The seat count, allocation record and audit entry are saved together or not at all.
+3. **Database rule.** MongoDB rejects any bus record where occupied seats exceed capacity, even if application code has a bug.
+
+Morning and evening seats are counted separately. A unique index allows one active allocation per student per direction.
+
+Refusals return a code and a plain explanation, for example `NO_SEATS`, `BUS_UNAVAILABLE`, `STOP_GROUP_TOO_LARGE`, `TRANSPORT_DISABLED` or `ALREADY_ALLOCATED`. Reducing a bus below its occupied seats is refused until the administrator chooses which students to move or put on the waiting list.
+
+## 5. Route optimisation and approval
+
+```mermaid
+sequenceDiagram
+  participant A as Admin
+  participant B as Backend
+  participant O as OSRM
+  participant Y as Python optimiser
+  participant M as MongoDB
+  A->>B: Request optimisation
+  B->>M: Save proposal as "solving"
+  B->>O: Distance and time matrix
+  B->>Y: Stops, buses, limits, matrix
+  Y-->>B: Proposals, status, baselines
+  B->>B: Re-check capacity, students and distances
+  B->>M: Save as "ready for review"
+  A->>B: Compare, adjust, approve
+  B->>B: Check that source data has not changed
+  B->>M: New route versions and allocations in one transaction
+```
+
+- If students, buses or routes changed after the calculation, approval is refused and a recalculation is offered.
+- Approval creates new route versions for future trips. Trips already created keep their version unless an administrator updates them.
+- The backend checks the result itself and does not trust the solver's own totals.
+
+## 6. ETA, delays and notifications
+
+```mermaid
+flowchart LR
+  G[New position] --> E[ETA: model or baseline]
+  E --> Q{More than 5 min late?}
+  Q -->|yes| N[Open delay episode]
+  Q -->|no| C{Episode open and under 3 min late twice?}
+  C -->|yes| V[Resolve episode]
+  N & V --> O[(Outbox event)]
+  O --> W[Worker]
+  W --> L[(One notification per event and recipient)]
+  L --> S[In-app]
+  L --> H[Push or email, optional]
+```
+
+- The gap between opening at 5 minutes and resolving at 3 prevents repeated messages when a bus hovers around the limit.
+- A new message for the same delay is sent only if it grows by another 5 minutes.
+- The outbox event is saved in the same transaction as the change that caused it, so a crash cannot lose it.
+- Failed deliveries retry after increasing waits, then are marked failed for an administrator to see.
+- Breakdowns reach administrators immediately. Parents get a neutral "trip interrupted" message; details follow from an administrator.
+
+## 7. Geofencing
+
+Each stop moves in one direction only: approaching, entered, arrived, departed. The state is stored, so a wandering GPS signal cannot repeat an event.
+
+Starting values: 60 m radius, 50 m maximum GPS error, and two consecutive points inside the area for arrival. With updates every 10 seconds, a stop shorter than that can be missed, so the driver's "Arrived" button always takes priority.
+
+## 8. Permissions
+
+| Action | Super Admin | Transport Admin | Staff | Driver | Parent |
+|---|---|---|---|---|---|
+| Manage administrators and system settings | Yes | No | No | No | No |
+| Manage buses and drivers | Yes | Yes | If granted | No | No |
+| Manage students and stops | Yes | Yes | If granted | No | No |
+| Allocate seats | Yes | Yes | If granted | No | No |
+| Approve routes | Yes | Yes | No | No | No |
+| Create or cancel trips | Yes | Yes | If granted | No | No |
+| Run trips and record attendance | No | Correct, with reason | No | Own trips | No |
+| Live tracking | All buses | All buses | If granted | Own trip | Own child's trip |
+| Reports and exports | Yes | Yes | If granted | Own trips | No |
+| Simulator and model training | Yes | Yes | No | No | No |
+| Audit logs | Yes | View | No | No | No |
+| Decide deletion requests | Yes | Yes | No | Submit | Submit |
+
+Parent access is checked against the database on every request and every Socket.IO subscription. Subscriptions are removed as soon as the right to track ends.
+
+## 9. Authentication
+
+- Access tokens last 15 minutes and are held in memory. Refresh tokens are in a secure, HTTP-only cookie and change on each use.
+- Each session is stored in MongoDB, so logout, password change or an administrator can end it. Ending a session also closes its sockets.
+- The Python service accepts only requests carrying an internal key, and only from this computer by default.
+
+## 10. API outline
+
+Base path `/api/v1`. The full definition will be generated from the validation rules and shown in Swagger.
+
+| Area | Main endpoints |
+|---|---|
+| Setup | `GET /city`, and `GET /demo/map-preview` until Phase 3 |
+| Auth | `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/activate` |
+| People | `/users`, `/drivers`, `/students`, `/parents`, `POST /students/import` |
+| Fleet | `/buses`, `/buses/:id/maintenance` |
+| Places | `/schools`, `/stops` |
+| Allocation | `POST /allocations/auto`, `POST /allocations`, `POST /allocations/:id/move`, `GET /allocations/waiting` |
+| Routes | `/routes`, `/routes/:id/versions` |
+| Optimisation | `POST /route-proposals`, `GET /route-proposals/:id`, `POST /route-proposals/:id/approve`, `POST /route-proposals/:id/reject` |
+| Trips | `/trips`, `POST /trips/:id/{ready,start,interrupt,resume,complete,cancel}` |
+| Driver | `GET /driver/current-trip`, `POST /trips/:id/gps`, `POST /trips/:id/stops/:stopId/arrive`, `POST /trips/:id/attendance`, `POST /trips/:id/incidents` |
+| Parent | `GET /parent/children`, `GET /parent/children/:id/transport`, `GET /parent/children/:id/live`, `/parent/concerns`, `/parent/deletion-requests` |
+| Notifications | `/notifications`, `POST /notifications/:id/read`, `/notifications/preferences` |
+| Simulator | `POST /simulations`, `POST /simulations/:id/{pause,resume,stop}`, `POST /simulations/datasets` |
+| Reports and AI | `GET /reports/:type`, `/ai/models`, `POST /ai/models/train`, `POST /ai/models/:id/activate` |
+| Operations | `GET /health`, `GET /health/ready`, `/audit-logs`, `/settings` |
+
+### Socket.IO events
+
+| Direction | Event | Contents |
+|---|---|---|
+| Client to server | `trip:subscribe`, `trip:unsubscribe`, `fleet:subscribe` | Trip ID, if any; permission is checked each time |
+| Server to client | `trip:position`, `trip:eta`, `trip:status`, `trip:stop` | Filtered for the recipient's role |
+| Server to client | `notification:new`, `access:revoked` | Notification, or the reason access ended |
+
+## 11. Simulated and real data
+
+Real data is in database `bell`, simulated data in `bell_sim`. Every session belongs to one of them, set at login, and the same code serves both. Redis keys and Socket.IO rooms carry the same label. Screens in simulation mode show a permanent banner.
+
+In live simulation, buses send GPS through the same API as a phone, so demonstrations exercise the real validation and tracking code. At higher speeds the simulation uses its own clock, limited to 10×. Training datasets are generated directly to files, with no speed limit.
+
+## 12. Behaviour when something fails
+
+| Failure | Behaviour |
+|---|---|
+| Python service down | Baseline ETA continues and is labelled as such. Optimisation shows as unavailable |
+| No trained model | Baseline ETA |
+| Redis down | Latest positions are read from MongoDB. Reconnection is automatic |
+| OSRM down | Saved route shapes and distances still serve trips. New optimisation is paused |
+| MongoDB down | Requests fail clearly. Driver phones keep queuing GPS points and send them later |
+| Phone offline | Points are queued on the phone and sent in order on reconnection |
+| Backend restart | Outbox and trip state continue from MongoDB |

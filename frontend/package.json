@@ -1,0 +1,27 @@
+{
+  "name": "@bell/frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@lucide/svelte": "1.93.0",
+    "leaflet": "1.9.4",
+    "svelte": "5.61.1",
+    "svelte-spa-router": "5.1.1"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@tailwindcss/vite": "4.3.5",
+    "@testing-library/svelte": "5.4.2",
+    "jsdom": "31.3.0",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}

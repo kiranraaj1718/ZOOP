@@ -1,0 +1,42 @@
+{
+  "name": "school-transport-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "School transport operations, route optimisation and live ETA platform",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "engines": {
+    "node": ">=24.2"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "node scripts/services.mjs start",
+    "stop": "node scripts/services.mjs stop",
+    "restart": "node scripts/services.mjs restart",
+    "status": "node scripts/services.mjs status",
+    "demo-data": "node scripts/generate-demo-data.mjs",
+    "test": "npm run test:scripts && npm run test:backend && npm run test:frontend && npm run test:ai",
+    "test:scripts": "node --test \"scripts/tests/*.test.mjs\"",
+    "test:backend": "npm test -w backend",
+    "test:frontend": "npm test -w frontend",
+    "test:ai": "node scripts/python.mjs -m pytest",
+    "test:e2e": "playwright test",
+    "test:load": "node scripts/load-test.mjs",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.0",
+    "eslint": "10.17.0",
+    "eslint-plugin-svelte": "3.24.1",
+    "globals": "17.15.0",
+    "mongodb": "7.9.1",
+    "prettier": "3.10.3",
+    "prettier-plugin-svelte": "4.2.0"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "comment": "Supported cities. CITY in .env selects one. demoSchool is fictional: no school is mapped within 600 m of it. To add a city, add an entry and run: npm run setup",
+  "extracts": {
+    "india-southern-zone": {
+      "name": "OpenStreetMap, India southern zone, 15 December 2026",
+      "publisher": "Geofabrik",
+      "url": "https://download.geofabrik.de/asia/india/southern-zone/southern-zone-261215.osm.pbf",
+      "algorithm": "md5",
+      "checksum": "08d23d8f8001c4c1a0de063d733c0124"
+    }
+  },
+  "cities": {
+    "coimbatore": {
+      "name": "Coimbatore",
+      "state": "Tamil Nadu",
+      "country": "India",
+      "timeZone": "Asia/Kolkata",
+      "extract": "india-southern-zone",
+      "center": [76.9558, 11.0168],
+      "serviceArea": [76.845, 10.905, 77.075, 11.13],
+      "demoSchool": {
+        "name": "Neem Grove Demo School",
+        "location": [76.966105, 11.034405]
+      }
+    },
+    "chennai": {
+      "name": "Chennai",
+      "state": "Tamil Nadu",
+      "country": "India",
+      "timeZone": "Asia/Kolkata",
+      "extract": "india-southern-zone",
+      "center": [80.2302, 13.0604],
+      "serviceArea": [80.1, 12.94, 80.33, 13.165],
+      "demoSchool": {
+        "name": "Coral Bay Demo School",
+        "location": [80.230239, 13.082984]
+      }
+    }
+  }
+}

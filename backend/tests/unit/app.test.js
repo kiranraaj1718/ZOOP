@@ -1,0 +1,155 @@
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { AppError } from '../../src/utils/errors.js';
+import { createTestApp } from '../helpers/app.js';
+
+const failing =
+  (message = 'down') =>
+  async () => {
+    throw new Error(message);
+  };
+
+describe('health checks', () => {
+  it('answers the basic check without contacting other services', async () => {
+    const { app } = createTestApp({ services: { database: { check: failing() } } });
+    const response = await request(app).get('/api/v1/health').expect(200);
+    expect(response.body.status).toBe('ok');
+  });
+
+  it('is ready when everything is up, and reports that ETAs use the baseline', async () => {
+    const { app } = createTestApp();
+    const { body } = await request(app).get('/api/v1/health/ready').expect(200);
+    expect(body.status).toBe('ready');
+    expect(body.services.find((service) => service.name === 'ai').info.etaMethod).toBe('baseline');
+  });
+
+  it.each([
+    ['cache', { cache: { check: failing() } }],
+    ['ai', { aiClient: { health: failing() } }],
+    ['routing', { osrmClient: { nearest: failing() } }],
+  ])('stays usable but degraded when %s is down', async (name, services) => {
+    const { app } = createTestApp({ services });
+    const { body } = await request(app).get('/api/v1/health/ready').expect(200);
+    expect(body.status).toBe('degraded');
+    expect(body.services.filter((service) => service.status === 'down').map((service) => service.name)).toEqual([name]);
+  });
+
+  it('is unavailable when the database is down', async () => {
+    const { app } = createTestApp({ services: { database: { check: failing() } } });
+    const { body } = await request(app).get('/api/v1/health/ready').expect(503);
+    expect(body.status).toBe('unavailable');
+  });
+
+  it("detects that another city's map is loaded", async () => {
+    const { app } = createTestApp({ services: { osrmClient: { nearest: async () => ({ distanceMeters: 350_000 }) } } });
+    const { body } = await request(app).get('/api/v1/health/ready');
+    expect(body.services.find((service) => service.name === 'routing').status).toBe('down');
+  });
+
+  it('logs the reason for a failure but does not return it', async () => {
+    const { app, lines } = createTestApp({ services: { cache: { check: failing('connect 10.0.0.5:6379') } } });
+    const { text } = await request(app).get('/api/v1/health/ready');
+    expect(text).not.toContain('10.0.0.5');
+    expect(JSON.stringify(lines)).toContain('10.0.0.5');
+  });
+
+  it('gives up on a service that never answers', async () => {
+    const { app } = createTestApp({ services: { cache: { check: () => new Promise(() => {}) } } });
+    const { body } = await request(app).get('/api/v1/health/ready').expect(200);
+    expect(body.status).toBe('degraded');
+  });
+});
+
+describe('errors', () => {
+  it('returns the standard shape for unknown addresses', async () => {
+    const { app } = createTestApp();
+    const { body, headers } = await request(app).get('/api/v1/nothing').expect(404);
+    expect(body.error).toMatchObject({ code: 'NOT_FOUND', requestId: headers['x-request-id'] });
+  });
+
+  it('explains invalid JSON and oversized requests', async () => {
+    const { app } = createTestApp();
+    const post = (body) => request(app).post('/api/v1/x').set('Content-Type', 'application/json').send(body);
+    expect((await post('{bad').expect(400)).body.error.code).toBe('INVALID_JSON');
+    expect((await post(JSON.stringify({ a: 'x'.repeat(200_000) })).expect(413)).body.error.code).toBe('TOO_LARGE');
+  });
+
+  it('hides unexpected errors from users and logs them', async () => {
+    const { app, lines } = createTestApp({ demoDataService: { mapPreview: failing('secret path C:/x') } });
+    const { body, text } = await request(app).get('/api/v1/demo/map-preview').expect(500);
+    expect(body.error.code).toBe('INTERNAL_ERROR');
+    expect(text).not.toContain('secret path');
+    expect(lines.some((line) => line.err?.message === 'secret path C:/x')).toBe(true);
+  });
+
+  it('passes on expected errors', async () => {
+    const mapPreview = async () => {
+      throw new AppError(404, 'NO_DEMO_DATA', 'Nothing here.');
+    };
+    const { app } = createTestApp({ demoDataService: { mapPreview } });
+    const { body } = await request(app).get('/api/v1/demo/map-preview').expect(404);
+    expect(body.error.message).toBe('Nothing here.');
+  });
+});
+
+describe('protection', () => {
+  it('sets security headers and does not name the framework', async () => {
+    const { app } = createTestApp();
+    const { headers } = await request(app).get('/api/v1/city').expect(200);
+    expect(headers['content-security-policy']).toBeDefined();
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['x-powered-by']).toBeUndefined();
+    expect(headers['cache-control']).toBe('no-store');
+  });
+
+  it('allows the configured website and no other', async () => {
+    const { app } = createTestApp();
+    const origin = async (value) =>
+      (await request(app).get('/api/v1/city').set('Origin', value)).headers['access-control-allow-origin'];
+    expect(await origin('http://127.0.0.1:5173')).toBe('http://127.0.0.1:5173');
+    expect(await origin('https://evil.test')).toBeUndefined();
+  });
+
+  it('limits repeated requests, but not health checks', async () => {
+    const { app } = createTestApp({ rateLimitOptions: { limit: 2 } });
+    await request(app).get('/api/v1/city').expect(200);
+    await request(app).get('/api/v1/city').expect(200);
+    const { body } = await request(app).get('/api/v1/city').expect(429);
+    expect(body.error.code).toBe('TOO_MANY_REQUESTS');
+    await request(app).get('/api/v1/health').expect(200);
+  });
+
+  it('replaces unsafe request IDs', async () => {
+    const { app } = createTestApp();
+    const id = async (value) => (await request(app).get('/api/v1/health').set('X-Request-Id', value)).headers['x-request-id'];
+    expect(await id('valid-id-123')).toBe('valid-id-123');
+    expect(await id('bad id; drop')).not.toContain('bad');
+  });
+
+  it('does not fill the log with successful health checks', async () => {
+    const { app, lines } = createTestApp();
+    await request(app).get('/api/v1/health');
+    await request(app).get('/api/v1/city');
+    expect(lines.map((line) => line.path)).toEqual(['/api/v1/city']);
+  });
+
+  it('keeps query strings out of the logs', async () => {
+    const { app, lines } = createTestApp();
+    await request(app).get('/api/v1/city?student=Priya');
+    expect(JSON.stringify(lines)).not.toContain('Priya');
+  });
+});
+
+describe('API description', () => {
+  it('lists every public route', async () => {
+    const { app } = createTestApp();
+    const { body } = await request(app).get('/api/v1/openapi.json').expect(200);
+    expect(Object.keys(body.paths)).toEqual(['/health', '/health/ready', '/city', '/demo/map-preview']);
+    await request(app).get('/api/v1/docs/').expect(200);
+  });
+
+  it('is not available in production, and neither is demo data', async () => {
+    const { app } = createTestApp({ env: { NODE_ENV: 'production' } });
+    for (const path of ['openapi.json', 'docs/', 'demo/map-preview']) await request(app).get(`/api/v1/${path}`).expect(404);
+  });
+});

@@ -1,0 +1,43 @@
+{
+  "comment": "Programs installed into .tools/ by 'npm run setup'. Each download must match its checksum.",
+  "platform": "win32-x64",
+  "python": { "version": "3.13.18", "source": "python-build-standalone, downloaded and checksum-verified by uv" },
+  "tools": {
+    "uv": {
+      "version": "0.13.16",
+      "publisher": "Astral (official release)",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.13.16/uv-x86_64-pc-windows-msvc.zip",
+      "algorithm": "sha256",
+      "checksum": "340717c4fb84fe07e4ffe8fa44c2108626992f7a0c8607dfe780ff7cb915c351"
+    },
+    "k6": {
+      "version": "2.4.0",
+      "publisher": "Grafana Labs (official release)",
+      "url": "https://github.com/grafana/k6/releases/download/v2.4.0/k6-v2.4.0-windows-amd64.zip",
+      "algorithm": "sha256",
+      "checksum": "aaa90b3afc336faf90172c7addf45c4f41305f6f188e3d564f79466e80ac68e3"
+    },
+    "redis": {
+      "version": "8.12.2",
+      "publisher": "redis-windows community build of the official Redis source; see docs/07-tool-review.md",
+      "url": "https://github.com/redis-windows/redis-windows/releases/download/8.12.2/Redis-8.12.2-Windows-x64-msys2.zip",
+      "algorithm": "sha256",
+      "checksum": "885bbe7c561448d65b7330a74b173a215a9003ef6299eaf765d6e0f9f775c16a"
+    },
+    "osrm": {
+      "version": "26.10.0",
+      "publisher": "Project OSRM (official release)",
+      "url": "https://github.com/Project-OSRM/osrm-backend/releases/download/v26.10.0/node_osrm-v26.10.0-8-win32-x64-Release.tar.gz",
+      "algorithm": "sha256",
+      "checksum": "0ea2fd28fe848a9c9fbd7f99e63caca774c4aa1f08770a13e45ba3b0128598f3"
+    },
+    "osrm-profiles": {
+      "version": "26.10.0",
+      "publisher": "Project OSRM (official npm package; only the routing profiles are used)",
+      "url": "https://registry.npmjs.org/@project-osrm/osrm/-/osrm-26.10.0.tgz",
+      "algorithm": "sha512",
+      "checksum": "KuLObqA4Nhis+SBnTOdJB0BtjVGKlyiZf6NKik/BG+IOZ7eqheghCCMq7ue5ToctElaLPfpmg+jm87LIAfn4IQ==",
+      "encoding": "base64"
+    }
+  }
+}

@@ -1,0 +1,37 @@
+# Local tools, databases, maps and logs
+.tools/
+.data/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and builds
+node_modules/
+dist/
+coverage/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Test output
+test-results/
+!docs/test-results/
+playwright-report/
+
+# Generated datasets and models
+ai-ml/datasets/*
+!ai-ml/datasets/.gitkeep
+ai-ml/artifacts/*
+!ai-ml/artifacts/.gitkeep
+
+# Editors and systems
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Generated demonstration data (npm run demo-data)
+data/demo/*/

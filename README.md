@@ -1,0 +1,49 @@
+# School Transport Platform
+
+Manages school buses, students, routes and trips, with live tracking and predicted arrival times for parents.
+
+**Status:** Phase 1 of 15 is complete: the foundation that the features will be built on. There is no login, student management or tracking yet. See the [Phase 1 report](docs/phase-1-report.md).
+
+## Start and stop
+
+Requires Windows 10 or 11 (64-bit), Node.js 24.2 or later and an installed MongoDB 8 or later.
+
+```sh
+npm run setup     # first time only
+npm start
+npm stop
+```
+
+You can also double-click `start.cmd` and `stop.cmd`. Then open <http://127.0.0.1:5173>.
+
+| Command             | Purpose                                                      |
+| ------------------- | ------------------------------------------------------------ |
+| `npm run status`    | Shows what is running                                        |
+| `npm restart`       | Applies changes to `.env`                                    |
+| `npm test`          | Runs the automated tests (MongoDB and Redis must be running) |
+| `npm run test:e2e`  | Runs the browser tests (everything must be running)          |
+| `npm run demo-data` | Creates the synthetic demonstration data again               |
+
+The scripts only stop programs they started themselves. Everything they install stays in this folder. More in the [installation guide](docs/installation-guide.md).
+
+## Folders
+
+| Folder              | Contents                                                |
+| ------------------- | ------------------------------------------------------- |
+| `frontend/`         | Svelte web application                                  |
+| `backend/`          | Node.js API, real-time channel and all business rules   |
+| `ai-ml/`            | Python service for route optimisation and arrival times |
+| `simulator/`        | GPS and trip simulator (Phase 7)                        |
+| `config/`           | Cities and tool versions                                |
+| `data/demo/`        | Synthetic demonstration data                            |
+| `scripts/`          | Setup, start, stop and test tools                       |
+| `docs/`             | Requirements, design, decisions and reports             |
+| `.tools/`, `.data/` | Local programs, databases, maps and logs. Not in Git    |
+
+## Documentation
+
+- [Review package](docs/00-review-package.md) · [Requirements](docs/01-requirements.md) · [Architecture](docs/02-architecture.md) · [Database](docs/03-database.md)
+- [AI integration contract](docs/04-ai-integration-contract.md) · [Roadmap, tests and risks](docs/05-roadmap-tests-risks.md) · [Decisions](docs/06-decisions.md)
+- [Tool review](docs/07-tool-review.md) · [Test plan](docs/test-plan.md) · [Installation guide](docs/installation-guide.md)
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database Licence.

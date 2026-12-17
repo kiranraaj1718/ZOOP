@@ -1,0 +1,9 @@
+.tools/
+.data/
+dist/
+package-lock.json
+ai-ml/
+data/demo/
+docs/
+test-results/
+playwright-report/

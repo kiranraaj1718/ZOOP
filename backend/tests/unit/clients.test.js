@@ -1,0 +1,70 @@
+import { createServer } from 'node:http';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createAiClient } from '../../src/services/aiClient.js';
+import { createOsrmClient } from '../../src/services/osrmClient.js';
+import { captureLogs } from '../helpers/app.js';
+
+const servers = [];
+
+/** Starts a small local server that stands in for OSRM or the AI service. */
+async function serve(handler) {
+  const server = createServer(handler);
+  servers.push(server);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+afterEach(() => {
+  for (const server of servers.splice(0)) {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+const unavailable = { code: 'SERVICE_UNAVAILABLE', status: 503 };
+
+describe('road routing client', () => {
+  it('sends longitude first and reads the closest road', async () => {
+    let path;
+    const baseUrl = await serve((req, res) => {
+      path = req.url;
+      res.end(JSON.stringify({ waypoints: [{ location: [76.95, 11.01], name: 'Avinashi Road', distance: 4.2 }] }));
+    });
+    const result = await createOsrmClient({ baseUrl }).nearest([76.9558, 11.0168]);
+    expect(path).toBe('/nearest/v1/driving/76.9558,11.0168');
+    expect(result).toEqual({ location: [76.95, 11.01], road: 'Avinashi Road', distanceMeters: 4.2 });
+  });
+
+  it.each([
+    ['an error status', (_req, res) => res.writeHead(400).end('{}')],
+    ['a reply that is not JSON', (_req, res) => res.end('<html>')],
+    ['no reply', () => {}],
+  ])('reports %s as unavailable', async (_name, handler) => {
+    const client = createOsrmClient({ baseUrl: await serve(handler), timeout: 200 });
+    await expect(client.nearest([76, 11])).rejects.toMatchObject(unavailable);
+  });
+
+  it('reports a refused connection as unavailable', async () => {
+    await expect(createOsrmClient({ baseUrl: 'http://127.0.0.1:9' }).nearest([76, 11])).rejects.toMatchObject(unavailable);
+  });
+});
+
+describe('AI client', () => {
+  it('sends the internal key and the request ID', async () => {
+    let headers;
+    const baseUrl = await serve((req, res) => {
+      headers = req.headers;
+      res.end('{"status":"ok"}');
+    });
+    await createAiClient({ baseUrl, internalKey: 'the-key', logger: captureLogs().logger }).health('request-1');
+    expect(headers).toMatchObject({ 'x-internal-key': 'the-key', 'x-request-id': 'request-1' });
+  });
+
+  it('logs a wrong key as a configuration problem, without the key', async () => {
+    const { logger, lines } = captureLogs();
+    const baseUrl = await serve((_req, res) => res.writeHead(401).end('{}'));
+    await expect(createAiClient({ baseUrl, internalKey: 'the-key', logger }).health()).rejects.toMatchObject(unavailable);
+    expect(lines[0].msg).toContain('AI_INTERNAL_KEY');
+    expect(JSON.stringify(lines)).not.toContain('the-key');
+  });
+});

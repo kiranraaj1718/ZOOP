@@ -1,0 +1,302 @@
+# 04 Integration contract: Node.js and Python
+
+Contract version 1.0, for developers on both sides.
+
+## 1. General rules
+
+| Topic | Rule |
+|---|---|
+| Caller | Only the Node.js backend calls the Python service |
+| Authentication | `X-Internal-Key` header, with the key held in an environment variable |
+| Format | JSON, checked on both sides. Unknown fields are rejected |
+| Units | Metres, seconds, metres per second |
+| Coordinates | `[longitude, latitude]`, as in GeoJSON |
+| Times | ISO 8601 in UTC. Optimisation uses seconds after local midnight |
+| Personal data | Opaque IDs only. Names, phone numbers and addresses are never sent |
+| State | Python keeps no operational state and has no MongoDB access |
+| Tracing | `requestId` is returned unchanged and written to both logs |
+
+| Endpoint | Purpose | Node.js timeout |
+|---|---|---|
+| `GET /health` | Service, solver and model status | 2 s |
+| `POST /v1/routes/optimize` | Create route proposals | Solver limit + 30 s |
+| `POST /v1/eta/predict` | Predict arrivals for one trip | 1 s |
+| `POST /v1/models/train` | Train a model from a dataset file | Background job |
+| `GET /v1/models/train/{jobId}` | Training progress and results | 5 s |
+| `POST /v1/models/{version}/load` | Load an approved model | 10 s |
+
+Optimisation runs in a separate process, so a 30-second calculation does not hold up ETA requests.
+
+### Health response
+
+```json
+{
+  "status": "ok",
+  "solver": { "name": "ortools", "version": "9.15.6755", "ready": true },
+  "model": { "library": "lightgbm", "libraryVersion": "4.7.0", "loaded": false, "version": null }
+}
+```
+
+While `loaded` is false, arrival times use the baseline.
+
+### Errors
+
+Every error has the same shape as the backend's own errors:
+
+```json
+{ "error": { "code": "UNAUTHENTICATED", "message": "A valid internal key is required.", "requestId": "1c9d6a52-8a3f-4b7e-a0a5-3c1f5b8e2d70" } }
+```
+
+| HTTP status | Meaning | Node.js action |
+|---|---|---|
+| 401 | Wrong internal key | Log an alert; do not retry |
+| 422 | Invalid request | Log as a bug; do not retry |
+| 503 | Starting up or busy | ETA: use the baseline. Optimisation: retry once |
+| Timeout or 5xx | Failure | ETA: use the baseline. Optimisation: mark as failed |
+
+After five consecutive ETA failures, Node.js stops calling for 30 seconds and uses the baseline directly.
+
+## 2. Route optimisation
+
+### 2.1 Request
+
+```json
+{
+  "schemaVersion": "1.0",
+  "requestId": "7b0c3f1e-5f0c-4a55-9d39-0f4f2f0d9a11",
+  "direction": "morning",
+  "school": { "nodeIndex": 0, "location": [77.209, 28.6139] },
+  "vehicles": [
+    { "vehicleId": "bus-1", "capacity": 50, "available": true, "garageNodeIndex": null }
+  ],
+  "stops": [
+    {
+      "stopId": "stop-1",
+      "nodeIndex": 1,
+      "location": [77.215, 28.62],
+      "studentIds": ["stu-1", "stu-2"],
+      "serviceSeconds": 40,
+      "timeWindow": { "earliest": 24300, "latest": 28800 }
+    }
+  ],
+  "matrix": {
+    "source": "osrm",
+    "distanceMeters": [[0, 1150], [1210, 0]],
+    "durationSeconds": [[0, 210], [225, 0]],
+    "trafficFactor": 1.25
+  },
+  "constraints": {
+    "schoolTime": 29700,
+    "maxRouteDurationSeconds": 5400,
+    "keepStopTogether": "prefer",
+    "allowUnallocated": false
+  },
+  "currentRoutes": [
+    { "vehicleId": "bus-1", "stops": [{ "stopId": "stop-1", "studentIds": ["stu-1", "stu-2"] }] }
+  ],
+  "solver": { "timeLimitSeconds": 30, "alternatives": 2, "seed": 42 }
+}
+```
+
+- `vehicles` lists only buses that have an available driver. Node.js decides that before calling.
+- `schoolTime` is the arrival deadline in the morning and the departure time in the evening. Here 29,700 is 08:15.
+- `keepStopTogether` is `require`, `prefer` (split only when necessary) or `off`.
+
+### 2.2 Response
+
+```json
+{
+  "schemaVersion": "1.0",
+  "requestId": "7b0c3f1e-5f0c-4a55-9d39-0f4f2f0d9a11",
+  "status": "FEASIBLE",
+  "statusReasons": [],
+  "proposals": [
+    {
+      "rank": 1,
+      "routes": [
+        {
+          "vehicleId": "bus-1",
+          "stops": [
+            { "stopId": "stop-1", "studentIds": ["stu-1", "stu-2"], "arrivalSecond": 28800, "loadAfter": 2 }
+          ],
+          "distanceMeters": 1210,
+          "durationSeconds": 321,
+          "capacityUtilisation": 0.04
+        }
+      ],
+      "totals": { "distanceMeters": 1210, "durationSeconds": 321, "stops": 1, "students": 2, "capacityUtilisation": 0.04 },
+      "unallocatedStudents": [],
+      "constraintViolations": []
+    }
+  ],
+  "baselines": {
+    "naive": { "feasible": true, "distanceMeters": 1210, "durationSeconds": 321 },
+    "current": { "feasible": true, "distanceMeters": 1210, "durationSeconds": 321 }
+  },
+  "solver": { "name": "ortools", "version": "9.15.6755", "elapsedMs": 30012, "timeLimitReached": true }
+}
+```
+
+With one stop there is nothing to improve, so every total is the same. The duration is 225 s of driving × 1.25 traffic, plus 40 s at the stop.
+
+### 2.3 Status values
+
+| Status | Meaning | Shown to the administrator |
+|---|---|---|
+| `FEASIBLE` | Every student is placed and every rule met. Not a claim that the result is the best possible | Review the proposal |
+| `PARTIAL` | Some students could not be placed; only when `allowUnallocated` is true | Review, with the list of students |
+| `INFEASIBLE` | **Proven** impossible, with the reason | What must change, for example "12 more seats needed" |
+| `NO_SOLUTION_FOUND` | The time ran out. A solution may still exist | Try again with more time |
+| `ERROR` | Unexpected failure | Try again; logged |
+
+`INFEASIBLE` is returned only after one of these checks proves it:
+
+1. There are more students than seats.
+2. A stop's group is larger than the largest bus, and groups must stay together.
+3. A stop is too far from the school for the maximum route time, even when driven directly.
+4. An exact packing check (OR-Tools CP-SAT) proves that the groups cannot fit the buses.
+
+The packing check also supplies a valid starting solution when the normal starting method fails, so the module does not depend on a greedy method alone.
+
+### 2.4 Baselines
+
+**Naive (decision M1):**
+
+1. Sort stops by compass direction around the school.
+2. Fill one bus after another, starting a new bus when the next group does not fit.
+3. In each bus, always go to the nearest remaining stop.
+4. If step 2 needs too many buses, use the grouping from the packing check instead.
+
+**Current:** the active routes, when they exist.
+
+Both use the same matrix, capacities and distance rule as the optimiser. A baseline that breaks a rule is marked `"feasible": false` and is not used to claim savings.
+
+### 2.5 Checks by Node.js
+
+Before saving a proposal, Node.js confirms that all IDs were in the request, each student appears exactly once, no bus is over capacity, and the distances match the matrix. A failed check discards the result and is logged.
+
+## 3. ETA prediction
+
+### 3.1 Shared baseline
+
+For the upcoming stop number *i* (decision M2):
+
+```text
+remaining time = sum over segments 1..i of  distance / expected speed
+               + sum over stops 1..i-1 of   planned stop time
+
+expected speed = max(1.5 m/s, OSRM segment speed x time-of-day factor)
+```
+
+- Segment 1 starts at the bus's current position on the route.
+- If the bus is waiting at a stop, the unused part of that stop's planned time is added.
+- Time-of-day factors are calculated from training trips only, saved in `shared/eta-baseline.json` and versioned.
+
+Node.js and Python each implement this formula. Both must match the same values in `shared/eta-baseline-vectors.json` to within 0.5 seconds, and a mismatch fails the build.
+
+Worked example with a factor of 0.8:
+
+| Segment | Distance | OSRM speed | Expected speed | Time |
+|---|---|---|---|---|
+| To stop 1 | 800 m | 8 m/s | 6.4 m/s | 125 s |
+| Wait at stop 1 | | | | 30 s |
+| To stop 2 | 1,200 m | 10 m/s | 8 m/s | 150 s |
+
+Stop 1 is 125 seconds away and stop 2 is 305 seconds away.
+
+### 3.2 Request
+
+```json
+{
+  "schemaVersion": "1.0",
+  "requestId": "1c9d6a52-8a3f-4b7e-a0a5-3c1f5b8e2d70",
+  "tripId": "66f0000000000000000000a1",
+  "direction": "morning",
+  "requestedAt": "2026-12-16T02:10:00Z",
+  "position": {
+    "location": [77.215, 28.62],
+    "speedMps": 6.1,
+    "headingDegrees": 184,
+    "accuracyMeters": 9,
+    "deviceTime": "2026-12-16T02:09:58Z"
+  },
+  "route": { "routeVersionId": "66f0000000000000000000c1", "progressMeters": 4200, "totalMeters": 11800 },
+  "recent": { "averageSpeed1Min": 5.8, "averageSpeed5Min": 6.4, "stoppedSeconds": 0, "currentDelaySeconds": 190 },
+  "remainingStops": [
+    {
+      "stopId": "66f0000000000000000000b1",
+      "order": 7,
+      "segmentDistanceMeters": 800,
+      "osrmSpeedMps": 8,
+      "historicalSpeedMps": null,
+      "plannedDwellSeconds": 30,
+      "scheduledArrival": "2026-12-16T02:06:45Z",
+      "delayEpisode": 1
+    }
+  ],
+  "context": { "minuteOfDay": 460, "dayOfWeek": 3, "trafficLevel": null, "weather": null }
+}
+```
+
+`null` means "not available". Weather, traffic and historical speed may be missing. If position, distance or OSRM speed is missing, the baseline is used, or no prediction is returned if that is impossible too.
+
+### 3.3 Response
+
+```json
+{
+  "schemaVersion": "1.0",
+  "requestId": "1c9d6a52-8a3f-4b7e-a0a5-3c1f5b8e2d70",
+  "tripId": "66f0000000000000000000a1",
+  "predictedAt": "2026-12-16T02:10:00Z",
+  "modelVersion": null,
+  "predictions": [
+    {
+      "stopId": "66f0000000000000000000b1",
+      "method": "baseline",
+      "fallbackReason": "MODEL_NOT_LOADED",
+      "predictedArrival": "2026-12-16T02:12:05Z",
+      "remainingSeconds": 125,
+      "baselineSeconds": 125,
+      "predictedDelaySeconds": 320,
+      "isDelayed": true,
+      "delayEventId": "delay_1933ce86ead2fde0693e038e"
+    }
+  ]
+}
+```
+
+- `method` is `ml` or `baseline`. `fallbackReason` is null for `ml`.
+- `isDelayed` is true only above 300 seconds; exactly 300 is not a delay.
+- `delayEventId` is null when there is no delay.
+
+### 3.4 Delay event ID
+
+```text
+"delay_" + first 24 hex characters of SHA-256("v1|" + tripId + "|" + stopId + "|" + delayEpisode)
+```
+
+The same inputs always give the same ID, so repeated GPS updates describe one event. Node.js owns the episode number: it starts at 1 and increases only when a resolved delay starts again. Node.js uses the same formula when Python is unavailable.
+
+Test values for the trip and stop above: episode 1 gives `delay_1933ce86ead2fde0693e038e` and episode 2 gives `delay_cfc6b0c32a3cd91bbd99fddd`.
+
+## 4. Model training and evaluation
+
+| Step | Method |
+|---|---|
+| Data | 300 simulated trips from 5 buses over 30 days, at least 150 stops, fixed seed. The specification requires 100 trips |
+| Rows | One per upcoming stop every 30 seconds of a trip |
+| Split | By whole days in date order: 70% training, 15% validation, 15% test |
+| Target | Difference between the actual time and the baseline, so the model learns a correction |
+| Missing data | Weather and traffic are hidden at random in training, because real trips will not have them |
+| Tuning | Validation days only. The test days are used once, for the final model |
+| Measures | MAE and RMSE for model and baseline, each test trip weighted equally; also by time remaining (0–5, 5–15, over 15 minutes) |
+| Uncertainty | 95% range from resampling whole test days |
+
+Rules that keep the result honest:
+
+- Simulator settings and the split are fixed and recorded **before** the first evaluation. Any later change is listed in the report.
+- Historical speeds and time-of-day factors use training days only.
+- The report states that results come from simulated trips.
+- If the model does not beat the baseline, the criterion is reported as unmet and the baseline stays in use.
+
+Each model is saved with its version, file checksum, dataset checksum, settings, measures and whether it was trained on simulated data. Python writes the files; Node.js records them in MongoDB. Nothing becomes active until an administrator activates it.
