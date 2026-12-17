@@ -1,20 +1,32 @@
 <script>
-  import Activity from '@lucide/svelte/icons/activity';
+  import Bell from '@lucide/svelte/icons/bell';
   import BusFront from '@lucide/svelte/icons/bus-front';
-  import MapIcon from '@lucide/svelte/icons/map';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import CircleUserRound from '@lucide/svelte/icons/circle-user-round';
+  import LogOut from '@lucide/svelte/icons/log-out';
   import Menu from '@lucide/svelte/icons/menu';
+  import UserRound from '@lucide/svelte/icons/user-round';
   import X from '@lucide/svelte/icons/x';
-  import { router } from 'svelte-spa-router';
+  import { push, router } from 'svelte-spa-router';
+  import Notice from '../components/Notice.svelte';
+  import Popover from '../components/Popover.svelte';
+  import { menuFor } from '../routes.js';
+  import { createAction } from '../stores/action.svelte.js';
+  import { session } from '../stores/session.svelte.js';
 
   let { children } = $props();
 
-  const links = [
-    { path: '/', label: 'System status', icon: Activity },
-    { path: '/map', label: 'City map', icon: MapIcon },
-  ];
-
+  const { user } = $derived(session);
+  const links = $derived(menuFor(user));
   let menuOpen = $state(false);
   let main = $state();
+
+  const isCurrent = (path) => router.location === path || (path !== '/' && router.location.startsWith(`${path}/`));
+  const logout = createAction(async () => {
+    await session.logout();
+    push('/'); // The next person starts at the beginning, not on this page.
+  });
+  const item = 'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm hover:bg-brand-50';
 </script>
 
 <svelte:window onkeydown={(event) => event.key === 'Escape' && (menuOpen = false)} />
@@ -28,7 +40,7 @@
 </button>
 
 <div class="min-h-screen md:grid md:grid-cols-[15rem_1fr]">
-  <header class="bg-brand-900 text-white md:sticky md:top-0 md:h-screen">
+  <div class="bg-brand-900 text-white md:sticky md:top-0 md:h-screen md:overflow-y-auto">
     <div class="flex items-center justify-between px-4 py-3 md:px-5 md:py-5">
       <span class="flex items-center gap-2.5 font-semibold">
         <BusFront size={22} aria-hidden="true" />
@@ -47,14 +59,13 @@
     <nav id="main-menu" aria-label="Main" class={['px-3 pb-3 md:block', !menuOpen && 'hidden']}>
       <ul class="space-y-1">
         {#each links as { path, label, icon: Icon } (path)}
-          {@const current = router.location === path}
           <li>
             <a
               href="#{path}"
-              aria-current={current ? 'page' : undefined}
+              aria-current={isCurrent(path) ? 'page' : undefined}
               class={[
                 'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm',
-                current ? 'bg-white/15 font-semibold' : 'text-white/85 hover:bg-white/10',
+                isCurrent(path) ? 'bg-white/15 font-semibold' : 'text-white/85 hover:bg-white/10',
               ]}
               onclick={() => (menuOpen = false)}
             >
@@ -65,9 +76,43 @@
         {/each}
       </ul>
     </nav>
-  </header>
+  </div>
 
-  <main bind:this={main} tabindex="-1" class="min-w-0 px-4 py-6 outline-none md:px-8 md:py-8">
-    <div class="mx-auto max-w-6xl">{@render children()}</div>
-  </main>
+  <div class="min-w-0">
+    <header class="flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-1.5 md:px-8">
+      {#if user.environment === 'simulation'}
+        <p class="rounded-full bg-warn-50 px-3 py-1 text-sm font-medium text-warn-700">Simulated data</p>
+      {:else}<span></span>{/if}
+      <div class="flex items-center gap-1">
+        <Popover label="Notifications">
+          {#snippet button()}<Bell size={20} aria-hidden="true" />{/snippet}
+          <p class="px-3 py-2 text-sm font-semibold">Notifications</p>
+          <p class="px-3 pb-2 text-sm text-muted">There are no notifications.</p>
+        </Popover>
+        <Popover>
+          {#snippet button()}
+            <CircleUserRound size={22} class="text-brand-700" aria-hidden="true" />
+            <span class="sr-only">Account menu for</span>
+            <span class="max-w-40 truncate text-sm font-medium max-sm:sr-only">{user.name}</span>
+            <ChevronDown size={16} aria-hidden="true" />
+          {/snippet}
+          {#snippet children(close)}
+            <div class="border-b border-line px-3 pt-1 pb-3 text-sm">
+              <p class="font-semibold break-words">{user.name}</p>
+              <p class="text-muted">{user.role.name}</p>
+            </div>
+            <a href="#/account" class={item} onclick={close}><UserRound size={18} aria-hidden="true" />My account</a>
+            <button type="button" class={item} disabled={logout.busy} onclick={() => logout.run()}>
+              <LogOut size={18} aria-hidden="true" />Log out
+            </button>
+            {#if logout.error}<Notice tone="bad">You are still logged in. {logout.error.message}</Notice>{/if}
+          {/snippet}
+        </Popover>
+      </div>
+    </header>
+
+    <main bind:this={main} tabindex="-1" class="px-4 py-6 outline-none md:px-8 md:py-8">
+      <div class="mx-auto max-w-6xl">{@render children()}</div>
+    </main>
+  </div>
 </div>

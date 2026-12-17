@@ -1,0 +1,103 @@
+<script>
+  import Button from '../components/Button.svelte';
+  import Card from '../components/Card.svelte';
+  import ChildrenEditor from '../components/ChildrenEditor.svelte';
+  import Field from '../components/Field.svelte';
+  import Loadable from '../components/Loadable.svelte';
+  import Notice from '../components/Notice.svelte';
+  import OneTimeLink from '../components/OneTimeLink.svelte';
+  import PageHeading from '../components/PageHeading.svelte';
+  import PermissionList from '../components/PermissionList.svelte';
+  import ProfileFields from '../components/ProfileFields.svelte';
+  import { api } from '../services/api.js';
+  import { createAction } from '../stores/action.svelte.js';
+  import { createResource } from '../stores/resource.svelte.js';
+  import { assignableRoles, emptyProfile, PROFILE_TYPE, toChildLinks } from '../utils/accounts.js';
+
+  const choices = createResource(async () => {
+    const [roles, permissions] = await Promise.all([api.roles(), api.permissions()]);
+    return { roles: assignableRoles(roles.items), permissions: permissions.items };
+  });
+  $effect(() => {
+    choices.reload();
+  });
+
+  const empty = () => ({ name: '', email: '', phone: '', role: '', grants: [], profile: emptyProfile(), children: [] });
+  let form = $state(empty());
+  let created = $state.raw(null);
+  const role = $derived(choices.data?.roles.find((item) => item.key === form.role));
+  const type = $derived(role && PROFILE_TYPE[role.portal]);
+
+  const save = createAction(async () => {
+    const { name, email, phone, grants, profile, children } = form;
+    const details = {
+      staff: { employeeCode: profile.employeeCode, jobTitle: profile.jobTitle },
+      driver: { licenceNumber: profile.licenceNumber, licenceExpiry: profile.licenceExpiry },
+      parent: { children: toChildLinks(children) },
+    }[type];
+    created = await api.createUser({
+      ...{ name, email, phone: phone.trim() || null, role: form.role, profile: { type, ...details } },
+      grants: grants.filter((permission) => role.grantable.includes(permission)),
+    });
+  });
+</script>
+
+<PageHeading title="Add user" text="The person chooses their own password with a link that you pass on." />
+
+{#if created}
+  <div class="space-y-5">
+    <OneTimeLink link={created.link} name={created.user.name} />
+    <div class="flex flex-wrap gap-3">
+      <Button href="#/users/{created.user.id}">Open account</Button>
+      <Button
+        onclick={() => {
+          created = null;
+          form = empty();
+        }}
+      >
+        Add another user
+      </Button>
+    </div>
+  </div>
+{:else}
+  <Loadable resource={choices}>
+    {#snippet children({ roles, permissions })}
+      <form
+        class="space-y-5"
+        onsubmit={(event) => {
+          event.preventDefault();
+          save.run();
+        }}
+      >
+        <Card title="Person">
+          <div class="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Role"
+              required
+              options={[{ value: '', label: 'Choose a role' }, ...roles.map(({ key, name }) => ({ value: key, label: name }))]}
+              bind:value={form.role}
+            />
+            <Field label="Name" required maxlength="100" bind:value={form.name} error={save.field('name')} />
+            <Field label="Email" type="email" required bind:value={form.email} error={save.field('email')} />
+            <Field label="Phone (optional)" type="tel" bind:value={form.phone} error={save.field('phone')} />
+            <ProfileFields {type} bind:profile={form.profile} action={save} />
+          </div>
+        </Card>
+        {#if type === 'parent'}
+          <Card title="Children"><ChildrenEditor bind:children={form.children} /></Card>
+        {/if}
+        {#if role?.grantable.length > 0}
+          <Card title="Duties">
+            <PermissionList
+              label="What may this person do, besides the basics?"
+              permissions={permissions.filter((permission) => role.grantable.includes(permission.key))}
+              bind:selected={form.grants}
+            />
+          </Card>
+        {/if}
+        {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
+        <Button type="submit" kind="primary" busy={save.busy} disabled={!role}>Create account</Button>
+      </form>
+    {/snippet}
+  </Loadable>
+{/if}

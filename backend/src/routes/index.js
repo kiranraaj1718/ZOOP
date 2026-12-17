@@ -2,10 +2,27 @@ import { Router } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import { createOpenApiDocument } from '../config/openapi.js';
 import { createHealthController } from '../controllers/healthController.js';
+import { guards } from '../middleware/access.js';
 import { apiRateLimit } from '../middleware/rateLimit.js';
+import { createEndpoints } from './endpoints.js';
+
+/** Turns one entry of the endpoint list into a request handler: check the input, do the work, filter the answer. */
+const handle = (endpoint) => async (req, res) => {
+  const data = await endpoint.handler({
+    actor: req.actor,
+    params: endpoint.params?.parse(req.params),
+    query: endpoint.query?.parse(req.query),
+    body: endpoint.body?.parse(req.body ?? {}),
+    req,
+    res,
+  });
+  if (!endpoint.response) res.status(204).end();
+  // Only described fields are sent, so a secret cannot leave by accident.
+  else res.status(endpoint.status ?? 200).json(endpoint.response.parse(data));
+};
 
 /** All routes under /api/v1. */
-export function createApiRouter({ config, city, healthService, demoDataService, rateLimitOptions }) {
+export function createApiRouter({ config, healthService, rateLimitOptions, ...services }) {
   const router = Router();
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -17,12 +34,14 @@ export function createApiRouter({ config, city, healthService, demoDataService, 
   router.get('/health', health.live);
   router.get('/health/ready', health.ready);
 
-  router.use(apiRateLimit(rateLimitOptions));
-  router.get('/city', (_req, res) => res.json(city));
+  router.use(apiRateLimit({ limit: config.RATE_LIMIT_PER_MINUTE, ...rateLimitOptions }));
+  const endpoints = createEndpoints({ config, ...services });
+  for (const endpoint of endpoints) {
+    router[endpoint.method](endpoint.path, ...guards(endpoint.access, { auth: services.auth, config }), handle(endpoint));
+  }
 
   if (!config.isProduction) {
-    router.get('/demo/map-preview', async (_req, res) => res.json(await demoDataService.mapPreview()));
-    const document = createOpenApiDocument();
+    const document = createOpenApiDocument(endpoints);
     router.get('/openapi.json', (_req, res) => res.json(document));
     router.use('/docs', swaggerUi.serve, swaggerUi.setup(document, { customSiteTitle: 'School Transport API' }));
   }

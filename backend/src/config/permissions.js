@@ -1,0 +1,107 @@
+/**
+ * Every permission the platform knows. Roles are lists of these, stored in the database, so a new role
+ * needs no code. A new permission is one line here plus the route that asks for it.
+ *
+ * Permissions that start with "own." apply only to the user's own records. Holding or granting them
+ * gives no power over anyone else, so they are ignored when comparing who outranks whom.
+ */
+export const PERMISSIONS = Object.freeze({
+  'users.read': { label: 'View user accounts', group: 'Users', phase: 2 },
+  'users.manage': { label: 'Create and change user accounts', group: 'Users', phase: 2 },
+  'users.manage_admins': { label: 'Create and change administrators', group: 'Users', phase: 2 },
+  'roles.read': { label: 'View roles and permissions', group: 'Users', phase: 2 },
+  'roles.manage': { label: 'Create and change roles', group: 'Users', phase: 2 },
+  'audit.read': { label: 'View the audit log', group: 'System', phase: 2 },
+  'system.read': { label: 'View system status and city map', group: 'System', phase: 2 },
+  'settings.manage': { label: 'Change system settings', group: 'System', phase: 3 },
+  'students.read': { label: 'View students', group: 'Students', phase: 2 },
+  'students.manage': { label: 'Create and change students', group: 'Students', phase: 3 },
+  'drivers.read': { label: 'View driver profiles', group: 'Fleet', phase: 2 },
+  'fleet.manage': { label: 'Manage buses and drivers', group: 'Fleet', phase: 3 },
+  'allocations.manage': { label: 'Allocate seats', group: 'Transport', phase: 4 },
+  'routes.approve': { label: 'Approve routes', group: 'Transport', phase: 4 },
+  'trips.manage': { label: 'Create and cancel trips', group: 'Transport', phase: 5 },
+  'tracking.view_all': { label: 'Track all buses', group: 'Transport', phase: 6 },
+  'simulator.manage': { label: 'Run the simulator', group: 'Transport', phase: 7 },
+  'reports.read': { label: 'View and export reports', group: 'Reports', phase: 11 },
+  'privacy.decide': { label: 'Decide deletion requests', group: 'System', phase: 13 },
+  'own.children': { label: "View own children's transport", group: 'Own records', phase: 2 },
+  'own.trips': { label: 'Run own assigned trips', group: 'Own records', phase: 5 },
+});
+
+export const ALL_PERMISSIONS = Object.freeze(Object.keys(PERMISSIONS));
+export const isOwnPermission = (permission) => permission.startsWith('own.');
+
+/** Areas of the web application. Each role opens one of them. */
+export const PORTALS = Object.freeze(['admin', 'driver', 'parent']);
+/** Extra record a user has, decided by the area their role opens. */
+export const PROFILE_OF = Object.freeze({ admin: 'staff', driver: 'driver', parent: 'parent' });
+
+const ADMINISTRATIVE = ['users.manage', 'users.manage_admins', 'roles.manage', 'settings.manage'];
+/** Accounts with such a role can be changed only with "users.manage_admins". */
+export const isAdministrative = (role) =>
+  [...role.permissions, ...role.grantable].some((permission) => ADMINISTRATIVE.includes(permission));
+
+export const SUPER_ADMIN = 'super_admin';
+
+const TRANSPORT = ['students.read', 'students.manage', 'drivers.read', 'fleet.manage', 'allocations.manage', 'trips.manage'];
+const STAFF_GRANTABLE = [...TRANSPORT, 'users.read', 'tracking.view_all', 'reports.read'];
+
+/**
+ * Roles created on first start. "grantable" lists permissions that may be added to one user of the role,
+ * which is how Transport Staff receive only the duties assigned to them.
+ */
+export const SYSTEM_ROLES = Object.freeze([
+  {
+    key: SUPER_ADMIN,
+    name: 'Super Admin',
+    description: 'Complete system administration',
+    portal: 'admin',
+    permissions: ALL_PERMISSIONS.filter((permission) => !isOwnPermission(permission)),
+    grantable: [],
+  },
+  {
+    key: 'transport_admin',
+    name: 'Transport Admin',
+    description: 'School transport operations and management',
+    portal: 'admin',
+    permissions: [
+      ...TRANSPORT,
+      'users.read',
+      'users.manage',
+      'roles.read',
+      'audit.read',
+      'system.read',
+      'routes.approve',
+      'tracking.view_all',
+      'simulator.manage',
+      'reports.read',
+      'privacy.decide',
+    ],
+    grantable: [],
+  },
+  {
+    key: 'transport_staff',
+    name: 'Transport Staff',
+    description: 'Assigned operational duties',
+    portal: 'admin',
+    permissions: ['system.read'],
+    grantable: STAFF_GRANTABLE,
+  },
+  {
+    key: 'driver',
+    name: 'Driver',
+    description: 'Own profile and assigned trips',
+    portal: 'driver',
+    permissions: ['own.trips'],
+    grantable: [],
+  },
+  {
+    key: 'parent',
+    name: 'Parent',
+    description: "Own profile and own children's transport",
+    portal: 'parent',
+    permissions: ['own.children'],
+    grantable: [],
+  },
+]);

@@ -22,6 +22,12 @@ const schema = z
       .string()
       .transform((value) => value.split(',').map((origin) => origin.trim()))
       .pipe(z.array(httpUrl).min(1)),
+    JWT_SECRET: z.string().min(32, 'must have at least 32 characters'),
+    ACCESS_TOKEN_MINUTES: z.coerce.number().positive().max(60).default(15),
+    SESSION_IDLE_HOURS: z.coerce.number().positive().default(12),
+    SESSION_MAX_HOURS: z.coerce.number().positive().default(168),
+    BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
+    RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(600),
     MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//, 'must be a MongoDB address'),
     MONGODB_DB_LIVE: z.string().min(1).default('bell'),
     MONGODB_DB_SIMULATION: z.string().min(1).default('bell_sim'),
@@ -30,11 +36,16 @@ const schema = z
       .string()
       .regex(/^rediss?:\/\//, 'must be a Redis address')
       .optional(),
+    /** Login to simulated data. On by default, except in production. */
+    SIMULATION_ENABLED: z.stringbool().optional(),
     AI_SERVICE_URL: httpUrl,
     AI_INTERNAL_KEY: z.string().min(32, 'must have at least 32 characters'),
     OSRM_URL: httpUrl,
   })
   .superRefine((env, context) => {
+    if (env.NODE_ENV === 'production' && env.BCRYPT_COST < 12) {
+      context.addIssue({ code: 'custom', path: ['BCRYPT_COST'], message: 'must be at least 12 in production' });
+    }
     if (env.REDIS_ENABLED && !env.REDIS_URL) {
       context.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'is needed when REDIS_ENABLED is true' });
     }
@@ -62,5 +73,6 @@ export function loadConfig(source = process.env) {
     const problems = result.error.issues.map((issue) => `  ${issue.path.join('.')}: ${issue.message}`);
     throw new Error(`Invalid settings. Check the .env file:\n${problems.join('\n')}`);
   }
-  return Object.freeze({ ...result.data, isProduction: result.data.NODE_ENV === 'production' });
+  const isProduction = result.data.NODE_ENV === 'production';
+  return Object.freeze({ ...result.data, isProduction, SIMULATION_ENABLED: result.data.SIMULATION_ENABLED ?? !isProduction });
 }

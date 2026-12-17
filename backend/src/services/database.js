@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import { createModels } from '../models/index.js';
+import { prepareDatabase } from '../models/prepare.js';
 
 // Query filters built from user input cannot contain MongoDB operators such as $gt or $where.
 mongoose.set('sanitizeFilter', true);
@@ -14,6 +16,15 @@ export function createDatabase(config, logger) {
   const live = mongoose.createConnection();
   // Queries fail at once while disconnected, instead of waiting in memory.
   live.set('bufferCommands', false);
+  const simulation = live.useDb(config.MONGODB_DB_SIMULATION, { useCache: true });
+  // Both databases share one connection, so one function serves both.
+  const transaction = (work) => live.transaction(work);
+  /** Everything that belongs to one set of data. A session belongs to exactly one of them. */
+  const environments = {
+    live: { name: 'live', models: createModels(live), transaction },
+    simulation: { name: 'simulation', models: createModels(simulation), transaction },
+  };
+  let prepared = false;
   let closing = false;
   let retryTimer;
 
@@ -26,23 +37,29 @@ export function createDatabase(config, logger) {
       await live.openUri(config.MONGODB_URI, {
         dbName: config.MONGODB_DB_LIVE,
         serverSelectionTimeoutMS: 5000,
-        autoIndex: !config.isProduction,
+        // Done once, in a fixed order, by prepareDatabase.
+        autoIndex: false,
+        autoCreate: false,
       });
+      for (const environment of Object.values(environments)) await prepareDatabase(environment.models);
+      prepared = true;
     } catch (error) {
       if (closing) return;
       logger.error({ reason: error.message }, 'MongoDB connection failed; trying again');
-      retryTimer = setTimeout(connect, RETRY_DELAY_MS);
+      // After a failure half way, start again from a closed connection.
+      await live.close().catch(() => {});
+      if (!closing) retryTimer = setTimeout(connect, RETRY_DELAY_MS);
     }
   }
 
   return {
     connect,
     live,
-    get simulation() {
-      return live.useDb(config.MONGODB_DB_SIMULATION, { useCache: true });
-    },
+    simulation,
+    environments,
     async check() {
       if (live.readyState !== mongoose.ConnectionStates.connected) throw new Error('not connected');
+      if (!prepared) throw new Error('collections are not prepared yet');
       const hello = await live.db.admin().command({ hello: 1 }, { timeoutMS: 2000 });
       if (!hello.setName) throw new Error('not a replica set, so transactions are unavailable');
       return { replicaSet: hello.setName, transactions: true };

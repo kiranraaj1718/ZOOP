@@ -1,0 +1,194 @@
+import { expect, expectGoodLayout, expectHeading, login, PEOPLE, test } from './helpers.js';
+
+const unique = (info) => `${info.project.name}-${Date.now()}`;
+const openMenu = async (page) => {
+  const button = page.getByRole('button', { name: 'Open menu' });
+  if (await button.isVisible()) await button.click();
+};
+const menuItems = async (page) => {
+  await openMenu(page);
+  return page.getByRole('navigation', { name: 'Main' }).getByRole('link').allInnerTexts();
+};
+
+test('the login page explains a wrong password without saying what was wrong', async ({ page }) => {
+  await login(page, PEOPLE.inactive); // The right password of an inactive account.
+  await expect(page.getByRole('alert')).toHaveText('The email or password is wrong, or the account is not active.');
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
+  await expectGoodLayout(page);
+});
+
+test('simulated accounts cannot log in to real data', async ({ page }) => {
+  await login(
+    page,
+    PEOPLE.inactive.replace(/\d+/, (number) => Number(number) + 1),
+    { simulated: false },
+  );
+  await expect(page.getByRole('alert')).toContainText('The email or password is wrong');
+});
+
+for (const [role, menu, text] of [
+  ['superAdmin', ['Home', 'Users', 'Roles', 'Audit log', 'City map', 'System status', 'My account'], 'Latest events'],
+  ['admin', ['Home', 'Users', 'Roles', 'Audit log', 'City map', 'System status', 'My account'], 'Latest events'],
+  ['driver', ['Home', 'My account'], 'Driving licence'],
+  ['parent', ['Home', 'My account'], 'Your children'],
+])
+  test(`${role} sees the home page and menu of that role`, async ({ page }) => {
+    await login(page, PEOPLE[role]);
+    await expectHeading(page, 'Home');
+    await expect(page.getByRole('heading', { name: text })).toBeVisible();
+    await expect(page.getByText('Simulated data', { exact: true })).toBeVisible();
+    await expectGoodLayout(page);
+    expect((await menuItems(page)).map((item) => item.trim())).toEqual(menu);
+  });
+
+test('a typed address does not open a page that the role may not see', async ({ page }) => {
+  await login(page, PEOPLE.parent, { path: '/users' });
+  await expectHeading(page, 'No access');
+  await expectGoodLayout(page);
+});
+
+test('a login survives a reload, and a logout does not', async ({ page }) => {
+  await login(page, PEOPLE.driver);
+  await expectHeading(page, 'Home');
+  await page.reload();
+  await expectHeading(page, 'Home');
+  await page.getByRole('button', { name: /^Account menu/ }).click();
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByText('You have logged out.')).toBeVisible();
+  await page.reload();
+  await expectHeading(page, 'Log in');
+});
+
+test('a logout in one tab logs out the other tab', async ({ page, context }) => {
+  await login(page, PEOPLE.driver);
+  await expectHeading(page, 'Home');
+  const second = await context.newPage();
+  await second.goto('/');
+  await expectHeading(second, 'Home');
+  await second.getByRole('button', { name: /^Account menu/ }).click();
+  await second.getByRole('button', { name: 'Log out' }).click();
+  await expectHeading(page, 'Log in');
+});
+
+test('an ended session leads to the login page and back to the same place', async ({ page, request }) => {
+  await login(page, PEOPLE.admin);
+  await expectHeading(page, 'Home');
+  const [cookie] = await page.context().cookies('http://127.0.0.1/api/v1/auth');
+  const headers = { 'X-Requested-With': 'bell', Cookie: `${cookie.name}=${cookie.value}` };
+  expect((await request.post('/api/v1/auth/logout', { headers })).status()).toBe(204);
+  await page.goto('/#/audit');
+  await expect(page.getByText('Your session has ended. Please log in again.')).toBeVisible();
+  await login(page, PEOPLE.admin, { path: '/audit' });
+  await expectHeading(page, 'Audit log');
+});
+
+test('an administrator registers a driver, who activates the account and is later deactivated', async ({
+  page,
+  browser,
+}, info) => {
+  const id = unique(info);
+  const email = `e2e-${id}@example.com`;
+  await login(page, PEOPLE.admin, { path: '/users' });
+  await page.getByRole('link', { name: 'Add user' }).click();
+  await page.getByLabel('Role').selectOption({ label: 'Driver' });
+  await expect(page.getByLabel('Role').getByRole('option', { name: 'Super Admin' })).toHaveCount(0);
+  await page.getByLabel('Name', { exact: true }).fill('Browser Test');
+  await page.getByLabel('Email').fill(PEOPLE.driver);
+  await page.getByLabel('Licence number').fill(`E2E-${id}`);
+  await page.getByLabel('Licence valid until').fill('2031-01-31');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText('Email is already in use')).toBeVisible();
+  await expectGoodLayout(page);
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  const link = await page.getByLabel('One-time link').inputValue();
+  await expectGoodLayout(page);
+
+  const other = await browser.newContext();
+  const driver = await other.newPage();
+  await driver.goto(link);
+  await expectHeading(driver, 'Choose your password');
+  await expect.poll(() => driver.url()).not.toContain('token');
+  await expectGoodLayout(driver);
+  await driver.getByLabel('New password', { exact: true }).fill('four-unrelated-words');
+  await driver.getByLabel('Repeat new password', { exact: true }).fill('four-unrelated-words');
+  await driver.getByRole('button', { name: 'Save password' }).click();
+  await driver.getByRole('button', { name: 'Go to login' }).click();
+  await login(driver, email, { password: 'four-unrelated-words' });
+  await expect(driver.getByText(`E2E-${id}`.toUpperCase())).toBeVisible();
+
+  await page.getByRole('link', { name: 'Open account' }).click();
+  await expect(page.getByText('Active', { exact: true })).toBeVisible();
+  await expectGoodLayout(page);
+  await page.getByRole('button', { name: 'Deactivate' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Reason').fill('End of the browser test');
+  await expectGoodLayout(page);
+  await dialog.getByRole('button', { name: 'Deactivate' }).click();
+  await expect(page.getByText('The account is inactive and all its sessions have ended.')).toBeVisible();
+  await driver.getByRole('button', { name: /^Account menu/ }).click();
+  await driver.getByRole('link', { name: 'My account' }).last().click();
+  await expect(driver.getByText('Your session has ended. Please log in again.')).toBeVisible();
+  await other.close();
+});
+
+test('search and filters find people', async ({ page }) => {
+  await login(page, PEOPLE.admin, { path: '/users' });
+  await page.getByLabel('Search').fill('admin1@example');
+  await page.getByLabel('Role').selectOption({ label: 'Super Admin' });
+  await expect(page.getByText('1 to 1 of 1')).toBeVisible();
+  await expect(page.getByRole('link', { name: /superadmin1@example\.com/ })).toBeVisible();
+  await expectGoodLayout(page);
+  await page.getByRole('link', { name: /superadmin1@example\.com/ }).click();
+  await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Deactivate' })).toHaveCount(0); // Above this administrator.
+});
+
+test('the account page shows sessions, activity and a checked password form', async ({ page }) => {
+  await login(page, PEOPLE.parent, { path: '/account' });
+  await expect(page.getByText(/\(this device\)/)).toBeVisible();
+  await page.getByLabel('Current password').fill('not-my-password');
+  await page.getByLabel('New password', { exact: true }).fill('another-long-password');
+  await page.getByLabel('Repeat new password', { exact: true }).fill('something-different');
+  await page.getByLabel('Current password').focus();
+  await expect(page.getByText('does not match the new password')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change password' })).toBeDisabled();
+  await expectGoodLayout(page);
+});
+
+test('a Super Admin adds and deletes a role', async ({ page }, info) => {
+  const name = `E2E ${unique(info)}`;
+  await login(page, PEOPLE.superAdmin, { path: '/roles' });
+  await expectHeading(page, 'Roles');
+  await expectGoodLayout(page);
+  await page.getByRole('button', { name: 'Add role' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill(name);
+  await dialog.getByLabel('View students').first().check();
+  await expectGoodLayout(page);
+  await dialog.getByRole('button', { name: 'Save role' }).click();
+  await expect(page.getByText(`The role ${name} is saved.`)).toBeVisible();
+  await page.getByRole('button', { name: `Delete ${name}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete role' }).click();
+  await expect(page.getByText(`The role ${name} is deleted.`)).toBeVisible();
+});
+
+test('the audit log can be filtered', async ({ page }) => {
+  await login(page, PEOPLE.admin, { path: '/audit' });
+  await page.getByLabel('Event').selectOption({ label: 'Login' });
+  await page.getByLabel('Result').selectOption({ label: 'Done' });
+  await expect(page.getByText(/^1 to /)).toBeVisible();
+  await expectGoodLayout(page);
+});
+
+test('the notification panel and account menu work with the keyboard', async ({ page }) => {
+  await login(page, PEOPLE.parent);
+  const button = page.getByRole('button', { name: 'Notifications' });
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('There are no notifications.')).toBeVisible();
+  await expectGoodLayout(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('There are no notifications.')).toBeHidden();
+  await expect(button).toBeFocused();
+});

@@ -1,7 +1,12 @@
 import { ZodError } from 'zod';
-import { AppError, notFound } from '../utils/errors.js';
+import { AppError, notFound, serviceUnavailable } from '../utils/errors.js';
 
 export const unknownRoute = (_req, _res, next) => next(notFound());
+
+const OUTAGE =
+  /^Mongo(Network|NotConnected|ServerSelection|TopologyClosed|PoolCleared|WaitQueueTimeout|ExpiredSession|ClientClosed|OperationTimeout)/;
+const isDatabaseOutage = (error) =>
+  OUTAGE.test(error?.name ?? '') || /before initial connection|bufferCommands = false/.test(error?.message ?? '');
 
 function toAppError(error) {
   if (error instanceof AppError) return error;
@@ -10,6 +15,17 @@ function toAppError(error) {
       details: error.issues.map((issue) => ({ field: issue.path.join('.'), message: issue.message })),
     });
   }
+  if (error?.code === 11000) {
+    const field = Object.keys(error.keyPattern ?? {})[0];
+    const what =
+      { email: 'email address', licenceNumber: 'licence number', employeeCode: 'employee code' }[field] ?? field ?? 'value';
+    return new AppError(409, 'ALREADY_EXISTS', `This ${what} is already in use.`, {
+      details: [{ field: field ?? '', message: 'is already in use' }],
+    });
+  }
+  if (error?.name === 'VersionError')
+    return new AppError(409, 'CONFLICT', 'Someone else changed this at the same time. Reload and try again.');
+  if (isDatabaseOutage(error)) return serviceUnavailable('The database', error);
   if (error?.type === 'entity.parse.failed') return new AppError(400, 'INVALID_JSON', 'The request is not valid JSON.');
   if (error?.type === 'entity.too.large') return new AppError(413, 'TOO_LARGE', 'The request is too large.');
   return new AppError(500, 'INTERNAL_ERROR', 'Something went wrong on our side. Please try again.', { cause: error });
@@ -23,6 +39,7 @@ export function errorHandler(error, req, res, _next) {
     res.destroy();
     return;
   }
+  if (appError.retryAfter) res.set('Retry-After', String(appError.retryAfter));
   res.status(appError.status).json({
     error: {
       code: appError.code,

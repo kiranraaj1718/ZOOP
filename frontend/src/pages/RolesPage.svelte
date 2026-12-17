@@ -1,0 +1,172 @@
+<script>
+  import Check from '@lucide/svelte/icons/check';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Button from '../components/Button.svelte';
+  import Card from '../components/Card.svelte';
+  import Dialog from '../components/Dialog.svelte';
+  import Field from '../components/Field.svelte';
+  import Loadable from '../components/Loadable.svelte';
+  import Notice from '../components/Notice.svelte';
+  import PageHeading from '../components/PageHeading.svelte';
+  import PermissionList from '../components/PermissionList.svelte';
+  import { api } from '../services/api.js';
+  import { createAction } from '../stores/action.svelte.js';
+  import { createResource } from '../stores/resource.svelte.js';
+  import { session } from '../stores/session.svelte.js';
+
+  const data = createResource(async () => {
+    const [roles, permissions] = await Promise.all([api.roles(), api.permissions()]);
+    return { roles: roles.items, permissions: permissions.items };
+  });
+  $effect(() => {
+    data.reload();
+  });
+
+  const AREAS = [
+    { value: 'admin', label: 'Office' },
+    { value: 'driver', label: 'Driver' },
+    { value: 'parent', label: 'Parent' },
+  ];
+  const OWN = { driver: ['own.trips'], parent: ['own.children'] };
+  /** Drivers and parents can only ever have permissions for their own records. */
+  const allowedIn = (portal, { key }) => (portal === 'admin' ? !key.startsWith('own.') : OWN[portal].includes(key));
+
+  const offered = (permissions) =>
+    permissions.filter((item) => allowedIn(form.portal, item) && (item.key.startsWith('own.') || session.can(item.key)));
+
+  const mayEdit = (role) => session.can('roles.manage') && role.key !== 'super_admin' && role.key !== session.user.role.key;
+
+  let dialog = $state(null);
+  let form = $state({});
+  let message = $state(null);
+  function open(name, role) {
+    const source = role ?? { key: '', name: '', description: '', portal: 'admin', permissions: [], grantable: [] };
+    form = { ...source, permissions: [...source.permissions], grantable: [...source.grantable] };
+    message = null;
+    save.clear();
+    remove.clear();
+    dialog = name;
+  }
+  const keyFrom = (name) =>
+    name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^[^a-z]+|_+$/g, '')
+      .slice(0, 40);
+
+  const save = createAction(async () => {
+    const { key, name, description, portal } = form;
+    const fits = (list) =>
+      data.data.permissions.filter((item) => list.includes(item.key) && allowedIn(portal, item)).map((item) => item.key);
+    const permissions = fits(form.permissions);
+    const grantable = fits(form.grantable).filter((permission) => !permissions.includes(permission));
+    const body = { name, description, permissions, grantable };
+    if (key) await api.updateRole(key, body);
+    else await api.createRole({ ...body, key: keyFrom(name), portal });
+    message = `The role ${name} is saved. It applies at once.`;
+    await data.reload();
+  });
+  const remove = createAction(async () => {
+    await api.deleteRole(form.key);
+    message = `The role ${form.name} is deleted.`;
+    await data.reload();
+  });
+</script>
+
+<PageHeading title="Roles" text="What each role may do. The server checks these rules for every request.">
+  {#if session.can('roles.manage')}<Button kind="primary" icon={Plus} onclick={() => open('edit')}>Add role</Button>{/if}
+</PageHeading>
+
+<Loadable resource={data}>
+  {#snippet children({ roles, permissions })}
+    <div class="space-y-5">
+      {#if message}<Notice tone="good">{message}</Notice>{/if}
+      <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {#each roles as role (role.key)}
+          <li class="flex flex-col rounded-xl border border-line bg-white p-5">
+            <h2 class="font-semibold">{role.name}</h2>
+            <p class="mt-1 text-sm text-muted">{role.description}</p>
+            <p class="mt-2 text-sm">
+              {role.users.toLocaleString('en-IN')}
+              {role.users === 1 ? 'user' : 'users'}{role.system ? '' : ', custom role'}
+            </p>
+            {#if mayEdit(role)}
+              <div class="mt-4 flex gap-2">
+                <Button aria-label="Edit {role.name}" onclick={() => open('edit', role)}>Edit</Button>
+                {#if !role.system}<Button aria-label="Delete {role.name}" onclick={() => open('delete', role)}>
+                    Delete
+                  </Button>{/if}
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+
+      <Card title="Permissions by role">
+        <!-- Keyboard users need to reach this box to scroll it. "relative" keeps the hidden words inside it. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="Permissions by role">
+          <table class="w-full min-w-[44rem] text-sm">
+            <thead>
+              <tr class="border-b border-line text-left">
+                <th scope="col" class="py-2 pr-4 font-semibold">Permission</th>
+                {#each roles as role (role.key)}<th scope="col" class="px-2 py-2 text-center font-semibold">
+                    {role.name}
+                  </th>{/each}
+              </tr>
+            </thead>
+            <tbody>
+              {#each permissions as permission (permission.key)}
+                <tr class="border-b border-line last:border-0">
+                  <th scope="row" class="py-2.5 pr-4 text-left font-normal">{permission.label}</th>
+                  {#each roles as role (role.key)}
+                    <td class="px-2 py-2.5 text-center">
+                      {#if role.permissions.includes(permission.key)}
+                        <Check size={18} class="mx-auto text-good-700" aria-hidden="true" /><span class="sr-only">Yes</span>
+                      {:else if role.grantable.includes(permission.key)}
+                        <span class="text-muted">If granted</span>
+                      {:else}<span class="sr-only">No</span>{/if}
+                    </td>
+                  {/each}
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+
+    <Dialog
+      title={form.key ? `Edit ${form.name}` : 'Add role'}
+      confirmLabel="Save role"
+      bind:open={() => dialog === 'edit', (value) => (dialog = value ? 'edit' : null)}
+      busy={save.busy}
+      error={save.error}
+      onconfirm={() => save.run()}
+    >
+      <Field label="Name" required maxlength="60" bind:value={form.name} error={save.field('name') ?? save.field('key')} />
+      <Field label="Description" maxlength="200" bind:value={form.description} />
+      {#if !form.key}<Field label="Area" options={AREAS} bind:value={form.portal} />{/if}
+      <PermissionList label="Everyone with this role may" permissions={offered(permissions)} bind:selected={form.permissions} />
+      {#if form.portal === 'admin'}
+        <PermissionList
+          label="Can be granted to single users of this role"
+          permissions={offered(permissions).filter((item) => !form.permissions.includes(item.key))}
+          bind:selected={form.grantable}
+        />
+      {/if}
+    </Dialog>
+    <Dialog
+      title="Delete the role {form.name}?"
+      confirmLabel="Delete role"
+      kind="danger"
+      bind:open={() => dialog === 'delete', (value) => (dialog = value ? 'delete' : null)}
+      busy={remove.busy}
+      error={remove.error}
+      onconfirm={() => remove.run()}
+    >
+      <p>This cannot be undone. A role that still has users cannot be deleted.</p>
+    </Dialog>
+  {/snippet}
+</Loadable>

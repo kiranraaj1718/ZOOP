@@ -232,6 +232,8 @@ Parent access is checked against the database on every request and every Socket.
 
 ## 9. Authentication
 
+Built in Phase 2. Details, diagrams and the full permission matrix are in [09 Login, users and permissions](09-authentication.md).
+
 - Access tokens last 15 minutes and are held in memory. Refresh tokens are in a secure, HTTP-only cookie and change on each use.
 - Each session is stored in MongoDB, so logout, password change or an administrator can end it. Ending a session also closes its sockets.
 - The Python service accepts only requests carrying an internal key, and only from this computer by default.
@@ -243,7 +245,7 @@ Base path `/api/v1`. The full definition will be generated from the validation r
 | Area | Main endpoints |
 |---|---|
 | Setup | `GET /city`, and `GET /demo/map-preview` until Phase 3 |
-| Auth | `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/activate` |
+| Auth | `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/set-password`, `/auth/change-password` |
 | People | `/users`, `/drivers`, `/students`, `/parents`, `POST /students/import` |
 | Fleet | `/buses`, `/buses/:id/maintenance` |
 | Places | `/schools`, `/stops` |

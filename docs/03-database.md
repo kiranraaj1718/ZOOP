@@ -4,11 +4,13 @@ MongoDB 9.0 as a single-node replica set, accessed through Mongoose 9. A single 
 
 ## 1. Changes to the proposed collections
 
-The specification lists 29 collections and asks for a review. The result is also 29.
+The specification lists 29 collections and asks for a review. The result was also 29. Phase 2 added `staff`, `roles` and `rateLimits`, which makes 32.
 
 | Change | Reason |
 |---|---|
-| `staff` merged into `users` | Staff are users with a role and permissions; there is nothing else to store |
+| `staff` kept as its own collection | The plan merged it into `users`. The Phase 2 approval asks for staff profiles, which hold the employee code and job title |
+| `roles` added | Roles and their permissions can be changed without new code |
+| `rateLimits` added | Counts login attempts, so a restart does not reset them |
 | `tripStops` stored inside `trips` | Always read with the trip, and limited to one route's stops |
 | `sessions` added | Needed to revoke logins |
 | `concerns` added | Parents can submit concerns, but no collection was listed for them |
@@ -21,6 +23,8 @@ Waiting-list entries are `seatAllocations` records with status `waiting`. `lates
 
 ```mermaid
 erDiagram
+  roles ||--o{ users : "has"
+  users ||--o| staff : "has profile"
   users ||--o| drivers : "has profile"
   users ||--o| parents : "has profile"
   users ||--o{ sessions : "logs in"
@@ -55,11 +59,14 @@ Every record has `createdAt` and `updatedAt`. Records that people edit also have
 
 | Collection | Main fields | Important indexes |
 |---|---|---|
-| `users` | email, passwordHash, role, permissions[], status, notificationPreferences | Unique email |
-| `sessions` | userId, refreshTokenHash, environment, expiresAt, revokedAt | userId; automatic expiry |
-| `parents` | userId (optional), name, phone, studentIds[] | Unique userId where present; studentIds |
-| `drivers` | userId, name, phone, licenceNumber, licenceExpiry, availability | Unique userId; unique licenceNumber; licenceExpiry |
-| `students` | studentCode, name, class, section, schoolId, morning{enabled, stopId}, evening{enabled, stopId}, status | Unique schoolId + studentCode; stop IDs; class + section |
+| `roles` | key, name, description, portal, system, permissions[], grantable[] | Unique key; unique name |
+| `users` | email, name, phone, role, grants[], status (invited, active, inactive), passwordHash, link{hash, purpose, expiresAt}, lastLoginAt | Unique email; role + status + name; name; unique link hash where present |
+| `sessions` | userId, tokenHash, previousHash, device, expiresAt, absoluteExpiresAt, revokedAt, revokedReason | userId + revokedAt; automatic deletion 7 days after the end |
+| `parents` | userId, children[{studentId, relationship}] | Unique userId; children.studentId |
+| `drivers` | userId, licenceNumber, licenceExpiry (availability in Phase 3) | Unique userId; unique licenceNumber; licenceExpiry |
+| `staff` | userId, employeeCode, jobTitle | Unique userId; unique employeeCode |
+| `rateLimits` | _id (hash of account or address), count, expireAt | Automatic deletion |
+| `students` | studentCode, name, class, section, schoolId, morning{enabled, stopId}, evening{enabled, stopId}, status | Unique schoolId + studentCode; stop IDs; class + section. Phase 2 holds only the identity: studentCode (unique), name, class, section and status |
 
 ### Fleet, places and routes
 
@@ -94,7 +101,7 @@ Every record has `createdAt` and `updatedAt`. Records that people edit also have
 | `notifications` | eventId, recipientId, title, body, readAt, deliveries[{channel, status, attempts, error}], expireAt | Unique eventId + recipientId; recipientId + readAt; automatic expiry |
 | `concerns` | parentId, studentId, tripId, category, message, status, replies[] | status + createdAt; parentId |
 | `deletionRequests` | requesterId, studentId, scope[], status, verifiedBy, decision, purgeReport | status + createdAt |
-| `auditLogs` | actorId, action, entity, entityId, changes, requestId | entity + entityId; actorId + createdAt |
+| `auditLogs` | at, action, outcome, actorId, actorName, targetType, targetId, targetName, changes, reason, network, requestId, expireAt | at; actorId + at; targetId + at; action + at; automatic deletion |
 | `locationAccessLogs` | userId, tripId, studentId, startedAt, endedAt, channel, expireAt | userId + startedAt; automatic expiry |
 | `simulationRuns` | seed, scenario, speed, status, busCount, startedBy, counters, datasetPath | status |
 | `modelVersions` | version, artifactPath, sha256, datasetHash, trainedOn, metrics, featureImportance, status | Unique version; status |
@@ -120,7 +127,7 @@ Those marked "tested" were run against MongoDB 9.0.8 on this computer.
 |---|---|---|
 | GPS history, ETA predictions | 90 days | Deleted automatically; trip totals are kept |
 | Notifications, location access logs | 180 days | Deleted automatically |
-| Audit logs | 1 year | Deleted by a scheduled job |
+| Audit logs | 1 year | Deleted automatically |
 | Trips and attendance | Until an administrator removes them | – |
 
 Twenty buses running two one-hour trips a day produce about 14,400 GPS records a day, or roughly 1 million over 90 days including weekends off. That is comfortably within range for a single MongoDB server.

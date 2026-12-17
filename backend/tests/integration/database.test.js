@@ -10,7 +10,7 @@ beforeAll(async () => {
   database = createDatabase(integrationConfig(), captureLogs().logger);
   await database.connect();
   if (database.live.readyState !== 1)
-    throw new Error('MongoDB is not running. Start it with: node scripts/services.mjs start mongo redis');
+    throw new Error('MongoDB is not running. Start it with: node scripts/services.mjs start mongo');
   if (database.live.name !== 'bell_test') throw new Error('Refusing to run: this is not the test database');
   await database.live.dropDatabase();
 });

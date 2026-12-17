@@ -1,0 +1,189 @@
+import { z } from 'zod';
+import { ALL_PERMISSIONS, PORTALS } from '../config/permissions.js';
+import './schemas.js'; // Adds .openapi() to zod.
+
+const id = z.string().regex(/^[0-9a-f]{24}$/, 'is not a valid ID');
+const key = z.string().regex(/^[a-z][a-z0-9_]{2,39}$/, 'must use small letters, digits and underscores');
+const text = (max) => z.string().trim().min(1, 'is required').max(max);
+const email = z.string().trim().toLowerCase().max(254).regex(z.regexes.email, 'is not a valid email address');
+const phone = z
+  .string()
+  .trim()
+  .regex(/^\+?[0-9 ()-]{6,20}$/, 'is not a valid phone number')
+  .nullable();
+const permission = z.enum(ALL_PERMISSIONS);
+const permissionList = z
+  .array(permission)
+  .max(ALL_PERMISSIONS.length)
+  .refine((list) => new Set(list).size === list.length, 'must not repeat a permission');
+const portal = z.enum(PORTALS);
+const status = z.enum(['invited', 'active', 'inactive']);
+const environment = z.enum(['live', 'simulation']);
+const date = z.iso.date();
+const time = z.iso.datetime();
+const relationship = z.enum(['mother', 'father', 'guardian']);
+
+/** Length protects better than required symbols. bcrypt ignores everything after 72 bytes, so that is the limit. */
+const newPassword = z
+  .string()
+  .min(12, 'must have at least 12 characters')
+  .refine((value) => Buffer.byteLength(value) <= 72, 'is too long')
+  .refine((value) => new Set(value).size >= 5, 'must use at least 5 different characters');
+
+const page = {
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+};
+const search = z.string().trim().max(100).optional();
+const pageOf = (item) =>
+  z.object({ items: z.array(item), total: z.number().int(), page: z.number().int(), limit: z.number().int() });
+
+export const idParams = z.object({ id });
+export const roleParams = z.object({ key });
+
+// What clients send. Unknown fields are refused, so "role" cannot be slipped into a profile update.
+export const loginBody = z.strictObject({
+  email,
+  password: z.string().min(1).max(200),
+  environment: environment.default('live'),
+});
+export const linkBody = z.strictObject({ token: z.string().min(20).max(200), password: newPassword });
+export const passwordBody = z.strictObject({ currentPassword: z.string().min(1).max(200), newPassword });
+export const meBody = z.strictObject({ name: text(100).optional(), phone: phone.optional() });
+
+const children = z.array(z.strictObject({ studentId: id, relationship })).max(20);
+const staffProfile = z.strictObject({ type: z.literal('staff'), employeeCode: text(30).toUpperCase(), jobTitle: text(60) });
+const driverProfile = z.strictObject({
+  type: z.literal('driver'),
+  licenceNumber: text(30).toUpperCase(),
+  licenceExpiry: date,
+});
+const parentProfile = z.strictObject({ type: z.literal('parent'), children: children.default([]) });
+
+export const createUserBody = z.strictObject({
+  email,
+  name: text(100),
+  phone: phone.default(null),
+  role: key,
+  grants: permissionList.default([]),
+  profile: z.discriminatedUnion('type', [staffProfile, driverProfile, parentProfile]),
+});
+export const updateUserBody = z.strictObject({
+  email: email.optional(),
+  name: text(100).optional(),
+  phone: phone.optional(),
+  profile: z.discriminatedUnion('type', [staffProfile, driverProfile]).optional(),
+});
+export const userRoleBody = z.strictObject({ role: key, grants: permissionList.default([]) });
+export const deactivateBody = z.strictObject({ reason: text(200) });
+export const childrenBody = z.strictObject({ children });
+
+const description = z.string().trim().max(200);
+export const createRoleBody = z.strictObject({
+  key,
+  name: text(60),
+  description: description.default(''),
+  portal,
+  permissions: permissionList,
+  grantable: permissionList.default([]),
+});
+export const updateRoleBody = z.strictObject({
+  name: text(60).optional(),
+  description: description.optional(),
+  permissions: permissionList.optional(),
+  grantable: permissionList.optional(),
+});
+
+export const usersQuery = z.strictObject({ ...page, search, role: key.optional(), status: status.optional() });
+export const studentsQuery = z.strictObject({ ...page, search, class: z.string().trim().max(10).optional() });
+export const pageQuery = z.strictObject(page);
+export const auditQuery = z.strictObject({
+  ...page,
+  action: z
+    .string()
+    .regex(/^[a-z._]{1,50}$/)
+    .optional(),
+  outcome: z.enum(['success', 'failure']).optional(),
+  from: date.optional(),
+  to: date.optional(),
+});
+
+// What the server answers. Fields that are not listed here are removed before sending.
+const roleName = z.object({ key: z.string(), name: z.string() });
+const student = z.object({
+  id,
+  studentCode: z.string(),
+  name: z.string(),
+  class: z.string(),
+  section: z.string(),
+  status: z.string(),
+});
+const profile = z
+  .discriminatedUnion('type', [
+    z.object({ type: z.literal('staff'), employeeCode: z.string(), jobTitle: z.string() }),
+    z.object({ type: z.literal('driver'), licenceNumber: z.string(), licenceExpiry: date }),
+    z.object({ type: z.literal('parent'), children: z.array(student.extend({ relationship })) }),
+  ])
+  .nullable();
+const person = { id, email: z.string(), name: z.string(), phone: z.string().nullable(), role: roleName };
+const user = z.object({ ...person, grants: z.array(permission), status, lastLoginAt: time.nullable(), createdAt: time });
+
+export const userResponse = user
+  .extend({ portal, permissions: z.array(permission), profile, activeSessions: z.number().int(), canManage: z.boolean() })
+  .openapi('User');
+export const usersResponse = pageOf(user).openapi('Users');
+export const summaryResponse = z
+  .object({
+    roles: z.array(roleName.extend({ active: z.number().int(), invited: z.number().int(), inactive: z.number().int() })),
+  })
+  .openapi('UserSummary');
+const link = z.object({ token: z.string(), purpose: z.enum(['activate', 'reset']), expiresAt: time });
+export const linkResponse = z.object({ link }).openapi('OneTimeLink');
+export const createdUserResponse = z.object({ user: userResponse, link }).openapi('CreatedUser');
+export const meResponse = z.object({ ...person, portal, permissions: z.array(permission), environment, profile }).openapi('Me');
+export const loginResponse = z.object({ accessToken: z.string(), user: meResponse }).openapi('Login');
+export const sessionsResponse = z
+  .object({
+    items: z.array(
+      z.object({ id, device: z.string().nullable(), startedAt: time, lastUsedAt: time, expiresAt: time, current: z.boolean() }),
+    ),
+  })
+  .openapi('Sessions');
+export const roleResponse = z
+  .object({
+    ...roleName.shape,
+    description: z.string(),
+    portal,
+    system: z.boolean(),
+    permissions: z.array(permission),
+    grantable: z.array(permission),
+    users: z.number().int(),
+  })
+  .openapi('Role');
+export const rolesResponse = z.object({ items: z.array(roleResponse) }).openapi('Roles');
+export const permissionsResponse = z
+  .object({ items: z.array(z.object({ key: permission, label: z.string(), group: z.string(), phase: z.number().int() })) })
+  .openapi('Permissions');
+export const auditResponse = pageOf(
+  z.object({
+    id,
+    at: time,
+    action: z.string(),
+    outcome: z.string(),
+    actor: z.object({ id, name: z.string() }).nullable(),
+    target: z.object({ type: z.string(), id: z.string(), name: z.string() }).nullable(),
+    changes: z.record(z.string(), z.any()).nullable(),
+    reason: z.string().nullable(),
+    network: z.string().nullable(),
+  }),
+).openapi('AuditLog');
+export const activityResponse = pageOf(
+  z.object({ id, at: time, action: z.string(), outcome: z.string(), reason: z.string().nullable(), byMe: z.boolean() }),
+).openapi('MyActivity');
+export const studentResponse = student
+  .extend({ parents: z.array(z.object({ id, name: z.string(), relationship })).nullable() })
+  .openapi('Student');
+export const studentsResponse = pageOf(student).openapi('Students');
+export const driverResponse = z
+  .object({ id, name: z.string(), phone: z.string().nullable(), status, licenceNumber: z.string(), licenceExpiry: date })
+  .openapi('Driver');

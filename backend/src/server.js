@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { createApp } from './app.js';
 import { loadCity } from './config/city.js';
 import { loadConfig } from './config/env.js';
+import { createAccountServices } from './services/accounts.js';
 import { createAiClient } from './services/aiClient.js';
 import { createCache } from './services/cache.js';
 import { createDatabase } from './services/database.js';
@@ -31,8 +32,10 @@ const aiClient = createAiClient({ baseUrl: config.AI_SERVICE_URL, internalKey: c
 const healthService = createHealthService({ database, cache, aiClient, osrmClient, city, logger });
 const demoDataService = createDemoDataService({ city, osrmClient });
 
-const server = createServer(createApp({ config, logger, city, healthService, demoDataService }));
-const io = createSocketServer(server, { config });
+const accounts = createAccountServices({ config, database });
+
+const server = createServer(createApp({ config, logger, city, healthService, demoDataService, ...accounts }));
+const io = createSocketServer(server, { config, auth: accounts.auth });
 
 let stopping = false;
 async function shutdown(reason, exitCode = 0) {

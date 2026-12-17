@@ -1,8 +1,8 @@
 import { rateLimit } from 'express-rate-limit';
 import { AppError } from '../utils/errors.js';
 
-/** General limit per client address. Login will have its own, stricter limit. */
-export const apiRateLimit = ({ limit = 300, windowMs = 60_000 } = {}) =>
+/** General limit per client address. Login has its own, stricter limit. */
+export const apiRateLimit = ({ limit = 600, windowMs = 60_000 } = {}) =>
   rateLimit({
     limit,
     windowMs,

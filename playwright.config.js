@@ -5,6 +5,8 @@ import { loadEnv } from './scripts/lib/env.mjs';
 export default defineConfig({
   testDir: 'frontend/tests/e2e',
   outputDir: 'test-results',
+  // Removes the accounts that the tests created.
+  globalTeardown: './frontend/tests/e2e/cleanup.js',
   reporter: [['list']],
   retries: 0,
   use: {

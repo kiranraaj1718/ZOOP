@@ -20,8 +20,21 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...unitEnv, NODE_ENV: 'development', MONGODB_URI })).toThrow(/other than 27017/);
   });
 
+  it('refuses weak password hashing in production', () => {
+    expect(() => loadConfig({ ...unitEnv, NODE_ENV: 'production' })).toThrow('BCRYPT_COST');
+  });
+
+  it('switches simulated logins off in production unless asked for', () => {
+    const production = { ...unitEnv, NODE_ENV: 'production', BCRYPT_COST: '12' };
+    expect(loadConfig(production).SIMULATION_ENABLED).toBe(false);
+    expect(loadConfig({ ...production, SIMULATION_ENABLED: 'true' }).SIMULATION_ENABLED).toBe(true);
+    expect(loadConfig(unitEnv).SIMULATION_ENABLED).toBe(true);
+  });
+
   it('allows the standard MongoDB port in production', () => {
-    expect(() => loadConfig({ ...unitEnv, NODE_ENV: 'production', MONGODB_URI: 'mongodb://db:27017/' })).not.toThrow();
+    expect(() =>
+      loadConfig({ ...unitEnv, NODE_ENV: 'production', BCRYPT_COST: '12', MONGODB_URI: 'mongodb://db:27017/' }),
+    ).not.toThrow();
   });
 
   it('refuses one database for both real and simulated data', () => {

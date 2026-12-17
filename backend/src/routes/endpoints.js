@@ -1,0 +1,298 @@
+import * as base from '../validators/schemas.js';
+import * as s from '../validators/accountSchemas.js';
+import { activityFilter, listAudit } from '../services/auditService.js';
+import mongoose from 'mongoose';
+
+const { trusted } = mongoose;
+
+/**
+ * Every address of the API except the health checks, with its access rule:
+ *   'public'          no login; requests that use the login cookie are protected against forged requests
+ *   'authenticated'   any logged-in user, for their own data or with a check on the single record
+ *   'some.permission' only users with this permission
+ * The router, the API description and the access tests are all made from this list, so a new address
+ * cannot be added without a rule, and cannot be left out of the tests.
+ */
+export function createEndpoints({ config, city, auth, users, roles, records, demoDataService }) {
+  const COOKIE = {
+    name: 'bell_refresh',
+    options: { httpOnly: true, sameSite: 'strict', secure: config.isProduction, path: '/api/v1/auth' },
+  };
+  // Read by hand: one cookie does not need another package.
+  const refreshCookie = (req) =>
+    req
+      .get('cookie')
+      ?.split(/;\s*/)
+      .find((part) => part.startsWith(`${COOKIE.name}=`))
+      ?.slice(COOKIE.name.length + 1);
+  const clearCookie = (res) => res.clearCookie(COOKIE.name, COOKIE.options);
+
+  async function sendLogin(res, result) {
+    res.cookie(COOKIE.name, result.refreshToken, { ...COOKIE.options, expires: result.refreshExpiresAt });
+    return { accessToken: result.accessToken, user: await users.me(result.actor) };
+  }
+
+  const endpoints = [
+    {
+      ...{ method: 'post', path: '/auth/login', access: 'public', tag: 'Login', summary: 'Log in' },
+      ...{ body: s.loginBody, response: s.loginResponse },
+      handler: async ({ body, req, res }) => sendLogin(res, await auth.login(body, req)),
+    },
+    {
+      ...{ method: 'post', path: '/auth/refresh', access: 'public', tag: 'Login', summary: 'Renew access with the login cookie' },
+      response: s.loginResponse,
+      handler: async ({ req, res }) => {
+        try {
+          return await sendLogin(res, await auth.refresh(refreshCookie(req), req));
+        } catch (error) {
+          if (error.status === 401) clearCookie(res);
+          throw error;
+        }
+      },
+    },
+    {
+      ...{ method: 'post', path: '/auth/logout', access: 'public', tag: 'Login', summary: 'Log out' },
+      handler: async ({ req, res }) => {
+        await auth.logout(refreshCookie(req), req);
+        clearCookie(res);
+      },
+    },
+    {
+      ...{
+        method: 'post',
+        path: '/auth/set-password',
+        access: 'public',
+        tag: 'Login',
+        summary: 'Set a password with a one-time link',
+      },
+      body: s.linkBody,
+      handler: ({ body, req }) => auth.useLink(body, req),
+    },
+    {
+      ...{ method: 'post', path: '/auth/change-password', access: 'authenticated', tag: 'Login', summary: 'Change own password' },
+      body: s.passwordBody,
+      handler: ({ actor, body, req }) => auth.changePassword(actor, body, req),
+    },
+
+    {
+      ...{ method: 'get', path: '/me', access: 'authenticated', tag: 'Own account', summary: 'Own account and permissions' },
+      response: s.meResponse,
+      handler: ({ actor }) => users.me(actor),
+    },
+    {
+      ...{
+        method: 'patch',
+        path: '/me',
+        access: 'authenticated',
+        tag: 'Own account',
+        summary: 'Change own name or phone number',
+      },
+      ...{ body: s.meBody, response: s.meResponse },
+      handler: ({ actor, body, req }) => users.updateMe(actor, body, req),
+    },
+    {
+      ...{ method: 'get', path: '/me/sessions', access: 'authenticated', tag: 'Own account', summary: 'Own active sessions' },
+      response: s.sessionsResponse,
+      handler: ({ actor }) => users.mySessions(actor),
+    },
+    {
+      ...{
+        method: 'delete',
+        path: '/me/sessions/:id',
+        access: 'authenticated',
+        tag: 'Own account',
+        summary: 'End one of the own sessions',
+      },
+      params: s.idParams,
+      handler: ({ actor, params, req }) => users.endMySession(actor, params.id, req),
+    },
+    {
+      ...{ method: 'get', path: '/me/activity', access: 'authenticated', tag: 'Own account', summary: 'Own account activity' },
+      ...{ query: s.pageQuery, response: s.activityResponse },
+      handler: async ({ actor, query }) => {
+        const result = await listAudit(actor.models, activityFilter(actor.id), query);
+        return { ...result, items: result.items.map((item) => ({ ...item, byMe: item.actor?.id === actor.id })) };
+      },
+    },
+
+    {
+      ...{ method: 'get', path: '/users', access: 'users.read', tag: 'Users', summary: 'Search users' },
+      ...{ query: s.usersQuery, response: s.usersResponse },
+      handler: ({ actor, query }) => users.list(actor, query),
+    },
+    {
+      ...{
+        method: 'get',
+        path: '/users/summary',
+        access: 'users.read',
+        tag: 'Users',
+        summary: 'Number of users by role and status',
+      },
+      response: s.summaryResponse,
+      handler: ({ actor }) => users.summary(actor),
+    },
+    {
+      ...{
+        method: 'post',
+        path: '/users',
+        access: 'users.manage',
+        tag: 'Users',
+        summary: 'Register a user and get an activation link',
+      },
+      ...{ body: s.createUserBody, response: s.createdUserResponse, status: 201 },
+      handler: ({ actor, body, req }) => users.create(actor, body, req),
+    },
+    {
+      ...{ method: 'get', path: '/users/:id', access: 'users.read', tag: 'Users', summary: 'One user' },
+      ...{ params: s.idParams, response: s.userResponse },
+      handler: ({ actor, params }) => users.get(actor, params.id),
+    },
+    {
+      ...{ method: 'patch', path: '/users/:id', access: 'users.manage', tag: 'Users', summary: 'Change details' },
+      ...{ params: s.idParams, body: s.updateUserBody, response: s.userResponse },
+      handler: ({ actor, params, body, req }) => users.update(actor, params.id, body, req),
+    },
+    {
+      ...{
+        method: 'put',
+        path: '/users/:id/role',
+        access: 'users.manage',
+        tag: 'Users',
+        summary: 'Assign a role and extra permissions',
+      },
+      ...{ params: s.idParams, body: s.userRoleBody, response: s.userResponse },
+      handler: ({ actor, params, body, req }) => users.setRole(actor, params.id, body, req),
+    },
+    {
+      ...{
+        method: 'put',
+        path: '/users/:id/children',
+        access: 'users.manage',
+        tag: 'Users',
+        summary: 'Link a parent to students',
+      },
+      ...{ params: s.idParams, body: s.childrenBody, response: s.userResponse },
+      handler: ({ actor, params, body, req }) => users.setChildren(actor, params.id, body, req),
+    },
+    {
+      ...{
+        method: 'post',
+        path: '/users/:id/deactivate',
+        access: 'users.manage',
+        tag: 'Users',
+        summary: 'Deactivate and end all sessions',
+      },
+      ...{ params: s.idParams, body: s.deactivateBody, response: s.userResponse },
+      handler: ({ actor, params, body, req }) => users.deactivate(actor, params.id, body, req),
+    },
+    {
+      ...{ method: 'post', path: '/users/:id/reactivate', access: 'users.manage', tag: 'Users', summary: 'Reactivate' },
+      ...{ params: s.idParams, response: s.userResponse },
+      handler: ({ actor, params, req }) => users.reactivate(actor, params.id, req),
+    },
+    {
+      ...{ method: 'post', path: '/users/:id/reset-password', access: 'users.manage', tag: 'Users' },
+      summary: 'Remove the password and get a one-time link',
+      ...{ params: s.idParams, response: s.linkResponse },
+      handler: ({ actor, params, req }) => users.issueLink(actor, params.id, req),
+    },
+    {
+      ...{
+        method: 'post',
+        path: '/users/:id/end-sessions',
+        access: 'users.manage',
+        tag: 'Users',
+        summary: 'End all sessions of a user',
+      },
+      params: s.idParams,
+      handler: ({ actor, params, req }) => users.endUserSessions(actor, params.id, req),
+    },
+    {
+      ...{ method: 'get', path: '/users/:id/activity', access: 'audit.read', tag: 'Users', summary: 'Activity of a user' },
+      ...{ params: s.idParams, query: s.pageQuery, response: s.auditResponse },
+      handler: ({ actor, params, query }) => listAudit(actor.models, activityFilter(params.id), query),
+    },
+
+    {
+      ...{ method: 'get', path: '/permissions', access: 'roles.read', tag: 'Roles', summary: 'All permissions' },
+      response: s.permissionsResponse,
+      handler: () => roles.permissions(),
+    },
+    {
+      ...{ method: 'get', path: '/roles', access: 'roles.read', tag: 'Roles', summary: 'All roles' },
+      response: s.rolesResponse,
+      handler: ({ actor }) => roles.list(actor),
+    },
+    {
+      ...{ method: 'post', path: '/roles', access: 'roles.manage', tag: 'Roles', summary: 'Create a role' },
+      ...{ body: s.createRoleBody, response: s.roleResponse, status: 201 },
+      handler: ({ actor, body, req }) => roles.create(actor, body, req),
+    },
+    {
+      ...{ method: 'patch', path: '/roles/:key', access: 'roles.manage', tag: 'Roles', summary: 'Change a role' },
+      ...{ params: s.roleParams, body: s.updateRoleBody, response: s.roleResponse },
+      handler: ({ actor, params, body, req }) => roles.update(actor, params.key, body, req),
+    },
+    {
+      ...{ method: 'delete', path: '/roles/:key', access: 'roles.manage', tag: 'Roles', summary: 'Delete an unused custom role' },
+      params: s.roleParams,
+      handler: ({ actor, params, req }) => roles.remove(actor, params.key, req),
+    },
+
+    {
+      ...{ method: 'get', path: '/audit-logs', access: 'audit.read', tag: 'Audit', summary: 'Audit log, newest first' },
+      ...{ query: s.auditQuery, response: s.auditResponse },
+      handler: ({ actor, query: { from, to, action, outcome, ...page } }) => {
+        // Days are calendar days in the time zone of the school, not in UTC.
+        const at = {
+          ...(from && { $gte: startOfDay(from, city.timeZone) }),
+          ...(to && { $lt: startOfDay(nextDay(to), city.timeZone) }),
+        };
+        const filter = { ...(action && { action }), ...(outcome && { outcome }), ...((from || to) && { at: trusted(at) }) };
+        return listAudit(actor.models, filter, page);
+      },
+    },
+
+    {
+      ...{ method: 'get', path: '/students', access: 'students.read', tag: 'Students', summary: 'Search students' },
+      ...{ query: s.studentsQuery, response: s.studentsResponse },
+      handler: ({ actor, query }) => records.listStudents(actor, query),
+    },
+    {
+      ...{ method: 'get', path: '/students/:id', access: 'authenticated', tag: 'Students' },
+      summary: 'One student. Parents can open only their own children',
+      ...{ params: s.idParams, response: s.studentResponse },
+      handler: ({ actor, params }) => records.getStudent(actor, params.id),
+    },
+    {
+      ...{ method: 'get', path: '/drivers/:id', access: 'authenticated', tag: 'Drivers' },
+      summary: 'One driver profile. Drivers can open only their own',
+      ...{ params: s.idParams, response: s.driverResponse },
+      handler: ({ actor, params }) => records.getDriver(actor, params.id),
+    },
+
+    {
+      ...{ method: 'get', path: '/city', access: 'authenticated', tag: 'Setup', summary: 'Configured city' },
+      response: base.cityResponse,
+      handler: () => city,
+    },
+  ];
+  if (!config.isProduction) {
+    endpoints.push({
+      ...{ method: 'get', path: '/demo/map-preview', access: 'system.read', tag: 'Setup' },
+      summary: 'Simulated stops and one sample road route (development only)',
+      response: base.mapPreviewResponse,
+      handler: () => demoDataService.mapPreview(),
+    });
+  }
+  return endpoints;
+}
+
+const nextDay = (day) => new Date(Date.parse(day) + 24 * 3600_000).toISOString().slice(0, 10);
+
+/** The moment a calendar day begins in a time zone. */
+export function startOfDay(day, timeZone) {
+  const utc = new Date(`${day}T00:00:00Z`);
+  const local = new Date(`${utc.toLocaleString('sv-SE', { timeZone }).replace(' ', 'T')}Z`);
+  return new Date(utc.getTime() - (local.getTime() - utc.getTime()));
+}

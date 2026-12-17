@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '../../src/utils/errors.js';
 import { createTestApp } from '../helpers/app.js';
 
+/** Calls an address that needs a login. */
+const get = (app, path) => request(app).get(`/api/v1${path}`).set('Authorization', 'Bearer test');
+
 const failing =
   (message = 'down') =>
   async () => {
@@ -83,7 +86,7 @@ describe('errors', () => {
 
   it('hides unexpected errors from users and logs them', async () => {
     const { app, lines } = createTestApp({ demoDataService: { mapPreview: failing('secret path C:/x') } });
-    const { body, text } = await request(app).get('/api/v1/demo/map-preview').expect(500);
+    const { body, text } = await get(app, '/demo/map-preview').expect(500);
     expect(body.error.code).toBe('INTERNAL_ERROR');
     expect(text).not.toContain('secret path');
     expect(lines.some((line) => line.err?.message === 'secret path C:/x')).toBe(true);
@@ -94,7 +97,7 @@ describe('errors', () => {
       throw new AppError(404, 'NO_DEMO_DATA', 'Nothing here.');
     };
     const { app } = createTestApp({ demoDataService: { mapPreview } });
-    const { body } = await request(app).get('/api/v1/demo/map-preview').expect(404);
+    const { body } = await get(app, '/demo/map-preview').expect(404);
     expect(body.error.message).toBe('Nothing here.');
   });
 });
@@ -102,7 +105,7 @@ describe('errors', () => {
 describe('protection', () => {
   it('sets security headers and does not name the framework', async () => {
     const { app } = createTestApp();
-    const { headers } = await request(app).get('/api/v1/city').expect(200);
+    const { headers } = await get(app, '/city').expect(200);
     expect(headers['content-security-policy']).toBeDefined();
     expect(headers['x-content-type-options']).toBe('nosniff');
     expect(headers['x-powered-by']).toBeUndefined();
@@ -111,17 +114,16 @@ describe('protection', () => {
 
   it('allows the configured website and no other', async () => {
     const { app } = createTestApp();
-    const origin = async (value) =>
-      (await request(app).get('/api/v1/city').set('Origin', value)).headers['access-control-allow-origin'];
+    const origin = async (value) => (await get(app, '/city').set('Origin', value)).headers['access-control-allow-origin'];
     expect(await origin('http://127.0.0.1:5173')).toBe('http://127.0.0.1:5173');
     expect(await origin('https://evil.test')).toBeUndefined();
   });
 
   it('limits repeated requests, but not health checks', async () => {
     const { app } = createTestApp({ rateLimitOptions: { limit: 2 } });
-    await request(app).get('/api/v1/city').expect(200);
-    await request(app).get('/api/v1/city').expect(200);
-    const { body } = await request(app).get('/api/v1/city').expect(429);
+    await get(app, '/city').expect(200);
+    await get(app, '/city').expect(200);
+    const { body } = await get(app, '/city').expect(429);
     expect(body.error.code).toBe('TOO_MANY_REQUESTS');
     await request(app).get('/api/v1/health').expect(200);
   });
@@ -136,27 +138,29 @@ describe('protection', () => {
   it('does not fill the log with successful health checks', async () => {
     const { app, lines } = createTestApp();
     await request(app).get('/api/v1/health');
-    await request(app).get('/api/v1/city');
+    await get(app, '/city');
     expect(lines.map((line) => line.path)).toEqual(['/api/v1/city']);
   });
 
   it('keeps query strings out of the logs', async () => {
     const { app, lines } = createTestApp();
-    await request(app).get('/api/v1/city?student=Priya');
+    await get(app, '/city?student=Priya');
     expect(JSON.stringify(lines)).not.toContain('Priya');
   });
 });
 
 describe('API description', () => {
-  it('lists every public route', async () => {
+  it('lists every address with its access rule', async () => {
     const { app } = createTestApp();
     const { body } = await request(app).get('/api/v1/openapi.json').expect(200);
-    expect(Object.keys(body.paths)).toEqual(['/health', '/health/ready', '/city', '/demo/map-preview']);
+    expect(Object.keys(body.paths)).toEqual(expect.arrayContaining(['/health', '/auth/login', '/users/{id}/role', '/city']));
+    expect(body.paths['/users'].post.description).toContain('users.manage');
+    expect(body.paths['/users'].post.security).toEqual([{ accessToken: [] }]);
     await request(app).get('/api/v1/docs/').expect(200);
   });
 
   it('is not available in production, and neither is demo data', async () => {
-    const { app } = createTestApp({ env: { NODE_ENV: 'production' } });
-    for (const path of ['openapi.json', 'docs/', 'demo/map-preview']) await request(app).get(`/api/v1/${path}`).expect(404);
+    const { app } = createTestApp({ env: { NODE_ENV: 'production', BCRYPT_COST: '12' } });
+    for (const path of ['/openapi.json', '/docs/', '/demo/map-preview']) await get(app, path).expect(404);
   });
 });

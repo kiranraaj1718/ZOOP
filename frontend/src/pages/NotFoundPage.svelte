@@ -8,5 +8,5 @@
 <Message
   title="Page not found"
   text="The address may be wrong, or the page may have moved."
-  action={{ label: 'Go to system status', run: () => push('/') }}
+  action={{ label: 'Go to home', run: () => push('/') }}
 />

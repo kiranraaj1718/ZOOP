@@ -32,10 +32,17 @@ export const healthyServices = () => ({
   },
 });
 
+/** A login check without a database: any token belongs to a user with these permissions. */
+const fakeAuth = { authenticate: async () => ({ id: 'a'.repeat(24), permissions: new Set(['system.read']) }) };
+
 export function createTestApp({ env = {}, services = {}, demoDataService, rateLimitOptions } = {}) {
   const { logger, lines } = captureLogs();
   const config = loadConfig({ ...unitEnv, ...env });
   const city = loadCity(config.CITY);
   const healthService = createHealthService({ ...healthyServices(), ...services, city, logger });
-  return { app: createApp({ config, logger, city, healthService, demoDataService, rateLimitOptions }), lines, city };
+  return {
+    app: createApp({ config, logger, city, healthService, demoDataService, rateLimitOptions, auth: fakeAuth }),
+    lines,
+    city,
+  };
 }

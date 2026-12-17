@@ -9,6 +9,8 @@ import { createApiRouter } from './routes/index.js';
 export function createApp({ config, logger, ...services }) {
   const app = express();
   app.disable('x-powered-by');
+  // A forwarded client address is believed only from a proxy on this computer. Login limits depend on it.
+  app.set('trust proxy', 'loopback');
   app.use(requestContext(logger));
   app.use(helmet());
   app.use(cors({ origin: config.CORS_ORIGINS, credentials: true, exposedHeaders: ['X-Request-Id'] }));

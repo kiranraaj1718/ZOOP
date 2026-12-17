@@ -28,8 +28,9 @@ npm run setup
 | 4 Settings | Creates `.env` and `.env.admin` with new random passwords |
 | 5 Maps | Downloads the regional map (562 MB) and builds the road network for each city |
 | 6 Database | Prepares the project's own MongoDB and its logins |
+| 7 Demonstration data | Creates the synthetic school, students, parents, drivers and buses |
 
-The map download takes most of the time. Setup can be run again at any point: it skips what is already done and never changes existing settings or data.
+The map download takes most of the time. Setup can be run again at any point: it skips what is already done and never changes existing settings or data. Settings that a newer version needs are added to `.env`.
 
 ## 3. Start and stop
 
@@ -48,16 +49,24 @@ npm stop
 | Python AI service | 127.0.0.1:8000 (internal) |
 | Road routing | 127.0.0.1:5001 (internal) |
 | MongoDB | 127.0.0.1:27018 (internal) |
-| Redis | 127.0.0.1:6379 (internal) |
+| Redis | 127.0.0.1:6379 (internal). Off by default, see the [tool review](07-tool-review.md#redis-review) |
 
 To start or stop one service, name it: `node scripts/services.mjs restart backend`. The names are `mongo`, `redis`, `osrm`, `ai`, `backend` and `frontend`.
+
+### First login
+
+- **To try it out:** run `npm run seed`, choose "Use simulated data" on the login page and log in as `admin1@example.com` with the password from `.env.demo`.
+- **For real data:** run `npm run create-admin -- --email you@school.example --name "Your Name"` and open the link it prints.
+
+More accounts are listed in [09, section 8](09-authentication.md#8-accounts-for-trying-it-out).
 
 ## 4. Changing the city
 
 1. Set `CITY` in `.env` to a name from `config/cities.json`, for example `CITY=chennai`.
-2. Run `npm restart`.
+2. Run `npm run demo-data` if this city has no demonstration data yet (road routing must run for the chosen city).
+3. Run `npm restart` and `npm run seed`.
 
-To add a city, add an entry to `config/cities.json` with its centre, service area, time zone and map source. Then run `npm run setup`, select the city, restart, and run `npm run demo-data`.
+To add a city, add an entry to `config/cities.json` with its centre, service area, time zone and map source. Then run `npm run setup`, select the city, restart, and run `npm run demo-data` and `npm run seed`.
 
 ## 5. Your other programs
 

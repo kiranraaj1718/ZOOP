@@ -1,23 +1,47 @@
 import { Server } from 'socket.io';
 
+const LONGEST_TIMER_MS = 2 ** 31 - 1;
+
 /**
- * Real-time channel. Until login exists (Phase 2) every connection is refused, so live data
- * cannot be exposed by accident. The check stays the first step for every connection.
+ * Real-time channel. A connection needs a valid access token and ends when the token expires or the
+ * session ends. The client then connects again with a new token, which repeats every check.
  */
-export function createSocketServer(httpServer, { config, authenticate = async () => null }) {
+export function createSocketServer(httpServer, { config, auth }) {
   const io = new Server(httpServer, {
     cors: { origin: config.CORS_ORIGINS, credentials: true },
     serveClient: false,
     maxHttpBufferSize: 100_000,
   });
+  const authenticate = (socket) => auth.authenticate(socket.handshake.auth?.token);
+
   io.use(async (socket, next) => {
-    const user = await authenticate(socket.handshake).catch(() => null);
-    if (!user) {
-      next(Object.assign(new Error('Please log in.'), { data: { code: 'UNAUTHENTICATED' } }));
-      return;
+    try {
+      socket.data.actor = await authenticate(socket);
+      next();
+    } catch (error) {
+      const code = error.status === 401 ? error.code : 'SERVICE_UNAVAILABLE';
+      next(Object.assign(new Error('Please log in.'), { data: { code } }));
     }
-    socket.data.user = user;
-    next();
   });
+
+  io.on('connection', async (socket) => {
+    const { actor } = socket.data;
+    const timer = setTimeout(() => socket.disconnect(true), Math.min(actor.tokenExpiresAt - Date.now(), LONGEST_TIMER_MS));
+    socket.on('disconnect', () => clearTimeout(timer));
+    socket.join([`user:${actor.id}`, `session:${actor.sessionId}`]);
+    try {
+      // The session may have ended after the first check but before this connection was in its room.
+      await authenticate(socket);
+      socket.emit('ready');
+    } catch {
+      socket.disconnect(true);
+    }
+  });
+
+  const onAccessEnded = ({ userId, sessionId, exceptSessionId }) => {
+    const room = io.in(sessionId ? `session:${sessionId}` : `user:${userId}`);
+    (exceptSessionId ? room.except(`session:${exceptSessionId}`) : room).disconnectSockets(true);
+  };
+  auth.events.on('access-ended', onAccessEnded);
   return io;
 }

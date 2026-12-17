@@ -1,50 +1,29 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
-
-const expectNoAccessibilityProblems = async (page) => {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    // Leaflet's own attribution and zoom controls are not part of this code.
-    .exclude('.leaflet-control-container')
-    .analyze();
-  expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target).join(' | ')}`)).toEqual([]);
-};
-const expectNoSidewaysScroll = async (page) =>
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
-
-let problems;
-test.beforeEach(({ page }) => {
-  problems = [];
-  page.on('pageerror', (error) => problems.push(error.message));
-  page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
-});
+import { expect, expectGoodLayout, expectHeading, login, PEOPLE, test } from './helpers.js';
 
 test('every service is running', async ({ page }) => {
-  await page.goto('/');
+  await login(page, PEOPLE.admin, { path: '/status' });
   await expect(page.getByText('Everything is running')).toBeVisible();
-  await expect(page.getByText('Running', { exact: true })).toHaveCount(4);
-  await expectNoSidewaysScroll(page);
-  await expectNoAccessibilityProblems(page);
-  expect(problems).toEqual([]);
+  // The cache is optional and may be switched off.
+  await expect(page.getByText(/^\s*(Running|Off)\s*$/)).toHaveCount(4);
+  await expectGoodLayout(page);
 });
 
 test('the map shows the city, the stops and a route along real roads', async ({ page }) => {
-  await page.goto('/#/map');
+  await login(page, PEOPLE.admin, { path: '/map' });
   const map = page.getByRole('region', { name: /^Map of/ });
   await expect(map).toBeVisible();
-  await expect(page.getByText('Simulated data')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Simulated data')).toBeVisible();
   await expect(page.getByText(/1\d\d pickup stops/)).toBeVisible();
   await expect(page.getByText(/Sample route: \d+ stops, [\d.]+ km, about\s+\d+ (min|h)/)).toBeVisible();
   // Only stops can be clicked; the route and the border cannot.
   await expect(map.locator('path.leaflet-interactive')).toHaveCount(160);
   await expect(map.getByRole('link', { name: 'OpenStreetMap' })).toBeVisible();
-  await expectNoSidewaysScroll(page);
-  await expectNoAccessibilityProblems(page);
-  expect(problems).toEqual([]);
+  await expectGoodLayout(page);
 });
 
 test('the menu works with the keyboard at every screen size', async ({ page }) => {
-  await page.goto('/');
+  await login(page, PEOPLE.admin);
+  await expectHeading(page, 'Home');
   const open = page.getByRole('button', { name: 'Open menu' });
   if (await open.isVisible()) {
     await open.focus();
@@ -58,14 +37,16 @@ test('the menu works with the keyboard at every screen size', async ({ page }) =
 });
 
 test('an unknown address offers a way back', async ({ page }) => {
-  await page.goto('/#/nowhere');
-  await page.getByRole('button', { name: 'Go to system status' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'System status' })).toBeVisible();
+  await login(page, PEOPLE.parent, { path: '/nowhere' });
+  await page.getByRole('button', { name: 'Go to home' }).click();
+  await expectHeading(page, 'Home');
 });
 
 test('a server that cannot be reached is explained', async ({ page }) => {
+  await login(page, PEOPLE.admin, { path: '/status' });
+  await expect(page.getByText('Everything is running')).toBeVisible();
   await page.route('**/api/v1/**', (route) => route.abort());
-  await page.goto('/');
+  await page.reload();
   await expect(page.getByRole('alert')).toContainText('The server cannot be reached');
   await page.unroute('**/api/v1/**');
   await page.getByRole('button', { name: 'Try again' }).click();
