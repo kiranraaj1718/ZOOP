@@ -47,6 +47,9 @@ const durationOf = ({ stops, legs }) =>
 
 const bearing = ([x0, y0], [x1, y1]) => Math.atan2((x1 - x0) * Math.cos((y0 * Math.PI) / 180), y1 - y0);
 const inMinutes = (seconds) => Math.floor(seconds / 300) * 300;
+const upToMinutes = (seconds) => Math.ceil(seconds / 300) * 300;
+/** Time a bus or driver needs between two trips, as in the settings. */
+const TURNAROUND_SECONDS = 10 * 60;
 
 export async function planDemoRoutes({ osrm, school, stops, students, buses }) {
   const routes = [];
@@ -80,10 +83,18 @@ export async function planDemoRoutes({ osrm, school, stops, students, buses }) {
 
       const usual = direction === 'morning' ? 8 * 3600 + 15 * 60 : 15 * 3600 + 45 * 60;
       const first = routes.find((other) => other.direction === direction && other.busCode === route.busCode);
-      // The second trip of a bus is an earlier one in the morning and a later one in the evening.
+      // The second trip of a bus is an earlier one in the morning and a later one in the evening. In between,
+      // the bus needs the turnaround and the drive from where one trip ends to where the other starts.
       if (!first) route.schoolTime = usual;
-      else if (direction === 'morning') route.schoolTime = inMinutes(usual - first.seconds - 20 * 60);
-      else route.schoolTime = inMinutes(usual + first.seconds + 30 * 60);
+      else {
+        const [from, to] = direction === 'morning' ? [school, first.firstPlace] : [first.lastPlace, school];
+        const between = (await osrm.route([from, to])).legs[0].durationSeconds * (1 + BUFFER_PERCENT / 100);
+        const gap = TURNAROUND_SECONDS + between;
+        if (direction === 'morning') route.schoolTime = inMinutes(usual - first.seconds - gap);
+        else route.schoolTime = upToMinutes(usual + first.seconds + gap);
+      }
+      route.firstPlace = order[0].location;
+      route.lastPlace = order.at(-1).location;
       route.seconds = Math.round(durationOf(main));
 
       if (direction === 'morning' && number === 1)
@@ -95,5 +106,6 @@ export async function planDemoRoutes({ osrm, school, stops, students, buses }) {
       routes.push(route);
     }
   }
-  return routes;
+  // Only needed while planning.
+  return routes.map(({ firstPlace: _first, lastPlace: _last, ...route }) => route);
 }

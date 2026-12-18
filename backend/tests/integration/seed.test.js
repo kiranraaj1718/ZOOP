@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildRecords, seed } from '../../../scripts/seed-demo.mjs';
 import { PASSWORD, startTestSystem } from '../helpers/accounts.js';
@@ -122,6 +123,32 @@ describe('demonstration accounts', () => {
     const route = (await admin.send('get', `/routes/${items[1].id}`)).body;
     expect(route.draft.number).toBe(2);
     expect((await admin.send('get', `/routes/${route.id}/draft/check`)).body.problems).toEqual([]);
+  });
+
+  it('add trips of earlier school days and one running trip with an old position, once', async () => {
+    const { Trip, GpsPoint, LatestPosition, TripIncident } = system.simulation.models;
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
+    // Earlier tests seeded both cities. Each school gets its own scenarios.
+    const school = (await system.simulation.models.School.findOne({ city: 'coimbatore' }).lean())._id;
+    const past = await Trip.find({ schoolId: school, serviceDate: mongoose.trusted({ $lt: new Date(today) }) }).lean();
+    expect(new Set(past.map((trip) => trip.serviceDate.toISOString())).size).toBe(2);
+    expect(past.every((trip) => ['completed', 'cancelled'].includes(trip.status))).toBe(true);
+    expect(past.filter((trip) => trip.status === 'cancelled')).toHaveLength(1);
+    const completed = past.find((trip) => trip.status === 'completed' && trip.points.every((point) => point.arrivedAt));
+    expect(completed.actualEnd > completed.actualStart).toBe(true);
+    expect(await GpsPoint.countDocuments({ tripId: completed._id })).toBeGreaterThan(10);
+    expect(await TripIncident.countDocuments()).toBeGreaterThan(0);
+    const running = await Trip.find({ schoolId: school, active: true }).lean();
+    expect(running).toHaveLength(1);
+    const latest = await LatestPosition.findById(running[0]._id).lean();
+    const minutesOld = (Date.now() - latest.recordedAt.getTime()) / 60_000;
+    expect(minutesOld).toBeGreaterThan(9);
+    expect(minutesOld).toBeLessThan(15);
+    const again = await run();
+    expect(again).toMatchObject({ Trip: 0, GpsPoint: 0, TripIncident: 0 });
+    expect(await Trip.countDocuments({ schoolId: school, serviceDate: mongoose.trusted({ $lt: new Date(today) }) })).toBe(
+      past.length,
+    );
   });
 
   it('never touch routes and seats again after the first time', async () => {

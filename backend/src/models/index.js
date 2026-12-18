@@ -1,5 +1,13 @@
 import mongoose from 'mongoose';
 import { ALL_PERMISSIONS, PORTALS } from '../config/permissions.js';
+import {
+  etaPredictionSchema,
+  gpsPointSchema,
+  latestPositionSchema,
+  locationAccessSchema,
+  tripIncidentSchema,
+  tripSchema,
+} from './tracking.js';
 import { routeSchema, routeVersionSchema, seatAllocationSchema, waitingSchema } from './transport.js';
 
 const { Schema } = mongoose;
@@ -359,6 +367,12 @@ const SCHEMAS = {
   RouteVersion: [routeVersionSchema, 'routeVersions'],
   SeatAllocation: [seatAllocationSchema, 'seatAllocations'],
   Waiting: [waitingSchema, 'waitingList'],
+  Trip: [tripSchema, 'trips'],
+  GpsPoint: [gpsPointSchema, 'gpsHistory'],
+  LatestPosition: [latestPositionSchema, 'latestBusPositions'],
+  EtaPrediction: [etaPredictionSchema, 'etaPredictions'],
+  TripIncident: [tripIncidentSchema, 'tripIncidents'],
+  LocationAccess: [locationAccessSchema, 'locationAccessLogs'],
   Import: [importSchema, 'importHistory'],
   Setting: [settingSchema, 'systemSettings'],
   Student: [studentSchema, 'students'],

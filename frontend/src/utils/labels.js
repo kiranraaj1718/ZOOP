@@ -145,6 +145,58 @@ export const WAITING_STATE = {
   cancelled: { tone: 'neutral', label: 'Cancelled' },
   expired: { tone: 'neutral', label: 'Expired' },
 };
+export const TRIP_STATUS = {
+  scheduled: { tone: 'neutral', label: 'Scheduled' },
+  ready: { tone: 'good', label: 'Ready' },
+  in_progress: { tone: 'good', label: 'In progress' },
+  interrupted: { tone: 'bad', label: 'Interrupted' },
+  completed: { tone: 'neutral', label: 'Completed' },
+  cancelled: { tone: 'neutral', label: 'Cancelled' },
+};
+export const TRIP_STATUSES = Object.entries(TRIP_STATUS).map(([value, { label }]) => ({ value, label }));
+/** How current a bus's position is. An old one is never shown as live. */
+export const TRACKING_STATE = {
+  not_started: { tone: 'neutral', label: 'Not started' },
+  waiting: { tone: 'warn', label: 'Waiting for GPS' },
+  live: { tone: 'good', label: 'Live' },
+  delayed: { tone: 'warn', label: 'Update delayed' },
+  gps_lost: { tone: 'bad', label: 'GPS signal lost' },
+  offline: { tone: 'bad', label: 'No connection' },
+  ended: { tone: 'neutral', label: 'Ended' },
+};
+export const POINT_STATE = {
+  pending: { tone: 'neutral', label: 'Ahead' },
+  arrived: { tone: 'good', label: 'At the stop' },
+  departed: { tone: 'good', label: 'Left' },
+  skipped: { tone: 'warn', label: 'Skipped' },
+  passed: { tone: 'neutral', label: 'Passed' },
+};
+export const INCIDENT_TYPES = [
+  { value: 'breakdown', label: 'Breakdown' },
+  { value: 'accident', label: 'Accident' },
+  { value: 'medical', label: 'Medical emergency' },
+  { value: 'traffic', label: 'Heavy traffic' },
+  { value: 'road_closed', label: 'Road closed' },
+  { value: 'other', label: 'Something else' },
+];
+export const INCIDENT_LABEL = { delay: 'Delay', ...Object.fromEntries(INCIDENT_TYPES.map(({ value, label }) => [value, label])) };
+export const ETA_QUALITY = {
+  on_route: 'Estimate',
+  off_route: 'Estimate, bus away from the route',
+  stale: 'Estimate from an older position',
+  unavailable: 'No estimate possible',
+};
+const TRIP_EVENTS = {
+  ...{ planned: 'Planned', replanned: 'Planned again after a route change', ready: 'Ready', started: 'Started' },
+  ...{
+    interrupted: 'Interrupted',
+    resumed: 'Resumed',
+    completed: 'Completed',
+    cancelled: 'Cancelled',
+    reassigned: 'Bus or driver changed',
+  },
+};
+export const tripEventLabel = (action) => TRIP_EVENTS[action] ?? action;
 const EVENTS = {
   ...{ allocated: 'Seat given', reassigned: 'Moved to another seat', cancelled: 'Cancelled', suspended: 'Break entered' },
   ...{ resumed: 'Break ended', requested: 'Put on the waiting list', prioritised: 'Priority changed', expired: 'Expired' },
@@ -209,6 +261,17 @@ const ACTIONS = {
   'route.draft_discarded': 'Route draft discarded',
   'route.calculated': 'Route distances calculated',
   'route.published': 'Route published',
+  'trip.ready': 'Trip made ready',
+  'trip.started': 'Trip started',
+  'trip.interrupted': 'Trip interrupted',
+  'trip.resumed': 'Trip resumed',
+  'trip.completed': 'Trip completed',
+  'trip.cancelled': 'Trip cancelled',
+  'trip.reassigned': 'Other bus or driver for a trip',
+  'trip.corrected': 'Trip times corrected',
+  'trip.delay_reported': 'Delay reported',
+  'trip.incident_reported': 'Incident reported',
+  'trip.incident_resolved': 'Incident resolved',
   'route.version_restored': 'Earlier route version restored',
   'route.deactivated': 'Route taken out of service',
   'route.archived': 'Route archived',

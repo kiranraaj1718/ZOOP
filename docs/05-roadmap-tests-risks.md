@@ -2,7 +2,7 @@
 
 ## 1. Roadmap
 
-**Progress:** Phases 1 to 4 complete. Phase 5 not started.
+**Progress:** Phases 1 to 5 complete. Phase 6 not started. As the Phase 5 approval decided, attendance moved to Phase 11 and the notification outbox to Phase 10.
 
 All 15 phases from the specification are kept. Items in *italics* were moved earlier because a later phase depends on them. Size is relative effort.
 
@@ -12,7 +12,7 @@ All 15 phases from the specification are kept. Items in *italics* were moved ear
 | 2 Access | Models, indexes, login, sessions, permissions, audit log | Every route is tested against every role | M |
 | 3 Admin portal | Layout, dashboard shell, fleet, drivers, staff, students, stops, CSV import | 20 buses and 1,000 students can be managed in the browser | L |
 | 4 Seats and routes | Transactional allocation, waiting list, route versions | Concurrency test shows no overfilled bus | L |
-| 5 Driver portal | Trip lifecycle, GPS checks, offline queue, attendance actions, *ETA baseline*, *notification outbox* | A full trip runs on a phone-sized screen, including a lost connection | L |
+| 5 Driver portal | Trip lifecycle, GPS checks, offline queue, live fleet map, *ETA baseline* | A full trip runs on a phone-sized screen, including a lost connection | L |
 | 6 Parent portal | Live tracking, Redis cache, in-app notifications, access rules | Parents see only their own child's bus; works with Redis stopped | M |
 | 7 Simulator | Movement, faults, dashboard, dataset generation | Dataset meets §4, and the same seed reproduces it | L |
 | 8 Optimisation | Solver, feasibility checks, proposals, comparison, approval | Beats the naive baseline on the evaluation dataset with no violations | L |

@@ -11,6 +11,12 @@ export default async function cleanup() {
   const buses = await Bus.collection.distinct('_id', { code: /^E2E-/ });
   const { Route, RouteVersion, SeatAllocation, Waiting } = planning;
   const routes = await Route.collection.distinct('_id', { name: /^E2E / });
+  // Trips of those routes and everything recorded about them.
+  const { Trip, GpsPoint, LatestPosition, EtaPrediction, TripIncident, School } = planning;
+  const trips = await Trip.collection.distinct('_id', { routeId: { $in: routes } });
+  for (const model of [GpsPoint, EtaPrediction, TripIncident]) await model.collection.deleteMany({ tripId: { $in: trips } });
+  await LatestPosition.collection.deleteMany({ _id: { $in: trips } });
+  await Trip.collection.deleteMany({ _id: { $in: trips } });
   await RouteVersion.collection.deleteMany({ routeId: { $in: routes } });
   await Route.collection.deleteMany({ _id: { $in: routes } });
   await Maintenance.collection.deleteMany({ busId: { $in: buses } });
@@ -20,6 +26,7 @@ export default async function cleanup() {
   for (const model of [SeatAllocation, Waiting]) await model.collection.deleteMany({ studentId: { $in: students } });
   await Student.collection.deleteMany({ _id: { $in: students } });
   await Stop.collection.deleteMany({ name: /^E2E / });
+  await School.collection.deleteMany({ name: /^E2E / });
   // Only the browser tests import files into the simulated data as this person.
   const importer = await User.collection.findOne({ email: 'admin2@example.com' });
   await Import.collection.deleteMany({ createdBy: importer?._id });

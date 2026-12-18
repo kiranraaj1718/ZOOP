@@ -3,6 +3,10 @@ import { busProblems } from './eligibility.js';
 import * as r from './records.js';
 import { inputHash } from './routePlan.js';
 import { currentOrLater, intersection, meets, peakLoad, periodRange, periodsFrom, seatRange, tripsCollide } from './seatRules.js';
+import { endsOf, knownTravel, measureTravel } from './tripTravel.js';
+
+/** Trips further apart than this cannot collide, whatever the drive between them. */
+const FAR_APART_SECONDS = 3 * 3600;
 
 /** The history of a seat is long and not needed for any rule. */
 const SEAT_FIELDS = { events: 0 };
@@ -19,7 +23,7 @@ export const toSeconds = (text) => Number(text.slice(0, 2)) * 3600 + Number(text
  * Everything needed to judge the given routes, read once. Inside a transaction, pass its session. With
  * "thorough", seats of the same students on all other routes are read as well.
  */
-export async function readWorld(models, routes, versions, { today, settings, session = null, thorough = false }) {
+export async function readWorld(models, routes, versions, { today, settings, session = null, thorough = false, osrmClient }) {
   const find = (Model, filter, fields) => Model.find(filter, fields).session(session).lean();
   const busIds = unique(versions.map((version) => version.busId));
   const driverIds = unique(versions.map((version) => version.driverId));
@@ -34,15 +38,77 @@ export async function readWorld(models, routes, versions, { today, settings, ses
     }),
     find(models.SeatAllocation, { routeId: r.ids(routes.map((route) => route._id)), ...currentOrLater(today) }, SEAT_FIELDS),
   ]);
-  const users = await find(models.User, { _id: r.ids(drivers.map((driver) => driver.userId)) });
+  // Where the other trips of the same buses and drivers start and end.
+  const ends = unique(others.flatMap((other) => other.periods.flatMap((period) => [period.stopIds[0], period.stopIds.at(-1)])));
+  const known = new Set(stops.map((stop) => String(stop._id)));
+  const [users, endStops, otherSchools] = await Promise.all([
+    find(models.User, { _id: r.ids(drivers.map((driver) => driver.userId)) }),
+    find(models.Stop, { _id: r.ids(ends.filter((id) => !known.has(id))) }),
+    find(models.School, { _id: r.ids(unique(others.map((other) => other.schoolId))) }),
+  ]);
   const ofStudents = { studentId: r.ids(unique(seats.map((seat) => seat.studentId))), ...currentOrLater(today) };
   const otherSeats = thorough ? await find(models.SeatAllocation, ofStudents, SEAT_FIELDS) : seats;
   const seatsOf = Map.groupBy(seats, (seat) => String(seat.routeId));
   const seatsOfStudent = Map.groupBy(otherSeats, (seat) => `${seat.studentId} ${seat.direction}`);
-  return {
+  const world = {
     ...{ today, settings, others, seatsOf, seatsOfStudent },
     ...{ buses: byId(buses), drivers: byId(drivers), users: byId(users), stops: byId(stops), schools: byId(schools) },
+    places: { stops: byId([...stops, ...endStops]), schools: byId([...schools, ...otherSchools]) },
   };
+  const routeOf = new Map(routes.map((route) => [String(route._id), route]));
+  // One request for each city, because a road map covers only one.
+  const pairsOf = new Map();
+  for (const version of versions) {
+    const route = routeOf.get(String(version.routeId));
+    if (route) pairsOf.set(route.city, [...(pairsOf.get(route.city) ?? []), ...travelPairs(route, version, world)]);
+  }
+  await Promise.all([...pairsOf.values()].map((pairs) => measureTravel(osrmClient, pairs)));
+  return world;
+}
+
+const placeOf = (world, stopId, copy) => world.places.stops.get(String(stopId))?.location.coordinates ?? copy ?? null;
+const schoolPlace = (world, schoolId) => world.places.schools.get(String(schoolId))?.location.coordinates ?? null;
+
+/** Where the trip of a version starts and ends. */
+const versionEnds = (route, version, world) =>
+  endsOf(
+    route.direction,
+    version.stops.map((stop) => placeOf(world, stop.stopId, stop.location)),
+    schoolPlace(world, route.schoolId),
+  );
+const periodEnds = (other, period, world) =>
+  endsOf(
+    other.direction,
+    [period.stopIds[0], period.stopIds.at(-1)].map((id) => placeOf(world, id)),
+    schoolPlace(world, other.schoolId),
+  );
+
+/** Other trips of the same bus or driver on the same days that are close enough in time to matter. */
+function neighbours(route, version, world, from = world.today) {
+  const trip = toPeriod(version);
+  const found = [];
+  for (const other of world.others) {
+    if (String(other._id) === String(route._id)) continue;
+    for (const period of periodsFrom(other, from)) {
+      const sameBus = String(period.busId) === String(version.busId);
+      const sameDriver = String(period.driverId) === String(version.driverId);
+      if ((sameBus || sameDriver) && tripsCollide(trip, period, FAR_APART_SECONDS))
+        found.push({ other, period, sameBus, sameDriver });
+    }
+  }
+  return found;
+}
+
+function travelPairs(route, version, world) {
+  if (version.stops.length === 0) return [];
+  const mine = versionEnds(route, version, world);
+  return neighbours(route, version, world).flatMap(({ other, period }) => {
+    const theirs = periodEnds(other, period, world);
+    return [
+      [mine.end, theirs.start],
+      [theirs.end, mine.start],
+    ];
+  });
 }
 
 export const planOf = (route, version, school, stops) => ({
@@ -121,20 +187,41 @@ export function reviewVersion(route, version, world, from) {
   return problems;
 }
 
+const minutes = (seconds) => `${Math.ceil(seconds / 60)} ${Math.ceil(seconds / 60) === 1 ? 'minute' : 'minutes'}`;
+
+/**
+ * Another trip of the same bus or driver that leaves too little time. Between two trips the bus needs the
+ * turnaround time and the drive from where one ends to where the other starts, with the usual traffic buffer.
+ */
 function collisions(route, version, world, range) {
   const trip = { ...toPeriod(version), from: r.toDate(range.from) };
+  const turnaround = world.settings.turnaroundMinutes * 60;
+  const withBuffer = (seconds) => seconds * (1 + world.settings.defaultBufferPercent / 100);
+  const mine = versionEnds(route, version, world);
   const found = [];
-  for (const other of world.others) {
-    if (String(other._id) === String(route._id)) continue;
-    for (const period of periodsFrom(other, range.from)) {
-      if (!tripsCollide(trip, period, world.settings.turnaroundMinutes * 60)) continue;
-      const when = `${other.name} (${other.code}), ${clock(period.start)} to ${clock(period.end)}`;
-      const gap = `With ${world.settings.turnaroundMinutes} minutes between two trips this does not fit`;
-      if (String(period.busId) === String(version.busId))
-        found.push({ code: 'BUS_BUSY', message: `The bus is already on ${when}. ${gap}.` });
-      if (String(period.driverId) === String(version.driverId))
-        found.push({ code: 'DRIVER_BUSY', message: `The driver is already on ${when}. ${gap}.` });
+  for (const { other, period, sameBus, sameDriver } of neighbours(route, version, world, range.from)) {
+    const theirs = periodEnds(other, period, world);
+    const [there, back] = [knownTravel(mine.end, theirs.start), knownTravel(theirs.end, mine.start)];
+    const when = `${other.name} (${other.code}), ${clock(period.start)} to ${clock(period.end)}`;
+    if (there === null || back === null) {
+      // Without the drive the check is incomplete. Too little time for the turnaround alone is still certain.
+      if (!tripsCollide(trip, period, turnaround))
+        found.push({
+          code: 'ROAD',
+          message: `The drive between this route and ${when} could not be calculated, so it is unknown whether the time in between is enough.`,
+        });
     }
+    const afterMine = turnaround + withBuffer(there ?? 0);
+    const afterTheirs = turnaround + withBuffer(back ?? 0);
+    if (!tripsCollide(trip, period, afterMine, afterTheirs)) continue;
+    const first = trip.start <= period.start;
+    const drive = first ? there : back;
+    const gap =
+      `A bus needs ${minutes(turnaround)} between two trips` +
+      (drive ? ` and about ${minutes(withBuffer(drive))} to drive from where one ends to where the next starts` : '') +
+      ', so this does not fit';
+    if (sameBus) found.push({ code: 'BUS_BUSY', message: `The bus is already on ${when}. ${gap}.` });
+    if (sameDriver) found.push({ code: 'DRIVER_BUSY', message: `The driver is already on ${when}. ${gap}.` });
   }
   return found;
 }

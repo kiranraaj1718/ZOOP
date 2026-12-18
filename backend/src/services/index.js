@@ -13,6 +13,8 @@ import { createSettingsService } from './settingsService.js';
 import { createStopService } from './stopService.js';
 import { createStudentService } from './studentService.js';
 import { createSuggestionService } from './suggestionService.js';
+import { createTrackService } from './trackService.js';
+import { createTripService } from './tripService.js';
 import { createUserService } from './userService.js';
 import { createWaitingListService } from './waitingListService.js';
 
@@ -20,7 +22,9 @@ import { createWaitingListService } from './waitingListService.js';
 export function createServices({ config, city, database, osrmClient, logger, importHooks }) {
   const auth = createAuthService({ config, environments: database.environments });
   const users = createUserService({ auth, city });
-  const routes = createRouteService({ city, osrmClient });
+  const trips = createTripService({ city, osrmClient });
+  // A published or withdrawn route changes the trips of today and the next days.
+  const routes = createRouteService({ city, osrmClient, onChange: () => trips.forgetPlans() });
   return {
     auth,
     users,
@@ -39,5 +43,7 @@ export function createServices({ config, city, database, osrmClient, logger, imp
     imports: createImportService({ auth, logger, ...importHooks }),
     settings: createSettingsService(),
     dashboard: createDashboardService({ city }),
+    trips,
+    tracking: createTrackService({ osrmClient, trips }),
   };
 }

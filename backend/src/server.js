@@ -32,7 +32,8 @@ const healthService = createHealthService({ database, cache, aiClient, osrmClien
 const services = createServices({ config, city, database, osrmClient, logger });
 
 const server = createServer(createApp({ config, logger, city, healthService, ...services }));
-const io = createSocketServer(server, { config, auth: services.auth });
+const environments = Object.values(database.environments).filter(({ name }) => name === 'live' || config.SIMULATION_ENABLED);
+const io = createSocketServer(server, { config, auth: services.auth, tracking: services.tracking, environments, logger });
 
 let stopping = false;
 async function shutdown(reason, exitCode = 0) {
@@ -40,6 +41,7 @@ async function shutdown(reason, exitCode = 0) {
   stopping = true;
   logger.info({ reason }, 'backend stopping');
   setTimeout(() => process.exit(1), SHUTDOWN_LIMIT_MS).unref();
+  await io.stopWatching();
   await io.close(); // Also closes the HTTP server.
   await Promise.allSettled([database.close(), cache.close()]);
   process.exit(exitCode);

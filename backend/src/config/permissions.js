@@ -21,7 +21,7 @@ export const PERMISSIONS = Object.freeze({
   'allocations.manage': { label: 'Allocate seats and prepare routes', group: 'Transport', phase: 4 },
   'routes.approve': { label: 'Approve routes and changes of the waiting order', group: 'Transport', phase: 4 },
   'trips.manage': { label: 'Create and cancel trips', group: 'Transport', phase: 5 },
-  'tracking.view_all': { label: 'Track all buses', group: 'Transport', phase: 6 },
+  'tracking.view_all': { label: 'Track all buses', group: 'Transport', phase: 5 },
   'simulator.manage': { label: 'Run the simulator', group: 'Transport', phase: 7 },
   'reports.read': { label: 'Export lists and view reports', group: 'Reports', phase: 3 },
   'privacy.decide': { label: 'Decide deletion requests', group: 'System', phase: 13 },

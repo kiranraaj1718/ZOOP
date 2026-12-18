@@ -50,6 +50,13 @@ export async function load(Model, id, name, session = null) {
   return record;
 }
 
+/** A bus with children on board cannot be taken out of use. Call it inside the transaction that changes the bus. */
+export async function assertNotOnTrip(models, busId, session) {
+  const trip = await models.Trip.findOne({ busId, status: 'in_progress' }, { routeName: 1 }).session(session).lean();
+  if (trip)
+    throw new AppError(409, 'BUS_ON_TRIP', `This bus is on the road with ${trip.routeName}. Interrupt or end that trip first.`);
+}
+
 /** The form was opened with an older version of the record: saving it would undo somebody else's change. */
 export function assertVersion(record, version) {
   if (version !== record.__v)

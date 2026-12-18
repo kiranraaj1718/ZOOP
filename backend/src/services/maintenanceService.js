@@ -63,10 +63,11 @@ export function createMaintenanceService({ city }) {
   }
 
   /** Keeps the status of the bus in step with its maintenance, inside the same transaction. */
-  async function syncBus(bus, status, session) {
+  async function syncBus(models, bus, status, session) {
     const before = bus.state;
     if (status === 'in_progress') {
       if (bus.state === 'inactive') throw new AppError(409, 'BUS_INACTIVE', 'This bus is inactive. Reactivate it first.');
+      if (bus.state !== 'maintenance') await r.assertNotOnTrip(models, bus._id, session);
       bus.state = 'maintenance';
     } else if (bus.state === 'maintenance') bus.state = 'available';
     if (bus.state !== before) await bus.save({ session });
@@ -78,7 +79,7 @@ export function createMaintenanceService({ city }) {
       const fields = { ...dates(input), completedOn: input.status === 'completed' ? r.toDate(input.completedOn ?? now()) : null };
       assertDates(fields);
       const [record] = await models.Maintenance.create([{ ...fields, busId }], { session });
-      if (fields.status === 'in_progress') await syncBus(bus, 'in_progress', session);
+      if (fields.status === 'in_progress') await syncBus(models, bus, 'in_progress', session);
       const changes = { type: record.type, status: record.status, record: String(record._id) };
       return { audit: { action: 'maintenance.created', target: target(bus), changes }, result: record._id };
     });
@@ -101,7 +102,7 @@ export function createMaintenanceService({ city }) {
       const changed = r.apply(record, fields);
       assertDates(record);
       await record.save({ session });
-      if (to !== from && (from === 'in_progress' || to === 'in_progress')) await syncBus(bus, to, session);
+      if (to !== from && (from === 'in_progress' || to === 'in_progress')) await syncBus(models, bus, to, session);
       const changes = { fields: changed, record: String(record._id), ...(to !== from && { status: { from, to } }) };
       return { audit: { action: 'maintenance.updated', target: target(bus), changes } };
     });

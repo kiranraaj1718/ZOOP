@@ -72,6 +72,8 @@ To add a city, add an entry to `config/cities.json` with its centre, service are
 
 After updating from Phase 3, run `npm run demo-data` and `npm run seed` once for each city. This adds routes and seats to a school that has no routes. Existing records stay as they are.
 
+After updating from Phase 4, run `npm run seed` once for each city. It adds the trips of the last two school days, with recorded GPS, and one trip of today whose driver never completed it. A school that already has trips of earlier days gets nothing. To see buses move, run `npm run gps-sender -- --buses 3 --minutes 15` while the office opens Live Tracking.
+
 ## 5. Your other programs
 
 - Nothing is installed outside the project folder. No services, registry entries or environment variables are added.

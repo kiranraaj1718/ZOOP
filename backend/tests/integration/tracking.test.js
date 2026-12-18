@@ -1,0 +1,401 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { estimate } from '../../src/services/etaBaseline.js';
+import { forgetTracks } from '../../src/services/routeTrack.js';
+import { startTestSystem } from '../helpers/accounts.js';
+import { fakeRoads } from '../helpers/roads.js';
+import { createTripWorld, eventually, gps, openSocket } from '../helpers/trips.js';
+
+const roads = fakeRoads();
+let system;
+let world;
+let admin;
+let school;
+let stops;
+let stopPlaces;
+beforeAll(async () => {
+  system = await startTestSystem({ osrmClient: roads.client });
+  world = createTripWorld(system);
+});
+afterAll(() => system?.stop());
+beforeEach(async () => {
+  roads.down = false;
+  forgetTracks();
+  await system.clear();
+  system.accounts.trips.forgetPlans();
+  school = await world.school();
+  stops = await world.plan.stops(school, 3);
+  stopPlaces = await Promise.all(stops.map(async (id) => (await system.models.Stop.findById(id).lean()).location.coordinates));
+  admin = await system.loginAs(await system.addUser('transport_admin'));
+});
+
+const code = (response) => response.body.error?.code;
+const route = (fields = {}) => world.route(admin, { schoolId: school, stops, ...fields });
+const latestOf = (id) => system.models.LatestPosition.findById(id).lean();
+const send = (driver, tripId, points) => driver.send('post', `/trips/${tripId}/positions`, { points: [points].flat() });
+const results = (response) => response.body.results.map((item) => item.reason ?? item.result);
+
+describe('positions from the driver', () => {
+  it('accepts a point every 10 seconds, keeps each once, and moves the bus forward', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    const points = [60, 50, 40, 30, 20, 10, 0].map((secondsAgo, index) =>
+      gps(stopPlaces[0], { north: 20 + index * 40, secondsAgo }),
+    );
+    for (const point of points) expect(results(await send(driver, trip.id, point))).toEqual(['accepted']);
+    const latest = await latestOf(trip.id);
+    expect(latest.recordedAt.toISOString()).toBe(points.at(-1).recordedAt);
+    expect(latest.counts.accepted).toBe(7);
+    expect(await system.models.GpsPoint.countDocuments({ tripId: trip.id })).toBe(7);
+    const { body } = await driver.send('get', `/trips/${trip.id}`);
+    expect(body.tracking.state).toBe('live');
+    expect(body.tracking.progressMeters).toBeGreaterThan(250);
+    // Sent again after a lost answer: stored once, and the phone may forget it.
+    const again = await send(driver, trip.id, points.slice(-2));
+    expect(results(again)).toEqual(['duplicate', 'duplicate']);
+    // Positions never reach the application log.
+    const latitude = String(points[3].location[1]).slice(0, 7);
+    expect(JSON.stringify(system.lines)).not.toContain(latitude);
+    expect(system.lines.some((line) => line.path?.includes('/positions'))).toBe(true);
+    expect(await system.models.GpsPoint.countDocuments({ tripId: trip.id })).toBe(7);
+  });
+
+  it('keeps a late point in the history only: the bus does not move back and no old estimate is made', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 200, secondsAgo: 5 }));
+    const before = await latestOf(trip.id);
+    const late = await send(driver, trip.id, gps(stopPlaces[0], { north: 100, secondsAgo: 15 }));
+    expect(results(late)).toEqual(['late']);
+    const after = await latestOf(trip.id);
+    expect(after.location).toEqual(before.location);
+    expect(after.eta.basedOn).toEqual(before.eta.basedOn);
+    expect(await system.models.EtaPrediction.countDocuments({ tripId: trip.id })).toBe(1);
+    expect(await system.models.GpsPoint.countDocuments({ tripId: trip.id, quality: 'late' })).toBe(1);
+  });
+
+  it('sorts a batch from a phone that was offline, and the newest point becomes the position', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    const queued = [30, 10, 20, 0].map((secondsAgo) => gps(stopPlaces[0], { north: 60 - secondsAgo, secondsAgo }));
+    expect(results(await send(driver, trip.id, queued))).toEqual(['accepted', 'accepted', 'accepted', 'accepted']);
+    const latest = await latestOf(trip.id);
+    expect(latest.recordedAt.toISOString()).toBe(queued[3].recordedAt);
+  });
+
+  it('two requests at once never let the older point win', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    for (let round = 0; round < 5; round += 1) {
+      const newer = gps(stopPlaces[0], { north: 100 + round * 10, secondsAgo: 0 });
+      const older = gps(stopPlaces[0], { north: 90 + round * 10, at: new Date(Date.parse(newer.recordedAt) - 3000) });
+      await Promise.all([send(driver, trip.id, older), send(driver, trip.id, newer)]);
+      expect((await latestOf(trip.id)).recordedAt.toISOString()).toBe(newer.recordedAt);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  });
+
+  it('refuses impossible jumps, until three points agree on a new place', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 50, secondsAgo: 40 }));
+    const far = (secondsAgo, east = 0) => gps(stopPlaces[0], { north: 5000, east, secondsAgo });
+    expect(results(await send(driver, trip.id, far(30)))).toEqual(['IMPOSSIBLE_MOVEMENT']);
+    expect(results(await send(driver, trip.id, far(20, 30)))).toEqual(['IMPOSSIBLE_MOVEMENT']);
+    expect((await latestOf(trip.id)).location.coordinates[1]).toBeLessThan(stopPlaces[0][1] + 0.001);
+    // The third point that agrees with the two before replaces the reference: the first point was the wrong one.
+    expect(results(await send(driver, trip.id, far(10, 60)))).toEqual(['accepted']);
+    expect((await latestOf(trip.id)).location.coordinates[1]).toBeGreaterThan(stopPlaces[0][1] + 0.04);
+    expect(await system.models.GpsPoint.countDocuments({ tripId: trip.id })).toBe(4);
+  });
+
+  it('jumps with good points in between never replace the position', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    const good = (secondsAgo) => gps(stopPlaces[0], { north: 50, secondsAgo });
+    const far = (secondsAgo) => gps(stopPlaces[0], { north: 5000, secondsAgo });
+    const sent = [good(60), far(50), good(40), far(30), good(20), far(10)];
+    const answers = [];
+    for (const point of sent) answers.push(...results(await send(driver, trip.id, point)));
+    expect(answers).toEqual([
+      'accepted',
+      'IMPOSSIBLE_MOVEMENT',
+      'accepted',
+      'IMPOSSIBLE_MOVEMENT',
+      'accepted',
+      'IMPOSSIBLE_MOVEMENT',
+    ]);
+    expect((await latestOf(trip.id)).location.coordinates[1]).toBeLessThan(stopPlaces[0][1] + 0.001);
+  });
+
+  it('refuses points outside the area, from the future, before the trip or with invalid coordinates', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    const invalid = await send(driver, trip.id, { ...gps(stopPlaces[0]), location: [200, 11] });
+    expect(code(invalid)).toBe('VALIDATION_FAILED');
+    expect(results(await send(driver, trip.id, { ...gps(stopPlaces[0]), location: [0, 0] }))).toEqual(['OUTSIDE_AREA']);
+    const [west, south, , north] = system.city.serviceArea;
+    const beyond = (degrees) => ({ ...gps(stopPlaces[0]), location: [west - degrees, (south + north) / 2] });
+    expect(results(await send(driver, trip.id, beyond(0.06)))).toEqual(['OUTSIDE_AREA']);
+    expect(results(await send(driver, trip.id, gps(stopPlaces[0], { secondsAgo: -600 })))).toEqual(['FUTURE_TIME']);
+    expect(results(await send(driver, trip.id, gps(stopPlaces[0], { secondsAgo: 3600 })))).toEqual(['BEFORE_TRIP']);
+    const vague = await send(driver, trip.id, gps(stopPlaces[0], { accuracy: 500 }));
+    expect(results(vague)).toEqual(['inaccurate']);
+    expect((await latestOf(trip.id)).location).toBeNull();
+    expect(await system.models.GpsPoint.countDocuments({ tripId: trip.id })).toBe(1);
+  });
+
+  it('accepts a road that leaves the area of the city for a while', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    const [west, south, , north] = system.city.serviceArea;
+    const point = { ...gps(stopPlaces[0]), location: [west - 0.02, (south + north) / 2] };
+    expect(results(await send(driver, trip.id, point))).toEqual(['accepted']);
+  });
+
+  it('only the driver of a running trip may send, and nothing after the end', async () => {
+    const main = await route();
+    const trip = await world.tripOf(admin, main);
+    const driver = await system.loginAs(main.driver.user);
+    expect(code(await send(driver, trip.id, gps(stopPlaces[0])))).toBe('TRIP_NOT_ACTIVE');
+    await world.running(admin, main);
+    const other = await system.loginAs((await world.driver()).user);
+    expect(code(await send(other, trip.id, gps(stopPlaces[0])))).toBe('NOT_FOUND');
+    expect((await send(admin, trip.id, gps(stopPlaces[0]))).status).toBe(403);
+    const during = gps(stopPlaces[0], { secondsAgo: 1 });
+    await driver.send('post', `/trips/${trip.id}/complete`, {});
+    const after = gps(stopPlaces[0], { north: 10, at: new Date(Date.now() + 2000) });
+    // Taken during the trip but sent afterwards: history only. Taken afterwards: refused.
+    expect(results(await send(driver, trip.id, [during, after]))).toEqual(['late', 'TRIP_ENDED']);
+    expect(await system.models.GpsPoint.countDocuments({ tripId: trip.id, quality: 'after_end' })).toBe(1);
+  });
+
+  it('points of a trip that ended long ago are refused', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    await driver.send('post', `/trips/${trip.id}/complete`, {});
+    const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000);
+    await system.models.Trip.updateOne({ _id: trip.id }, { actualStart: minutesAgo(90), actualEnd: minutesAgo(31) });
+    expect(results(await send(driver, trip.id, gps(stopPlaces[0], { secondsAgo: 40 * 60 })))).toEqual(['TOO_LATE']);
+  });
+
+  it('what the driver recorded at the same moment wins over the arrival found by GPS', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    await send(driver, trip.id, gps(stopPlaces[0], { secondsAgo: 20 }));
+    const { trips } = system.accounts;
+    const original = trips.changePoints;
+    trips.changePoints = async (...args) => {
+      trips.changePoints = original;
+      await driver.send('post', `/trips/${trip.id}/points/0/skip`, { reason: 'Nobody there' });
+      return original(...args);
+    };
+    await send(driver, trip.id, gps(stopPlaces[0], { secondsAgo: 10 }));
+    expect(trips.changePoints).toBe(original);
+    const { body } = await driver.send('get', `/trips/${trip.id}`);
+    expect([body.points[0].state, body.points[0].note]).toEqual(['skipped', 'Nobody there']);
+  });
+
+  it('records arrival when two positions in a row are inside the area of the next point, and departure after', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    const firstInside = gps(stopPlaces[0], { north: -20, secondsAgo: 30 });
+    await send(driver, trip.id, firstInside);
+    let { body } = await driver.send('get', `/trips/${trip.id}`);
+    expect(body.points[0].state).toBe('pending');
+    await send(driver, trip.id, gps(stopPlaces[0], { north: -5, secondsAgo: 20 }));
+    ({ body } = await driver.send('get', `/trips/${trip.id}`));
+    expect([body.points[0].state, body.points[0].source]).toEqual(['arrived', 'gps']);
+    // Arrival counts from the first position inside.
+    expect(new Date(body.points[0].arrivedAt).toISOString()).toBe(firstInside.recordedAt);
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 200, secondsAgo: 0 }));
+    ({ body } = await driver.send('get', `/trips/${trip.id}`));
+    expect(body.points[0].state).toBe('departed');
+  });
+});
+
+describe('stops passed', () => {
+  it('counts a stop as passed only when the bus is on the route beyond it, not when it is somewhere else', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 600, east: 1500, secondsAgo: 90 }));
+    let { body } = await driver.send('get', `/trips/${trip.id}`);
+    expect(body.points[0].state).toBe('pending');
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 300, secondsAgo: 0 }));
+    ({ body } = await driver.send('get', `/trips/${trip.id}`));
+    expect([body.points[0].state, body.points[0].source]).toEqual(['passed', 'gps']);
+  });
+});
+
+describe('estimates', () => {
+  it('at the first point, give the timetable, and are the same as the shared baseline gives', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    const point = gps(stopPlaces[0], { secondsAgo: 0 });
+    await send(driver, trip.id, point);
+    const { body } = await driver.send('get', `/trips/${trip.id}`);
+    expect(body.tracking.eta).toMatchObject({ method: 'baseline', baselineVersion: '1.0.0', quality: 'on_route', next: 0 });
+    const planned = body.points.map((item) => Date.parse(item.plannedArrival) / 1000);
+    const estimated = body.points.map((item) => Date.parse(item.estimated) / 1000);
+    // Shifted to the moment of the position, the estimates keep the gaps of the timetable.
+    estimated.forEach((value, index) =>
+      expect(Math.abs(value - estimated[0] - (planned[index] - planned[0]))).toBeLessThanOrEqual(1),
+    );
+    const doc = await system.models.Trip.findById(trip.id).lean();
+    const expected = estimate({
+      ...{ bufferPercent: doc.bufferPercent, positionTime: Date.parse(point.recordedAt) / 1000, next: 0, remainingMeters: 0 },
+      points: doc.points.map((item) => ({ ...item, arrivedAt: null })),
+    });
+    expect(estimated).toEqual(expected.arrivals);
+    expect(await system.models.EtaPrediction.countDocuments({ tripId: trip.id })).toBe(1);
+  });
+
+  it('without road routing away from the route: the position still counts, the estimate says it is unavailable', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 50, secondsAgo: 30 }));
+    roads.down = true;
+    const away = await send(driver, trip.id, gps(stopPlaces[0], { north: 200, east: 900, secondsAgo: 0 }));
+    expect(results(away)).toEqual(['accepted']);
+    const { body } = await driver.send('get', `/trips/${trip.id}`);
+    expect([body.tracking.state, body.tracking.eta.quality, body.tracking.eta.delaySeconds]).toEqual([
+      'live',
+      'unavailable',
+      null,
+    ]);
+    expect(body.points.every((item) => item.estimated === null)).toBe(true);
+    roads.down = false;
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 210, east: 900, at: new Date(Date.now() + 1000) }));
+    expect((await driver.send('get', `/trips/${trip.id}`)).body.tracking.eta.quality).toBe('off_route');
+  });
+
+  it('give no estimate while the trip is interrupted', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    await driver.send('post', `/trips/${trip.id}/interrupt`, { reason: 'Breakdown' });
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 50 }));
+    const { body } = await driver.send('get', `/trips/${trip.id}`);
+    expect(body.tracking.eta.quality).toBe('unavailable');
+    expect(body.tracking.position).not.toBeNull();
+  });
+});
+
+describe('several buses at once', () => {
+  it('keeps each bus apart', async () => {
+    const running = [];
+    for (let index = 0; index < 5; index += 1) running.push(await world.running(admin, await route({ name: `R${index}` })));
+    await Promise.all(
+      running.flatMap(({ trip, driver }, index) =>
+        [20, 10, 0].map((secondsAgo) =>
+          send(driver, trip.id, gps(stopPlaces[0], { north: index * 30 + (20 - secondsAgo), secondsAgo })),
+        ),
+      ),
+    );
+    for (const [index, { trip }] of running.entries()) {
+      const latest = await latestOf(trip.id);
+      // Sent at the same moment, one may arrive after a newer one and count as late. None is lost.
+      expect(latest.counts.accepted + latest.counts.late).toBe(3);
+      expect(await system.models.GpsPoint.countDocuments({ tripId: trip.id })).toBe(3);
+      expect(latest.location.coordinates[1]).toBeCloseTo(stopPlaces[0][1] + (index * 30 + 20) / 111_195, 6);
+    }
+  });
+});
+
+describe('the phone without a position', () => {
+  it('reports its GPS state, and the office sees the difference between waiting, live and lost', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    const denied = await driver.send('post', `/trips/${trip.id}/contact`, { gpsState: 'denied' });
+    expect([denied.body.tracking.state, denied.body.tracking.gpsState]).toEqual(['waiting', 'denied']);
+    await send(driver, trip.id, gps(stopPlaces[0], { secondsAgo: 0 }));
+    expect((await admin.send('get', `/trips/${trip.id}`)).body.tracking.state).toBe('live');
+    // An old position is never shown as a moving bus.
+    await system.models.LatestPosition.updateOne({ _id: trip.id }, { recordedAt: new Date(Date.now() - 90_000) });
+    expect((await admin.send('get', `/trips/${trip.id}`)).body.tracking.state).toBe('gps_lost');
+    await system.models.LatestPosition.updateOne({ _id: trip.id }, { lastContactAt: new Date(Date.now() - 90_000) });
+    const offline = (await admin.send('get', `/trips/${trip.id}`)).body.tracking;
+    expect([offline.state, offline.eta?.quality]).toEqual(['offline', 'stale']);
+    await system.models.LatestPosition.updateOne({ _id: trip.id }, { recordedAt: new Date(Date.now() - 400_000) });
+    expect((await admin.send('get', `/trips/${trip.id}`)).body.tracking.eta).toBeNull();
+  });
+});
+
+describe('live tracking', () => {
+  it('sends positions to the office and the driver, and to nobody else', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    const office = await openSocket(system, admin);
+    expect(await office.ask('fleet:subscribe')).toEqual({ ok: true });
+    const own = await openSocket(system, driver);
+    expect(await own.ask('fleet:subscribe')).toMatchObject({ ok: false, code: 'FORBIDDEN' });
+    expect(await own.ask('trip:subscribe', { tripId: trip.id })).toEqual({ ok: true });
+    const otherDriver = await openSocket(system, await system.loginAs((await world.driver()).user));
+    expect(await otherDriver.ask('trip:subscribe', { tripId: trip.id })).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    const parent = await openSocket(system, await system.loginAs(await system.addUser('parent')));
+    expect(await parent.ask('trip:subscribe', { tripId: trip.id })).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    expect(await parent.ask('trip:subscribe', { tripId: 'x' })).toMatchObject({ ok: false, code: 'VALIDATION_FAILED' });
+    const staff = await openSocket(
+      system,
+      await system.loginAs(await system.addUser('transport_staff', { grants: ['trips.manage'] })),
+    );
+    expect(await staff.ask('fleet:subscribe')).toMatchObject({ ok: false });
+
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 30 }));
+    const heard = (connection) =>
+      connection.received.find((item) => item.event === 'trip:position' && item.payload.tracking.position);
+    const message = await eventually(() => heard(office));
+    expect(message.payload).toMatchObject({ tripId: trip.id, status: 'in_progress' });
+    expect(message.payload.tracking.position.location).toHaveLength(2);
+    await eventually(() => heard(own));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    for (const outsider of [otherDriver, parent, staff]) expect(heard(outsider)).toBeUndefined();
+    expect(await system.models.LocationAccess.countDocuments({ channel: 'live' })).toBe(1);
+    for (const connection of [office, own, otherDriver, parent, staff]) connection.socket.close();
+  });
+
+  it('after a new connection, tracking goes on once the client has subscribed again', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    const first = await openSocket(system, admin);
+    await first.ask('fleet:subscribe');
+    first.socket.close();
+    await eventually(async () => (await system.models.LocationAccess.findOne({ channel: 'live' }).lean())?.endedAt);
+    const second = await openSocket(system, admin);
+    await second.ask('fleet:subscribe');
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 40 }));
+    await eventually(() => second.received.find((item) => item.event === 'trip:position'));
+    second.socket.close();
+  });
+
+  it('a driver who was replaced no longer hears where the bus is, and can no longer send', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    const before = await openSocket(system, driver);
+    expect(await before.ask('trip:subscribe', { tripId: trip.id })).toEqual({ ok: true });
+    await driver.send('post', `/trips/${trip.id}/interrupt`, { reason: 'Unwell' });
+    const next = await world.driver();
+    const { body } = await admin.send('get', `/trips/${trip.id}`);
+    const change = { version: body.version, driverId: next.driverId, reason: 'Driver is unwell' };
+    expect((await admin.send('put', `/trips/${trip.id}/assignment`, change)).status).toBe(200);
+    await eventually(() => before.received.find((item) => item.event === 'resync'));
+    expect(await before.ask('trip:subscribe', { tripId: trip.id })).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    const count = before.received.length;
+    const other = await system.loginAs(next.user);
+    expect(results(await send(other, trip.id, gps(stopPlaces[0])))).toEqual(['accepted']);
+    expect(code(await send(driver, trip.id, gps(stopPlaces[0])))).toBe('NOT_FOUND');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(before.received).toHaveLength(count);
+    before.socket.close();
+  });
+
+  it('tells the office about a change of status', async () => {
+    const main = await route();
+    const office = await openSocket(system, admin);
+    await office.ask('fleet:subscribe');
+    const { trip } = await world.running(admin, main);
+    const changed = await eventually(() =>
+      office.received.find((item) => item.event === 'trip:changed' && item.payload.status === 'in_progress'),
+    );
+    expect(changed.payload).toMatchObject({ tripId: trip.id, active: true });
+    office.socket.close();
+  });
+
+  it('the live list and the history of a trip need the right to track all buses, and each look is recorded', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 30, secondsAgo: 10 }));
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 60 }));
+    const { body } = await admin.send('get', '/tracking/live');
+    expect(body.items.map((item) => item.id)).toEqual([trip.id]);
+    expect(body.items[0].tracking.position).not.toBeNull();
+    const history = await admin.send('get', `/trips/${trip.id}/positions`);
+    expect(history.body.points).toHaveLength(2);
+    const staff = await system.loginAs(await system.addUser('transport_staff', { grants: ['trips.manage'] }));
+    expect((await staff.send('get', '/tracking/live')).status).toBe(403);
+    expect((await staff.send('get', `/trips/${trip.id}/positions`)).status).toBe(403);
+    // Without the right to track, the trip shows times but not where the bus is.
+    expect((await staff.send('get', `/trips/${trip.id}`)).body.tracking.position).toBeNull();
+    expect(await system.models.LocationAccess.countDocuments()).toBe(2);
+    const log = await admin.send('get', '/tracking/access');
+    expect(log.body.items.map((item) => item.channel).sort()).toEqual(['history', 'live']);
+  });
+});

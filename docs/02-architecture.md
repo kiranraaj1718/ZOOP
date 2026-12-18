@@ -98,6 +98,8 @@ sequenceDiagram
 
 The position is sent to parents before the ETA is requested, so a slow AI service cannot delay live tracking.
 
+**As built in Phase 5:** Redis is switched off, so the newest position is read from `latestBusPositions` in MongoDB. The estimate comes from the shared baseline inside Node.js; the model of Phase 9 will be asked in the same place. Positions reach listeners through MongoDB change streams, so several backend servers stay in step. Points are identified by an ID made on the phone. Parents follow in Phase 6. Details: [12 Trips and tracking](12-trips-and-tracking.md).
+
 ### Point validation
 
 Limits are settings; these are the starting values.
@@ -136,6 +138,7 @@ stateDiagram-v2
   InProgress --> Interrupted: breakdown or emergency
   Interrupted --> InProgress: resumed, same or replacement bus
   Interrupted --> Cancelled: admin, with reason
+  Interrupted --> Completed: admin, with reason
   Scheduled --> Cancelled: admin, with reason
   Ready --> Cancelled: admin, with reason
   Completed --> [*]
@@ -144,7 +147,7 @@ stateDiagram-v2
 
 - Each change records who made it, when and why.
 - A trip keeps its own copy of the route version and student list, so later route edits do not alter past or running trips.
-- A trip cannot be completed or cancelled while a student is recorded as on board. Each must first be dropped off or resolved by an administrator.
+- A trip cannot be completed or cancelled while a student is recorded as on board. Each must first be dropped off or resolved by an administrator. This rule comes with attendance in Phase 11.
 
 ## 4. Seat allocation
 
@@ -252,8 +255,9 @@ Base path `/api/v1`. The full definition will be generated from the validation r
 | Allocation | `/allocations`, `/allocations/plan`, `/allocations/suggestions`, `/waiting-list` |
 | Routes | `/routes`, `/routes/:id/draft`, `/routes/:id/versions`, `/route-versions`, `/schedules` |
 | Optimisation | `POST /route-proposals`, `GET /route-proposals/:id`, `POST /route-proposals/:id/approve`, `POST /route-proposals/:id/reject` |
-| Trips | `/trips`, `POST /trips/:id/{ready,start,interrupt,resume,complete,cancel}` |
-| Driver | `GET /driver/current-trip`, `POST /trips/:id/gps`, `POST /trips/:id/stops/:stopId/arrive`, `POST /trips/:id/attendance`, `POST /trips/:id/incidents` |
+| Trips (built) | `/trips`, `/trips/summary`, `POST /trips/:id/{ready,start,interrupt,resume,complete,cancel}`, `/trips/:id/assignment`, `/trips/:id/corrections`, `/incidents` |
+| Driver (built) | `GET /driver/trips`, `POST /trips/:id/positions`, `POST /trips/:id/contact`, `POST /trips/:id/points/:index/{arrive,depart,skip}`, `POST /trips/:id/{delay,incidents}`. Attendance follows in Phase 11 |
+| Tracking (built) | `GET /tracking/live`, `GET /trips/:id/positions`, `GET /tracking/access` |
 | Parent | `GET /parent/children`, `GET /parent/children/:id/transport`, `GET /parent/children/:id/live`, `/parent/concerns`, `/parent/deletion-requests` |
 | Notifications | `/notifications`, `POST /notifications/:id/read`, `/notifications/preferences` |
 | Simulator | `POST /simulations`, `POST /simulations/:id/{pause,resume,stop}`, `POST /simulations/datasets` |
@@ -264,8 +268,8 @@ Base path `/api/v1`. The full definition will be generated from the validation r
 
 | Direction | Event | Contents |
 |---|---|---|
-| Client to server | `trip:subscribe`, `trip:unsubscribe`, `fleet:subscribe` | Trip ID, if any; permission is checked each time |
-| Server to client | `trip:position`, `trip:eta`, `trip:status`, `trip:stop` | Filtered for the recipient's role |
+| Client to server | `trip:subscribe`, `trip:unsubscribe`, `fleet:subscribe`, `fleet:unsubscribe` | Trip ID, if any; permission is checked each time, and the answer comes back to the asker only |
+| Server to client | `trip:position` (position, estimates and how current they are), `trip:changed` (status, stops, bus or driver), `resync` | As built in Phase 5. Only rooms the recipient was allowed to join |
 | Server to client | `notification:new`, `access:revoked` | Notification, or the reason access ended |
 
 ## 11. Simulated and real data

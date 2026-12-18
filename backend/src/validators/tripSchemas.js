@@ -1,0 +1,274 @@
+import { z } from 'zod';
+import { INCIDENT_TYPES, POINT_STATES, TRIP_STATUSES } from '../models/tracking.js';
+import { fields as f } from './accountSchemas.js';
+import { day, optional, version } from './transportSchemas.js';
+
+const { id, text, search } = f;
+const moment = z.date().or(z.string());
+const at = moment.nullable();
+const reason = text(300);
+const direction = z.enum(['morning', 'evening']);
+const named = z.object({ id, name: z.string() });
+
+export const tripQuery = z.strictObject({
+  date: day.optional(),
+  schoolId: id.optional(),
+  status: z.enum(TRIP_STATUSES).optional(),
+  direction: direction.optional(),
+  busId: id.optional(),
+  driverId: id.optional(),
+  search,
+});
+export const liveQuery = z.strictObject({
+  schoolId: id.optional(),
+  busId: id.optional(),
+  driverId: id.optional(),
+  direction: direction.optional(),
+  status: z.enum(['in_progress', 'interrupted']).optional(),
+});
+export const summaryQuery = z.strictObject({ date: day.optional(), schoolId: id.optional() });
+export const pointParams = z.object({ id, index: z.coerce.number().int().min(0).max(200) });
+
+export const reasonBody = z.strictObject({ reason });
+export const optionalReasonBody = z.strictObject({ reason: optional(300).optional() });
+export const skipBody = z.strictObject({ reason });
+export const delayBody = z.strictObject({ minutes: z.number().int().min(1).max(240), reason });
+export const incidentBody = z.strictObject({
+  type: z.enum(INCIDENT_TYPES.filter((type) => type !== 'delay')),
+  description: optional(500).default(''),
+  interrupt: z.boolean().default(false),
+});
+export const resolveBody = z.strictObject({ version, resolution: text(500) });
+export const reassignBody = z
+  .strictObject({ version, busId: id.optional(), driverId: id.optional(), reason })
+  .refine((body) => body.busId || body.driverId, { message: 'Choose a bus or a driver', path: ['busId'] });
+const correctedTime = z.iso.datetime().nullable().optional();
+export const correctionBody = z.strictObject({
+  version,
+  reason,
+  actualStart: correctedTime,
+  actualEnd: correctedTime,
+  points: z
+    .array(z.strictObject({ index: z.number().int().min(0).max(200), arrivedAt: correctedTime, departedAt: correctedTime }))
+    .max(200)
+    .optional(),
+});
+
+/** A position from the phone. Coordinates are checked here; whether they make sense, in the service. */
+const gpsPoint = z.strictObject({
+  eventId: z
+    .string()
+    .min(8)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/, 'may contain letters, digits, - and _'),
+  location: z
+    .tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])
+    .openapi({ description: '[longitude, latitude]' }),
+  recordedAt: z.iso.datetime({ offset: true }).openapi({ description: 'Time on the phone when the position was taken' }),
+  accuracy: z.number().min(0).max(100_000).nullable().default(null),
+  speed: z.number().min(0).max(200).nullable().default(null).openapi({ description: 'Metres per second' }),
+  heading: z.number().min(0).max(360).nullable().default(null),
+});
+export const positionsBody = z.strictObject({
+  points: z
+    .array(gpsPoint)
+    .min(1)
+    .max(100)
+    .refine((points) => new Set(points.map((point) => point.eventId)).size === points.length, 'must not repeat an event'),
+});
+export const contactBody = z.strictObject({ gpsState: z.enum(['ok', 'denied', 'unavailable', 'waiting', 'inaccurate']) });
+
+const eta = z
+  .object({
+    method: z.string(),
+    baselineVersion: z.string().nullable(),
+    basedOn: moment,
+    quality: z.string(),
+    next: z.number().int().nullable(),
+    delaySeconds: z.number().int().nullable(),
+    estimatedEnd: at,
+  })
+  .nullable()
+  .openapi({ description: 'Estimates only, made with the shared baseline. Left out when the position is too old.' });
+export const tracking = z.object({
+  state: z.enum(['not_started', 'waiting', 'live', 'delayed', 'gps_lost', 'offline', 'ended']),
+  recordedAt: at,
+  lastContactAt: at,
+  ageSeconds: z.number().int().nullable(),
+  gpsState: z.string(),
+  position: z
+    .object({
+      location: z.array(z.number()),
+      accuracy: z.number().nullable(),
+      speed: z.number().nullable(),
+      heading: z.number().nullable(),
+    })
+    .nullable(),
+  progressMeters: z.number().nullable(),
+  offRoute: z.boolean(),
+  eta,
+});
+const point = z.object({
+  index: z.number().int(),
+  kind: z.enum(['stop', 'school']),
+  name: z.string(),
+  code: z.string(),
+  location: z.array(z.number()),
+  plannedArrival: moment,
+  students: z.number().int(),
+  state: z.enum(POINT_STATES),
+  arrivedAt: at,
+  departedAt: at,
+  source: z.string().nullable(),
+  note: z.string(),
+  estimated: at,
+});
+const incident = z.object({
+  id,
+  tripId: id,
+  type: z.enum(INCIDENT_TYPES),
+  description: z.string(),
+  delayMinutes: z.number().nullable(),
+  reportedAt: moment,
+  reportedBy: z.string(),
+  status: z.enum(['open', 'resolved']),
+  resolution: z.string(),
+  resolvedAt: at,
+  resolvedBy: z.string(),
+  version: z.number().int(),
+});
+export const tripResponse = z
+  .object({
+    id,
+    date: z.string(),
+    direction,
+    status: z.enum(TRIP_STATUSES),
+    schoolId: id,
+    city: z.string(),
+    version: z.number().int(),
+    route: z.object({ id, code: z.string(), name: z.string() }),
+    routeVersion: z.object({ id, number: z.number().int() }),
+    bus: z.object({ id, name: z.string(), registrationNumber: z.string() }),
+    driver: z.object({ id, name: z.string(), phone: z.string().nullable() }),
+    reassigned: z.boolean(),
+    plannedStart: moment,
+    plannedEnd: moment,
+    actualStart: at,
+    actualEnd: at,
+    reportedDelay: z.object({ minutes: z.number(), reason: z.string(), at: moment }).nullable(),
+    reason: z.string(),
+    warnings: z.array(z.string()),
+    students: z.number().int(),
+    points: z.array(point),
+    tracking,
+    history: z
+      .array(
+        z.object({
+          at: moment,
+          action: z.string(),
+          from: z.string().nullish(),
+          to: z.string().nullish(),
+          byName: z.string().nullish(),
+          note: z.string().nullish(),
+        }),
+      )
+      .optional(),
+    corrections: z
+      .array(
+        z.object({
+          at: moment,
+          byName: z.string().nullish(),
+          field: z.string(),
+          from: z.string().nullable(),
+          to: z.string().nullable(),
+          reason: z.string(),
+        }),
+      )
+      .optional(),
+    incidents: z.array(incident).optional(),
+  })
+  .openapi('Trip');
+export const tripsResponse = z.object({ date: z.string(), items: z.array(tripResponse) }).openapi('Trips');
+export const liveResponse = z.object({ items: z.array(tripResponse), at: moment }).openapi('LiveTrips');
+export const driverTripsResponse = z
+  .object({ date: z.string(), today: z.array(tripResponse), recent: z.array(tripResponse) })
+  .openapi('DriverTrips');
+export const shapeResponse = z.object({
+  geometry: z.object({ type: z.string(), coordinates: z.array(z.array(z.number())) }).nullable(),
+  points: z.array(z.object({ index: z.number().int(), name: z.string(), kind: z.string(), location: z.array(z.number()) })),
+});
+export const positionsResponse = z.object({
+  results: z.array(
+    z.object({
+      eventId: z.string(),
+      result: z.enum(['accepted', 'late', 'inaccurate', 'duplicate', 'rejected']),
+      reason: z.string().optional(),
+    }),
+  ),
+  tracking,
+});
+export const contactResponse = z.object({ tracking });
+export const historyResponse = z.object({
+  tripId: id,
+  points: z.array(
+    z.object({
+      location: z.array(z.number()),
+      recordedAt: moment,
+      speed: z.number().nullable(),
+      accuracy: z.number().nullable(),
+      quality: z.string(),
+    }),
+  ),
+});
+export const incidentsQuery = z.strictObject({
+  status: z.enum(['open', 'resolved']).optional(),
+  date: day.optional(),
+  schoolId: id.optional(),
+});
+export const incidentsResponse = z.object({
+  items: z.array(
+    incident.extend({
+      trip: z.object({ id, route: z.string(), code: z.string(), date: z.string() }).nullable(),
+      bus: named.extend({ registrationNumber: z.string() }).nullable(),
+      driver: named.extend({ phone: z.string().nullable() }).nullable(),
+    }),
+  ),
+});
+export const okResponse = z.object({ ok: z.boolean() });
+export const accessQuery = z.strictObject({ tripId: id.optional(), limit: z.coerce.number().int().min(1).max(500).default(100) });
+export const accessResponse = z.object({
+  items: z.array(
+    z.object({
+      id,
+      userName: z.string(),
+      role: z.string(),
+      channel: z.string(),
+      tripId: id.nullable(),
+      startedAt: moment,
+      endedAt: at,
+    }),
+  ),
+});
+const count = z.number().int();
+export const summaryResponse = z
+  .object({
+    date: z.string(),
+    statuses: z.object({
+      scheduled: count,
+      ready: count,
+      in_progress: count,
+      interrupted: count,
+      completed: count,
+      cancelled: count,
+    }),
+    total: count,
+    notStartedLate: count,
+    sharingGps: count,
+    stale: count,
+    behind: count,
+    openIncidents: count,
+    durations: z.array(
+      z.object({ id, route: z.string(), direction, plannedMinutes: z.number(), actualMinutes: z.number().nullable() }),
+    ),
+  })
+  .openapi('TripSummary');

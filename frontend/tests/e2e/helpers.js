@@ -10,6 +10,7 @@ export const { DEMO_PASSWORD } = parseEnv(readFileSync(file, 'utf8'));
 const { CITY } = loadEnv();
 const { cities } = JSON.parse(readFileSync(new URL('../../../config/cities.json', import.meta.url), 'utf8'));
 export const city = cities[CITY];
+export const cityKey = CITY;
 export const unique = (info) => `${info.project.name}-${Date.now().toString(36)}`.toUpperCase();
 
 export const PEOPLE = {
@@ -29,7 +30,8 @@ export const test = base.extend({
       const problems = [];
       page.on('pageerror', (error) => problems.push(error.message));
       page.on('console', (message) => {
-        if (message.type() === 'error' && !/status of (4\d\d|503)|ERR_FAILED/.test(message.text())) problems.push(message.text());
+        if (message.type() === 'error' && !/status of (4\d\d|503)|ERR_FAILED|ERR_INTERNET_DISCONNECTED/.test(message.text()))
+          problems.push(message.text());
       });
       await use(problems);
       expect(problems).toEqual([]);

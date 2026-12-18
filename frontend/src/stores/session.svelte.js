@@ -1,4 +1,5 @@
 import { api, renew, setAccessToken, whenSessionEnds } from '../services/api.js';
+import { gpsQueue } from './tracker.svelte.js';
 
 /** Remembers only that somebody logged in here, so a first visit does not ask the server in vain. */
 const HINT = 'bell.logged-in';
@@ -11,6 +12,10 @@ const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('bell
 
 function becomeGuest(message = null) {
   setAccessToken(null);
+  // Nothing of the last user stays behind: no live connection and no positions waiting on this device.
+  // Loaded only when needed, so parents do not download the live connection with the first page.
+  import('../services/live.js').then((live) => live.disconnect());
+  gpsQueue.clear().catch(() => {});
   localStorage.removeItem(HINT);
   user = null;
   status = 'guest';

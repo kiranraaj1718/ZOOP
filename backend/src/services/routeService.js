@@ -4,6 +4,7 @@ import * as r from './records.js';
 import { calculateRoute, inputHash, planSummary } from './routePlan.js';
 import { clock, differences, fingerprint, planOf, readWorld, reviewVersion, toPeriod, toSeconds } from './routeReview.js';
 import { currentOrLater, DIRECTIONS, endOf, peakLoad, periodOn, periodRange, periodsFrom, saveBusLoads } from './seatRules.js';
+import { whyNotRunning } from './calendar.js';
 import { readSettings } from './settingsService.js';
 
 const target = (route) => ({ type: 'route', id: route._id, name: `${route.name} (${route.code})` });
@@ -21,7 +22,7 @@ const seatsOn = (world, route, date) => peakLoad(world.seatsOf.get(String(route.
 const leading = (route, today) => periodOn(route, today) ?? periodsFrom(route, today)[0] ?? null;
 const later = (a, b) => (a > b ? a : b);
 
-export function createRouteService({ city, osrmClient }) {
+export function createRouteService({ city, osrmClient, onChange = () => {} }) {
   const now = () => r.today(city.timeZone);
 
   // Reading
@@ -71,7 +72,7 @@ export function createRouteService({ city, osrmClient }) {
       .sort({ number: 1 })
       .lean();
     const versionOf = new Map(versions.map((version) => [String(version.routeId), version])); // The newest wins.
-    const world = await readWorld(models, routes, [...versionOf.values()], { today, settings });
+    const world = await readWorld(models, routes, [...versionOf.values()], { today, settings, osrmClient });
     return { today, versionOf, world };
   }
 
@@ -128,7 +129,7 @@ export function createRouteService({ city, osrmClient }) {
     const route = (await r.load(models.Route, id, 'route')).toObject();
     const versions = await models.RouteVersion.find({ routeId: route._id }).sort({ number: -1 }).lean();
     const today = now();
-    const world = await readWorld(models, [route], versions, { today, settings: await readSettings(models) });
+    const world = await readWorld(models, [route], versions, { today, settings: await readSettings(models), osrmClient });
     const inForce = leading(route, today);
     const current = versions.find((version) => same(version._id, inForce?.versionId));
     const draft = versions.find((version) => version.status === 'draft');
@@ -152,7 +153,7 @@ export function createRouteService({ city, osrmClient }) {
     const route = (await r.load(models.Route, id, 'route')).toObject();
     const version = await models.RouteVersion.findOne({ routeId: route._id, number }).lean();
     if (!version) throw notFound('This version was not found.');
-    const world = await readWorld(models, [route], [version], { today: now(), settings: await readSettings(models) });
+    const world = await readWorld(models, [route], [version], { today: now(), settings: await readSettings(models), osrmClient });
     return toVersion(version, route, world);
   }
 
@@ -467,7 +468,7 @@ export function createRouteService({ city, osrmClient }) {
   async function readReview(models, route, draft, session = null) {
     const today = now();
     const settings = await readSettings(models);
-    const world = await readWorld(models, [route], [draft], { today, settings, session, thorough: true });
+    const world = await readWorld(models, [route], [draft], { today, settings, session, thorough: true, osrmClient });
     const from = r.day(draft.effectiveFrom);
     const problems = reviewVersion(route, draft, world, later(from, today));
     if (from < today) problems.unshift({ code: 'DATES', message: 'The first day is in the past.' });
@@ -525,6 +526,7 @@ export function createRouteService({ city, osrmClient }) {
       const changes = { number: draft.number, previous, from: review.from, bus: bus.code };
       return { audit: { action: 'route.published', target: target(route), changes, reason: draft.reason || undefined } };
     });
+    onChange();
     return get(actor, id);
   }
 
@@ -555,18 +557,11 @@ export function createRouteService({ city, osrmClient }) {
       const action = status === 'inactive' ? 'route.deactivated' : 'route.archived';
       return { audit: { action, target: target(route), changes: { status: { from, to: status } }, reason } };
     });
+    onChange();
     return get(actor, id);
   }
 
   // Timetables
-
-  function whyNot(period, school, date) {
-    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-    const holiday = school.holidays.find((entry) => r.day(entry.date) === date);
-    if (holiday) return `School holiday: ${holiday.name}`;
-    if (!school.operatingDays.includes(weekday)) return 'The school is closed on this day of the week';
-    return period.days.includes(weekday) ? null : 'This route does not run on this day of the week';
-  }
 
   /** What runs on one day, and why something does not. */
   async function schedule(actor, { date = now(), schoolId }) {
@@ -581,13 +576,13 @@ export function createRouteService({ city, osrmClient }) {
       .select('-calculation.geometry')
       .lean();
     const settings = await readSettings(models);
-    const world = await readWorld(models, inForce, versions, { today: date, settings });
+    const world = await readWorld(models, inForce, versions, { today: date, settings, osrmClient });
     const versionOf = new Map(versions.map((version) => [String(version.routeId), version]));
     const items = inForce.map((route) => {
       const period = periodOn(route, date);
       const version = versionOf.get(String(route._id));
       const { bus, driver, stops } = toVersion(version, route, world);
-      const reason = whyNot(period, schoolOf.get(String(route.schoolId)), date);
+      const reason = whyNotRunning(period, schoolOf.get(String(route.schoolId)), date);
       return {
         ...{ routeId: String(route._id), code: route.code, name: route.name, direction: route.direction },
         ...{ number: period.number, bus, driver, start: period.start, end: period.end, operatingDays: period.days },

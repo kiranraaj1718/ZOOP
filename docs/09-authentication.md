@@ -54,7 +54,7 @@ A Super Admin can add roles on the Roles page. No code is needed.
 | Allocate seats and prepare routes (`allocations.manage`) | 4 | Yes | Yes | If granted | – | – |
 | Approve routes and changes of the waiting order (`routes.approve`) | 4 | Yes | Yes | – | – | – |
 | Create and cancel trips (`trips.manage`) | 5 | Yes | Yes | If granted | – | – |
-| Track all buses (`tracking.view_all`) | 6 | Yes | Yes | If granted | – | – |
+| Track all buses (`tracking.view_all`) | 5 | Yes | Yes | If granted | – | – |
 | Run the simulator (`simulator.manage`) | 7 | Yes | Yes | – | – | – |
 | Export lists and view reports (`reports.read`) | 3 | Yes | Yes | If granted | – | – |
 | Decide deletion requests (`privacy.decide`) | 13 | Yes | Yes | – | – | – |

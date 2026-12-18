@@ -217,6 +217,7 @@ test('proposals for many students are shown first and then approved', async ({ p
 
 test('the schedule of a day explains what does not run', async ({ page }) => {
   await login(page, PEOPLE.admin, { path: '/schedules' });
+  await page.getByLabel('School', { exact: true }).selectOption({ label: city.demoSchool.name });
   let sunday = 0;
   while (new Date(inDays(sunday)).getUTCDay() !== 0) sunday += 1;
   await page.getByLabel('Day', { exact: true }).fill(inDays(sunday));

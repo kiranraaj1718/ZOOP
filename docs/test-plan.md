@@ -22,21 +22,21 @@ Names are fixed now so that none is lost. "Started" means that the underlying me
 | R01 | Concurrent seat allocation | `R01 concurrent allocation never exceeds capacity` | 4 | Done: 200 requests for 40 seats through two servers, and changes of capacity and version at the same time, in `concurrency.test.js` |
 | R02 | Insufficient seats | `R02 no seats gives a reason and a waiting-list place` | 4 | Done in `seats.test.js` and `waiting.test.js` |
 | R03 | Impossible route constraints | `R03 impossible problems are proven and explained` | 8 | Started: exact check tested in `test_libraries.py` |
-| R04 | Unavailable buses | `R04 unavailable bus cannot be assigned` | 3 | Started: buses that cannot be used are marked with the reason, and an unavailable driver cannot be assigned, in `fleet.test.js`. Trips follow in Phase 5 |
-| R05 | Conflicting driver assignments | `R05 driver cannot have two trips at once` | 4 | Done for planned routes in `routes.test.js`. Trips follow in Phase 5 |
-| R06 | Duplicate GPS updates | `R06 duplicate point is stored once` | 5 | Planned |
-| R07 | Impossible GPS jumps | `R07 impossible jump is rejected` | 5 | Planned |
-| R08 | Late GPS updates | `R08 late point enters history only` | 5 | Planned |
-| R09 | GPS after trip completion | `R09 point recorded after completion is refused` | 5 | Planned |
+| R04 | Unavailable buses | `R04 unavailable bus cannot be assigned` | 3 | Done: also a trip cannot be made ready or started with such a bus, in `trips.test.js` |
+| R05 | Conflicting driver assignments | `R05 driver cannot have two trips at once` | 4 | Done: planned routes, with the drive between trips, in `routes.test.js`; running trips, also started at the same moment, in `trips.test.js` |
+| R06 | Duplicate GPS updates | `R06 duplicate point is stored once` | 5 | Done in `tracking.test.js` |
+| R07 | Impossible GPS jumps | `R07 impossible jump is rejected` | 5 | Done, with recovery after three agreeing points, in `tracking.test.js` |
+| R08 | Late GPS updates | `R08 late point enters history only` | 5 | Done, also for two requests at once, in `tracking.test.js` |
+| R09 | GPS after trip completion | `R09 point recorded after completion is refused` | 5 | Done in `tracking.test.js` |
 | R10 | Unauthorised parent tracking | `R10 parent cannot open another child's trip` | 6 | Started: access to another child is refused in `access.test.js` |
-| R11 | Unauthorised Socket.IO subscriptions | `R11 subscription without permission is refused` | 6 | Started: connections without login are refused, and closed when a session ends, in `users.test.js` |
+| R11 | Unauthorised Socket.IO subscriptions | `R11 subscription without permission is refused` | 6 | Started: connections without login are refused, and closed when a session ends, in `users.test.js`; subscriptions of drivers, parents and staff without the right are refused, in `tracking.test.js` |
 | R12 | Duplicate delay events | `R12 continuing delay creates one event` | 10 | Planned |
 | R13 | Notification retry failures | `R13 failed delivery is retried, then reported` | 10 | Planned |
 | R14 | AI service unavailable | `R14 trip continues with baseline ETA` | 9 | Started: health check reports it as degraded |
 | R15 | Redis unavailable | `R15 tracking continues from MongoDB` | 6 | Started: cache tests in `cache.test.js` |
-| R16 | Network loss and reconnection | `R16 queued points arrive once and in order` | 5 | Planned |
+| R16 | Network loss and reconnection | `R16 queued points arrive once and in order` | 5 | Done: `tracking.test.js` (frontend), `tracking.test.js` (backend) and in a browser in `tracking.spec.js` |
 | R17 | Scoped data deletion | `R17 deleting one sibling keeps the other` | 13 | Planned |
-| R18 | Multiple simultaneous trips | `R18 twenty trips stay separate` | 14 | Planned |
+| R18 | Multiple simultaneous trips | `R18 twenty trips stay separate` | 14 | Started: five buses at once in `tracking.test.js`, twenty in the GPS load test |
 
 ## Phase 2 scenarios
 
@@ -80,9 +80,27 @@ Names are fixed now so that none is lost. "Started" means that the underlying me
 | Parents, drivers and staff | `seats.test.js`, `waiting.test.js`, and every address against every role in `access.test.js` |
 | The same work in a browser at three screen sizes | `frontend/tests/e2e/planning.spec.js` |
 
+## Phase 5 scenarios
+
+| Scenario from the approval | Where |
+|---|---|
+| Assigned driver starts, another driver is refused, duplicate running trip, start pressed several times at once | `trips.test.js` |
+| Unusable bus, route taken out of service, route changed before and after the start, holiday | `trips.test.js` |
+| Interruption, breakdown report, other bus, corrections, figures of the day | `trips.test.js` |
+| A point every 10 seconds, duplicates, late points, two requests at once, jumps and recovery, invalid and future points, points after completion | `tracking.test.js` |
+| Stops reached by GPS, estimates equal to the timetable and to the shared baseline, road routing down, interrupted trip | `tracking.test.js` |
+| Five buses at once, GPS state of the phone, live and old positions | `tracking.test.js` |
+| Live updates to the office and the driver only, reconnection, access log, positions not in the log | `tracking.test.js` |
+| Shared ETA baseline in Node.js and Python on the same hand-worked cases | `etaBaseline.test.js`, `test_eta_baseline.py` |
+| Offline queue, limit, order, GPS refused, fresh position when standing still | `frontend/tests/unit/tracking.test.js` |
+| A full trip on a phone with a lost connection, refused location, live map, trip page, figures, pages refused to parents | `frontend/tests/e2e/tracking.spec.js` |
+| Demonstration trips added once | `seed.test.js` |
+| Drive between two trips counted when publishing | `routes.test.js` |
+| 20 buses every 10 seconds, MongoDB stopped during sending | GPS load test and the recorded checks in the [Phase 5 report](phase-5-report.md) |
+
 ## Planned load tests
 
-`npm run test:load` measures the health checks only. Phase 14 adds:
+`npm run test:load` measures the health checks only. `npm run test:gps-load` runs 20 buses since Phase 5. Phase 14 adds:
 
 - many people logging in at the same moment, with the real password setting (bcrypt cost 12)
 - reading lists and the dashboard while an import runs

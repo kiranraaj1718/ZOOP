@@ -16,7 +16,7 @@
 | Maintenance | Planned work, work in progress, history | Transport Admin, granted staff | The same |
 | Settings | Warning times and limits | Office | Super Admin |
 
-Each dashboard section appears only for people who may open the list behind it. Trips, live positions and notifications are named as "not available yet", without figures.
+Each dashboard section appears only for people who may open the list behind it. Attendance, parent tracking, optimisation and notifications are named as "not available yet", without figures. Trips and live tracking have their own pages: [12 Trips and tracking](12-trips-and-tracking.md).
 
 ## 2. Rules
 
@@ -35,7 +35,7 @@ Each dashboard section appears only for people who may open the list behind it. 
 - Deactivating a driver's account ends the login and frees the bus in one step.
 - The capacity cannot be set below the number of allocated seats. MongoDB checks this as well.
 - A bus that has a route cannot be set to inactive. Its routes need another bus first.
-- [`eligibility.js`](../backend/src/services/eligibility.js) says why a bus or driver cannot be used on a day. Seat allocation and routes use it, and trips must use it too.
+- [`eligibility.js`](../backend/src/services/eligibility.js) says why a bus or driver cannot be used on a day. Seat allocation, routes and trips use it: a trip cannot be made ready or started with a bus or driver it names.
 
 ### Students and guardians
 

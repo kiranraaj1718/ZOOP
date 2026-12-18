@@ -87,3 +87,65 @@
 .route-end {
   outline: 3px solid var(--color-ink);
 }
+
+/*
+ * Buses. A live position is a filled bus with an arrow for the heading. An old position is hollow and dashed
+ * with a clock mark, so the difference does not depend on colour alone.
+ */
+.bus-marker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 3px solid #fff;
+  border-radius: 10px;
+  background: var(--color-brand-700);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 55%);
+}
+
+.bus-marker-selected {
+  outline: 3px solid var(--color-ink);
+}
+
+.bus-marker-stale {
+  border: 3px dashed var(--color-muted);
+  background: #fff;
+  color: var(--color-ink);
+}
+
+.bus-marker-stale::after {
+  content: '!';
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--color-bad-700);
+  color: #fff;
+  font-size: 12px;
+}
+
+.bus-heading {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  width: 0;
+  height: 0;
+  margin-left: -6px;
+  border-right: 6px solid transparent;
+  border-bottom: 10px solid var(--color-brand-700);
+  border-left: 6px solid transparent;
+  transform-origin: 6px 29px;
+}
+
+/* Points of a running trip that are behind the bus. */
+.route-stop-done {
+  background: #8a9aa6;
+}

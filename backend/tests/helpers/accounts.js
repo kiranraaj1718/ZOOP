@@ -27,7 +27,8 @@ export async function startTestSystem({ osrmClient, importHooks, ...settings } =
   const accounts = createServices({ config, city, database, osrmClient, logger, importHooks });
   const app = createApp({ config, logger, city, ...accounts });
   const server = createServer(app);
-  const io = createSocketServer(server, { config, auth: accounts.auth });
+  const environments = Object.values(database.environments);
+  const io = createSocketServer(server, { config, auth: accounts.auth, tracking: accounts.tracking, environments, logger });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { live, simulation } = database.environments;
   const passwordHash = await accounts.auth.passwords.hash(PASSWORD);
@@ -107,6 +108,7 @@ export async function startTestSystem({ osrmClient, importHooks, ...settings } =
   }
 
   const stop = async () => {
+    await io.stopWatching();
     await io.close();
     for (const connection of [database.live, database.simulation])
       if (connection.readyState === 1) await connection.dropDatabase();

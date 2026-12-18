@@ -1,7 +1,11 @@
 <script>
-  import { formatClock, formatDate, todayIso } from '../utils/format.js';
-  import { AVAILABILITY, DIRECTION, shortDays } from '../utils/labels.js';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import { api } from '../services/api.js';
+  import { createResource } from '../stores/resource.svelte.js';
+  import { formatClock, formatDate, formatHour, todayIso } from '../utils/format.js';
+  import { AVAILABILITY, DIRECTION, shortDays, TRIP_STATUS } from '../utils/labels.js';
   import Card from './Card.svelte';
+  import Loadable from './Loadable.svelte';
   import Message from './Message.svelte';
   import StatusBadge from './StatusBadge.svelte';
 
@@ -9,11 +13,59 @@
   const { profile } = $derived(user);
   const datesOf = ({ from, to }) =>
     [from > todayIso() && `from ${formatDate(from)}`, to && `until ${formatDate(to)}`].filter(Boolean);
+  const trips = createResource(api.driverTrips);
+  $effect(() => {
+    if (profile) trips.reload();
+  });
   const daysLeft = $derived(profile && Math.round((Date.parse(profile.licenceExpiry) - Date.parse(todayIso())) / 86_400_000));
 </script>
 
 <div class="space-y-6">
   {#if profile}
+    <Card title="Today's trips">
+      <Loadable resource={trips} rows={2}>
+        {#snippet children(data)}
+          <ul class="space-y-3">
+            {#each data.today as trip (trip.id)}
+              <li>
+                <a
+                  href="#/drive/{trip.id}"
+                  class="flex min-h-16 items-center justify-between gap-3 rounded-xl border border-line p-4 hover:border-brand-600"
+                >
+                  <span>
+                    <span class="block text-lg font-semibold">{trip.route.name}</span>
+                    <span class="block text-sm text-muted">
+                      {DIRECTION[trip.direction].long} · {formatHour(trip.plannedStart)} to {formatHour(trip.plannedEnd)} ·
+                      {trip.bus.name}{trip.date !== data.date ? ` · from ${formatDate(trip.date)}` : ''}
+                    </span>
+                  </span>
+                  <span class="flex items-center gap-2">
+                    <StatusBadge {...TRIP_STATUS[trip.status]} />
+                    <ChevronRight size={22} aria-hidden="true" />
+                  </span>
+                </a>
+              </li>
+            {:else}
+              <li class="text-muted">You have no trip today.</li>
+            {/each}
+          </ul>
+          {#if data.recent.length > 0}
+            <details class="mt-4 text-sm">
+              <summary class="cursor-pointer font-medium text-brand-700">Previous trips</summary>
+              <ul class="mt-2 divide-y divide-line">
+                {#each data.recent as trip (trip.id)}
+                  <li class="flex flex-wrap justify-between gap-2 py-2">
+                    <a class="font-medium text-brand-700 underline" href="#/drive/{trip.id}">{trip.route.name}</a>
+                    <span>{formatDate(trip.date)}, {DIRECTION[trip.direction].label}</span>
+                    <StatusBadge {...TRIP_STATUS[trip.status]} />
+                  </li>
+                {/each}
+              </ul>
+            </details>
+          {/if}
+        {/snippet}
+      </Loadable>
+    </Card>
     <Card title="Your routes">
       <ul class="divide-y divide-line text-sm">
         {#each profile.trips as trip, index (index)}
@@ -29,7 +81,7 @@
           </li>
         {:else}<li class="text-muted">You are not planned for a route.</li>{/each}
       </ul>
-      <p class="mt-3 text-sm text-muted">These are planned times. Starting a trip is not available yet.</p>
+      <p class="mt-3 text-sm text-muted">These are planned times. Trips of today appear above.</p>
     </Card>
     <div class="grid items-start gap-6 lg:grid-cols-2">
       <Card title="Your bus">

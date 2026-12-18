@@ -20,6 +20,8 @@ Waiting-list entries have their own collection since Phase 4, as the approval as
 
 `gpsHistory` is a normal collection, not a MongoDB time-series collection. Time-series collections do not support the unique index used to prevent duplicates.
 
+Since Phase 5 one driver or bus may have several trips a day (Phase 4 allows second trips), so the planned rule "one trip per driver per day and direction" became "one **running** trip per driver and per bus", plus one trip per route and day. Incidents are in `tripIncidents`, as the Phase 5 approval names them. Details: [12 Trips and tracking](12-trips-and-tracking.md).
+
 ## 2. Relationships
 
 ```mermaid
@@ -88,13 +90,13 @@ Every record has `createdAt` and `updatedAt`. Records that people edit also have
 
 | Collection | Main fields | Important indexes |
 |---|---|---|
-| `trips` | serviceDate, direction, routeId, routeVersionId, busId, driverId, status, statusHistory[], stops[{plannedArrival, arrivedAt, departedAt, geofenceState}], students[], geometry | Unique driver + date + direction and unique bus + date + direction, both ignoring cancelled trips; status + serviceDate |
-| `gpsHistory` | tripId, busId, location, speed, heading, accuracy, deviceTime, receivedAt, quality, expireAt | Unique tripId + deviceTime; automatic expiry |
-| `latestBusPositions` | _id = tripId, busId, location, speed, heading, deviceTime, lastContactAt, trackingStatus | busId |
+| `trips` | serviceDate, schoolId, city, timeZone, direction, routeId, routeCode, routeName, versionId, versionNumber, busId, driverId, reassigned, status, active, bufferPercent, plannedStart, plannedEnd, actualStart, actualEnd, points[{kind, stopId, name, location, dwellSeconds, geofenceRadius, segmentMeters, segmentSeconds, plannedArrival, students, state, arrivedAt, departedAt, source, note}], studentIds[], reportedDelay, reason, warnings[], history[], corrections[] | Unique routeId + serviceDate; unique busId while active; unique driverId while active; serviceDate + status; driverId, busId and schoolId with serviceDate |
+| `gpsHistory` | tripId, eventId, busId, location, accuracy, speed, heading, recordedAt, receivedAt, quality (live, late, inaccurate, after_end), expireAt | Unique tripId + eventId; tripId + recordedAt; location (2dsphere); automatic expiry |
+| `latestBusPositions` | _id = tripId, busId, driverId, schoolId, location, accuracy, speed, heading, recordedAt, receivedAt, progress{meters, offRoute}, eta{method, baselineVersion, basedOn, quality, next, points[]}, lastContactAt, gpsState, inside, suspects[], counts | busId; schoolId |
 | `transportAttendance` | tripId, studentId, direction, status (expected, boarded, dropped_off, absent), boardedAt, droppedAt, stopId, confirmedBy, corrections[] | Unique tripId + studentId; studentId + date |
-| `etaPredictions` | tripId, predictedAt, method, modelVersion, stops[{stopId, predicted, baseline, actual}], expireAt | tripId + predictedAt; automatic expiry |
+| `etaPredictions` | tripId, madeAt, basedOn, method, baselineVersion, quality, progressMeters, points[{index, planned, estimated}], expireAt | tripId + basedOn; automatic expiry |
 | `delayEvents` | eventId, tripId, stopId, type, episode, delaySeconds, affectedStudentIds[], inferredCause, confirmedCause, resolvedAt | Unique eventId; tripId + type |
-| `incidents` | tripId, type, severity, description, reportedBy, status, resolution | tripId; status |
+| `tripIncidents` | tripId, schoolId, busId, driverId, type, description, delayMinutes, reportedAt, reportedBy, status, resolution, resolvedAt, resolvedBy | tripId + reportedAt; status + reportedAt |
 
 ### Communication, privacy and system
 
@@ -105,7 +107,7 @@ Every record has `createdAt` and `updatedAt`. Records that people edit also have
 | `concerns` | parentId, studentId, tripId, category, message, status, replies[] | status + createdAt; parentId |
 | `deletionRequests` | requesterId, studentId, scope[], status, verifiedBy, decision, purgeReport | status + createdAt |
 | `auditLogs` | at, action, outcome, actorId, actorName, targetType, targetId, targetName, changes, reason, network, requestId, expireAt | at; actorId + at; targetId + at; action + at; automatic deletion |
-| `locationAccessLogs` | userId, tripId, studentId, startedAt, endedAt, channel, expireAt | userId + startedAt; automatic expiry |
+| `locationAccessLogs` | userId, userName, role, channel (live, trip, history), tripId, startedAt, endedAt, expireAt | userId + startedAt; tripId + startedAt; automatic expiry |
 | `simulationRuns` | seed, scenario, speed, status, busCount, startedBy, counters, datasetPath | status |
 | `modelVersions` | version, artifactPath, sha256, datasetHash, trainedOn, metrics, featureImportance, status | Unique version; status |
 | `systemSettings` | key, value, updatedBy | Unique key |
@@ -125,18 +127,18 @@ Those marked "tested" were run against MongoDB 9.0.8 on this computer.
 | A seat cannot end before it starts | Collection validator on `seatAllocations` | Yes |
 | One draft for each route | Partial unique index on `routeVersions` | Yes |
 | One open request for each student and direction | Partial unique index on `waitingList` | Yes |
-| One trip per driver per day and direction, ignoring cancelled trips | Partial unique index on `trips` | Yes |
-| Same rule for buses | Partial unique index on `trips` | Same mechanism |
-| Late GPS cannot replace a newer position | Update only where the stored time is older | Yes |
-| One GPS record per trip and device time | Unique index | In Phase 5 |
-| One notification per event and recipient | Unique index | In Phase 5 |
+| One trip per route and day | Unique index on `trips` | Yes |
+| One running trip per bus, and one per driver | Partial unique indexes on `trips` where `active` is true | Yes, also for simultaneous starts |
+| Late GPS cannot replace a newer position | Update only where the stored time is older | Yes, also for simultaneous requests |
+| One GPS record per trip and point ID | Unique index | Yes |
+| One notification per event and recipient | Unique index | In Phase 10 |
 
 ## 5. Retention and expected size
 
 | Data | Default | After that |
 |---|---|---|
-| GPS history, ETA predictions | 90 days | Deleted automatically; trip totals are kept |
-| Notifications, location access logs | 180 days | Deleted automatically |
+| GPS history, ETA predictions, location access logs | 90 days (setting `gpsRetentionDays`) | Deleted automatically; trips and their times are kept |
+| Notifications | 180 days | Deleted automatically |
 | Audit logs | 1 year | Deleted automatically |
 | Trips and attendance | Until an administrator removes them | – |
 

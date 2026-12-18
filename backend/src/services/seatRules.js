@@ -37,15 +37,14 @@ export const currentOrLater = (from) => ({
 export const periodsFrom = (route, from) => route.periods.filter((period) => endOf(period.to) >= from);
 export const periodOn = (route, date) => route.periods.find((period) => day(period.from) <= date && endOf(period.to) >= date);
 
-/** Two trips need the same bus or driver at the same time, including the time to get from one to the other. */
-export function tripsCollide(a, b, turnaroundSeconds) {
+/**
+ * Two trips need the same bus or driver at the same time. "afterA" is the time needed between the end of a
+ * and the start of b: the drive from where a ends to where b starts, and the turnaround. "afterB" the same
+ * the other way round.
+ */
+export function tripsCollide(a, b, afterA, afterB = afterA) {
   const sameDays = a.days.some((weekday) => b.days.includes(weekday));
-  return (
-    sameDays &&
-    meets(periodRange(a), periodRange(b)) &&
-    a.start < b.end + turnaroundSeconds &&
-    b.start < a.end + turnaroundSeconds
-  );
+  return sameDays && meets(periodRange(a), periodRange(b)) && a.start < b.end + afterB && b.start < a.end + afterA;
 }
 
 /**

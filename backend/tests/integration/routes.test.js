@@ -211,8 +211,38 @@ describe('one bus and one driver at a time', () => {
     const fields = { schoolId: school, name: 'Between', stops, busId, driverId };
     const tight = await plan.draft(admin, { ...fields, schoolTime: 7 * 3600 + 36 * 60 });
     expect(reasons(await plan.publish(admin, tight.id))).toEqual(['BUS_BUSY', 'DRIVER_BUSY']);
-    const fits = (await plan.save(admin, tight, { schoolTime: 7 * 3600 + 45 * 60 })).body;
+    // 10 minutes are left, but the bus also has to drive from the school back to the first location.
+    const noDrive = (await plan.save(admin, tight, { schoolTime: 7 * 3600 + 45 * 60 })).body;
+    const refused2 = await plan.publish(admin, noDrive.id);
+    expect(reasons(refused2)).toEqual(['BUS_BUSY', 'DRIVER_BUSY']);
+    expect(refused2.body.error.details[0].message).toMatch(/about 2 minutes to drive from where one ends/);
+    const fits = (await plan.save(admin, noDrive, { schoolTime: 7 * 3600 + 47 * 60 })).body;
     expect((await plan.publish(admin, fits.id)).status).toBe(200);
+  });
+
+  it('counts the way back to the school between two evening trips, and refuses when the way is unknown', async () => {
+    const stops = await plan.stops(school, 3);
+    const shared = { schoolId: school, direction: 'evening', busId: await system.addBus(school), driverId: await plan.driver() };
+    const first = await plan.route(admin, { ...shared, name: 'First', stops });
+    const { end } = first.current.calculation ?? first.current;
+    // Ten minutes after the end would be enough without the way back from the last location.
+    const schoolTime = Math.ceil(end / 60) * 60 + 600;
+    const second = await plan.draft(admin, { ...shared, name: 'Second', stops, schoolTime });
+    expect(reasons(await plan.publish(admin, second.id))).toEqual(['BUS_BUSY', 'DRIVER_BUSY']);
+    const later = (await plan.save(admin, second, { schoolTime: schoolTime + 300 })).body;
+    expect((await plan.publish(admin, later.id)).status).toBe(200);
+    const [elsewhere] = [await system.addStop(school, 2222)];
+    const third = await plan.draft(admin, { ...shared, direction: 'morning', name: 'Third', stops: [elsewhere] });
+    const fourth = await plan.draft(admin, {
+      ...shared,
+      direction: 'morning',
+      name: 'Fourth',
+      stops: [elsewhere],
+      schoolTime: 7 * 3600,
+    });
+    expect((await plan.publish(admin, third.id)).status).toBe(200);
+    roads.down = true;
+    expect(reasons(await plan.publish(admin, fourth.id))).toContain('ROAD');
   });
 
   it('the same hour on other days of the week, or after the other route has ended, is no conflict', async () => {

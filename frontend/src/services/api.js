@@ -19,6 +19,8 @@ let renewing = null;
 let onSessionEnded = () => {};
 
 export const setAccessToken = (token) => (accessToken = token);
+/** For the live connection, which sends the same token when it connects. */
+export const getAccessToken = () => accessToken;
 export const whenSessionEnds = (callback) => (onSessionEnded = callback);
 
 const unreachable = (response) =>
@@ -279,6 +281,22 @@ export const api = {
   importTemplate: () => download('/student-imports/template'),
   importExample: () => download('/student-imports/example'),
   importProblems: (id) => download(`/student-imports/${id}/problems`),
+
+  trips: (values) => request(`/trips${query(values)}`),
+  tripSummary: (values) => request(`/trips/summary${query(values)}`),
+  driverTrips: () => request('/driver/trips'),
+  trip: (id) => request(`/trips/${id}`),
+  tripShape: (id) => request(`/trips/${id}/shape`),
+  tripPositions: (id) => request(`/trips/${id}/positions`),
+  tripAction: (id, action, body) => post(`/trips/${id}/${action}`, body),
+  pointAction: (id, index, action, body) => post(`/trips/${id}/points/${index}/${action}`, body),
+  sendPositions: (id, points) => post(`/trips/${id}/positions`, { points }),
+  sendContact: (id, gpsState) => post(`/trips/${id}/contact`, { gpsState }),
+  reassignTrip: (id, body) => put(`/trips/${id}/assignment`, body),
+  correctTrip: (id, body) => post(`/trips/${id}/corrections`, body),
+  liveTrips: (values) => request(`/tracking/live${query(values)}`),
+  incidents: (values) => request(`/incidents${query(values)}`),
+  resolveIncident: (id, body) => post(`/incidents/${id}/resolve`, body),
 
   settings: () => request('/settings'),
   updateSettings: (body) => patch('/settings', body),

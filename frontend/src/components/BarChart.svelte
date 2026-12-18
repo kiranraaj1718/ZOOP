@@ -4,10 +4,10 @@
   Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
   /**
-   * Bars with a tooltip, and a table with the same numbers. Several series are stacked, because here they
-   * are always parts of one whole. series: [{ label, data }].
+   * Bars with a tooltip, and a table with the same numbers. Several series are stacked when they are parts
+   * of one whole, and side by side with stacked={false} when they are compared. series: [{ label, data }].
    */
-  let { title, rowTitle, labels, series, horizontal = false } = $props();
+  let { title, rowTitle, labels, series, horizontal = false, stacked = true } = $props();
 
   // Checked for colour blindness and for contrast on white.
   const COLORS = ['#16699b', '#d97a1f'];
@@ -17,13 +17,13 @@
     const style = getComputedStyle(document.documentElement);
     const [ink, line] = ['--color-muted', '--color-line'].map((name) => style.getPropertyValue(name));
     const values = {
-      stacked: true,
+      stacked,
       beginAtZero: true,
       grid: { color: line },
       ticks: { precision: 0, color: ink },
       border: { display: false },
     };
-    const names = { stacked: true, grid: { display: false }, ticks: { color: ink, autoSkip: false } };
+    const names = { stacked, grid: { display: false }, ticks: { color: ink, autoSkip: false } };
     const chart = new Chart(canvas, {
       type: 'bar',
       data: {
@@ -31,7 +31,11 @@
         datasets: series.map(({ label, data }, index) => ({
           ...{ label, data: [...data], backgroundColor: COLORS[index], maxBarThickness: 26 },
           // A thin white edge separates the parts of a stack.
-          ...{ borderColor: '#fff', borderWidth: series.length > 1 ? 1 : 0, borderRadius: index === series.length - 1 ? 4 : 0 },
+          ...{
+            borderColor: '#fff',
+            borderWidth: stacked && series.length > 1 ? 1 : 0,
+            borderRadius: !stacked || index === series.length - 1 ? 4 : 0,
+          },
         })),
       },
       options: {

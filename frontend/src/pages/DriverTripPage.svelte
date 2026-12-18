@@ -1,0 +1,310 @@
+<script>
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import CirclePause from '@lucide/svelte/icons/circle-pause';
+  import CirclePlay from '@lucide/svelte/icons/circle-play';
+  import Flag from '@lucide/svelte/icons/flag';
+  import MapIcon from '@lucide/svelte/icons/map';
+  import MapPin from '@lucide/svelte/icons/map-pin';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import Button from '../components/Button.svelte';
+  import Card from '../components/Card.svelte';
+  import CheckboxField from '../components/CheckboxField.svelte';
+  import Dialog from '../components/Dialog.svelte';
+  import Field from '../components/Field.svelte';
+  import Loadable from '../components/Loadable.svelte';
+  import Notice from '../components/Notice.svelte';
+  import PageHeading from '../components/PageHeading.svelte';
+  import StatusBadge from '../components/StatusBadge.svelte';
+  import TripMap from '../components/TripMap.svelte';
+  import TripPoints from '../components/TripPoints.svelte';
+  import { api } from '../services/api.js';
+  import { createAction } from '../stores/action.svelte.js';
+  import { createResource } from '../stores/resource.svelte.js';
+  import { createTracker, gpsQueue } from '../stores/tracker.svelte.js';
+  import { formatAgo, formatDate, formatDelay, formatHour } from '../utils/format.js';
+  import { DIRECTION, ETA_QUALITY, INCIDENT_TYPES, TRACKING_STATE, TRIP_STATUS } from '../utils/labels.js';
+
+  /**
+   * The driver's screen during a trip: large buttons, little to read, and the position shared only while the
+   * trip runs. Reports are hidden while the bus is moving, so that nobody types at the wheel.
+   */
+  let { params } = $props();
+  const { id } = $derived(params);
+  const trip = createResource(() => api.trip(id));
+  const shape = createResource(() => api.tripShape(id));
+  $effect(() => {
+    void id;
+    trip.reload();
+  });
+
+  let tracker = $state.raw(null);
+  const running = $derived(['in_progress', 'interrupted'].includes(trip.data?.status));
+  // Sharing starts with the trip and ends with it. Nothing is collected before or after.
+  $effect(() => {
+    if (!running || tracker) return;
+    const created = createTracker({ tripId: id, onAnswer: () => trip.reload() });
+    created.start();
+    tracker = created;
+  });
+  $effect(() => {
+    if (running || !tracker) return;
+    tracker.stop();
+    tracker = null;
+  });
+  $effect(() => () => tracker?.stop());
+  // While running, the screen reads the trip again from time to time, for estimates and stops found by GPS.
+  $effect(() => {
+    if (!running) return;
+    const timer = setInterval(() => trip.reload(), 15_000);
+    return () => clearInterval(timer);
+  });
+
+  let permission = $state(null);
+  /** Asks for the position once before the start, so a refusal is noticed while the bus is still standing. */
+  function checkGps() {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) return resolve('unavailable');
+      navigator.geolocation.getCurrentPosition(
+        () => resolve('ok'),
+        (error) => resolve(error.code === 1 ? 'denied' : 'unavailable'),
+        { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 },
+      );
+    });
+  }
+
+  let message = $state(null);
+  const act = createAction(async (action, body) => {
+    message = null;
+    if (action === 'ready') {
+      permission = await checkGps();
+      if (permission === 'denied')
+        throw new Error('Location is blocked for this site. Allow it in the browser settings, then try again.');
+    }
+    if (action === 'complete' && tracker) {
+      const left = await tracker.finish();
+      if (left > 0 && !body?.anyway)
+        throw new Error(`${left} positions could not be sent yet. Wait for the connection, or complete anyway.`);
+    }
+    await api.tripAction(id, action, action === 'complete' ? {} : body);
+    if (action === 'complete') {
+      await tracker?.stop();
+      await gpsQueue.clear(id);
+    }
+    await trip.reload();
+  });
+  const pointAct = createAction(async (index, action, body) => {
+    await api.pointAction(id, index, action, body);
+    await trip.reload();
+  });
+
+  let dialog = $state(null);
+  let form = $state({});
+  function open(name, fields = {}) {
+    form = { reason: '', minutes: 10, type: 'breakdown', description: '', interrupt: false, anyway: false, ...fields };
+    act.clear();
+    dialog = name;
+  }
+  async function confirm() {
+    const work = {
+      interrupt: () => act.run('interrupt', { reason: form.reason }),
+      complete: () => act.run('complete', { anyway: form.anyway }),
+      delay: () => act.run('delay', { minutes: Number(form.minutes), reason: form.reason }),
+      incident: () => act.run('incidents', { type: form.type, description: form.description, interrupt: form.interrupt }),
+      skip: () => pointAct.run(form.index, 'skip', { reason: form.reason }),
+    }[dialog];
+    const done = await work();
+    if (done) message = { delay: 'The delay was reported.', incident: 'The report was sent to the office.' }[dialog] ?? null;
+    return done;
+  }
+
+  const moving = $derived((tracker?.lastFix?.speed ?? 0) > 4);
+  const GPS_TEXT = {
+    starting: 'Looking for your position…',
+    ok: 'Your position is being shared.',
+    denied: 'Location is blocked. Allow it for this site in the browser settings, or the office cannot see the bus.',
+    unavailable: 'This phone cannot find its position at the moment.',
+    inaccurate: 'The position is not precise. Stay in the open if you can.',
+    waiting: 'Waiting for the GPS…',
+  };
+</script>
+
+<Loadable resource={trip} rows={4}>
+  {#snippet children(data)}
+    {@const next = data.points.find((point) => ['pending', 'arrived'].includes(point.state))}
+    {@const eta = data.tracking.eta}
+    <PageHeading title={data.route.name} text="{DIRECTION[data.direction].long}, {formatDate(data.date)} · {data.bus.name}">
+      <StatusBadge {...TRIP_STATUS[data.status]} />
+    </PageHeading>
+
+    <div class="space-y-5">
+      {#if message}<Notice tone="good">{message}</Notice>{/if}
+      {#if act.error}<Notice tone="bad">{act.error.message}</Notice>{/if}
+      {#if pointAct.error}<Notice tone="bad">{pointAct.error.message}</Notice>{/if}
+      {#if ['scheduled', 'ready'].includes(data.status)}
+        {#each data.warnings as warning (warning)}<Notice tone="bad">{warning}</Notice>{/each}
+      {/if}
+
+      {#if data.status === 'scheduled'}
+        <Card>
+          <p class="mb-4">
+            Starts at <strong>{formatHour(data.plannedStart)}</strong> with {data.students} students. Check the bus, then confirm.
+          </p>
+          <p class="mb-4 text-sm text-muted">
+            Your position is shared only while the trip runs. The browser will ask for permission.
+          </p>
+          <Button kind="primary" icon={CircleCheck} busy={act.busy} onclick={() => act.run('ready')}>The bus is ready</Button>
+        </Card>
+      {:else if data.status === 'ready'}
+        <Card>
+          <p class="mb-4">Start when the bus leaves for its first stop.</p>
+          <Button kind="primary" icon={CirclePlay} busy={act.busy} onclick={() => act.run('start')}>Start trip</Button>
+        </Card>
+      {/if}
+
+      {#if running && tracker}
+        <section aria-label="Position sharing" class="rounded-xl border border-line bg-white p-4 text-sm">
+          <div class="flex flex-wrap items-center gap-3">
+            <StatusBadge {...TRACKING_STATE[data.tracking.state]} />
+            {#if tracker.connection === 'offline'}<StatusBadge tone="bad" label="No connection" />{/if}
+            {#if tracker.waiting > 0}<span>{tracker.waiting} positions waiting to be sent</span>{/if}
+          </div>
+          <p class="mt-2">{GPS_TEXT[tracker.gps]}</p>
+          {#if tracker.connection === 'offline'}
+            <p class="mt-1">No connection to the office. Positions are kept on this phone and sent later.</p>
+          {/if}
+          {#if tracker.dropped > 0}<p class="mt-1 text-bad-700">{tracker.dropped} old positions had to be dropped.</p>{/if}
+          {#if tracker.screen !== 'kept_on'}
+            <p class="mt-1 text-muted">Keep this page open and the screen on: a locked phone stops sharing.</p>
+          {/if}
+        </section>
+      {/if}
+
+      {#if data.status === 'in_progress' && next}
+        <section aria-label="Next stop" class="rounded-xl border-2 border-brand-600 bg-white p-5">
+          <p class="text-sm font-semibold text-brand-700 uppercase">{next.state === 'arrived' ? 'At the stop' : 'Next stop'}</p>
+          <p class="mt-1 text-2xl font-semibold">{next.name}</p>
+          <p class="mt-2 text-lg">
+            Planned {formatHour(next.plannedArrival)}
+            {#if next.estimated && next.state !== 'arrived'}
+              · <span title={ETA_QUALITY[eta?.quality] ?? 'Estimate'}>about {formatHour(next.estimated)}</span>
+              <span class="text-muted">({formatDelay(eta?.delaySeconds)})</span>
+            {/if}
+          </p>
+          {#if next.kind === 'stop'}<p class="text-muted">{next.students} students</p>{/if}
+          <div class="mt-4 grid gap-3 sm:grid-cols-2">
+            {#if next.state === 'pending'}
+              <Button kind="primary" icon={MapPin} busy={pointAct.busy} onclick={() => pointAct.run(next.index, 'arrive')}>
+                Arrived at {next.kind === 'school' ? 'school' : 'stop'}
+              </Button>
+            {:else}
+              <Button kind="primary" icon={CirclePlay} busy={pointAct.busy} onclick={() => pointAct.run(next.index, 'depart')}>
+                Leaving now
+              </Button>
+            {/if}
+            {#if next.state === 'pending' && next.kind === 'stop' && !moving}
+              <Button onclick={() => open('skip', { index: next.index })}>Skip this stop</Button>
+            {/if}
+          </div>
+        </section>
+      {/if}
+
+      {#if data.status === 'interrupted'}
+        <Card>
+          <p class="mb-4">The trip is interrupted: {data.reason}. Resume when the bus can go on. The office can end the trip.</p>
+          <Button kind="primary" icon={CirclePlay} busy={act.busy} onclick={() => act.run('resume')}>Resume trip</Button>
+        </Card>
+      {/if}
+
+      {#if running}
+        {#if moving}
+          <Notice>Reports are hidden while the bus is moving. Stop safely first.</Notice>
+        {:else}
+          <div class="grid gap-3 sm:grid-cols-2">
+            <Button icon={TriangleAlert} onclick={() => open('incident')}>Report a problem</Button>
+            <Button icon={Flag} onclick={() => open('delay')}>Report a delay</Button>
+            {#if data.status === 'in_progress'}
+              <Button icon={CirclePause} onclick={() => open('interrupt')}>Interrupt trip</Button>
+              <Button kind="primary" icon={CircleCheck} onclick={() => open('complete')}>Complete trip</Button>
+            {/if}
+          </div>
+        {/if}
+      {/if}
+
+      {#if data.status === 'completed' || data.status === 'cancelled'}
+        <Card>
+          <p>
+            {data.status === 'completed' ? 'Completed' : 'Cancelled'}{data.actualEnd ? ` at ${formatHour(data.actualEnd)}` : ''}.
+            {#if data.actualStart}Started at {formatHour(data.actualStart)}.{/if}
+            {#if data.reason}{data.reason}.{/if}
+          </p>
+          <p class="mt-2 text-sm text-muted">Your position is no longer shared.</p>
+        </Card>
+      {/if}
+
+      <Card title="Stops">
+        {#snippet action()}
+          {#if eta}<span class="text-sm text-muted">Times marked "Estimated" are estimates.</span>{/if}
+        {/snippet}
+        <TripPoints trip={data} />
+      </Card>
+
+      <details
+        class="rounded-xl border border-line bg-white p-4"
+        ontoggle={(event) => event.currentTarget.open && !shape.data && shape.reload()}
+      >
+        <summary class="flex cursor-pointer items-center gap-2 font-medium">
+          <MapIcon size={18} aria-hidden="true" />Route map
+        </summary>
+        <div class="mt-4">
+          {#if shape.data}
+            <TripMap
+              trip={data}
+              shape={shape.data}
+              position={data.tracking.position}
+              live={['live', 'delayed'].includes(data.tracking.state)}
+            />
+            {#if data.tracking.recordedAt}
+              <p class="mt-2 text-sm text-muted">Last position {formatAgo(data.tracking.ageSeconds)}.</p>
+            {/if}
+          {:else}
+            <p class="text-sm text-muted">Loading the map…</p>
+          {/if}
+        </div>
+      </details>
+    </div>
+
+    <Dialog
+      bind:open={() => dialog !== null, (value) => (dialog = value ? dialog : null)}
+      title={{
+        interrupt: 'Interrupt the trip',
+        complete: 'Complete the trip',
+        delay: 'Report a delay',
+        incident: 'Report a problem',
+        skip: 'Skip this stop',
+      }[dialog] ?? ''}
+      confirmLabel={{ interrupt: 'Interrupt', complete: 'Complete', delay: 'Send', incident: 'Send', skip: 'Skip' }[dialog] ??
+        'OK'}
+      kind={dialog === 'interrupt' ? 'danger' : 'primary'}
+      busy={act.busy || pointAct.busy}
+      error={act.error ?? pointAct.error}
+      onconfirm={confirm}
+    >
+      {#if dialog === 'complete'}
+        <p>Position sharing ends. Stops not confirmed stay as they are.</p>
+        {#if tracker?.waiting > 0}<CheckboxField
+            label="Complete even if positions are still waiting"
+            bind:checked={form.anyway}
+          />{/if}
+      {:else if dialog === 'delay'}
+        <Field label="Minutes late" type="number" min="1" max="240" required bind:value={form.minutes} />
+        <Field label="Reason" required maxlength="300" bind:value={form.reason} />
+      {:else if dialog === 'incident'}
+        <Field label="What happened" options={INCIDENT_TYPES} bind:value={form.type} />
+        <Field label="Details" textarea maxlength="500" bind:value={form.description} />
+        <CheckboxField label="The bus cannot go on: interrupt the trip" bind:checked={form.interrupt} />
+      {:else}
+        <Field label="Reason" required maxlength="300" bind:value={form.reason} />
+      {/if}
+    </Dialog>
+  {/snippet}
+</Loadable>

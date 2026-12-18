@@ -1,4 +1,4 @@
-import { expect, expectGoodLayout, expectHeading, login, PEOPLE, test } from './helpers.js';
+import { city, expect, expectGoodLayout, expectHeading, login, PEOPLE, test } from './helpers.js';
 
 test('every service is running', async ({ page }) => {
   await login(page, PEOPLE.admin, { path: '/status' });
@@ -12,7 +12,9 @@ test('the map shows the school and the locations as groups that open', async ({ 
   await login(page, PEOPLE.admin, { path: '/stops' });
   const map = page.getByRole('region', { name: 'Map of schools, pickup and drop-off locations' });
   await expect(map).toBeVisible();
-  await expect(map.locator('.map-marker-school')).toHaveCount(1);
+  // Tests that run at the same time may add a school of their own.
+  const school = map.getByTitle(city.demoSchool.name, { exact: true });
+  await expect(school.locator('.map-marker-school')).toHaveCount(1);
   const groups = map.locator('.map-cluster');
   expect(await groups.count()).toBeGreaterThan(3);
   await expect(map.getByRole('link', { name: 'OpenStreetMap' })).toBeVisible();

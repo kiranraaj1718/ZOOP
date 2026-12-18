@@ -132,6 +132,7 @@ export function createFleetService({ city }) {
       if (bus.state === state) throw new AppError(409, 'NO_CHANGE', 'The bus already has this status.');
       if (await models.Maintenance.exists({ busId: bus._id, status: 'in_progress' }).session(session))
         throw new AppError(409, 'IN_MAINTENANCE', 'This bus is in maintenance. Complete or cancel that record first.');
+      if (state !== 'available') await r.assertNotOnTrip(models, bus._id, session);
       if (state === 'inactive') {
         const routes = await routesOf(models, { 'periods.busId': bus._id }, session);
         if (routes.length > 0)

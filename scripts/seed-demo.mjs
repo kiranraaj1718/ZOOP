@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { saveBusLoads } from '../backend/src/services/seatRules.js';
 import { ONE_WAY } from './lib/demo-routes.mjs';
 import { addRoutesAndSeats } from './lib/demo-seats.mjs';
+import { addTripsOnce } from './lib/demo-trips.mjs';
 import { readJson } from './lib/paths.mjs';
 
 /** The same name always gives the same ID, so a second run finds the records of the first one. */
@@ -281,7 +282,7 @@ async function addRoutesOnce({ models, transaction }, records) {
  * Adds missing records and changes nothing that exists: no duplicates, no deletions, and edits made
  * while trying out the application stay. It accepts only the simulation environment.
  */
-export async function seed(environment, records, passwordHash, { resetPasswords = false } = {}) {
+export async function seed(environment, records, passwordHash, { resetPasswords = false, osrmClient = null, now } = {}) {
   if (environment.name !== 'simulation') throw new Error('Demonstration accounts may only be added to the simulated data.');
   const { models } = environment;
   const added = {};
@@ -303,6 +304,11 @@ export async function seed(environment, records, passwordHash, { resetPasswords 
   }
   await completeOlderRecords(models, records);
   Object.assign(added, await addRoutesOnce(environment, records));
+  if (records.Route?.length)
+    Object.assign(
+      added,
+      await addTripsOnce(environment, { schoolIds: records.School.map((school) => school._id), osrmClient, now }),
+    );
   if (resetPasswords) {
     const ids = records.User.filter((user) => user.status !== 'invited').map((user) => user._id);
     const updates = ids.map((_id) => ({ updateOne: { filter: { _id }, update: { $set: { passwordHash } } } }));
@@ -342,10 +348,15 @@ async function main() {
     );
   const { DEMO_PASSWORD } = parseEnv(readFileSync(passwordFile, 'utf8'));
 
-  const { database, accounts, close } = await openAccounts(env);
+  const { config, database, accounts, close } = await openAccounts(env);
   try {
     const hash = await accounts.auth.passwords.hash(DEMO_PASSWORD);
-    const added = await seed(database.environments.simulation, buildRecords(city.key, data), hash, { resetPasswords });
+    const { createOsrmClient } = await import('../backend/src/services/osrmClient.js');
+    const osrmClient = createOsrmClient({ baseUrl: config.OSRM_URL });
+    const added = await seed(database.environments.simulation, buildRecords(city.key, data), hash, {
+      resetPasswords,
+      osrmClient,
+    });
     for (const [name, count] of Object.entries(added)) console.log(`  ${name}: ${count} added`);
     if (isNew && !resetPasswords && added.User === 0)
       console.log('\nThe password file was missing, so the password is new. Apply it with: npm run seed -- --reset-passwords');

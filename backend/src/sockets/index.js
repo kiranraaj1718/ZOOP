@@ -1,5 +1,6 @@
 import { Server } from 'socket.io';
 import { ownClient } from '../middleware/access.js';
+import { handleSubscriptions, watchChanges } from './live.js';
 
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
@@ -7,7 +8,7 @@ const LONGEST_TIMER_MS = 2 ** 31 - 1;
  * Real-time channel. A connection needs a valid access token and ends when the token expires or the
  * session ends. The client then connects again with a new token, which repeats every check.
  */
-export function createSocketServer(httpServer, { config, auth }) {
+export function createSocketServer(httpServer, { config, auth, tracking, environments = [], logger }) {
   const isOwn = ownClient(config);
   const io = new Server(httpServer, {
     allowRequest: (req, done) => done(null, isOwn(req)),
@@ -32,6 +33,7 @@ export function createSocketServer(httpServer, { config, auth }) {
     const timer = setTimeout(() => socket.disconnect(true), Math.min(actor.tokenExpiresAt - Date.now(), LONGEST_TIMER_MS));
     socket.on('disconnect', () => clearTimeout(timer));
     socket.join([`user:${actor.id}`, `session:${actor.sessionId}`]);
+    if (tracking) handleSubscriptions(socket, { tracking });
     try {
       // The session may have ended after the first check but before this connection was in its room.
       await authenticate(socket);
@@ -46,5 +48,8 @@ export function createSocketServer(httpServer, { config, auth }) {
     (exceptSessionId ? room.except(`session:${exceptSessionId}`) : room).disconnectSockets(true);
   };
   auth.events.on('access-ended', onAccessEnded);
+  // Live tracking: changes in the database reach the rooms that may hear them.
+  const watcher = tracking && environments.length > 0 ? watchChanges(io, environments, logger) : null;
+  io.stopWatching = async () => watcher?.close();
   return io;
 }

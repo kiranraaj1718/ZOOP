@@ -1,0 +1,206 @@
+<script>
+  import { onDestroy } from 'svelte';
+  import Field from '../components/Field.svelte';
+  import LiveMap from '../components/LiveMap.svelte';
+  import Loadable from '../components/Loadable.svelte';
+  import Message from '../components/Message.svelte';
+  import Notice from '../components/Notice.svelte';
+  import PageHeading from '../components/PageHeading.svelte';
+  import SchoolFilter from '../components/SchoolFilter.svelte';
+  import StatusBadge from '../components/StatusBadge.svelte';
+  import { api } from '../services/api.js';
+  import { onMessage, onStatus, subscribe } from '../services/live.js';
+  import { createResource } from '../stores/resource.svelte.js';
+  import { formatAgo, formatDelay, formatHour } from '../utils/format.js';
+  import { DIRECTION, DIRECTIONS, TRACKING_STATE, TRIP_STATUS } from '../utils/labels.js';
+  import { speedText, trackingNow } from '../utils/tracking.js';
+
+  /** Every running bus, moving as positions arrive. Old positions are shown as old, never as moving. */
+  const city = createResource(api.city);
+  const live = createResource(() => api.liveTrips());
+  let items = $state.raw([]);
+  let now = $state(Date.now());
+  let connection = $state('connecting');
+  let selected = $state(null);
+  let filters = $state({ schoolId: '', busId: '', driverId: '', direction: '', status: '', city: '' });
+
+  $effect(() => {
+    city.reload();
+    live.reload();
+  });
+  $effect(() => {
+    if (live.data) items = live.data.items;
+  });
+
+  /** Messages can overtake each other. The map never goes back to an older position. */
+  const isOlder = (next, shown) => Date.parse(next.recordedAt) < Date.parse(shown.recordedAt);
+  let reloadTimer;
+  const reloadSoon = () => {
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => live.reload(), 500);
+  };
+  const stopFleet = subscribe('fleet:subscribe');
+  const stopStatus = onStatus((value) => (connection = value));
+  const stopMessages = onMessage((event, payload) => {
+    if (event === 'trip:position') {
+      const known = items.some((item) => item.id === payload.tripId);
+      if (!known) return reloadSoon();
+      const estimates = new Map(payload.estimates.map((entry) => [entry.index, entry.estimated]));
+      items = items.map((item) =>
+        item.id === payload.tripId && !isOlder(payload.tracking, item.tracking)
+          ? {
+              ...item,
+              tracking: payload.tracking,
+              points: item.points.map((point) => ({ ...point, estimated: estimates.get(point.index) ?? null })),
+            }
+          : item,
+      );
+    } else if (event === 'trip:changed' || event === 'resync') reloadSoon();
+  });
+  const clock = setInterval(() => (now = Date.now()), 5000);
+  onDestroy(() => {
+    stopFleet();
+    stopStatus();
+    stopMessages();
+    clearInterval(clock);
+    clearTimeout(reloadTimer);
+  });
+
+  const shown = $derived(
+    items
+      .map((item) => ({ ...item, tracking: trackingNow(item.tracking, now) }))
+      .filter(
+        (item) =>
+          (!filters.schoolId || item.schoolId === filters.schoolId) &&
+          (!filters.busId || item.bus.id === filters.busId) &&
+          (!filters.driverId || item.driver.id === filters.driverId) &&
+          (!filters.direction || item.direction === filters.direction) &&
+          (!filters.status || item.status === filters.status) &&
+          (!filters.city || item.city === filters.city),
+      ),
+  );
+  const choices = (pick) =>
+    [...new Map(items.map((item) => [pick(item).id, pick(item)])).values()].sort((a, b) => a.name.localeCompare(b.name));
+  const cities = $derived([...new Set(items.map((item) => item.city))]);
+  const shape = createResource(() => (selected ? api.tripShape(selected) : null));
+  $effect(() => {
+    void selected;
+    if (selected) shape.reload();
+  });
+  const nextOf = (item) => item.points.find((point) => ['pending', 'arrived'].includes(point.state));
+  const lagging = $derived(shown.filter((item) => !['live', 'delayed'].includes(item.tracking.state)).length);
+</script>
+
+<PageHeading title="Live tracking" text="Running buses and where they are. Arrival times are estimates.">
+  <StatusBadge
+    tone={connection === 'connected' ? 'good' : 'warn'}
+    label={connection === 'connected' ? 'Receiving updates' : 'Reconnecting…'}
+  />
+</PageHeading>
+
+<div class="mb-5 grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-6">
+  <SchoolFilter bind:value={filters.schoolId} />
+  {#if cities.length > 1}
+    <Field
+      label="City"
+      options={[{ value: '', label: 'All cities' }, ...cities.map((value) => ({ value, label: value }))]}
+      bind:value={filters.city}
+    />
+  {/if}
+  <Field
+    label="Bus"
+    options={[
+      { value: '', label: 'All buses' },
+      ...choices((item) => item.bus).map(({ id, name }) => ({ value: id, label: name })),
+    ]}
+    bind:value={filters.busId}
+  />
+  <Field
+    label="Driver"
+    options={[
+      { value: '', label: 'All drivers' },
+      ...choices((item) => item.driver).map(({ id, name }) => ({ value: id, label: name })),
+    ]}
+    bind:value={filters.driverId}
+  />
+  <Field label="Direction" options={[{ value: '', label: 'Both directions' }, ...DIRECTIONS]} bind:value={filters.direction} />
+  <Field
+    label="Status"
+    options={[
+      { value: '', label: 'Running or interrupted' },
+      { value: 'in_progress', label: 'In progress' },
+      { value: 'interrupted', label: 'Interrupted' },
+    ]}
+    bind:value={filters.status}
+  />
+</div>
+
+<Loadable resource={live} rows={4}>
+  {#if connection !== 'connected'}
+    <div class="mb-4"><Notice tone="bad">No live connection at the moment. Positions may be old until it is back.</Notice></div>
+  {/if}
+  {#if lagging > 0}
+    <div class="mb-4">
+      <Notice>
+        {lagging}
+        {lagging === 1 ? 'bus has' : 'buses have'} no current position. They are shown hollow, at their last known place.
+      </Notice>
+    </div>
+  {/if}
+  <div class="grid items-start gap-6 xl:grid-cols-[3fr_2fr]">
+    <div>
+      {#if city.data}
+        <LiveMap
+          items={shown}
+          {selected}
+          shape={shape.data}
+          serviceArea={city.data.serviceArea}
+          onselect={(id) => (selected = id)}
+        />
+      {/if}
+    </div>
+    <section aria-label="Running buses">
+      {#if shown.length === 0}
+        <Message title="No bus is running" text="Buses appear here when a driver starts a trip." />
+      {:else}
+        <ul class="space-y-3">
+          {#each shown as item (item.id)}
+            {@const next = nextOf(item)}
+            <li>
+              <button
+                type="button"
+                aria-pressed={selected === item.id}
+                class={[
+                  'w-full rounded-xl border bg-white p-4 text-left text-sm',
+                  selected === item.id ? 'border-brand-600 ring-2 ring-brand-600' : 'border-line hover:border-brand-600',
+                ]}
+                onclick={() => (selected = selected === item.id ? null : item.id)}
+              >
+                <span class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-semibold">{item.bus.name} · {item.route.name}</span>
+                  <StatusBadge {...TRACKING_STATE[item.tracking.state]} />
+                </span>
+                <span class="mt-1 block text-muted">
+                  {item.driver.name} · {DIRECTION[item.direction].label} · {TRIP_STATUS[item.status].label}
+                  {#if speedText(item.tracking)}· {speedText(item.tracking)}{/if}
+                </span>
+                <span class="mt-1 block">Updated {formatAgo(item.tracking.ageSeconds)}</span>
+                {#if next}
+                  <span class="mt-1 block">
+                    Next: {next.name}, planned {formatHour(next.plannedArrival)}
+                    {#if next.estimated}· estimated {formatHour(next.estimated)} ({formatDelay(
+                        item.tracking.eta?.delaySeconds,
+                      )}){/if}
+                  </span>
+                {/if}
+              </button>
+              {#if selected === item.id}
+                <a class="mt-2 inline-block text-sm font-medium text-brand-700 underline" href="#/trips/{item.id}">Open trip</a>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  </div>
+</Loadable>

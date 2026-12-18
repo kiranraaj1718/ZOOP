@@ -1,0 +1,252 @@
+import mongoose from 'mongoose';
+
+const { Schema } = mongoose;
+const { ObjectId } = Schema.Types;
+
+const options = { timestamps: true, strict: 'throw', optimisticConcurrency: true };
+const sub = (fields) => new Schema(fields, { _id: false });
+const optionalText = (maxlength) => ({ type: String, trim: true, maxlength, default: '' });
+const when = { type: Date, default: null };
+
+export const TRIP_STATUSES = ['scheduled', 'ready', 'in_progress', 'interrupted', 'completed', 'cancelled'];
+/** A bus is on the road in these states, so it may share its position and nobody else may use it. */
+export const ACTIVE_STATUSES = ['in_progress', 'interrupted'];
+export const POINT_STATES = ['pending', 'arrived', 'departed', 'skipped', 'passed'];
+export const INCIDENT_TYPES = ['delay', 'breakdown', 'accident', 'medical', 'traffic', 'road_closed', 'other'];
+
+/** GeoJSON point: [longitude, latitude]. */
+const point = sub({ type: { type: String, enum: ['Point'], default: 'Point' }, coordinates: { type: [Number], required: true } });
+
+const event = sub({
+  at: { type: Date, required: true },
+  action: { type: String, required: true },
+  from: String,
+  to: String,
+  byId: ObjectId,
+  byName: String,
+  note: optionalText(300),
+});
+
+/**
+ * One point of the trip, in driving order. Morning: the locations and then the school. Evening: the school
+ * and then the locations. "segment" is the road from the point before to this one; the first point has none.
+ */
+const tripPoint = sub({
+  kind: { type: String, enum: ['stop', 'school'], required: true },
+  stopId: { type: ObjectId, default: null },
+  code: String,
+  name: { type: String, required: true },
+  location: { type: [Number], required: true },
+  dwellSeconds: { type: Number, required: true, min: 0 },
+  geofenceRadius: { type: Number, default: 100 },
+  segmentMeters: { type: Number, default: 0 },
+  segmentSeconds: { type: Number, default: 0 },
+  /** From the timetable of the version. */
+  plannedArrival: { type: Date, required: true },
+  students: { type: Number, default: 0 },
+  state: { type: String, enum: POINT_STATES, default: 'pending' },
+  arrivedAt: when,
+  departedAt: when,
+  /** "driver", "gps" or "office", so it stays clear who decided. */
+  source: { type: String, default: null },
+  note: optionalText(200),
+});
+
+const correction = sub({
+  at: { type: Date, required: true },
+  byId: ObjectId,
+  byName: String,
+  field: { type: String, required: true },
+  from: Schema.Types.Mixed,
+  to: Schema.Types.Mixed,
+  reason: { type: String, required: true, maxlength: 300 },
+});
+
+/**
+ * A trip is one run of a route on one day. It copies what it needs from the published version, which itself
+ * never changes, so later changes of the route cannot touch a trip that is running or over.
+ */
+export const tripSchema = new Schema(
+  {
+    serviceDate: { type: Date, required: true },
+    schoolId: { type: ObjectId, required: true, ref: 'School' },
+    city: { type: String, required: true },
+    timeZone: { type: String, required: true },
+    direction: { type: String, enum: ['morning', 'evening'], required: true },
+    routeId: { type: ObjectId, required: true, ref: 'Route' },
+    routeCode: { type: String, required: true },
+    routeName: { type: String, required: true },
+    versionId: { type: ObjectId, required: true, ref: 'RouteVersion' },
+    versionNumber: { type: Number, required: true },
+    busId: { type: ObjectId, required: true, ref: 'Bus' },
+    driverId: { type: ObjectId, required: true, ref: 'Driver' },
+    /** Set when the office chose another bus or driver for this one trip. Later route changes keep it. */
+    reassigned: { type: Boolean, default: false },
+    status: { type: String, enum: TRIP_STATUSES, default: 'scheduled', required: true },
+    /** True while in progress or interrupted. The database allows one such trip per bus and per driver. */
+    active: { type: Boolean, default: false },
+    bufferPercent: { type: Number, required: true },
+    plannedStart: { type: Date, required: true },
+    plannedEnd: { type: Date, required: true },
+    actualStart: when,
+    actualEnd: when,
+    points: [tripPoint],
+    /** Students with a seat on this day, when the trip was planned or started. Names stay with the students. */
+    studentIds: [ObjectId],
+    /** Delay the driver reported, as a condition of the trip, not a status. */
+    reportedDelay: { type: sub({ minutes: Number, reason: String, at: Date }), default: null },
+    reason: optionalText(300),
+    /** Problems known when the trip was planned, such as an expired certificate. */
+    warnings: [String],
+    history: [event],
+    corrections: [correction],
+  },
+  options,
+);
+tripSchema.index({ routeId: 1, serviceDate: 1 }, { unique: true });
+tripSchema.index({ busId: 1 }, { name: 'one_active_trip_per_bus', unique: true, partialFilterExpression: { active: true } });
+tripSchema.index(
+  { driverId: 1 },
+  { name: 'one_active_trip_per_driver', unique: true, partialFilterExpression: { active: true } },
+);
+tripSchema.index({ serviceDate: 1, status: 1 });
+tripSchema.index({ driverId: 1, serviceDate: -1 });
+tripSchema.index({ busId: 1, serviceDate: -1 });
+tripSchema.index({ schoolId: 1, serviceDate: -1 });
+tripSchema.pre('validate', function setActive() {
+  this.active = ACTIVE_STATUSES.includes(this.status);
+});
+
+/**
+ * Every accepted GPS point. Not a time-series collection, because those cannot have the unique index that
+ * stops a point from being stored twice. Points expire after the retention time.
+ */
+export const gpsPointSchema = new Schema(
+  {
+    tripId: { type: ObjectId, required: true },
+    /** Made by the phone, so a point sent twice is recognised. */
+    eventId: { type: String, required: true, maxlength: 64 },
+    busId: { type: ObjectId, required: true },
+    location: { type: point, required: true },
+    accuracy: { type: Number, default: null },
+    speed: { type: Number, default: null },
+    heading: { type: Number, default: null },
+    /** Time on the phone when the position was taken. */
+    recordedAt: { type: Date, required: true },
+    receivedAt: { type: Date, required: true },
+    /** live: became the current position. late: arrived after a newer one. inaccurate: too imprecise to show. */
+    quality: { type: String, enum: ['live', 'late', 'inaccurate', 'after_end'], required: true },
+    expireAt: { type: Date, required: true },
+  },
+  { strict: 'throw', versionKey: false },
+);
+gpsPointSchema.index({ tripId: 1, eventId: 1 }, { unique: true });
+gpsPointSchema.index({ tripId: 1, recordedAt: 1 });
+gpsPointSchema.index({ location: '2dsphere' });
+gpsPointSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
+const eta = sub({
+  method: { type: String, required: true },
+  baselineVersion: String,
+  /** Time of the position the estimate was made from. */
+  basedOn: { type: Date, required: true },
+  quality: { type: String, required: true },
+  next: { type: Number, default: null },
+  points: [sub({ index: Number, planned: Date, estimated: Date })],
+});
+
+/**
+ * The newest accepted position of each running trip, changed only by a newer one. Kept apart from the trip
+ * because it changes every 10 seconds. _id is the trip.
+ */
+export const latestPositionSchema = new Schema(
+  {
+    _id: ObjectId,
+    busId: { type: ObjectId, required: true },
+    driverId: { type: ObjectId, required: true },
+    schoolId: { type: ObjectId, required: true },
+    location: { type: point, default: null },
+    accuracy: { type: Number, default: null },
+    speed: { type: Number, default: null },
+    heading: { type: Number, default: null },
+    recordedAt: { type: Date, default: null },
+    receivedAt: { type: Date, default: null },
+    /** Metres along the road shape of the version, and whether the bus is away from it. */
+    progress: { type: sub({ meters: Number, offRoute: Boolean }), default: null },
+    eta: { type: eta, default: null },
+    /** The phone's last message of any kind, and what it said about its GPS. */
+    lastContactAt: { type: Date, default: null },
+    gpsState: { type: String, default: 'unknown' },
+    /** The point the bus was first seen inside, and when. A second position inside counts as arrival. */
+    inside: { type: sub({ index: Number, since: Date }), default: null },
+    /** Points that were refused as a jump. Three that agree with each other replace the reference. */
+    suspects: [sub({ location: [Number], recordedAt: Date, accuracy: Number })],
+    counts: {
+      accepted: { type: Number, default: 0 },
+      late: { type: Number, default: 0 },
+      duplicate: { type: Number, default: 0 },
+      rejected: { type: Number, default: 0 },
+    },
+  },
+  { strict: 'throw', versionKey: false, timestamps: true },
+);
+latestPositionSchema.index({ busId: 1 });
+latestPositionSchema.index({ schoolId: 1 });
+
+/** Every estimate that was made, so a later model can be judged against the baseline on the same moments. */
+export const etaPredictionSchema = new Schema(
+  {
+    tripId: { type: ObjectId, required: true },
+    madeAt: { type: Date, required: true },
+    basedOn: { type: Date, required: true },
+    method: { type: String, required: true },
+    baselineVersion: String,
+    quality: String,
+    progressMeters: Number,
+    points: [sub({ index: Number, planned: Date, estimated: Date })],
+    expireAt: { type: Date, required: true },
+  },
+  { strict: 'throw', versionKey: false },
+);
+etaPredictionSchema.index({ tripId: 1, basedOn: 1 });
+etaPredictionSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
+export const tripIncidentSchema = new Schema(
+  {
+    tripId: { type: ObjectId, required: true, ref: 'Trip' },
+    schoolId: { type: ObjectId, required: true },
+    busId: { type: ObjectId, required: true },
+    driverId: { type: ObjectId, required: true },
+    type: { type: String, enum: INCIDENT_TYPES, required: true },
+    description: optionalText(500),
+    delayMinutes: { type: Number, default: null },
+    reportedAt: { type: Date, required: true },
+    reportedById: ObjectId,
+    reportedByName: String,
+    status: { type: String, enum: ['open', 'resolved'], default: 'open' },
+    resolution: optionalText(500),
+    resolvedAt: when,
+    resolvedByName: String,
+  },
+  options,
+);
+tripIncidentSchema.index({ tripId: 1, reportedAt: 1 });
+tripIncidentSchema.index({ status: 1, reportedAt: -1 });
+
+/** Who looked at where a bus was, when and how. Kept apart from the audit log so it can expire on its own. */
+export const locationAccessSchema = new Schema(
+  {
+    userId: { type: ObjectId, required: true },
+    userName: String,
+    role: String,
+    channel: { type: String, enum: ['live', 'trip', 'history'], required: true },
+    tripId: { type: ObjectId, default: null },
+    startedAt: { type: Date, required: true },
+    endedAt: when,
+    expireAt: { type: Date, required: true },
+  },
+  { strict: 'throw', versionKey: false },
+);
+locationAccessSchema.index({ userId: 1, startedAt: -1 });
+locationAccessSchema.index({ tripId: 1, startedAt: -1 });
+locationAccessSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });

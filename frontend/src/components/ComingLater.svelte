@@ -2,7 +2,7 @@
   import Clock from '@lucide/svelte/icons/clock';
   import Card from './Card.svelte';
 
-  const LATER = ['Trips and attendance', 'Live bus positions and arrival times', 'Automatic route optimisation', 'Notifications'];
+  const LATER = ['Attendance on the bus', 'Parents following the bus', 'Automatic route optimisation', 'Notifications'];
 </script>
 
 <Card title="Not available yet">

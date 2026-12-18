@@ -365,6 +365,14 @@ const settingFields = {
   turnaroundMinutes: z.number().int().min(0).max(120),
   defaultDwellSeconds: z.number().int().min(0).max(1800),
   defaultBufferPercent: z.number().int().min(0).max(200),
+  gpsIntervalSeconds: z.number().int().min(5).max(60),
+  maxSpeedKmh: z.number().int().min(30).max(200),
+  maxAccuracyMeters: z.number().int().min(10).max(1000),
+  futureToleranceSeconds: z.number().int().min(0).max(600),
+  lateAfterEndMinutes: z.number().int().min(0).max(1440),
+  gpsRetentionDays: z.number().int().min(1).max(3650),
+  offRouteMeters: z.number().int().min(50).max(2000),
+  startBeforeMinutes: z.number().int().min(0).max(240),
 };
 export const settingsBody = changeOf(settingFields);
 export const settingsResponse = z.object({ ...settingFields, version }).openapi('Settings');

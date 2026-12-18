@@ -1,0 +1,186 @@
+import { api } from '../services/api.js';
+import { createGpsQueue, isoOf } from '../services/gpsQueue.js';
+
+/** One queue for the whole tab, so a reloaded page finds what was not sent. */
+export const gpsQueue = createGpsQueue();
+
+const newId = () =>
+  globalThis.crypto?.randomUUID?.() ?? Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10)).join('');
+
+/** Answers after which a position need not be sent again. "rejected" ones would only be refused again. */
+const ANSWERED = ['accepted', 'late', 'inaccurate', 'duplicate', 'rejected'];
+
+/**
+ * Shares the phone's position during one running trip, and never outside it. Every "interval" seconds the
+ * newest position is put into the queue and the queue is sent. Without a connection the positions wait,
+ * with the time they were taken, and are sent when the connection is back.
+ *
+ * Browsers stop pages that are not visible, so the screen is kept on while sharing, if the browser allows it.
+ */
+export function createTracker({ tripId, interval = 10, geolocation = globalThis.navigator?.geolocation, onAnswer }) {
+  let gps = $state('starting'); // starting, ok, denied, unavailable, inaccurate, waiting
+  let connection = $state('online'); // online, offline
+  let lastFix = $state.raw(null);
+  let lastSent = $state.raw(null);
+  let waiting = $state(0);
+  let dropped = $state(0);
+  let screen = $state('unknown'); // kept_on, not_supported, released
+  let stopped = $state(false);
+  let lastQueued = 0;
+  let watchId = null;
+  let timer = null;
+  let wakeLock = null;
+  let sending = false;
+
+  async function keepScreenOn() {
+    if (!navigator.wakeLock) return (screen = 'not_supported');
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      screen = 'kept_on';
+      wakeLock.addEventListener('release', () => (screen = 'released'));
+    } catch {
+      screen = 'not_supported';
+    }
+  }
+  const onVisible = () => {
+    if (document.visibilityState === 'visible' && !stopped) {
+      keepScreenOn();
+      tick();
+    }
+  };
+
+  function onPosition(position) {
+    const { latitude, longitude, accuracy, speed, heading } = position.coords;
+    lastFix = {
+      location: [longitude, latitude],
+      recordedAt: isoOf(position.timestamp),
+      accuracy: Number.isFinite(accuracy) ? Math.round(accuracy * 10) / 10 : null,
+      speed: Number.isFinite(speed) && speed >= 0 ? speed : null,
+      heading: Number.isFinite(heading) && heading >= 0 ? heading : null,
+    };
+    gps = accuracy > 100 ? 'inaccurate' : 'ok';
+  }
+  function onError(error) {
+    // 1: the person or the browser refused, 2: no position, 3: no position in time.
+    gps = error.code === 1 ? 'denied' : error.code === 2 ? 'unavailable' : 'waiting';
+  }
+
+  /** Sends what is waiting, 100 at a time, oldest first. Stops at the first failure and tries again later. */
+  async function flush() {
+    if (sending) return;
+    sending = true;
+    try {
+      for (;;) {
+        const batch = await gpsQueue.take(tripId, 100);
+        if (batch.length === 0) break;
+        const answer = await api.sendPositions(tripId, batch);
+        connection = 'online';
+        const done = answer.results.filter((item) => ANSWERED.includes(item.result)).map((item) => item.eventId);
+        await gpsQueue.remove(done);
+        lastSent = Date.now();
+        onAnswer?.(answer);
+        if (done.length < batch.length) break;
+      }
+    } catch (error) {
+      if (error.code === 'TRIP_NOT_ACTIVE' || error.code === 'NOT_FOUND') {
+        // The trip is over or no longer this driver's: nothing more may be sent.
+        await stop();
+        return;
+      }
+      if (error.code === 'UNREACHABLE' || error.status >= 500) connection = 'offline';
+    } finally {
+      sending = false;
+      waiting = await gpsQueue.count(tripId);
+    }
+  }
+
+  async function tick() {
+    if (stopped) return;
+    const fix = lastFix;
+    // A phone that does not move reports no new position by itself. Then it is asked, so a bus waiting at a
+    // stop still sends a current position instead of looking as if its GPS were lost.
+    if (geolocation && (!fix || Date.now() - Date.parse(fix.recordedAt) > interval * 1500))
+      geolocation.getCurrentPosition(onPosition, onError, { enableHighAccuracy: true, maximumAge: 0, timeout: interval * 1000 });
+    if (fix && Date.parse(fix.recordedAt) > lastQueued) {
+      lastQueued = Date.parse(fix.recordedAt);
+      dropped += await gpsQueue.add(tripId, { eventId: newId(), ...fix });
+      waiting = await gpsQueue.count(tripId);
+      await flush();
+    } else if (!fix || gps !== 'ok') {
+      // No new position: say so, so the office sees a phone that is there but has no GPS.
+      try {
+        await api.sendContact(tripId, gps === 'starting' ? 'waiting' : gps);
+        connection = 'online';
+      } catch (error) {
+        if (error.code === 'TRIP_NOT_ACTIVE') await stop();
+        else if (error.code === 'UNREACHABLE') connection = 'offline';
+      }
+      if (waiting > 0) await flush();
+    } else if (waiting > 0) await flush();
+  }
+
+  function start() {
+    stopped = false;
+    if (!geolocation) {
+      gps = 'unavailable';
+    } else {
+      watchId = geolocation.watchPosition(onPosition, onError, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30_000 });
+    }
+    timer = setInterval(tick, interval * 1000);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', tick);
+    keepScreenOn();
+    gpsQueue.count(tripId).then((count) => (waiting = count));
+    setTimeout(tick, 1500);
+  }
+
+  async function stop() {
+    stopped = true;
+    if (watchId !== null) geolocation?.clearWatch(watchId);
+    watchId = null;
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('online', tick);
+    await wakeLock?.release().catch(() => {});
+    wakeLock = null;
+  }
+
+  /** Before completing: send what is still waiting, so the history is complete. */
+  async function finish() {
+    await tick();
+    await flush();
+    return waiting;
+  }
+
+  return {
+    get gps() {
+      return gps;
+    },
+    get connection() {
+      return connection;
+    },
+    get lastFix() {
+      return lastFix;
+    },
+    get lastSent() {
+      return lastSent;
+    },
+    get waiting() {
+      return waiting;
+    },
+    get dropped() {
+      return dropped;
+    },
+    get screen() {
+      return screen;
+    },
+    get stopped() {
+      return stopped;
+    },
+    start,
+    stop,
+    finish,
+    flush,
+    tick,
+  };
+}

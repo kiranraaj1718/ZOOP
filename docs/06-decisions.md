@@ -1,6 +1,6 @@
 # 06 Decisions
 
-**Updated:** 17 December 2026, Phase 4
+**Updated:** 18 December 2026, Phase 5
 
 ## 1. The nine mentor decisions
 
@@ -9,7 +9,7 @@
 | # | Question | Default | Status | Who decides | Needed before |
 |---|---|---|---|---|---|
 | M1 | What is the "naive baseline" for route optimisation? | Group stops by direction around the school until each bus is full, then always drive to the nearest next stop. Same limits and distances as the optimiser ([04, section 2.4](04-ai-integration-contract.md#24-baselines)) | **Approval needed.** Agreed on 16 December: it must be documented before evaluation. The definition itself is still open | Mentor | Phase 8 |
-| M2 | What is the shared ETA baseline? | Remaining road distance ÷ expected speed by time of day, plus planned stop time ([04, section 3.1](04-ai-integration-contract.md#31-shared-baseline)) | **Approval needed.** Same as M1 | Mentor | Phase 5 |
+| M2 | What is the shared ETA baseline? | Remaining road distance ÷ expected speed by time of day, plus planned stop time ([04, section 3.1](04-ai-integration-contract.md#31-shared-baseline)) | **Approved** on 18 December 2026, as proposed in 04, section 3.1. Version 1.0.0 is implemented in Node.js and Python | – | – |
 | M3 | When does a parent lose live tracking? | When their child is dropped off or marked absent, or when the trip ends, whichever comes first | **Approved** on 16 December: at the child's drop-off, and never beyond the active trip. "Marked absent" is an addition in the same spirit | – | – |
 | M4 | What can a parent see on the map? | The bus, their own stop and the number of stops before it. Other stops are hidden | **Approval needed.** Privacy choice | Business or mentor | Phase 6 |
 | M5 | How is simulated data kept separate? | In its own database, `bell_sim`, on the same MongoDB server. Each login belongs to one of the two databases | Technical default, in use and tested since Phase 2 | – | – |
@@ -18,7 +18,7 @@
 | M8 | How many schools? | One. Records keep a school reference, so more can be added | Technical default | – | Phase 3 |
 | M9 | Which optional features are included? | Web Push and email: yes. QR attendance and Docker: only if time allows | **Approval needed.** Affects scope | Mentor | Phase 12 |
 
-None of the open decisions blocks Phase 5 except M2, the shared ETA baseline. A precise proposal is in [04, section 3.1](04-ai-integration-contract.md#31-shared-baseline). M8: Phase 3 works with one school or several, without separate tenants.
+None of the open decisions blocks Phase 6 except M4, what a parent sees on the map. M8: Phase 3 works with one school or several, without separate tenants.
 
 ## 2. Principles approved on 16 December 2026
 
@@ -103,3 +103,34 @@ These were made without asking. All can be changed.
 | "Seat available" and "expired" are worked out when reading, not stored | They can never be out of date |
 | No separate collections for timetables and allocation history | See [11, section 1](11-seats-and-routes.md#1-the-main-idea) |
 | Demonstration routes are added only to a school that has no route yet | Afterwards they could overfill a bus that somebody has changed |
+
+## 8. Decisions made during Phase 5
+
+These were made without asking. All can be changed.
+
+| Decision | Reason |
+|---|---|
+| Points of a trip are kept inside the trip, not in a `tripStops` collection | Always read with the trip; a change must be checked against the other points in one write |
+| Trips are made when somebody looks at a day, for today and up to 7 days ahead. No nightly job | Nothing to schedule or to miss. The database makes each trip once |
+| A trip that has not started follows route changes; one that has started never does | The approval asks that running trips are not affected; planned ones should show the current plan |
+| "Ready" is the driver confirming the bus, which also checks that the phone may share its position | A refused location is noticed while the bus still stands |
+| A trip can be made ready and started from 60 minutes before its planned start, on its own day only (setting) | Early enough for the depot, not a day early by mistake |
+| The office cannot start a trip in the driver's place | Positions must come from the bus. The office can end, interrupt and cancel |
+| The office may complete an interrupted trip, with a reason | After a breakdown the children may have reached school another way. The Phase 1 diagram had only "cancel" |
+| A delay is a condition, not a status | The approval allows it; a late trip is still in progress |
+| Correcting a trip that is over needs the right to approve routes | The same level as other overrides of Phase 4 |
+| Positions are identified by an ID made on the phone, not by the phone's time | The approval asks for unique event IDs; two positions may share a second |
+| Stops are also recorded from GPS: arrival after two positions inside the area, departure after leaving it, "passed" when the bus is beyond a stop on its route | Fewer taps while driving. The driver's buttons still work, and the first record stays |
+| Live updates come from MongoDB change streams | Several backend servers stay in step without Redis or another database |
+| Estimates use the road network for the way to the next point when the bus is off the route or before the first point; without it there is no estimate | A straight line would give a precise-looking but wrong time |
+| Estimates are marked as older from 1 minute and left out after 5 minutes without a new position | An old estimate would look precise while saying nothing |
+| The phone keeps at most 2,000 positions while offline, dropping the oldest, and forgets them on logout | Limits the space used; nothing of one driver stays for the next person |
+| Reports are hidden while the bus moves faster than about 15 km/h | Avoids typing while driving; "Arrived" stays available |
+| A bus on the road cannot be sent to the workshop or switched off | The trip has to be interrupted or ended first |
+| Positions up to about 5 km outside the city's area are accepted | Roads of approved routes leave the area in places |
+| Parents are refused live tracking until Phase 6 | The approval puts parent tracking in Phase 6 |
+| Location access logs are kept 180 days, GPS history 90 days | The defaults of decision M7 |
+| The drive between two trips is counted with the usual 25 % buffer and the 10-minute turnaround | Same assumptions as the timetables |
+| The existing demonstration routes whose second trips now conflict were not changed | Published versions must not be changed, and you asked that data is not corrected directly. They show the conflict; the generator was corrected for new installations |
+| `socket.io-client` is a dependency of the frontend | It was already installed for the backend tests, at the same version. No new download |
+

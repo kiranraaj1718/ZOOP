@@ -57,3 +57,23 @@ export function describeDevice(text) {
   if (!browser && !system) return 'Unknown device';
   return [browser ?? 'Browser', system].filter(Boolean).join(' on ');
 }
+
+/** A moment as 08:12, for times of a trip. */
+export const formatHour = (iso) =>
+  iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
+
+/** How long ago, in words that stay short on a phone. */
+export function formatAgo(seconds) {
+  if (seconds === null || seconds === undefined) return 'never';
+  if (seconds < 60) return `${seconds} s ago`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`;
+  return `${Math.round(seconds / 3600)} h ago`;
+}
+
+/** Difference to the plan: within a minute counts as on time. */
+export function formatDelay(seconds) {
+  if (seconds === null || seconds === undefined) return '';
+  const minutes = Math.round(seconds / 60);
+  if (minutes === 0) return 'On time';
+  return minutes > 0 ? `${minutes} min late` : `${-minutes} min early`;
+}

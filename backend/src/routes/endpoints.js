@@ -2,6 +2,7 @@ import * as base from '../validators/schemas.js';
 import * as s from '../validators/accountSchemas.js';
 import { createRouteEndpoints } from './routeEndpoints.js';
 import { createTransportEndpoints } from './transportEndpoints.js';
+import { createTripEndpoints } from './tripEndpoints.js';
 import { activityFilter, listAudit } from '../services/auditService.js';
 import mongoose from 'mongoose';
 
@@ -266,6 +267,7 @@ export function createEndpoints({ config, city, auth, users, roles, ...transport
 
     ...createTransportEndpoints(transport),
     ...createRouteEndpoints(transport),
+    ...createTripEndpoints(transport),
 
     {
       ...{ method: 'get', path: '/city', access: 'authenticated', tag: 'Setup', summary: 'Configured city' },

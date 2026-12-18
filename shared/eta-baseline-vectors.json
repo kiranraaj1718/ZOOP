@@ -1,0 +1,143 @@
+{
+  "baselineVersion": "1.0.0",
+  "tolerance": 0.5,
+  "note": "Expected values were worked out by hand. Times are seconds on any common clock.",
+  "cases": [
+    {
+      "name": "worked example from the AI contract",
+      "input": {
+        "factor": 0.8,
+        "positionTime": 0,
+        "next": 1,
+        "remainingMeters": 800,
+        "points": [
+          { "dwellSeconds": 30, "segmentMeters": 0, "segmentSeconds": 0, "state": "departed" },
+          { "dwellSeconds": 30, "segmentMeters": 800, "segmentSeconds": 100, "state": "pending" },
+          { "dwellSeconds": 0, "segmentMeters": 1200, "segmentSeconds": 120, "state": "pending" }
+        ]
+      },
+      "expected": { "arrivals": [null, 125, 305], "end": 305 }
+    },
+    {
+      "name": "start of a morning trip equals the timetable",
+      "input": {
+        "bufferPercent": 25,
+        "positionTime": 25200,
+        "next": 0,
+        "remainingMeters": 0,
+        "points": [
+          { "dwellSeconds": 45, "segmentMeters": 0, "segmentSeconds": 0, "state": "pending" },
+          { "dwellSeconds": 45, "segmentMeters": 2000, "segmentSeconds": 240, "state": "pending" },
+          { "dwellSeconds": 0, "segmentMeters": 3000, "segmentSeconds": 300, "state": "pending" }
+        ]
+      },
+      "expected": { "arrivals": [25200, 25545, 25965], "end": 25965 }
+    },
+    {
+      "name": "start of an evening trip equals the timetable",
+      "input": {
+        "bufferPercent": 25,
+        "positionTime": 56700,
+        "next": 0,
+        "remainingMeters": 0,
+        "points": [
+          { "dwellSeconds": 0, "segmentMeters": 0, "segmentSeconds": 0, "state": "pending" },
+          { "dwellSeconds": 30, "segmentMeters": 4000, "segmentSeconds": 400, "state": "pending" },
+          { "dwellSeconds": 30, "segmentMeters": 1000, "segmentSeconds": 100, "state": "pending" }
+        ]
+      },
+      "expected": { "arrivals": [56700, 57200, 57355], "end": 57385 }
+    },
+    {
+      "name": "waiting at a stop adds only the unused part of its stop time",
+      "input": {
+        "factor": 0.8,
+        "positionTime": 1020,
+        "next": 1,
+        "remainingMeters": 0,
+        "points": [
+          { "dwellSeconds": 0, "segmentMeters": 0, "segmentSeconds": 0, "state": "departed" },
+          { "dwellSeconds": 60, "segmentMeters": 500, "segmentSeconds": 50, "state": "arrived", "arrivedAt": 1000 },
+          { "dwellSeconds": 0, "segmentMeters": 1000, "segmentSeconds": 100, "state": "pending" }
+        ]
+      },
+      "expected": { "arrivals": [null, 1000, 1185], "end": 1185 }
+    },
+    {
+      "name": "waiting longer than planned leaves from the position time",
+      "input": {
+        "factor": 0.8,
+        "positionTime": 1100,
+        "next": 1,
+        "remainingMeters": 0,
+        "points": [
+          { "dwellSeconds": 0, "segmentMeters": 0, "segmentSeconds": 0, "state": "departed" },
+          { "dwellSeconds": 60, "segmentMeters": 500, "segmentSeconds": 50, "state": "arrived", "arrivedAt": 1000 },
+          { "dwellSeconds": 0, "segmentMeters": 1000, "segmentSeconds": 100, "state": "pending" }
+        ]
+      },
+      "expected": { "arrivals": [null, 1000, 1225], "end": 1225 }
+    },
+    {
+      "name": "a very slow road segment uses the smallest speed",
+      "input": {
+        "factor": 0.8,
+        "positionTime": 0,
+        "next": 1,
+        "remainingMeters": 100,
+        "points": [
+          { "dwellSeconds": 0, "segmentMeters": 0, "segmentSeconds": 0, "state": "departed" },
+          { "dwellSeconds": 0, "segmentMeters": 100, "segmentSeconds": 200, "state": "pending" }
+        ]
+      },
+      "expected": { "arrivals": [null, 67], "end": 67 }
+    },
+    {
+      "name": "away from the route, the remaining road comes with its own time",
+      "input": {
+        "factor": 0.8,
+        "positionTime": 0,
+        "next": 1,
+        "remainingMeters": 1500,
+        "remainingSeconds": 160,
+        "points": [
+          { "dwellSeconds": 0, "segmentMeters": 0, "segmentSeconds": 0, "state": "departed" },
+          { "dwellSeconds": 20, "segmentMeters": 900, "segmentSeconds": 60, "state": "pending" },
+          { "dwellSeconds": 0, "segmentMeters": 0, "segmentSeconds": 0, "state": "pending" }
+        ]
+      },
+      "expected": { "arrivals": [null, 200, 220], "end": 220 }
+    },
+    {
+      "name": "another buffer gives another factor",
+      "input": {
+        "bufferPercent": 50,
+        "positionTime": 10,
+        "next": 1,
+        "remainingMeters": 460,
+        "points": [
+          { "dwellSeconds": 0, "segmentMeters": 0, "segmentSeconds": 0, "state": "departed" },
+          { "dwellSeconds": 15, "segmentMeters": 900, "segmentSeconds": 90, "state": "pending" },
+          { "dwellSeconds": 0, "segmentMeters": 900, "segmentSeconds": 90, "state": "pending" }
+        ]
+      },
+      "expected": { "arrivals": [null, 79, 229], "end": 229 }
+    },
+    {
+      "name": "skipped and passed points are not waited at",
+      "input": {
+        "factor": 0.8,
+        "positionTime": 0,
+        "next": 1,
+        "remainingMeters": 400,
+        "points": [
+          { "dwellSeconds": 30, "segmentMeters": 0, "segmentSeconds": 0, "state": "departed" },
+          { "dwellSeconds": 30, "segmentMeters": 400, "segmentSeconds": 40, "state": "pending" },
+          { "dwellSeconds": 30, "segmentMeters": 800, "segmentSeconds": 80, "state": "skipped" },
+          { "dwellSeconds": 0, "segmentMeters": 800, "segmentSeconds": 80, "state": "pending" }
+        ]
+      },
+      "expected": { "arrivals": [null, 50, null, 280], "end": 280 }
+    }
+  ]
+}

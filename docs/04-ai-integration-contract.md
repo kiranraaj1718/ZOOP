@@ -204,9 +204,9 @@ expected speed = max(1.5 m/s, OSRM segment speed x time-of-day factor)
 - If the bus is waiting at a stop, the unused part of that stop's planned time is added.
 - Time-of-day factors are calculated from training trips only, saved in `shared/eta-baseline.json` and versioned.
 
-#### Proposal for Phase 5: what the figures are taken from
+#### What the figures are taken from (approved 18 December 2026)
 
-This makes the formula exact, now that route versions exist. **It needs your approval before Phase 5 uses it** (decision M2).
+Approved as proposed (decision M2) and implemented in Phase 5 as version 1.0.0: [`shared/eta-baseline.json`](../shared/eta-baseline.json), in Node.js [`etaBaseline.js`](../backend/src/services/etaBaseline.js) and Python [`eta_baseline.py`](../ai-ml/prediction/eta_baseline.py). How it is used during a trip: [12 Trips and tracking, section 7](12-trips-and-tracking.md#7-estimated-arrival-times).
 
 | Term | Taken from |
 |---|---|

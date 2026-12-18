@@ -17,6 +17,22 @@ export const DEFAULT_SETTINGS = Object.freeze({
   defaultDwellSeconds: 45,
   /** Added to the driving time of the road network, which knows no traffic. */
   defaultBufferPercent: 25,
+  /** How often a driver's phone sends its position during a trip. */
+  gpsIntervalSeconds: 10,
+  /** Faster than this between two points is treated as a GPS error. */
+  maxSpeedKmh: 120,
+  /** Points less precise than this are kept in the history but not shown as the bus's position. */
+  maxAccuracyMeters: 100,
+  /** A phone clock may be this far ahead before its points are refused. */
+  futureToleranceSeconds: 120,
+  /** Points taken during a trip may still arrive this long after it ended, for example after a lost connection. */
+  lateAfterEndMinutes: 30,
+  /** GPS history and ETA estimates are deleted automatically after this many days. */
+  gpsRetentionDays: 90,
+  /** Further than this from the road shape counts as away from the route. */
+  offRouteMeters: 200,
+  /** A driver can get ready and start this long before the planned start. */
+  startBeforeMinutes: 60,
 });
 
 export async function readSettings(models) {

@@ -24,7 +24,10 @@ export function fakeRoads() {
     },
     async table(points) {
       check();
-      return { distanceMeters: points.map((a) => points.map((b) => leg(a, b).distanceMeters)), durationSeconds: [] };
+      return {
+        distanceMeters: points.map((a) => points.map((b) => leg(a, b).distanceMeters)),
+        durationSeconds: points.map((a) => points.map((b) => leg(a, b).durationSeconds)),
+      };
     },
   };
   return roads;

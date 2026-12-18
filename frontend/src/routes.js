@@ -6,8 +6,10 @@ import GraduationCap from '@lucide/svelte/icons/graduation-cap';
 import History from '@lucide/svelte/icons/history';
 import House from '@lucide/svelte/icons/house';
 import IdCard from '@lucide/svelte/icons/id-card';
+import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import ListOrdered from '@lucide/svelte/icons/list-ordered';
 import MapPin from '@lucide/svelte/icons/map-pin';
+import MapPinned from '@lucide/svelte/icons/map-pinned';
 import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
 import RouteIcon from '@lucide/svelte/icons/route';
 import School from '@lucide/svelte/icons/school';
@@ -23,7 +25,9 @@ import { wrap } from 'svelte-spa-router/wrap';
 const accessDenied = () => import('./pages/AccessDeniedPage.svelte');
 const RECORDS = 'Transport';
 const PLANNING = 'Seats and routes';
+const TRIPS = 'Trips and tracking';
 const ADMINISTRATION = 'Administration';
+const OFFICE_TRIPS = ['trips.manage', 'tracking.view_all'];
 
 /**
  * Every page with the permissions it needs. Pages with a label appear in the menu, under their group.
@@ -162,6 +166,24 @@ const PAGES = [
   { path: '/routes/:id', page: () => import('./pages/RoutePage.svelte'), needs: ['students.read'] },
   { path: '/routes/:id/compare', page: () => import('./pages/RouteComparePage.svelte'), needs: ['students.read'] },
   {
+    path: '/live',
+    page: () => import('./pages/LiveTrackingPage.svelte'),
+    label: 'Live Tracking',
+    icon: MapPinned,
+    group: TRIPS,
+    needs: ['tracking.view_all'],
+  },
+  {
+    path: '/trips',
+    page: () => import('./pages/TripsPage.svelte'),
+    label: 'Trips',
+    icon: ClipboardList,
+    group: TRIPS,
+    needsAny: OFFICE_TRIPS,
+  },
+  { path: '/trips/:id', page: () => import('./pages/TripPage.svelte'), needsAny: OFFICE_TRIPS },
+  { path: '/drive/:id', page: () => import('./pages/DriverTripPage.svelte'), needs: ['own.trips'] },
+  {
     path: '/users',
     page: () => import('./pages/UsersPage.svelte'),
     label: 'User Management',
@@ -206,7 +228,9 @@ const PAGES = [
   { path: '/account', page: () => import('./pages/AccountPage.svelte'), label: 'My Account', icon: UserRound, group: 'Account' },
 ];
 
-const allowed = (user, { needs = [] }) => needs.every((permission) => user.permissions.includes(permission));
+const allowed = (user, { needs = [], needsAny }) =>
+  needs.every((permission) => user.permissions.includes(permission)) &&
+  (!needsAny || needsAny.some((permission) => user.permissions.includes(permission)));
 
 /**
  * The menu and pages follow the user's permissions. This is for convenience only: the server checks
