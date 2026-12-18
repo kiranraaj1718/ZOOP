@@ -1,5 +1,5 @@
 import { io } from 'socket.io-client';
-import { getAccessToken, renew } from './api.js';
+import { getAccessToken, renewOrLeave } from './api.js';
 
 /**
  * One real-time connection per tab, shared by all pages. Pages subscribe to what they show; the server checks
@@ -20,14 +20,20 @@ const tell = (event, payload) => {
   for (const listener of listeners) listener(event, payload);
 };
 
-async function resubscribe() {
-  for (const [key, { event, payload }] of subscriptions) {
-    const answer = await socket.emitWithAck(event, payload).catch(() => null);
-    const entry = subscriptions.get(key);
-    if (entry) entry.answer = answer;
-    if (answer && !answer.ok) tell('refused', { key, ...answer });
+const RETRY_MS = 5000;
+async function send(key) {
+  const entry = subscriptions.get(key);
+  if (!entry || !socket) return;
+  const answer = await socket.emitWithAck(entry.event, entry.payload).catch(() => null);
+  if (!answer || !subscriptions.has(key)) return;
+  if (answer.ok) tell('answer', { event: entry.event, payload: entry.payload, answer });
+  else {
+    tell('refused', { key, event: entry.event, payload: entry.payload, ...answer });
+    // The database was away for a moment. The subscription is still wanted.
+    if (answer.code === 'SERVICE_UNAVAILABLE') setTimeout(() => status === 'connected' && send(key), RETRY_MS);
   }
 }
+const resubscribe = () => Promise.all([...subscriptions.keys()].map(send));
 
 function connect() {
   if (socket) return;
@@ -44,17 +50,33 @@ function connect() {
     setStatus('connecting');
     // The server ends the connection when the access expires. A renewed access connects again.
     if (reason === 'io server disconnect') {
-      try {
-        await renew();
-        socket?.connect();
-      } catch {
-        setStatus('offline');
+      const ended = socket;
+      for (;;) {
+        try {
+          await renewOrLeave();
+          break;
+        } catch (error) {
+          if (error.status === 401) return setStatus('offline');
+          await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+        }
       }
+      if (socket === ended) ended?.connect();
     }
   });
   socket.on('connect_error', async (error) => {
     setStatus('connecting');
-    if (error.data?.code === 'TOKEN_EXPIRED') await renew().catch(() => setStatus('offline'));
+    const { code } = error.data ?? {};
+    // Without a code the server was not reached, and the library tries again by itself. After a refusal it does not.
+    if (!code) return;
+    const refused = socket;
+    try {
+      if (code === 'SERVICE_UNAVAILABLE') await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+      else await renewOrLeave();
+    } catch (reason) {
+      if (reason.status === 401) return setStatus('offline');
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+    }
+    if (socket === refused) refused.connect();
   });
   socket.onAny((event, payload) => tell(event, payload));
 }
@@ -64,7 +86,7 @@ export function subscribe(event, payload = {}) {
   const key = `${event} ${JSON.stringify(payload)}`;
   subscriptions.set(key, { event, payload });
   connect();
-  if (status === 'connected') resubscribe();
+  if (status === 'connected') send(key);
   return () => {
     subscriptions.delete(key);
     socket?.emit(event.replace('subscribe', 'unsubscribe'), payload);

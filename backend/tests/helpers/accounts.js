@@ -28,7 +28,14 @@ export async function startTestSystem({ osrmClient, importHooks, ...settings } =
   const app = createApp({ config, logger, city, ...accounts });
   const server = createServer(app);
   const environments = Object.values(database.environments);
-  const io = createSocketServer(server, { config, auth: accounts.auth, tracking: accounts.tracking, environments, logger });
+  const io = createSocketServer(server, {
+    config,
+    auth: accounts.auth,
+    tracking: accounts.tracking,
+    family: accounts.family,
+    environments,
+    logger,
+  });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { live, simulation } = database.environments;
   const passwordHash = await accounts.auth.passwords.hash(PASSWORD);

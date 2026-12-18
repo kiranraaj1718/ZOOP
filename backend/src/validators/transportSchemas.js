@@ -373,6 +373,7 @@ const settingFields = {
   gpsRetentionDays: z.number().int().min(1).max(3650),
   offRouteMeters: z.number().int().min(50).max(2000),
   startBeforeMinutes: z.number().int().min(0).max(240),
+  scheduleToleranceMinutes: z.number().int().min(1).max(60),
 };
 export const settingsBody = changeOf(settingFields);
 export const settingsResponse = z.object({ ...settingFields, version }).openapi('Settings');

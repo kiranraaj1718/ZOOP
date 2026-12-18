@@ -1,6 +1,6 @@
 # 06 Decisions
 
-**Updated:** 18 December 2026, Phase 5
+**Updated:** 18 December 2026, Phase 6
 
 ## 1. The nine mentor decisions
 
@@ -11,14 +11,14 @@
 | M1 | What is the "naive baseline" for route optimisation? | Group stops by direction around the school until each bus is full, then always drive to the nearest next stop. Same limits and distances as the optimiser ([04, section 2.4](04-ai-integration-contract.md#24-baselines)) | **Approval needed.** Agreed on 16 December: it must be documented before evaluation. The definition itself is still open | Mentor | Phase 8 |
 | M2 | What is the shared ETA baseline? | Remaining road distance ÷ expected speed by time of day, plus planned stop time ([04, section 3.1](04-ai-integration-contract.md#31-shared-baseline)) | **Approved** on 18 December 2026, as proposed in 04, section 3.1. Version 1.0.0 is implemented in Node.js and Python | – | – |
 | M3 | When does a parent lose live tracking? | When their child is dropped off or marked absent, or when the trip ends, whichever comes first | **Approved** on 16 December: at the child's drop-off, and never beyond the active trip. "Marked absent" is an addition in the same spirit | – | – |
-| M4 | What can a parent see on the map? | The bus, their own stop and the number of stops before it. Other stops are hidden | **Approval needed.** Privacy choice | Business or mentor | Phase 6 |
+| M4 | What can a parent see on the map? | The bus, their own stop and the number of stops before it. Other stops are hidden | **Approved** on 18 December 2026, with additional safeguards | – | – |
 | M5 | How is simulated data kept separate? | In its own database, `bell_sim`, on the same MongoDB server. Each login belongs to one of the two databases | Technical default, in use and tested since Phase 2 | – | – |
 | M6 | May a model trained on simulated data serve real trips? | No. Real trips use the baseline until an administrator enables a model | **Approval needed.** Affects what parents are told | Business or mentor | Phase 9 |
 | M7 | How long is data kept? | GPS and ETA history 90 days; notifications and location access logs 180 days; audit logs 1 year | **Approval needed.** May have legal requirements | Business | Any use with real families |
 | M8 | How many schools? | One. Records keep a school reference, so more can be added | Technical default | – | Phase 3 |
 | M9 | Which optional features are included? | Web Push and email: yes. QR attendance and Docker: only if time allows | **Approval needed.** Affects scope | Mentor | Phase 12 |
 
-None of the open decisions blocks Phase 6 except M4, what a parent sees on the map. M8: Phase 3 works with one school or several, without separate tenants.
+None of the open decisions blocks Phase 7. M8: Phase 3 works with one school or several, without separate tenants.
 
 ## 2. Principles approved on 16 December 2026
 
@@ -134,3 +134,21 @@ These were made without asking. All can be changed.
 | The existing demonstration routes whose second trips now conflict were not changed | Published versions must not be changed, and you asked that data is not corrected directly. They show the conflict; the generator was corrected for new installations |
 | `socket.io-client` is a dependency of the frontend | It was already installed for the backend tests, at the same version. No new download |
 
+## 9. Decisions made during Phase 6
+
+These were made without asking. All can be changed.
+
+| Decision | Reason |
+|---|---|
+| Six new versions resolved all 12 route conflicts | A conflict lies between two trips. Only the second trip of each pair was moved, by 5 to 15 minutes, so as few families as possible get another time |
+| The new route versions apply from 19 December | A version cannot start in the past, and today's trips had begun |
+| In the morning, tracking ends with the arrival at school. In the evening, with the recorded departure from the child's stop | The place where the child gets off decides |
+| If the bus passed or skipped the child's stop, it stays visible | The child may still be on board. Hiding the bus then would be the wrong moment |
+| Before the pickup, the estimate is for the own stop. Afterwards for the school | That is what a parent waits for |
+| Parents see the driver's name, but no phone number | Calls during a trip would distract. The office can be reached |
+| Reasons for a cancellation, delay or interruption are not shown | They are free text and can name people |
+| "Approaching" is at most 5 minutes with no stop in between. "On time" is up to 5 minutes late (setting) | Easy to understand; the same limit as planned for delay messages |
+| The history shows trips on which the child had a seat | Attendance does not exist yet, and the page says so |
+| Refused access is recorded and answered like an unknown child. Ten refusals close the connection | Nobody can find out which children exist |
+| One demonstration family for each city, linked to existing simulated students | No family had children on different buses |
+| All GPS settings of Phase 5 can now be changed on the Settings page | They existed only in the programming interface |

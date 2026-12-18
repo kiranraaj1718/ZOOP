@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { saveBusLoads } from '../backend/src/services/seatRules.js';
 import { ONE_WAY } from './lib/demo-routes.mjs';
 import { addRoutesAndSeats } from './lib/demo-seats.mjs';
+import { addFamilyOnce } from './lib/demo-family.mjs';
 import { addTripsOnce } from './lib/demo-trips.mjs';
 import { readJson } from './lib/paths.mjs';
 
@@ -308,6 +309,9 @@ export async function seed(environment, records, passwordHash, { resetPasswords 
     Object.assign(
       added,
       await addTripsOnce(environment, { schoolIds: records.School.map((school) => school._id), osrmClient, now }),
+      await addFamilyOnce(environment, {
+        ...{ cityKey: records.School[0].city, schoolIds: records.School.map((school) => school._id), passwordHash, idFor, now },
+      }),
     );
   if (resetPasswords) {
     const ids = records.User.filter((user) => user.status !== 'invited').map((user) => user._id);
@@ -362,7 +366,8 @@ async function main() {
       console.log('\nThe password file was missing, so the password is new. Apply it with: npm run seed -- --reset-passwords');
     console.log(`\nSimulated accounts for ${city.name} are ready. The shared password is in .env.demo`);
     console.log('Examples: superadmin1@example.com, admin1@example.com, staff1@example.com,');
-    console.log(`          driver1@${city.key}.example.com, parent1@${city.key}.example.com`);
+    console.log(`          driver1@${city.key}.example.com, parent1@${city.key}.example.com,`);
+    console.log(`          family1@${city.key}.example.com (five children in different situations)`);
   } finally {
     await close();
   }

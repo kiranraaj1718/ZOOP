@@ -18,6 +18,18 @@
     ['defaultBufferPercent', 'Extra time for traffic (%)', 'Added to the driving time of new routes', 0, 200],
   ];
 
+  const TRACKING_FIELDS = [
+    ['startBeforeMinutes', 'Start before the plan (minutes)', 'A driver can get ready this early', 0, 240],
+    ['scheduleToleranceMinutes', 'Still on time (minutes)', 'A bus later than this is shown to parents as delayed', 1, 60],
+    ['maxSpeedKmh', 'Fastest believable speed (km/h)', 'Faster movements are treated as GPS errors', 30, 200],
+    ['maxAccuracyMeters', 'Least precise position (metres)', 'Less precise ones are not shown', 10, 1000],
+    ['offRouteMeters', 'Away from the route (metres)', 'Distance from the road of the route', 50, 2000],
+    ['futureToleranceSeconds', 'Phone clock ahead (seconds)', 'Positions further in the future are refused', 0, 600],
+    ['lateAfterEndMinutes', 'Late positions after a trip (minutes)', 'Taken during the trip, sent afterwards', 0, 1440],
+    ['gpsRetentionDays', 'Keep positions (days)', 'Counts for new positions. Older ones keep their date', 1, 3650],
+  ];
+  const NUMBERS = [...ROUTE_FIELDS, ...TRACKING_FIELDS];
+
   const settings = createResource(api.settings);
   let form = $state({});
   let message = $state(null);
@@ -36,7 +48,7 @@
         maintenanceWarningDays: s.maintenanceWarningDays,
         defaultGeofenceRadius: s.defaultGeofenceRadius,
         duplicateStopMeters: s.duplicateStopMeters,
-        ...Object.fromEntries(ROUTE_FIELDS.map(([name]) => [name, s[name]])),
+        ...Object.fromEntries(NUMBERS.map(([name]) => [name, s[name]])),
       };
     }
   });
@@ -51,7 +63,7 @@
       maintenanceWarningDays: Number(form.maintenanceWarningDays),
       defaultGeofenceRadius: Number(form.defaultGeofenceRadius),
       duplicateStopMeters: Number(form.duplicateStopMeters),
-      ...Object.fromEntries(ROUTE_FIELDS.map(([name]) => [name, Number(form[name])])),
+      ...Object.fromEntries(NUMBERS.map(([name]) => [name, Number(form[name])])),
     });
     message = 'The settings are saved.';
     await settings.reload();
@@ -160,6 +172,21 @@
     <Card title="Routes">
       <div class="grid gap-4 sm:grid-cols-2">
         {#each ROUTE_FIELDS as [name, label, hint, min, max] (name)}
+          <Field
+            {...{ label, hint, min, max }}
+            type="number"
+            required
+            disabled={!canEdit}
+            bind:value={form[name]}
+            error={save.field(name)}
+          />
+        {/each}
+      </div>
+    </Card>
+
+    <Card title="Trips and tracking">
+      <div class="grid gap-4 sm:grid-cols-2">
+        {#each TRACKING_FIELDS as [name, label, hint, min, max] (name)}
           <Field
             {...{ label, hint, min, max }}
             type="number"

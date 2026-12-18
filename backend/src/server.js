@@ -33,7 +33,14 @@ const services = createServices({ config, city, database, osrmClient, logger });
 
 const server = createServer(createApp({ config, logger, city, healthService, ...services }));
 const environments = Object.values(database.environments).filter(({ name }) => name === 'live' || config.SIMULATION_ENABLED);
-const io = createSocketServer(server, { config, auth: services.auth, tracking: services.tracking, environments, logger });
+const io = createSocketServer(server, {
+  config,
+  auth: services.auth,
+  tracking: services.tracking,
+  family: services.family,
+  environments,
+  logger,
+});
 
 let stopping = false;
 async function shutdown(reason, exitCode = 0) {

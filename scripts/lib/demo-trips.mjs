@@ -219,12 +219,22 @@ export async function addTripsOnce({ models }, { schoolIds, osrmClient = null, n
           incidents.push(incident('breakdown', 'Engine warning light, checked and continued', stopped));
         }
         if (late) incidents.push(incident('delay', 'Heavy traffic', run.start, { delayMinutes: 15 }));
+        // One bus was replaced before the start.
+        const spare =
+          yesterday && index === 5
+            ? await models.Bus.findOne({ schoolId: school._id, driverId: null, state: 'available' }).lean()
+            : null;
+        if (spare)
+          history.unshift(
+            event('reassigned', new Date(run.start.getTime() - 60 * 60_000), undefined, undefined, 'Other bus: service'),
+          );
         history.push(event('completed', run.end, 'in_progress', 'completed'));
         await models.Trip.updateOne(
           { _id: trip._id },
           {
             $set: {
               ...{ status: 'completed', actualStart: run.start, actualEnd: run.end, points: run.points },
+              ...(spare && { busId: spare._id, reassigned: true }),
               ...(late && { reportedDelay: { minutes: 15, reason: 'Heavy traffic', at: run.start } }),
             },
             $push: { history: { $each: history } },

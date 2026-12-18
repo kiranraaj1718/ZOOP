@@ -2,7 +2,7 @@
 
 Manages school buses, students, routes and trips, with live tracking and predicted arrival times for parents.
 
-**Status:** Phase 5 of 15 is complete: driver portal, trips, live GPS tracking for the office, and estimated arrival times. Parents follow in Phase 6. See the [Phase 5 report](docs/phase-5-report.md).
+**Status:** Phase 6 of 15 is complete: parents follow the bus of their own child live, with estimated arrival times. The simulator and AI datasets follow in Phase 7. See the [Phase 6 report](docs/phase-6-report.md).
 
 ## Start and stop
 
@@ -50,6 +50,6 @@ The scripts only stop programs they started themselves. Everything they install 
 
 - [Review package](docs/00-review-package.md) · [Requirements](docs/01-requirements.md) · [Architecture](docs/02-architecture.md) · [Database](docs/03-database.md)
 - [AI integration contract](docs/04-ai-integration-contract.md) · [Roadmap, tests and risks](docs/05-roadmap-tests-risks.md) · [Decisions](docs/06-decisions.md)
-- [Tool review](docs/07-tool-review.md) · [Login, users and permissions](docs/09-authentication.md) · [Administration](docs/10-administration.md) · [Seats and routes](docs/11-seats-and-routes.md) · [Trips and tracking](docs/12-trips-and-tracking.md) · [Test plan](docs/test-plan.md) · [Installation guide](docs/installation-guide.md)
+- [Tool review](docs/07-tool-review.md) · [Login, users and permissions](docs/09-authentication.md) · [Administration](docs/10-administration.md) · [Seats and routes](docs/11-seats-and-routes.md) · [Trips and tracking](docs/12-trips-and-tracking.md) · [Parent portal](docs/13-parent-portal.md) · [Test plan](docs/test-plan.md) · [Installation guide](docs/installation-guide.md)
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database Licence.

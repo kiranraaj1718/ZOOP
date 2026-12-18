@@ -7,7 +7,7 @@
  *   node scripts/gps-sender.mjs --late               the bus drives at 60 % of the expected speed
  *   node scripts/gps-sender.mjs --offline 60-120     no connection from second 60 to 120; points are sent later
  *   node scripts/gps-sender.mjs --complete           completes the trips at the end
- *   node scripts/gps-sender.mjs --trip <id>          a chosen trip
+ *   node scripts/gps-sender.mjs --trip <id>          chosen trips, separated by commas
  *   node scripts/gps-sender.mjs --direction evening --city coimbatore
  *
  * Only the simulated data is used: drivers log in with "Use simulated data". Needs the backend and the seed.
@@ -47,7 +47,7 @@ if (!today) throw new Error('The trips of today could not be read. Is the backen
 const waiting = today.items.filter(
   (trip) =>
     ['scheduled', 'ready'].includes(trip.status) &&
-    (!values.trip || trip.id === values.trip) &&
+    (!values.trip || values.trip.split(',').includes(trip.id)) &&
     (!values.direction || trip.direction === values.direction) &&
     (!values.city || trip.city === values.city),
 );

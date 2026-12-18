@@ -235,7 +235,12 @@ export const incidentsResponse = z.object({
   ),
 });
 export const okResponse = z.object({ ok: z.boolean() });
-export const accessQuery = z.strictObject({ tripId: id.optional(), limit: z.coerce.number().int().min(1).max(500).default(100) });
+export const accessQuery = z.strictObject({
+  tripId: id.optional(),
+  studentId: id.optional(),
+  outcome: z.enum(['allowed', 'refused']).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+});
 export const accessResponse = z.object({
   items: z.array(
     z.object({
@@ -246,6 +251,10 @@ export const accessResponse = z.object({
       tripId: id.nullable(),
       startedAt: moment,
       endedAt: at,
+      studentId: id.nullable(),
+      method: z.string().nullable(),
+      outcome: z.string(),
+      reason: z.string().nullable(),
     }),
   ),
 });

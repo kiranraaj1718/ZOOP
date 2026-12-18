@@ -177,7 +177,7 @@ test('a location is chosen on the map and used by a student, whose parent sees i
   const parent = await other.newPage();
   await login(parent, PEOPLE.parent);
   const child = parent.getByRole('listitem').filter({ has: parent.getByRole('heading', { name: `E2E ${id}` }) });
-  await expect(child).toContainText(`Morning pickup: E2E ${id}`);
+  await expect(child).toContainText(`Your stop E2E ${id}`);
   await other.close();
 
   await page.getByRole('link', { name: `E2E ${id}` }).click();

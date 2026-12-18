@@ -30,7 +30,8 @@ export default async function cleanup() {
   // Only the browser tests import files into the simulated data as this person.
   const importer = await User.collection.findOne({ email: 'admin2@example.com' });
   await Import.collection.deleteMany({ createdBy: importer?._id });
-  for (const model of [Parent, Driver, Staff, Session]) await model.collection.deleteMany({ userId: { $in: ids } });
+  for (const model of [Parent, Driver, Staff, Session, planning.LocationAccess])
+    await model.collection.deleteMany({ userId: { $in: ids } });
   await Role.collection.deleteMany({ key: /^e2e_/ });
   await close();
 }

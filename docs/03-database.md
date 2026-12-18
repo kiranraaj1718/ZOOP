@@ -90,7 +90,7 @@ Every record has `createdAt` and `updatedAt`. Records that people edit also have
 
 | Collection | Main fields | Important indexes |
 |---|---|---|
-| `trips` | serviceDate, schoolId, city, timeZone, direction, routeId, routeCode, routeName, versionId, versionNumber, busId, driverId, reassigned, status, active, bufferPercent, plannedStart, plannedEnd, actualStart, actualEnd, points[{kind, stopId, name, location, dwellSeconds, geofenceRadius, segmentMeters, segmentSeconds, plannedArrival, students, state, arrivedAt, departedAt, source, note}], studentIds[], reportedDelay, reason, warnings[], history[], corrections[] | Unique routeId + serviceDate; unique busId while active; unique driverId while active; serviceDate + status; driverId, busId and schoolId with serviceDate |
+| `trips` | serviceDate, schoolId, city, timeZone, direction, routeId, routeCode, routeName, versionId, versionNumber, busId, driverId, reassigned, status, active, bufferPercent, plannedStart, plannedEnd, actualStart, actualEnd, points[{kind, stopId, name, location, dwellSeconds, geofenceRadius, segmentMeters, segmentSeconds, plannedArrival, students, state, arrivedAt, departedAt, source, note}], studentIds[], reportedDelay, reason, warnings[], history[], corrections[] | Unique routeId + serviceDate; unique busId while active; unique driverId while active; serviceDate + status; driverId, busId, schoolId and studentIds with serviceDate |
 | `gpsHistory` | tripId, eventId, busId, location, accuracy, speed, heading, recordedAt, receivedAt, quality (live, late, inaccurate, after_end), expireAt | Unique tripId + eventId; tripId + recordedAt; location (2dsphere); automatic expiry |
 | `latestBusPositions` | _id = tripId, busId, driverId, schoolId, location, accuracy, speed, heading, recordedAt, receivedAt, progress{meters, offRoute}, eta{method, baselineVersion, basedOn, quality, next, points[]}, lastContactAt, gpsState, inside, suspects[], counts | busId; schoolId |
 | `transportAttendance` | tripId, studentId, direction, status (expected, boarded, dropped_off, absent), boardedAt, droppedAt, stopId, confirmedBy, corrections[] | Unique tripId + studentId; studentId + date |
@@ -107,7 +107,7 @@ Every record has `createdAt` and `updatedAt`. Records that people edit also have
 | `concerns` | parentId, studentId, tripId, category, message, status, replies[] | status + createdAt; parentId |
 | `deletionRequests` | requesterId, studentId, scope[], status, verifiedBy, decision, purgeReport | status + createdAt |
 | `auditLogs` | at, action, outcome, actorId, actorName, targetType, targetId, targetName, changes, reason, network, requestId, expireAt | at; actorId + at; targetId + at; action + at; automatic deletion |
-| `locationAccessLogs` | userId, userName, role, channel (live, trip, history), tripId, startedAt, endedAt, expireAt | userId + startedAt; tripId + startedAt; automatic expiry |
+| `locationAccessLogs` | userId, userName, role, channel (live, trip, history, parent), tripId, studentId, method, outcome, reason, startedAt, endedAt, expireAt | userId + startedAt; tripId + startedAt; studentId + startedAt; automatic expiry |
 | `simulationRuns` | seed, scenario, speed, status, busCount, startedBy, counters, datasetPath | status |
 | `modelVersions` | version, artifactPath, sha256, datasetHash, trainedOn, metrics, featureImportance, status | Unique version; status |
 | `systemSettings` | key, value, updatedBy | Unique key |

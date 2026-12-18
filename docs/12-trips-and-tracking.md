@@ -170,7 +170,7 @@ Socket.IO carries the updates. A connection needs a valid access token and ends 
 | Room | Who may join | Receives |
 |---|---|---|
 | `<database>:fleet` | Users with "Track all buses" | All positions and status changes |
-| `<database>:trip:<id>` | The office as above, and the trip's driver. Parents in Phase 6 | One trip |
+| `<database>:trip:<id>` | The office as above, and the trip's driver. Parents have rooms of their own ([13](13-parent-portal.md#5-live-updates)) | One trip |
 
 Every subscription is checked against the database. When a trip gets another driver, everyone following it has to ask again, so the driver before no longer hears where the bus is. A trip that does not exist and one of somebody else get the same answer. Rooms carry the database, so a session with simulated data never hears about real buses.
 
@@ -225,7 +225,7 @@ Phase 13 adds deletion on request: positions are stored per trip and bus, not pe
 | | Super Admin, Transport Admin | Staff with "trips" | Staff with "track all buses" | Driver | Parent |
 |---|---|---|---|---|---|
 | See trips and figures | Yes | Yes | Yes | Own trips | No |
-| See where buses are, history and playback | Yes | No | Yes | Own trip | Phase 6 |
+| See where buses are, history and playback | Yes | No | Yes | Own trip | Bus of the own child, see [13](13-parent-portal.md) |
 | Get ready, start, stops, send positions | No | No | No | Own trip | No |
 | Interrupt, report | Yes | Yes | No | Own trip | No |
 | End or cancel for the driver, other bus or driver | Yes | Yes | No | No | No |

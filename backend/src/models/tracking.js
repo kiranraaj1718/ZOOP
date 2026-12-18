@@ -113,6 +113,8 @@ tripSchema.index({ serviceDate: 1, status: 1 });
 tripSchema.index({ driverId: 1, serviceDate: -1 });
 tripSchema.index({ busId: 1, serviceDate: -1 });
 tripSchema.index({ schoolId: 1, serviceDate: -1 });
+// A parent's history of one child.
+tripSchema.index({ studentIds: 1, serviceDate: -1 });
 tripSchema.pre('validate', function setActive() {
   this.active = ACTIVE_STATUSES.includes(this.status);
 });
@@ -239,8 +241,14 @@ export const locationAccessSchema = new Schema(
     userId: { type: ObjectId, required: true },
     userName: String,
     role: String,
-    channel: { type: String, enum: ['live', 'trip', 'history'], required: true },
+    channel: { type: String, enum: ['live', 'trip', 'history', 'parent'], required: true },
     tripId: { type: ObjectId, default: null },
+    /** Only for parents: the child whose bus it was, the way of access, and whether it was allowed. */
+    studentId: { type: ObjectId, default: null },
+    method: { type: String, enum: ['request', 'subscription', null], default: null },
+    outcome: { type: String, enum: ['allowed', 'refused'], default: 'allowed' },
+    /** Why access was refused or ended, such as "trip_completed". */
+    reason: { type: String, default: null, maxlength: 60 },
     startedAt: { type: Date, required: true },
     endedAt: when,
     expireAt: { type: Date, required: true },
@@ -249,4 +257,6 @@ export const locationAccessSchema = new Schema(
 );
 locationAccessSchema.index({ userId: 1, startedAt: -1 });
 locationAccessSchema.index({ tripId: 1, startedAt: -1 });
+// To find and clear a child's entries when its data is deleted (Phase 13).
+locationAccessSchema.index({ studentId: 1, startedAt: -1 });
 locationAccessSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });

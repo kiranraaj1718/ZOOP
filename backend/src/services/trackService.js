@@ -425,9 +425,13 @@ export function createTrackService({ osrmClient, trips }) {
   }
 
   /** Who looked at locations, for the office. */
-  async function accessLog(actor, { tripId, limit = 100 }) {
+  async function accessLog(actor, { tripId, studentId, outcome, limit = 100 }) {
     if (!actor.permissions.has('audit.read')) throw forbidden();
-    const items = await actor.models.LocationAccess.find(tripId ? { tripId } : {})
+    const items = await actor.models.LocationAccess.find({
+      ...(tripId && { tripId }),
+      ...(studentId && { studentId }),
+      ...(outcome && { outcome }),
+    })
       .sort({ startedAt: -1 })
       .limit(limit)
       .lean();
@@ -435,6 +439,8 @@ export function createTrackService({ osrmClient, trips }) {
       items: items.map((item) => ({
         ...{ id: String(item._id), userName: item.userName ?? '', role: item.role ?? '', channel: item.channel },
         ...{ tripId: item.tripId ? String(item.tripId) : null, startedAt: item.startedAt, endedAt: item.endedAt },
+        ...{ studentId: item.studentId ? String(item.studentId) : null, method: item.method ?? null },
+        ...{ outcome: item.outcome ?? 'allowed', reason: item.reason ?? null },
       })),
     };
   }

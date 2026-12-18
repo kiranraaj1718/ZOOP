@@ -186,6 +186,46 @@ export const ETA_QUALITY = {
   stale: 'Estimate from an older position',
   unavailable: 'No estimate possible',
 };
+/** How a parent's bus is doing. None of these says anything about the child itself. */
+export const CHILD_STATUS = {
+  scheduled: { tone: 'neutral', label: 'Scheduled', text: 'The trip has not started yet.' },
+  on_the_way: { tone: 'good', label: 'On the way', text: 'The bus is on the road. An arrival time is not known at the moment.' },
+  on_time: { tone: 'good', label: 'On time', text: 'The bus is expected close to its planned time.' },
+  approaching: { tone: 'good', label: 'Approaching', text: 'The bus is near.' },
+  delayed: { tone: 'warn', label: 'Estimated delay', text: 'The bus is expected later than planned.' },
+  arrived: { tone: 'good', label: 'Arrived at stop', text: 'The bus has reached the stop.' },
+  stop_completed: { tone: 'neutral', label: 'Stop completed', text: 'The bus has finished this stop, so it is no longer shown.' },
+  stop_missed: {
+    tone: 'warn',
+    label: 'No stop recorded',
+    text: 'The bus went on without a recorded stop here. Please ask the transport office.',
+  },
+  gps_lost: { tone: 'bad', label: 'GPS signal lost', text: 'The bus sends no current position. Times may be wrong.' },
+  offline: { tone: 'bad', label: 'Offline', text: 'There is no connection to the bus. Times may be wrong.' },
+  interrupted: { tone: 'bad', label: 'Trip interrupted', text: 'The trip is interrupted. The transport office is informed.' },
+  completed: { tone: 'neutral', label: 'Trip completed', text: 'The trip has ended.' },
+  cancelled: { tone: 'bad', label: 'Cancelled', text: 'This trip was cancelled. Please ask the transport office.' },
+};
+export const CHILD_TRANSPORT = {
+  seat: { tone: 'good', label: 'Has a seat' },
+  not_used: { tone: 'neutral', label: 'Not used' },
+  no_seat: { tone: 'warn', label: 'No seat yet' },
+  waiting_list: { tone: 'warn', label: 'On the waiting list' },
+  upcoming: { tone: 'neutral', label: 'Starts later' },
+  suspended: { tone: 'neutral', label: 'Paused' },
+  ended: { tone: 'neutral', label: 'Ended' },
+  cancelled: { tone: 'neutral', label: 'Cancelled' },
+};
+/** What parents will be told from Phase 10 on. Nothing is sent yet. */
+export const NOTICE_KINDS = [
+  { key: 'trip_started', label: 'Trip started', text: 'The bus of your child has started.' },
+  { key: 'approaching', label: 'Bus approaching', text: 'The bus is a few minutes away from your stop.' },
+  { key: 'arrived', label: 'Bus at your stop', text: 'The bus has reached your stop.' },
+  { key: 'delay', label: 'Expected delay', text: 'The bus is expected clearly later than planned.' },
+  { key: 'cancelled', label: 'Trip cancelled', text: 'A trip of your child does not take place.' },
+  { key: 'bus_changed', label: 'Other bus', text: 'Your child travels with another bus.' },
+  { key: 'completed', label: 'Trip completed', text: 'The bus has ended its trip.' },
+];
 const TRIP_EVENTS = {
   ...{ planned: 'Planned', replanned: 'Planned again after a route change', ready: 'Ready', started: 'Started' },
   ...{

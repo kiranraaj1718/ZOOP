@@ -35,7 +35,11 @@ for (const [role, menu, text] of [
   ['superAdmin', OFFICE_MENU, 'Recent activity'],
   ['admin', OFFICE_MENU, 'Recent activity'],
   ['driver', ['Home', 'My Account'], 'Driving licence'],
-  ['parent', ['Home', 'My Account'], 'Your children'],
+  [
+    'parent',
+    ['Home', 'Live Tracking', 'My Children', 'Transport Schedule', 'Transport History', 'Profile', 'Settings'],
+    'Your children',
+  ],
 ])
   test(`${role} sees the home page and menu of that role`, async ({ page }) => {
     await login(page, PEOPLE[role]);
@@ -192,7 +196,7 @@ test('the notification panel and account menu work with the keyboard', async ({ 
   const button = page.getByRole('button', { name: 'Notifications' });
   await button.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('There are no notifications.')).toBeVisible();
+  await expect(page.getByText(/Messages about the bus are not sent yet/)).toBeVisible();
   await expectGoodLayout(page);
   await page.keyboard.press('Escape');
   await expect(page.getByText('There are no notifications.')).toBeHidden();

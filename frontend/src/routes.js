@@ -1,3 +1,4 @@
+import Baby from '@lucide/svelte/icons/baby';
 import Activity from '@lucide/svelte/icons/activity';
 import Armchair from '@lucide/svelte/icons/armchair';
 import BusFront from '@lucide/svelte/icons/bus-front';
@@ -27,6 +28,7 @@ const RECORDS = 'Transport';
 const PLANNING = 'Seats and routes';
 const TRIPS = 'Trips and tracking';
 const ADMINISTRATION = 'Administration';
+const MY_TRANSPORT = 'My transport';
 const OFFICE_TRIPS = ['trips.manage', 'tracking.view_all'];
 
 /**
@@ -225,7 +227,33 @@ const PAGES = [
     group: ADMINISTRATION,
     needs: ['system.read'],
   },
-  { path: '/account', page: () => import('./pages/AccountPage.svelte'), label: 'My Account', icon: UserRound, group: 'Account' },
+  ...[
+    { path: '/track', page: () => import('./pages/TrackPage.svelte'), label: 'Live Tracking', short: 'Live', icon: MapPinned },
+    { path: '/children', page: () => import('./pages/ChildrenPage.svelte'), label: 'My Children', short: 'Children', icon: Baby },
+    {
+      ...{ path: '/schedule', page: () => import('./pages/ChildSchedulePage.svelte') },
+      ...{ label: 'Transport Schedule', short: 'Schedule', icon: CalendarClock },
+    },
+    {
+      ...{ path: '/history', page: () => import('./pages/ChildHistoryPage.svelte') },
+      ...{ label: 'Transport History', short: 'History', icon: History },
+    },
+  ].map((entry) => ({ ...entry, group: MY_TRANSPORT, needs: ['own.children'] })),
+  {
+    path: '/account',
+    page: () => import('./pages/AccountPage.svelte'),
+    label: (user) => (user.portal === 'parent' ? 'Profile' : 'My Account'),
+    icon: UserRound,
+    group: 'Account',
+  },
+  {
+    path: '/preferences',
+    page: () => import('./pages/ParentSettingsPage.svelte'),
+    label: 'Settings',
+    icon: Settings,
+    group: 'Account',
+    needs: ['own.children'],
+  },
 ];
 
 const allowed = (user, { needs = [], needsAny }) =>

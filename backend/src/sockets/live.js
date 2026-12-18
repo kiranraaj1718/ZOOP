@@ -1,6 +1,7 @@
 import { ACTIVE_STATUSES } from '../models/tracking.js';
 import { seesLocation, driverOf } from '../services/tripService.js';
 import { trackingOf } from '../services/tripView.js';
+import { childChanged, handleFamily, parentChanged, tellPosition, tripChanged } from './family.js';
 
 const ID = /^[0-9a-f]{24}$/;
 const RETRY_MS = 2000;
@@ -9,13 +10,14 @@ const same = (a, b) => String(a ?? '') === String(b ?? '');
 /**
  * Rooms carry the database, so a session with simulated data never hears about real buses:
  *   <env>:fleet          everyone allowed to track all buses
- *   <env>:trip:<id>      one trip: the office and the trip's driver. Parents will join in Phase 6.
+ *   <env>:trip:<id>      one trip: the office and the trip's driver
+ * Parents never join these. They have their own rooms with less in them, see family.js.
  */
 export const fleetRoom = (env) => `${env}:fleet`;
 export const tripRoom = (env, id) => `${env}:trip:${id}`;
 
 /**
- * Who may follow a trip. Phase 6 adds parents of a child with a seat on it; until then they are refused.
+ * Who may follow a whole trip. Parents may not: they ask for their child instead.
  * Each subscription is checked against the database, never against what the client says.
  */
 async function mayFollow(actor, trip) {
@@ -26,7 +28,8 @@ async function mayFollow(actor, trip) {
 }
 
 /** Subscriptions of one connection. Answers go back through the acknowledgement, never as a broadcast. */
-export function handleSubscriptions(socket, { tracking }) {
+export function handleSubscriptions(socket, { tracking, family }) {
+  if (family) handleFamily(socket, { family });
   const { actor } = socket.data;
   const env = actor.environment.name;
   const accessIds = new Map();
@@ -94,7 +97,7 @@ export function positionMessage(trip, latest) {
  * made it, so several backend servers stay in step without another database. A stream that breaks is opened
  * again where it stopped; if that is impossible, listeners are told to read everything again.
  */
-export function watchChanges(io, environments, logger) {
+export function watchChanges(io, environments, logger, family) {
   const streams = [];
   let stopped = false;
 
@@ -106,8 +109,12 @@ export function watchChanges(io, environments, logger) {
       const pipeline = [
         {
           $match: {
-            'ns.coll': { $in: ['latestBusPositions', 'trips'] },
             operationType: { $in: ['insert', 'update', 'replace'] },
+            $or: [
+              { 'ns.coll': { $in: ['latestBusPositions', 'trips', 'seatAllocations', 'parents'] } },
+              // A session is used all the time. Only its end matters here.
+              { 'ns.coll': 'sessions', 'updateDescription.updatedFields.revokedAt': { $type: 'date' } },
+            ],
           },
         },
       ];
@@ -128,7 +135,7 @@ export function watchChanges(io, environments, logger) {
         // A lost position in the stream cannot be resumed: start afresh and let clients read again.
         if (/resume|ChangeStreamHistoryLost|ChangeStreamFatal/i.test(error.message)) {
           resumeAfter = null;
-          io.to(fleetRoom(name)).emit('resync');
+          io.emit('resync');
         }
         setTimeout(open, RETRY_MS);
       });
@@ -139,11 +146,15 @@ export function watchChanges(io, environments, logger) {
   async function handle(env, models, change) {
     const document = change.fullDocument;
     if (!document) return;
+    if (change.ns.coll === 'sessions') return void io.in(`session:${document._id}`).disconnectSockets(true);
+    if (family && change.ns.coll === 'parents') return parentChanged(io, document.userId);
+    if (family && change.ns.coll === 'seatAllocations') return childChanged(io, env, document.studentId);
     if (change.ns.coll === 'latestBusPositions') {
       const trip = await models.Trip.findById(document._id, { history: 0, corrections: 0, studentIds: 0 }).lean();
       if (!trip) return;
       const message = positionMessage(trip, document);
       io.to(fleetRoom(env)).to(tripRoom(env, trip._id)).emit('trip:position', message);
+      if (family) await tellPosition(io, env, models, trip, document, family);
       return;
     }
     const fields = Object.keys(change.updateDescription?.updatedFields ?? {});
@@ -166,6 +177,7 @@ export function watchChanges(io, environments, logger) {
       io.to(room).emit('resync');
       io.socketsLeave(room);
     }
+    if (family) await tripChanged(io, env, document);
   }
 
   for (const environment of environments) watch(environment);

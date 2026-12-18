@@ -151,6 +151,20 @@ describe('demonstration accounts', () => {
     );
   });
 
+  it('add one family that shows different situations, once, and leave the other guardians alone', async () => {
+    const { User, Parent } = system.simulation.models;
+    const user = await User.findOne({ email: 'family1@coimbatore.example.com' }).lean();
+    const profile = await Parent.findOne({ userId: user._id }).lean();
+    expect(profile.children.length).toBeGreaterThan(2);
+    const guardians = await Parent.countDocuments({ 'children.studentId': profile.children[0].studentId });
+    expect(guardians).toBeGreaterThan(1);
+    expect(await run()).toMatchObject({ Family: 0 });
+    const parent = await system.loginAs({ email: user.email }, 'simulation');
+    const { body } = await parent.send('get', '/parent/children');
+    const states = new Set(body.items.flatMap((item) => item.directions.map((entry) => entry.transport)));
+    expect([...states]).toEqual(expect.arrayContaining(['seat', 'not_used']));
+  });
+
   it('never touch routes and seats again after the first time', async () => {
     const { SeatAllocation, Route } = system.simulation.models;
     const seat = await SeatAllocation.findOne({ direction: 'morning' });

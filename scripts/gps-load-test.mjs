@@ -1,14 +1,16 @@
 /**
- * GPS load test: 20 buses send a position every 10 seconds while 5 office screens follow the live map.
+ * GPS load test: 20 buses send a position every 10 seconds while 5 office screens follow the live map and 200
+ * parents follow the bus of their child.
  *
- *   node scripts/gps-load-test.mjs [--minutes 10] [--buses 20] [--watchers 5]
+ *   node scripts/gps-load-test.mjs [--minutes 10] [--buses 20] [--watchers 5] [--parents 200]
  *
  * Runs a second backend on its own port against the test databases (bell_test, bell_test_sim), fills them
  * with the demonstration data of both cities, and removes them again at the end, as the automated tests do.
  * The running platform and its data are not touched. Measures the time to store a position, the time until
  * it reaches the office screens, errors, reconnections, and processor time and memory of the backend.
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs, parseEnv } from 'node:util';
 import { io } from 'socket.io-client';
@@ -24,6 +26,7 @@ const { values } = parseArgs({
     minutes: { type: 'string', default: '10' },
     buses: { type: 'string', default: '20' },
     watchers: { type: 'string', default: '5' },
+    parents: { type: 'string', default: '200' },
     port: { type: 'string', default: '4195' },
     out: { type: 'string' },
   },
@@ -36,6 +39,9 @@ const percentile = (list, share) => {
   const sorted = [...list].sort((a, b) => a - b);
   return sorted.length ? Math.round(sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))]) : null;
 };
+const times = (list) => ({
+  ...{ median: percentile(list, 0.5), p95: percentile(list, 0.95), p99: percentile(list, 0.99), max: percentile(list, 1) },
+});
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // 1. The test databases with the demonstration data of both cities.
@@ -74,16 +80,23 @@ for (let attempt = 0; attempt < 60; attempt += 1) {
   if ((await api.call('GET', '/health').catch(() => ({ status: 0 }))).status === 200) break;
   await sleep(500);
 }
+const mongo = spawnSync(
+  'powershell',
+  ['-NoProfile', '-Command', `(Get-NetTCPConnection -State Listen -LocalPort ${new URL(config.MONGODB_URI).port}).OwningProcess`],
+  { encoding: 'utf8' },
+).stdout.trim();
 const usage = [];
-const sample = () => {
-  const { stdout } = spawnSync(
-    'powershell',
-    ['-NoProfile', '-Command', `Get-Process -Id ${backend.pid} | Select-Object CPU,WorkingSet64 | ConvertTo-Json`],
-    { encoding: 'utf8' },
-  );
+// Not waited for with a blocking call, which would also stop the clock of the measurements.
+const run = promisify(execFile);
+const sample = async () => {
   try {
-    const { CPU, WorkingSet64 } = JSON.parse(stdout);
-    usage.push({ at: Date.now(), cpuSeconds: CPU, memoryMb: WorkingSet64 / 1024 / 1024 });
+    const { stdout } = await run('powershell', [
+      '-NoProfile',
+      '-Command',
+      `Get-Process -Id ${backend.pid},${mongo} | Select-Object Id,CPU,WorkingSet64 | ConvertTo-Json`,
+    ]);
+    const [own, database] = [backend.pid, Number(mongo)].map((id) => JSON.parse(stdout).find((item) => item.Id === id));
+    usage.push({ at: Date.now(), cpuSeconds: own.CPU, memoryMb: own.WorkingSet64 / 1024 / 1024, databaseCpu: database.CPU });
   } catch {
     // The process may be ending.
   }
@@ -146,18 +159,64 @@ try {
     watchers.push(socket);
   }
 
+  // Parents of children on these buses. Most buses have several parents, every parent has an own session.
+  const { models: db } = database.environments.simulation;
+  const running = await db.Trip.find({ _id: ids(buses.map((item) => item.trip.id)) }, { studentIds: 1 }).lean();
+  const busOfChild = new Map(running.flatMap((trip) => trip.studentIds.map((child) => [String(child), String(trip._id)])));
+  const perBus = new Map(buses.map((item) => [item.trip.id, 0]));
+  const guardians = await db.Parent.find({ 'children.studentId': ids([...busOfChild.keys()]) }).lean();
+  const most = Math.ceil(Number(values.parents) / buses.length);
+  const parents = [];
+  for (const guardian of guardians) {
+    if (parents.length >= Number(values.parents)) break;
+    const child = guardian.children.find(({ studentId }) => busOfChild.has(String(studentId)));
+    const tripId = busOfChild.get(String(child.studentId));
+    if (perBus.get(tripId) >= most) continue;
+    const user = await db.User.findOne({ _id: guardian.userId, status: 'active' }, { email: 1 }).lean();
+    if (!user) continue;
+    perBus.set(tripId, perBus.get(tripId) + 1);
+    parents.push({ email: user.email, childId: String(child.studentId), tripId, delivery: [], seen: new Set(), strange: 0 });
+  }
+  for (const parent of parents) {
+    const socket = io(base, {
+      auth: { token: await api.login(parent.email, DEMO_PASSWORD) },
+      transports: ['websocket'],
+      forceNew: true,
+    });
+    await new Promise((resolve) => socket.once('ready', resolve));
+    socket.on('disconnect', () => !closing && (disconnects += 1));
+    socket.on('child:position', (leg) => {
+      if (leg.tripId !== parent.tripId) parent.strange += 1;
+      if (!leg.position) return;
+      const at = new Date(leg.freshness.recordedAt).toISOString();
+      if (sentAt.has(`${leg.tripId} ${at}`) && !parent.seen.has(at))
+        parent.delivery.push(performance.now() - sentAt.get(`${leg.tripId} ${at}`));
+      parent.seen.add(at);
+    });
+    const answer = await socket.emitWithAck('child:subscribe', { childId: parent.childId });
+    if (!answer.ok) throw new Error(`A parent was refused: ${answer.message}`);
+    watchers.push(socket);
+  }
+  console.log(
+    `${parents.length} parents follow ${[...perBus.values()].filter(Boolean).length} buses, up to ${Math.max(...perBus.values())} on one bus`,
+  );
+
   // 5. Every bus every 10 seconds, spread over the 10 seconds as real phones would be.
   const latency = [];
   const results = {};
   let failures = 0;
-  const until = Date.now() + Number(values.minutes) * 60_000;
-  sample();
+  const rounds = Number(values.minutes) * 6;
+  await sample();
   const sampler = setInterval(sample, 10_000);
+  const begin = Date.now();
   await Promise.all(
     buses.map(async (item, index) => {
-      await sleep((index * 10_000) / buses.length);
-      let last = Date.now();
-      while (Date.now() < until) {
+      // A fixed timetable. Waiting 10 seconds after each answer would lose a few milliseconds in every round, and
+      // the buses that began last would miss their last one.
+      const first = begin + (index * 10_000) / buses.length;
+      let last = first;
+      for (let round = 0; round < rounds; round += 1) {
+        await sleep(Math.max(0, first + round * 10_000 - Date.now()));
         const now = Date.now();
         const { location, speed } = item.bus.advance((now - last) / 1000, now);
         last = now;
@@ -176,19 +235,19 @@ try {
         } catch {
           failures += 1;
         }
-        await sleep(Math.max(0, 10_000 - (Date.now() - now)));
       }
     }),
   );
   clearInterval(sampler);
-  sample();
+  await sample();
   await sleep(2000);
   closing = true;
   for (const socket of watchers) socket.close();
 
   // 6. Results.
-  const { models } = database.environments.simulation;
-  const stored = await models.GpsPoint.countDocuments({ tripId: ids(buses.map((item) => item.trip.id)) });
+  const stored = (await db.GpsPoint.find({ tripId: ids(buses.map((item) => item.trip.id)) }, { tripId: 1 }).lean()).map((point) =>
+    String(point.tripId),
+  );
   const seconds = (usage.at(-1).at - usage[0].at) / 1000;
   const cpu = usage
     .slice(1)
@@ -196,30 +255,28 @@ try {
   const summary = {
     buses: buses.length,
     minutes: Number(values.minutes),
-    watchers: watchers.length,
+    positionsPlanned: buses.length * rounds,
+    officeScreens: Number(values.watchers),
+    parents: parents.length,
     positionsSent: latency.length + failures,
     results,
     requestFailures: failures,
-    storeMs: {
-      median: percentile(latency, 0.5),
-      p95: percentile(latency, 0.95),
-      p99: percentile(latency, 0.99),
-      max: percentile(latency, 1),
-    },
-    deliveryMs: {
-      median: percentile(delivery, 0.5),
-      p95: percentile(delivery, 0.95),
-      p99: percentile(delivery, 0.99),
-      max: percentile(delivery, 1),
-    },
+    storeMs: times(latency),
+    officeDeliveryMs: times(delivery),
     messagesReceived: received,
-    expectedMessages: latency.length * watchers.length,
+    expectedMessages: latency.length * Number(values.watchers),
+    parentDeliveryMs: times(parents.flatMap((parent) => parent.delivery)),
+    parentPositionsReceived: parents.reduce((sum, parent) => sum + parent.delivery.length, 0),
+    parentPositionsExpected: parents.reduce((sum, parent) => sum + stored.filter((id) => id === parent.tripId).length, 0),
+    parentMessagesAboutOtherBuses: parents.reduce((sum, parent) => sum + parent.strange, 0),
+    parentsOver5Seconds: parents.flatMap((parent) => parent.delivery).filter((ms) => ms > 5000).length,
     socketDisconnects: disconnects,
-    positionsStoredInTestDatabase: stored,
+    positionsStoredInTestDatabase: stored.length,
     backendCpuPercentOfOneCore: {
       average: Math.round(((usage.at(-1).cpuSeconds - usage[0].cpuSeconds) / seconds) * 1000) / 10,
       highest10s: Math.round(Math.max(...cpu) * 10) / 10,
     },
+    databaseCpuPercentOfOneCore: Math.round(((usage.at(-1).databaseCpu - usage[0].databaseCpu) / seconds) * 1000) / 10,
     backendMemoryMb: {
       start: Math.round(usage[0].memoryMb),
       highest: Math.round(Math.max(...usage.map((entry) => entry.memoryMb))),

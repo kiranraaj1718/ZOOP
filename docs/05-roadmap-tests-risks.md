@@ -2,7 +2,7 @@
 
 ## 1. Roadmap
 
-**Progress:** Phases 1 to 5 complete. Phase 6 not started. As the Phase 5 approval decided, attendance moved to Phase 11 and the notification outbox to Phase 10.
+**Progress:** Phases 1 to 6 complete. Phase 7 not started. As the Phase 5 approval decided, attendance moved to Phase 11 and the notification outbox to Phase 10.
 
 All 15 phases from the specification are kept. Items in *italics* were moved earlier because a later phase depends on them. Size is relative effort.
 

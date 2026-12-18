@@ -27,6 +27,8 @@
     }
     return grouped;
   });
+  /** On a phone, parents reach their pages with the thumb. The full menu stays at the top. */
+  const quick = $derived(user.portal === 'parent' ? links.filter((link) => link.path === '/' || link.short) : []);
   let menuOpen = $state(false);
   let main = $state();
 
@@ -99,7 +101,14 @@
         <Popover label="Notifications">
           {#snippet button()}<Bell size={20} aria-hidden="true" />{/snippet}
           <p class="px-3 py-2 text-sm font-semibold">Notifications</p>
-          <p class="px-3 pb-2 text-sm text-muted">There are no notifications.</p>
+          {#if user.portal === 'parent'}
+            <p class="px-3 pb-2 text-sm text-muted">
+              Messages about the bus are not sent yet. Live Tracking shows how it is doing.
+            </p>
+            <a href="#/preferences" class={item}>What you will be told</a>
+          {:else}
+            <p class="px-3 pb-2 text-sm text-muted">There are no notifications.</p>
+          {/if}
         </Popover>
         <Popover>
           {#snippet button()}
@@ -123,8 +132,34 @@
       </div>
     </header>
 
-    <main bind:this={main} tabindex="-1" class="px-4 py-6 outline-none md:px-8 md:py-8">
+    <main bind:this={main} tabindex="-1" class={['px-4 py-6 outline-none md:px-8 md:py-8', quick.length > 0 && 'max-md:pb-28']}>
       <div class="mx-auto max-w-6xl">{@render children()}</div>
     </main>
   </div>
 </div>
+
+{#if quick.length > 0}
+  <nav
+    aria-label="Quick menu"
+    class="fixed inset-x-0 bottom-0 z-[1100] border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+  >
+    <ul class="grid grid-cols-5">
+      {#each quick as { path, label, short, icon: Icon } (path)}
+        <li>
+          <a
+            href="#{path}"
+            aria-current={isCurrent(path) ? 'page' : undefined}
+            class={[
+              'flex min-h-16 flex-col items-center justify-center gap-1 text-xs',
+              isCurrent(path) ? 'font-semibold text-brand-700' : 'text-muted',
+            ]}
+            onclick={() => (menuOpen = false)}
+          >
+            <Icon size={22} aria-hidden="true" />
+            {short ?? label}
+          </a>
+        </li>
+      {/each}
+    </ul>
+  </nav>
+{/if}

@@ -28,8 +28,8 @@ Names are fixed now so that none is lost. "Started" means that the underlying me
 | R07 | Impossible GPS jumps | `R07 impossible jump is rejected` | 5 | Done, with recovery after three agreeing points, in `tracking.test.js` |
 | R08 | Late GPS updates | `R08 late point enters history only` | 5 | Done, also for two requests at once, in `tracking.test.js` |
 | R09 | GPS after trip completion | `R09 point recorded after completion is refused` | 5 | Done in `tracking.test.js` |
-| R10 | Unauthorised parent tracking | `R10 parent cannot open another child's trip` | 6 | Started: access to another child is refused in `access.test.js` |
-| R11 | Unauthorised Socket.IO subscriptions | `R11 subscription without permission is refused` | 6 | Started: connections without login are refused, and closed when a session ends, in `users.test.js`; subscriptions of drivers, parents and staff without the right are refused, in `tracking.test.js` |
+| R10 | Unauthorised parent tracking | `R10 parent cannot open another child's trip` | 6 | Done in `family.test.js` and `parent.spec.js` |
+| R11 | Unauthorised Socket.IO subscriptions | `R11 subscription without permission is refused` | 6 | Done: connections without login are refused, and closed when a session ends, in `users.test.js`; subscriptions of drivers, parents and staff without the right are refused, in `tracking.test.js` |
 | R12 | Duplicate delay events | `R12 continuing delay creates one event` | 10 | Planned |
 | R13 | Notification retry failures | `R13 failed delivery is retried, then reported` | 10 | Planned |
 | R14 | AI service unavailable | `R14 trip continues with baseline ETA` | 9 | Started: health check reports it as degraded |
@@ -97,6 +97,18 @@ Names are fixed now so that none is lost. "Started" means that the underlying me
 | Demonstration trips added once | `seed.test.js` |
 | Drive between two trips counted when publishing | `routes.test.js` |
 | 20 buses every 10 seconds, MongoDB stopped during sending | GPS load test and the recorded checks in the [Phase 5 report](phase-5-report.md) |
+
+## Phase 6 scenarios
+
+| Scenario from the approval | Where |
+|---|---|
+| Own child only, what is in the answers and messages, every situation of transport, several children | `family.test.js` |
+| End of tracking: own stop, last stop, school, completion, cancellation, pause, move to another bus, replacement bus | `family.test.js` |
+| Other parents, drivers, staff, invalid requests, repeated attempts, removed link, deactivated account, session ended elsewhere, simulated data | `family.test.js` |
+| New connection, two changes at once, history | `family.test.js` |
+| Time without messages, order of messages, shared store | `frontend/tests/unit/family.test.js` |
+| A trip on the parent's phone with a check of everything the browser received, old position, lost connection, two children, logout | `parent.spec.js` |
+| 200 parents and 20 buses for 10 minutes | `npm run test:gps-load` |
 
 ## Planned load tests
 

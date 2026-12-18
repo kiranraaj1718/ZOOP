@@ -111,6 +111,19 @@ export function renew() {
   return renewing;
 }
 
+/**
+ * For the live connection: renews access, and ends the session here when the server no longer accepts it, so that
+ * the last position does not stay on the screen of somebody who has lost access.
+ */
+export async function renewOrLeave() {
+  try {
+    return await renew();
+  } catch (error) {
+    if (error.status === 401) onSessionEnded();
+    throw error;
+  }
+}
+
 /** A request for a logged-in user. Expired access is renewed once without the user noticing. */
 async function withRenew(work) {
   try {
@@ -295,6 +308,9 @@ export const api = {
   reassignTrip: (id, body) => put(`/trips/${id}/assignment`, body),
   correctTrip: (id, body) => post(`/trips/${id}/corrections`, body),
   liveTrips: (values) => request(`/tracking/live${query(values)}`),
+  ownChildren: () => request('/parent/children'),
+  childSchedule: (id, values) => request(`/parent/children/${id}/schedule${query(values)}`),
+  childHistory: (id, values) => request(`/parent/children/${id}/history${query(values)}`),
   incidents: (values) => request(`/incidents${query(values)}`),
   resolveIncident: (id, body) => post(`/incidents/${id}/resolve`, body),
 

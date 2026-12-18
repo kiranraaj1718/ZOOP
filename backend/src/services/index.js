@@ -2,6 +2,7 @@ import { createAllocationService } from './allocationService.js';
 import { createAuthService } from './authService.js';
 import { createDashboardService } from './dashboardService.js';
 import { createDriverService } from './driverService.js';
+import { createFamilyService } from './familyService.js';
 import { createFleetService } from './fleetService.js';
 import { createImportService } from './importService.js';
 import { createMaintenanceService } from './maintenanceService.js';
@@ -44,6 +45,7 @@ export function createServices({ config, city, database, osrmClient, logger, imp
     settings: createSettingsService(),
     dashboard: createDashboardService({ city }),
     trips,
+    family: createFamilyService({ city, trips }),
     tracking: createTrackService({ osrmClient, trips }),
   };
 }

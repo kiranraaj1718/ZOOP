@@ -75,5 +75,9 @@ export function formatDelay(seconds) {
   if (seconds === null || seconds === undefined) return '';
   const minutes = Math.round(seconds / 60);
   if (minutes === 0) return 'On time';
-  return minutes > 0 ? `${minutes} min late` : `${-minutes} min early`;
+  return `${formatDuration(Math.abs(minutes) * 60)} ${minutes > 0 ? 'late' : 'early'}`;
 }
+
+/** A moment as 8:05 am, the way parents read it. */
+export const formatClockTime = (iso) =>
+  iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }) : '';

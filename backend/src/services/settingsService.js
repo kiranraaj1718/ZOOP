@@ -33,6 +33,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   offRouteMeters: 200,
   /** A driver can get ready and start this long before the planned start. */
   startBeforeMinutes: 60,
+  /** Up to this much later than planned still counts as on time for parents. */
+  scheduleToleranceMinutes: 5,
 });
 
 export async function readSettings(models) {

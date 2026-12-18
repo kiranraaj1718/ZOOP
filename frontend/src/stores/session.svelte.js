@@ -15,6 +15,7 @@ function becomeGuest(message = null) {
   // Nothing of the last user stays behind: no live connection and no positions waiting on this device.
   // Loaded only when needed, so parents do not download the live connection with the first page.
   import('../services/live.js').then((live) => live.disconnect());
+  import('./family.svelte.js').then(({ family }) => family.forget());
   gpsQueue.clear().catch(() => {});
   localStorage.removeItem(HINT);
   user = null;

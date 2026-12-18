@@ -258,7 +258,7 @@ Base path `/api/v1`. The full definition will be generated from the validation r
 | Trips (built) | `/trips`, `/trips/summary`, `POST /trips/:id/{ready,start,interrupt,resume,complete,cancel}`, `/trips/:id/assignment`, `/trips/:id/corrections`, `/incidents` |
 | Driver (built) | `GET /driver/trips`, `POST /trips/:id/positions`, `POST /trips/:id/contact`, `POST /trips/:id/points/:index/{arrive,depart,skip}`, `POST /trips/:id/{delay,incidents}`. Attendance follows in Phase 11 |
 | Tracking (built) | `GET /tracking/live`, `GET /trips/:id/positions`, `GET /tracking/access` |
-| Parent | `GET /parent/children`, `GET /parent/children/:id/transport`, `GET /parent/children/:id/live`, `/parent/concerns`, `/parent/deletion-requests` |
+| Parent (built) | `GET /parent/children`, `GET /parent/children/:id/live`, `/schedule`, `/history`. Concerns and deletion requests follow |
 | Notifications | `/notifications`, `POST /notifications/:id/read`, `/notifications/preferences` |
 | Simulator | `POST /simulations`, `POST /simulations/:id/{pause,resume,stop}`, `POST /simulations/datasets` |
 | Reports and AI | `GET /reports/:type`, `/ai/models`, `POST /ai/models/train`, `POST /ai/models/:id/activate` |
@@ -270,6 +270,7 @@ Base path `/api/v1`. The full definition will be generated from the validation r
 |---|---|---|
 | Client to server | `trip:subscribe`, `trip:unsubscribe`, `fleet:subscribe`, `fleet:unsubscribe` | Trip ID, if any; permission is checked each time, and the answer comes back to the asker only |
 | Server to client | `trip:position` (position, estimates and how current they are), `trip:changed` (status, stops, bus or driver), `resync` | As built in Phase 5. Only rooms the recipient was allowed to join |
+| Parents | `child:subscribe`, `child:unsubscribe`; `child:position`, `child:changed`, `child:removed` | Built in Phase 6. Only the view of the own child |
 | Server to client | `notification:new`, `access:revoked` | Notification, or the reason access ended |
 
 ## 11. Simulated and real data
