@@ -5,6 +5,10 @@ const RAD = Math.PI / 180;
 const STEP_SECONDS = 2;
 export const GPS_SECONDS = 10;
 const MAX_SPEED = 22;
+/** A late start begins this many minutes after the planned start, at least and at most. */
+export const LATE_START_MINUTES = Object.freeze({ least: 4, most: 12 });
+/** A live run's clock starts this many minutes before its first planned trip. */
+export const RUN_LEAD_MINUTES = 5;
 
 /** Metres along a road shape, and the place and heading at any distance. */
 export function lineOf(coordinates) {
@@ -61,7 +65,7 @@ export function simulateTrip(trip, { random, scenario, weather, dayOfWeek, timeZ
   const marks = trip.points.map((point) => (from = line.near(point.location, from)));
   const driver = Math.min(1.12, Math.max(0.88, random.normal(1, 0.05)));
   const late = random.chance(scenario.lateStart);
-  const startShift = late ? random.between(4, 12) * 60 : random.normal(0, 1.5) * 60;
+  const startShift = late ? random.between(LATE_START_MINUTES.least, LATE_START_MINUTES.most) * 60 : random.normal(0, 1.5) * 60;
   const start = Math.max(trip.plannedStart + startShift * 1000, notBefore);
   // Short jams on some segments: from when, for how long, how slow.
   const jams = trip.points.map((_, index) =>

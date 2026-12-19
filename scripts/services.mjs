@@ -10,7 +10,7 @@
  * a port, nothing is started and that program is left alone.
  */
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, openSync, readFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -23,6 +23,19 @@ const MAX_LOG_BYTES = 10 * 1024 * 1024;
 const RUN = path.join(DATA, 'run');
 const recordFile = (name) => path.join(RUN, `${name}.json`);
 const logFile = (name) => path.join(LOGS, `${name}.log`);
+
+/**
+ * One line per action and per failure, kept apart from what the console shows: a failure stays on record even
+ * when the console output was not kept.
+ */
+function journal(line) {
+  try {
+    mkdirSync(LOGS, { recursive: true });
+    appendFileSync(path.join(LOGS, 'services.log'), `${new Date().toISOString()} ${line}\n`);
+  } catch {
+    // The journal must never stop a service from starting or stopping.
+  }
+}
 
 const readRecord = (name) => (existsSync(recordFile(name)) ? JSON.parse(readFileSync(recordFile(name), 'utf8')) : null);
 
@@ -195,6 +208,7 @@ if (import.meta.main) {
     if (unknown.length > 0)
       throw new Error(`Unknown service: ${unknown.join(', ')}. Choose from: ${all.map((s) => s.name).join(', ')}`);
     const services = names.length > 0 ? all.filter((service) => names.includes(service.name)) : all;
+    if (action !== 'status') journal(`${action} ${services.map((service) => service.name).join(', ')}`);
 
     if (action === 'start') {
       console.log('Starting');
@@ -215,6 +229,7 @@ if (import.meta.main) {
     }
   } catch (error) {
     console.error(`\n${error.message}`);
+    journal(`${action} failed: ${error.message.replaceAll('\n', ' | ')}`);
     process.exitCode = 1;
   }
 }

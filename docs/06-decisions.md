@@ -8,7 +8,7 @@
 
 | # | Question | Default | Status | Who decides | Needed before |
 |---|---|---|---|---|---|
-| M1 | What is the "naive baseline" for route optimisation? | Group stops by direction around the school until each bus is full, then always drive to the nearest next stop. Same limits and distances as the optimiser ([04, section 2.4](04-ai-integration-contract.md#24-baselines)) | **Approval needed.** Agreed on 16 December: it must be documented before evaluation. The definition itself is still open | Mentor | Phase 8 |
+| M1 | What is the "naive baseline" for route optimisation? | Group stops by direction around the school until each bus is full, then always drive to the nearest next stop. Same limits and distances as the optimiser ([04, section 2.4](04-ai-integration-contract.md#24-baselines)) | **Approval needed.** Agreed on 16 December: it must be documented before evaluation. The exact definition, version `naive 1.0.0`, was proposed on 19 December 2026 ([04, section 2.4](04-ai-integration-contract.md#24-baselines)): the sweep method from every starting stop in both directions, full capacity, nearest next stop. Waiting for confirmation | Mentor | Phase 8 |
 | M2 | What is the shared ETA baseline? | Remaining road distance ÷ expected speed by time of day, plus planned stop time ([04, section 3.1](04-ai-integration-contract.md#31-shared-baseline)) | **Approved** on 18 December 2026, as proposed in 04, section 3.1. Version 1.0.0 is implemented in Node.js and Python | – | – |
 | M3 | When does a parent lose live tracking? | When their child is dropped off or marked absent, or when the trip ends, whichever comes first | **Approved** on 16 December: at the child's drop-off, and never beyond the active trip. "Marked absent" is an addition in the same spirit | – | – |
 | M4 | What can a parent see on the map? | The bus, their own stop and the number of stops before it. Other stops are hidden | **Approved** on 18 December 2026, with additional safeguards | – | – |
@@ -18,7 +18,7 @@
 | M8 | How many schools? | One. Records keep a school reference, so more can be added | Technical default | – | Phase 3 |
 | M9 | Which optional features are included? | Web Push and email: yes. QR attendance and Docker: only if time allows | **Approval needed.** Affects scope | Mentor | Phase 12 |
 
-None of the open decisions blocks Phase 7. M8: Phase 3 works with one school or several, without separate tenants.
+M1 blocks the optimiser of Phase 8. None of the other open decisions blocks Phase 8. M8: Phase 3 works with one school or several, without separate tenants.
 
 ## 2. Principles approved on 16 December 2026
 

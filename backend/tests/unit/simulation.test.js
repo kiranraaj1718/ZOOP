@@ -7,7 +7,7 @@ import { legOf } from '../../src/services/familyView.js';
 import { rebase, tripNow } from '../../src/services/simClock.js';
 import { trackingOf, trackingState } from '../../src/services/tripView.js';
 import { generateDataset, otherGaps, routesOf } from '../../src/simulation/dataset.js';
-import { observe, simulateTrip } from '../../src/simulation/engine.js';
+import { GPS_SECONDS, LATE_START_MINUTES, observe, RUN_LEAD_MINUTES, simulateTrip } from '../../src/simulation/engine.js';
 import { createRandom } from '../../src/simulation/random.js';
 import { chooseTrips } from '../../src/simulation/runner.js';
 import { SCENARIOS, speedFactor, trafficLevel } from '../../src/simulation/scenarios.js';
@@ -67,6 +67,22 @@ describe('the engine', () => {
     );
     expect(Math.max(...speeds)).toBeLessThanOrEqual(22);
     expect(Math.max(...speeds)).toBeGreaterThan(20);
+  });
+
+  it('starts at most 12 minutes late, and the first position follows at once, when the latest start is forced', () => {
+    // Not left to chance: every trip starts late, and every random range gives its highest value.
+    const latest = { ...createRandom(1), between: (least, most) => most };
+    const always = { ...normal, lateStart: 1, congestion: 0, faults: { ...normal.faults, breakdown: 0 } };
+    const run = simulateTrip(trip, { random: latest, scenario: always, weather: 'clear', dayOfWeek: 1 });
+    expect(LATE_START_MINUTES.most).toBe(12);
+    expect(run.lateStart).toBe(true);
+    expect(run.start - trip.plannedStart).toBe(LATE_START_MINUTES.most * 60_000);
+    const quiet = { breakdown: 0, gpsLoss: 0, disconnect: 0, duplicate: 0, late: 0, jump: 0 };
+    const sent = observe(run, { random: createRandom(1), faults: quiet, key: 'late' });
+    expect(sent.sends[0].at - run.start).toBeLessThanOrEqual(GPS_SECONDS * 1000);
+    // A live run starts its clock 5 minutes before the trip, so the first position comes 17 simulated minutes
+    // later at the latest: 102 seconds at 10 times speed. The browser test of a live run waits for this bound.
+    expect(((RUN_LEAD_MINUTES + LATE_START_MINUTES.most) * 60) / 10).toBe(102);
   });
 
   it('can break down and then goes on', () => {

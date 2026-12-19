@@ -6,7 +6,7 @@ import { effectivePermissions } from '../services/accessService.js';
 import * as r from '../services/records.js';
 import { rebase, tripNow } from '../services/simClock.js';
 import { generateDataset, routesOf } from './dataset.js';
-import { observe, simulateTrip } from './engine.js';
+import { observe, RUN_LEAD_MINUTES, simulateTrip } from './engine.js';
 import { createRandom } from './random.js';
 import { SCENARIOS, scenarioOfDay, weatherOfDay } from './scenarios.js';
 
@@ -213,7 +213,7 @@ export function createSimulationService({ city, trips, tracking, logger = consol
     const clock = {
       speed,
       paused: false,
-      simStart: new Date(chosen[0].plannedStart.getTime() - 5 * 60_000),
+      simStart: new Date(chosen[0].plannedStart.getTime() - RUN_LEAD_MINUTES * 60_000),
       realStart: new Date(),
     };
     const random = createRandom(seed);

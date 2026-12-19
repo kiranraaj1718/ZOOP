@@ -165,23 +165,50 @@ The packing check also supplies a valid starting solution when the normal starti
 
 ### 2.4 Baselines
 
-**Naive (decision M1):**
+#### Naive baseline (decision M1), version `naive 1.0.0`
 
-1. Sort stops by compass direction around the school.
-2. Fill one bus after another, starting a new bus when the next group does not fit.
-3. In each bus, always go to the nearest remaining stop.
-4. If step 2 needs too many buses, use the grouping from the packing check instead.
+**Proposed on 19 December 2026, waiting for confirmation. No optimisation experiment runs before it is confirmed.** Any later change gets a new version, and every optimisation run stores the version it was compared with.
 
-**Current:** the active routes, when they exist.
+It is the classic sweep method, done carefully, not a plan made weak on purpose. It gets exactly the same request as the optimiser (section 2.1): the same students, stops, available buses and capacities, the same matrix, traffic factor, time at stops, school time and maximum route time. Nothing in it is random.
 
-**Ready for your review.** The demonstration routes of Phase 4 were made with exactly this method, so it can be looked at on a map ([`demo-routes.mjs`](../scripts/lib/demo-routes.mjs)). Two additions were needed to make it fair:
+**1. Groups.** The students who use a stop in this direction form one group. A group stays on one bus. Only a group larger than the largest available bus is split, into pieces of that size, students in ID order, and only if `keepStopTogether` is not `require`; otherwise the request is infeasible (check 2 in section 2.3).
 
-- A group that would take longer than the time limit gives its last locations to the next bus. Otherwise the baseline would break a rule that the optimiser has to keep.
-- The last buses make a second trip if locations are left over, as the optimiser may do too.
+**2. Allocating groups to buses (sweep).**
 
-For a fair comparison, both must get the same students, buses, matrix, traffic factor and stay at locations, and the result is reported for both cities and both directions, also where the baseline is better.
+- Each stop gets its compass bearing from the school, 0 to 360 degrees clockwise from north.
+- The buses are taken largest first, then by `vehicleId`.
+- Starting at one stop and going round in one direction, groups are added to the current bus while the seats suffice **and** the route of step 3 stays within the maximum route time. When the next group does not fit, the next bus is opened.
+- This is done from **every stop as the starting point, clockwise and anticlockwise**. Of the attempts that place every student within the available buses, the one with the shortest total distance is kept. Ties: fewer buses, then the earlier start in bearing order, clockwise first.
+- If no attempt places every student, the groups are packed with the exact packing check (OR-Tools CP-SAT, one worker, fixed seed, so the result is repeatable) and each bus is then ordered by step 3. Reports mark this as "baseline by packing".
+- If the packing check proves that the groups cannot fit, or a single group alone takes longer than the maximum route time, the baseline is `INFEASIBLE` with that reason. The same proven checks apply to the optimiser.
 
-Both use the same matrix, capacities and distance rule as the optimiser. A baseline that breaks a rule is marked `"feasible": false` and is not used to claim savings.
+**3. Order of stops in a bus (nearest next stop).**
+
+- Morning: start at the stop with the longest road distance **to** the school, then always drive to the stop with the shortest road distance from where the bus is, then to the school.
+- Evening: start at the school, drive to the stop with the shortest road distance from the school, then always to the nearest next stop. The route ends at the last stop.
+- Ties: the lower `stopId`. Distances are read in the driving direction, because A to B may differ from B to A on one-way roads.
+
+**4. Capacity.** A bus takes at most its `capacity`. Unlike the demonstration routes of Phase 4, there is no 85% target and no overfull route.
+
+**5. Distance and time,** the same rule as for the optimiser:
+
+- Distance: the sum of `distanceMeters` of the matrix over the legs in driving order. Morning: first stop to last stop, then to the school. Evening: school to first stop, then to the last stop. No legs from or to a garage, for either.
+- Duration: the sum of `durationSeconds` of those legs × `trafficFactor`, plus `serviceSeconds` at each stop.
+- Time: the morning route arrives at `schoolTime`, and the evening route leaves at `schoolTime`. A limit that the request sets for a single bus (for example because it makes another trip) counts for both in the same way.
+
+**6. Infeasible results.** The baseline never leaves a student out. If it cannot place everyone it reports why, and no saving is claimed. A baseline that breaks any rule is `"feasible": false` and is not used to claim savings either.
+
+**7. Comparison.**
+
+- Python computes the baseline in the same call and from the same matrix as the optimiser. The optimiser does not start from the baseline's solution, so the comparison measures the optimiser alone.
+- Node.js checks both results with the same checks (section 2.5): every ID known, each student exactly once, no bus over capacity, no route over the maximum time, and distances recalculated from the matrix.
+- Shown for both: total distance, total duration, students placed and not placed, buses used, seats used, rule violations, and estimated fuel (marked as an estimate).
+- A percentage saving is shown only when both are feasible and both place the **same students**. Otherwise the page shows the figures without a saving, and why.
+- **Evaluation:** the scenarios (city, direction, students, buses, seed) are written to a file and committed **before** the first run. Results are reported per scenario and in total, for both cities and both directions, also where the baseline is better. The acceptance criterion is a lower total distance than the baseline on that set, with no violation.
+
+#### Current routes
+
+The published routes, when they exist, are shown as a third column for the office. They are **not** used for the acceptance criterion. The demonstration routes were made on purpose with three overfull routes (8 students more than seats) and buses filled to 85%, so savings against them would look larger than they are.
 
 ### 2.5 Checks by Node.js
 

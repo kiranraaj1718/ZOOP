@@ -1,5 +1,9 @@
 import { expect, expectGoodLayout, expectHeading, login, PEOPLE, test } from './helpers.js';
+import { LATE_START_MINUTES, RUN_LEAD_MINUTES } from '../../../backend/src/simulation/engine.js';
 import { prepareTrip } from './trip.js';
+
+/** The latest the first position of a run at 10 times speed can come, in real milliseconds, plus 40 seconds. */
+const FIRST_POSITION_MS = (((RUN_LEAD_MINUTES + LATE_START_MINUTES.most) * 60) / 10) * 1000 + 40_000;
 
 test('the office starts, pauses and stops a simulation that drives a bus through the real checks', async ({
   page,
@@ -17,10 +21,10 @@ test('the office starts, pauses and stops a simulation that drives a bus through
   await choice.selectOption({ label: school.name });
   await page.getByRole('button', { name: 'Start run' }).click();
   await expect(page.getByRole('link', { name: /^E2E/ })).toBeVisible();
-  // Positions arrive and pass the same checks as those of a phone. The run starts 5 minutes before the trip, and
-  // a late start may add up to 12: 17 simulated minutes, 102 seconds at 10 times speed, before the first position.
+  // Positions arrive and pass the same checks as those of a phone. The run starts before the trip, and a late start
+  // can add more: the wait covers the latest case, which a backend unit test forces.
   const accepted = page.getByRole('list', { name: 'Counters' }).getByRole('listitem').filter({ hasText: 'Accepted' });
-  await expect(accepted).toContainText(/Accepted\s*[1-9]/, { timeout: 140_000 });
+  await expect(accepted).toContainText(/Accepted\s*[1-9]/, { timeout: FIRST_POSITION_MS });
   await expect(page.getByRole('list', { name: 'Events, newest first' })).toContainText('Trip started');
   // The state and time of the current run only: the list of runs below may show a new state before the card does.
   const current = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Current run' }) });
