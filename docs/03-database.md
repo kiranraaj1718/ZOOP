@@ -108,7 +108,7 @@ Every record has `createdAt` and `updatedAt`. Records that people edit also have
 | `deletionRequests` | requesterId, studentId, scope[], status, verifiedBy, decision, purgeReport | status + createdAt |
 | `auditLogs` | at, action, outcome, actorId, actorName, targetType, targetId, targetName, changes, reason, network, requestId, expireAt | at; actorId + at; targetId + at; action + at; automatic deletion |
 | `locationAccessLogs` | userId, userName, role, channel (live, trip, history, parent), tripId, studentId, method, outcome, reason, startedAt, endedAt, expireAt | userId + startedAt; tripId + startedAt; studentId + startedAt; automatic expiry |
-| `simulationRuns` | seed, scenario, speed, status, busCount, startedBy, counters, datasetPath | status |
+| `simulationRuns` | type (live, dataset), status, active, config{direction, buses, speed, seed, scenario, weather, cities, days, firstDate}, clock, tripIds[], counters, events[] (last 300), dataset{name, path, hash, counts, coverage, validation, split, files}, startedBy, endedAt, error | type + createdAt; unique type while active (one live run) |
 | `modelVersions` | version, artifactPath, sha256, datasetHash, trainedOn, metrics, featureImportance, status | Unique version; status |
 | `systemSettings` | key, value, updatedBy | Unique key |
 

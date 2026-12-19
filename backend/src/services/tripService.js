@@ -4,6 +4,7 @@ import { forbidden } from './accessService.js';
 import { busProblems, driverProblems } from './eligibility.js';
 import * as r from './records.js';
 import { dayAt } from './schoolClock.js';
+import { tripDate, tripNow } from './simClock.js';
 import { periodOn } from './seatRules.js';
 import { readSettings } from './settingsService.js';
 import { PLAN_AHEAD_DAYS, planDay, travellersOn } from './tripPlanner.js';
@@ -230,12 +231,12 @@ export function createTripService({ city, osrmClient }) {
     const latestOf = new Map(latest.map((item) => [String(item._id), item]));
     const statuses = Object.fromEntries(Object.keys(LABEL).map((status) => [status, 0]));
     let [notStartedLate, sharingGps, stale, behind] = [0, 0, 0, 0];
-    const now = Date.now();
     for (const trip of found) {
       statuses[trip.status] += 1;
-      if (['scheduled', 'ready'].includes(trip.status) && trip.plannedStart.getTime() < now - 10 * 60_000) notStartedLate += 1;
+      if (['scheduled', 'ready'].includes(trip.status) && trip.plannedStart.getTime() < tripNow(trip) - 10 * 60_000)
+        notStartedLate += 1;
       if (!trip.active) continue;
-      const { summary: tracked } = trackingOf(trip, latestOf.get(String(trip._id)), { location: false, now });
+      const { summary: tracked } = trackingOf(trip, latestOf.get(String(trip._id)), { location: false });
       if (['live', 'delayed'].includes(tracked.state)) sharingGps += 1;
       else stale += 1;
       if ((tracked.eta?.delaySeconds ?? 0) > 300 || trip.reportedDelay) behind += 1;
@@ -303,11 +304,11 @@ export function createTripService({ city, osrmClient }) {
   /** Bus, driver and route still allow the trip on its day. */
   async function assertCanRun(trip, models, session, { strictDay = true } = {}) {
     const date = r.day(trip.serviceDate);
-    if (strictDay && date !== dayAt(Date.now(), trip.timeZone))
+    if (strictDay && date !== dayAt(tripNow(trip), trip.timeZone))
       throw new AppError(409, 'NOT_TODAY', 'This trip is not planned for today.');
     const settings = await readSettings(models);
     const opens = trip.plannedStart.getTime() - settings.startBeforeMinutes * 60_000;
-    if (strictDay && Date.now() < opens)
+    if (strictDay && tripNow(trip) < opens)
       throw new AppError(
         409,
         'TOO_EARLY',
@@ -354,11 +355,13 @@ export function createTripService({ city, osrmClient }) {
           if (point.stopId) point.students = seats.filter((seat) => same(seat.stopId, point.stopId)).length;
         await models.LatestPosition.updateOne(
           { _id: trip._id },
-          { $setOnInsert: { busId: trip.busId, driverId: trip.driverId, schoolId: trip.schoolId, lastContactAt: new Date() } },
+          {
+            $setOnInsert: { busId: trip.busId, driverId: trip.driverId, schoolId: trip.schoolId, lastContactAt: tripDate(trip) },
+          },
           { upsert: true, session },
         );
       },
-      set: { actualStart: new Date() },
+      set: (trip) => ({ actualStart: tripDate(trip) }),
     }).then((trip) => get(actor, trip._id));
 
   const interrupt = (actor, id, { reason }, request) =>
@@ -382,14 +385,14 @@ export function createTripService({ city, osrmClient }) {
         if (own && trip.status === 'interrupted')
           throw new AppError(409, 'WRONG_STATUS', 'Resume the trip first, or ask the office to end it.');
       },
-      set: { actualEnd: new Date() },
+      set: (trip) => ({ actualEnd: tripDate(trip) }),
     }).then((trip) => get(actor, trip._id));
 
   const cancel = (actor, id, { reason }, request) =>
     move(actor, id, request, {
       ...{ from: ['scheduled', 'ready', 'interrupted'], to: 'cancelled', doing: 'be cancelled', who: ['office'] },
       ...{ action: 'cancelled', reason },
-      set: (trip) => ({ reason, ...(trip.status === 'interrupted' && { actualEnd: new Date() }) }),
+      set: (trip) => ({ reason, ...(trip.status === 'interrupted' && { actualEnd: tripDate(trip) }) }),
     }).then((trip) => get(actor, trip._id));
 
   // Stops
@@ -421,7 +424,7 @@ export function createTripService({ city, osrmClient }) {
     if (index >= trip.points.length) throw notFound('This trip has no such point.');
     if (action === 'skip' && !reason) throw needsReason();
     const source = own ? 'driver' : 'office';
-    const now = new Date();
+    const now = tripDate(trip);
     await changePoints(actor.models, trip._id, (current, points) => {
       if (current.status !== 'in_progress') throw wrongStatus(current, 'record stops');
       const point = points[index];
@@ -454,7 +457,7 @@ export function createTripService({ city, osrmClient }) {
     await r.transact(actor, request, async (session, models) => {
       await models.Trip.updateOne(
         { _id: trip._id },
-        { $set: { reportedDelay: { minutes, reason, at: new Date() } }, $inc: { __v: 1 } },
+        { $set: { reportedDelay: { minutes, reason, at: tripDate(trip) } }, $inc: { __v: 1 } },
         { session },
       );
       await models.TripIncident.create(

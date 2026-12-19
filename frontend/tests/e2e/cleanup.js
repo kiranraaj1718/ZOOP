@@ -17,6 +17,7 @@ export default async function cleanup() {
   for (const model of [GpsPoint, EtaPrediction, TripIncident]) await model.collection.deleteMany({ tripId: { $in: trips } });
   await LatestPosition.collection.deleteMany({ _id: { $in: trips } });
   await Trip.collection.deleteMany({ _id: { $in: trips } });
+  await planning.SimulationRun.collection.deleteMany({ tripIds: { $in: trips } });
   await RouteVersion.collection.deleteMany({ routeId: { $in: routes } });
   await Route.collection.deleteMany({ _id: { $in: routes } });
   await Maintenance.collection.deleteMany({ busId: { $in: buses } });

@@ -1,0 +1,57 @@
+import { expect, expectGoodLayout, expectHeading, login, PEOPLE, test } from './helpers.js';
+import { prepareTrip } from './trip.js';
+
+test('the office starts, pauses and stops a simulation that drives a bus through the real checks', async ({
+  page,
+  request,
+}, info) => {
+  // Only one live run can run at a time, so this runs at one screen size; the page itself is checked at all three below.
+  test.skip(info.project.name !== 'desktop', 'One live run at a time');
+  test.setTimeout(240_000);
+  const { school, trip, name } = await prepareTrip(request, info);
+  await login(page, PEOPLE.admin, { path: '/simulator' });
+  await expectHeading(page, 'Simulator');
+  await expectGoodLayout(page);
+  await page.getByLabel('Buses').fill('1');
+  const choice = page.getByLabel('School', { exact: true });
+  await choice.selectOption({ label: school.name });
+  await page.getByRole('button', { name: 'Start run' }).click();
+  await expect(page.getByRole('link', { name: /^E2E/ })).toBeVisible();
+  // Positions arrive and pass the same checks as those of a phone. The run starts 5 minutes before the trip, and
+  // a late start may add up to 12: 17 simulated minutes, 102 seconds at 10 times speed, before the first position.
+  const accepted = page.getByRole('list', { name: 'Counters' }).getByRole('listitem').filter({ hasText: 'Accepted' });
+  await expect(accepted).toContainText(/Accepted\s*[1-9]/, { timeout: 140_000 });
+  await expect(page.getByRole('list', { name: 'Events, newest first' })).toContainText('Trip started');
+  // The state and time of the current run only: the list of runs below may show a new state before the card does.
+  const current = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Current run' }) });
+  const clock = current.getByText(/^\d\d:\d\d$/).first();
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(current.getByText('Paused', { exact: true })).toBeVisible();
+  const time = await clock.innerText();
+  await page.waitForTimeout(2500);
+  await expect(clock).toHaveText(time);
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(current.getByText('Stopped', { exact: true })).toBeVisible();
+  // A stopped run stands still at the moment it stopped. At 10 times speed a running clock would pass a minute.
+  const end = await clock.innerText();
+  await page.waitForTimeout(6500);
+  await expect(clock).toHaveText(end);
+  await expectGoodLayout(page);
+  // The trip was completed in the simulated time, in the driver's name, and the office sees it as such.
+  await page.goto(`/#/trips/${trip.id}`);
+  await expectHeading(page, name);
+  await expect(page.getByText('Completed', { exact: true }).first()).toBeVisible();
+});
+
+test('the simulator page fits every screen', async ({ page }) => {
+  await login(page, PEOPLE.admin, { path: '/simulator' });
+  await expectHeading(page, 'Simulator');
+  await expect(page.getByRole('button', { name: 'Write dataset' })).toBeVisible();
+  await expectGoodLayout(page);
+});
+
+test('staff without the right do not get the simulator', async ({ page }) => {
+  await login(page, PEOPLE.staff, { path: '/simulator' });
+  await expectHeading(page, 'No access');
+});

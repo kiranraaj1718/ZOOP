@@ -48,6 +48,7 @@ async function shutdown(reason, exitCode = 0) {
   stopping = true;
   logger.info({ reason }, 'backend stopping');
   setTimeout(() => process.exit(1), SHUTDOWN_LIMIT_MS).unref();
+  await services.simulator.close();
   await io.stopWatching();
   await io.close(); // Also closes the HTTP server.
   await Promise.allSettled([database.close(), cache.close()]);

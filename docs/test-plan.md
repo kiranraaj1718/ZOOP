@@ -110,6 +110,18 @@ Names are fixed now so that none is lost. "Started" means that the underlying me
 | A trip on the parent's phone with a check of everything the browser received, old position, lost connection, two children, logout | `parent.spec.js` |
 | 200 parents and 20 buses for 10 minutes | `npm run test:gps-load` |
 
+## Phase 7 scenarios
+
+| Scenario | Where |
+|---|---|
+| Same seed gives the same trips and faults; 10-second positions; believable speeds; traffic and rain slow down; breakdowns; every kind of phone fault | `backend/tests/unit/simulation.test.js` |
+| The clock of a simulated trip: faster, paused, changed speed | same |
+| Datasets identical byte for byte for the same settings, different for another seed; too small ones reported as not meeting the specification | same |
+| A live run through the API checks to the end, on its own clock; pause, speed, stop; one run at a time; simulated data and permission only; recovery after a restart | `backend/tests/integration/simulation.test.js` |
+| Datasets from the API, refused a second time | same |
+| The dashboard drives a bus, pauses and stops it, at three screen sizes | `frontend/tests/e2e/simulator.spec.js` |
+| Python reads a dataset only when its checksums fit, split by whole days | `ai-ml/tests/test_dataset.py` |
+
 ## Planned load tests
 
 `npm run test:load` measures the health checks only. `npm run test:gps-load` runs 20 buses since Phase 5. Phase 14 adds:

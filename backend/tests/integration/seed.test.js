@@ -138,12 +138,17 @@ describe('demonstration accounts', () => {
     expect(completed.actualEnd > completed.actualStart).toBe(true);
     expect(await GpsPoint.countDocuments({ tripId: completed._id })).toBeGreaterThan(10);
     expect(await TripIncident.countDocuments()).toBeGreaterThan(0);
+    // The running trip is one of today's trips, so there is none on a day without school, such as a Saturday.
+    const { operatingDays } = await system.simulation.models.School.findById(school).lean();
+    const schoolToday = operatingDays.includes(new Date(`${today}T12:00:00Z`).getUTCDay());
     const running = await Trip.find({ schoolId: school, active: true }).lean();
-    expect(running).toHaveLength(1);
-    const latest = await LatestPosition.findById(running[0]._id).lean();
-    const minutesOld = (Date.now() - latest.recordedAt.getTime()) / 60_000;
-    expect(minutesOld).toBeGreaterThan(9);
-    expect(minutesOld).toBeLessThan(15);
+    expect(running).toHaveLength(schoolToday ? 1 : 0);
+    if (schoolToday) {
+      const latest = await LatestPosition.findById(running[0]._id).lean();
+      const minutesOld = (Date.now() - latest.recordedAt.getTime()) / 60_000;
+      expect(minutesOld).toBeGreaterThan(9);
+      expect(minutesOld).toBeLessThan(15);
+    }
     const again = await run();
     expect(again).toMatchObject({ Trip: 0, GpsPoint: 0, TripIncident: 0 });
     expect(await Trip.countDocuments({ schoolId: school, serviceDate: mongoose.trusted({ $lt: new Date(today) }) })).toBe(

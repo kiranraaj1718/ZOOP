@@ -1,4 +1,5 @@
 import { ACTIVE_STATUSES } from '../models/tracking.js';
+import { clockOf, tripNow } from './simClock.js';
 import { trackingOf } from './tripView.js';
 
 /*
@@ -54,7 +55,7 @@ function statusOf(trip, { allowed, reason }, target, freshness, { estimated, del
 }
 
 /** One child's view of one trip. "location" adds the position, and only where the bus may be followed. */
-export function legOf(trip, latest, index, { location = false, toleranceMinutes, now = Date.now() }) {
+export function legOf(trip, latest, index, { location = false, toleranceMinutes, now = tripNow(trip) }) {
   const decision = followable(trip, index);
   const { summary, estimates } = trackingOf(trip, latest, { location: location && decision.allowed, now });
   const morning = trip.direction === 'morning';
@@ -96,6 +97,7 @@ export function legOf(trip, latest, index, { location = false, toleranceMinutes,
       recordedAt: decision.allowed ? summary.recordedAt : null,
       lastContactAt: decision.allowed ? summary.lastContactAt : null,
       ageSeconds: decision.allowed ? summary.ageSeconds : null,
+      clock: clockOf(trip),
     },
     position: summary.position && { location: summary.position.location, heading: summary.position.heading },
   };

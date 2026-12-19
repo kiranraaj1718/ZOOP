@@ -260,7 +260,7 @@ Base path `/api/v1`. The full definition will be generated from the validation r
 | Tracking (built) | `GET /tracking/live`, `GET /trips/:id/positions`, `GET /tracking/access` |
 | Parent (built) | `GET /parent/children`, `GET /parent/children/:id/live`, `/schedule`, `/history`. Concerns and deletion requests follow |
 | Notifications | `/notifications`, `POST /notifications/:id/read`, `/notifications/preferences` |
-| Simulator | `POST /simulations`, `POST /simulations/:id/{pause,resume,stop}`, `POST /simulations/datasets` |
+| Simulator (built) | `GET /simulations`, `POST /simulations`, `POST /simulations/:id/{pause,resume,stop}`, `PUT /simulations/:id/speed`, `POST /simulations/datasets` |
 | Reports and AI | `GET /reports/:type`, `/ai/models`, `POST /ai/models/train`, `POST /ai/models/:id/activate` |
 | Operations | `GET /health`, `GET /health/ready`, `/audit-logs` |
 

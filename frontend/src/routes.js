@@ -1,4 +1,5 @@
 import Baby from '@lucide/svelte/icons/baby';
+import FlaskConical from '@lucide/svelte/icons/flask-conical';
 import Activity from '@lucide/svelte/icons/activity';
 import Armchair from '@lucide/svelte/icons/armchair';
 import BusFront from '@lucide/svelte/icons/bus-front';
@@ -184,6 +185,16 @@ const PAGES = [
     needsAny: OFFICE_TRIPS,
   },
   { path: '/trips/:id', page: () => import('./pages/TripPage.svelte'), needsAny: OFFICE_TRIPS },
+  {
+    path: '/simulator',
+    page: () => import('./pages/SimulatorPage.svelte'),
+    label: 'Simulator',
+    icon: FlaskConical,
+    group: TRIPS,
+    needs: ['simulator.manage'],
+    // The simulator works on simulated data only, so the menu shows it there only.
+    only: (user) => user.environment === 'simulation',
+  },
   { path: '/drive/:id', page: () => import('./pages/DriverTripPage.svelte'), needs: ['own.trips'] },
   {
     path: '/users',
@@ -256,7 +267,8 @@ const PAGES = [
   },
 ];
 
-const allowed = (user, { needs = [], needsAny }) =>
+const allowed = (user, { needs = [], needsAny, only = () => true }) =>
+  only(user) &&
   needs.every((permission) => user.permissions.includes(permission)) &&
   (!needsAny || needsAny.some((permission) => user.permissions.includes(permission)));
 

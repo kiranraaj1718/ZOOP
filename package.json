@@ -1,6 +1,6 @@
 {
   "name": "school-transport-platform",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "School transport operations, route optimisation and live ETA platform",
@@ -31,7 +31,8 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "gps-sender": "node scripts/gps-sender.mjs",
-    "test:gps-load": "node scripts/gps-load-test.mjs"
+    "test:gps-load": "node scripts/gps-load-test.mjs",
+    "dataset": "node scripts/generate-dataset.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

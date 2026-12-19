@@ -311,6 +311,12 @@ export const api = {
   ownChildren: () => request('/parent/children'),
   childSchedule: (id, values) => request(`/parent/children/${id}/schedule${query(values)}`),
   childHistory: (id, values) => request(`/parent/children/${id}/history${query(values)}`),
+  simulations: (values) => request(`/simulations${query(values)}`),
+  simulation: (id) => request(`/simulations/${id}`),
+  startSimulation: (body) => post('/simulations', body),
+  controlSimulation: (id, action) => post(`/simulations/${id}/${action}`),
+  simulationSpeed: (id, speed) => put(`/simulations/${id}/speed`, { speed }),
+  createDataset: (body) => post('/simulations/datasets', body),
   incidents: (values) => request(`/incidents${query(values)}`),
   resolveIncident: (id, body) => post(`/incidents/${id}/resolve`, body),
 

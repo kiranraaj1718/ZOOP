@@ -90,6 +90,10 @@ const eta = z
   })
   .nullable()
   .openapi({ description: 'Estimates only, made with the shared baseline. Left out when the position is too old.' });
+const clock = z
+  .object({ speed: z.number(), paused: z.boolean(), simStart: moment, realStart: moment })
+  .nullable()
+  .openapi({ description: 'Only for simulated trips: their own clock. Without it the trip is on real time' });
 export const tracking = z.object({
   state: z.enum(['not_started', 'waiting', 'live', 'delayed', 'gps_lost', 'offline', 'ended']),
   recordedAt: at,
@@ -107,6 +111,7 @@ export const tracking = z.object({
   progressMeters: z.number().nullable(),
   offRoute: z.boolean(),
   eta,
+  clock,
 });
 const point = z.object({
   index: z.number().int(),

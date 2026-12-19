@@ -1,5 +1,6 @@
 import { ACTIVE_STATUSES } from '../models/tracking.js';
 import { BASELINE } from './etaBaseline.js';
+import { clockOf, tripNow } from './simClock.js';
 
 const { liveSeconds, staleAfterSeconds, noEstimateAfterSeconds } = BASELINE.freshness;
 const age = (moment, now) => (moment ? Math.max(0, Math.round((now - new Date(moment).getTime()) / 1000)) : null);
@@ -10,7 +11,7 @@ const age = (moment, now) => (moment ? Math.max(0, Math.round((now - new Date(mo
  * live: under 20 seconds old. delayed: 20 to 60 seconds. gps_lost: older, but the phone is still in contact.
  * offline: no contact for over 60 seconds. waiting: running, but no position yet.
  */
-export function trackingState(trip, latest, now = Date.now()) {
+export function trackingState(trip, latest, now = tripNow(trip)) {
   if (trip.status === 'completed' || trip.status === 'cancelled') return 'ended';
   if (!ACTIVE_STATUSES.includes(trip.status)) return 'not_started';
   const contact = age(latest?.lastContactAt, now);
@@ -28,7 +29,7 @@ export function trackingState(trip, latest, now = Date.now()) {
  * Estimates are given only while the position is at most five minutes old. Older ones would look precise
  * while saying nothing.
  */
-export function trackingOf(trip, latest, { location, now = Date.now() }) {
+export function trackingOf(trip, latest, { location, now = tripNow(trip) }) {
   const state = trackingState(trip, latest, now);
   const positionAge = age(latest?.recordedAt, now);
   const active = ACTIVE_STATUSES.includes(trip.status);
@@ -70,6 +71,7 @@ export function trackingOf(trip, latest, { location, now = Date.now() }) {
     progressMeters: latest?.progress?.meters ?? null,
     offRoute: latest?.progress?.offRoute ?? false,
     eta,
+    clock: clockOf(trip),
   };
   return { summary, estimates };
 }

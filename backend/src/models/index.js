@@ -5,6 +5,7 @@ import {
   gpsPointSchema,
   latestPositionSchema,
   locationAccessSchema,
+  simulationRunSchema,
   tripIncidentSchema,
   tripSchema,
 } from './tracking.js';
@@ -373,6 +374,7 @@ const SCHEMAS = {
   EtaPrediction: [etaPredictionSchema, 'etaPredictions'],
   TripIncident: [tripIncidentSchema, 'tripIncidents'],
   LocationAccess: [locationAccessSchema, 'locationAccessLogs'],
+  SimulationRun: [simulationRunSchema, 'simulationRuns'],
   Import: [importSchema, 'importHistory'],
   Setting: [settingSchema, 'systemSettings'],
   Student: [studentSchema, 'students'],

@@ -1,4 +1,4 @@
-import { STALE_SECONDS, trackingNow } from './tracking.js';
+import { clockNow, STALE_SECONDS, trackingNow } from './tracking.js';
 
 /** Older than this, an estimate says nothing any more. The same limit as on the server. */
 const NO_ESTIMATE_SECONDS = 300;
@@ -10,9 +10,10 @@ const MOVING = ['on_the_way', 'on_time', 'approaching', 'delayed', 'gps_lost', '
  * A child's trip as it is now. Time goes on without messages: the position gets old, the estimate loses its
  * worth, and the bus comes near. Nothing here makes up a position or a time.
  */
-export function legNow(leg, now = Date.now()) {
+export function legNow(leg, real = Date.now()) {
   if (!leg?.tracking) return leg;
-  const freshness = trackingNow(leg.freshness, now);
+  const freshness = trackingNow(leg.freshness, real);
+  const now = clockNow(leg.freshness.clock, real);
   const age = freshness.ageSeconds;
   const usable = age !== null && age <= NO_ESTIMATE_SECONDS;
   const estimated = usable ? leg.estimated : null;

@@ -1,6 +1,6 @@
 # Review package: School Transport Platform
 
-**Status:** Phases 1 to 6 are complete; see the [Phase 6 report](phase-6-report.md). Phase 7 is waiting for approval.
+**Status:** Phases 1 to 7 are complete; see the [Phase 7 report](phase-7-report.md). Phase 8 is waiting for approval.
 **Date:** 16 December 2026. Sections 1 to 6 are kept as they were reviewed. Current decisions are in [06 Decisions](06-decisions.md)
 
 This page is the summary to review. The detail is in five supporting documents:

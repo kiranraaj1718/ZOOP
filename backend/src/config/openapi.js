@@ -51,7 +51,7 @@ export function createOpenApiDocument(endpoints) {
     openapi: '3.1.0',
     info: {
       title: 'School Transport Platform API',
-      version: '0.6.0',
+      version: '0.7.0',
       description: 'All times are UTC. Coordinates are [longitude, latitude].',
     },
     servers: [{ url: '/api/v1' }],

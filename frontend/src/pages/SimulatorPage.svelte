@@ -1,0 +1,380 @@
+<script>
+  import { onDestroy } from 'svelte';
+  import CirclePause from '@lucide/svelte/icons/circle-pause';
+  import CirclePlay from '@lucide/svelte/icons/circle-play';
+  import CircleStop from '@lucide/svelte/icons/circle-stop';
+  import Database from '@lucide/svelte/icons/database';
+  import Button from '../components/Button.svelte';
+  import Card from '../components/Card.svelte';
+  import CheckboxField from '../components/CheckboxField.svelte';
+  import Field from '../components/Field.svelte';
+  import LiveMap from '../components/LiveMap.svelte';
+  import Loadable from '../components/Loadable.svelte';
+  import Notice from '../components/Notice.svelte';
+  import PageHeading from '../components/PageHeading.svelte';
+  import SchoolFilter from '../components/SchoolFilter.svelte';
+  import StatusBadge from '../components/StatusBadge.svelte';
+  import { api } from '../services/api.js';
+  import { createAction } from '../stores/action.svelte.js';
+  import { createResource } from '../stores/resource.svelte.js';
+  import { formatDateTime, formatHour } from '../utils/format.js';
+  import { DIRECTIONS } from '../utils/labels.js';
+  import { clockNow, trackingNow } from '../utils/tracking.js';
+
+  /**
+   * The simulator: a live run drives today's simulated trips through the same checks as a phone, on its own
+   * clock. Datasets for training are written straight to files.
+   */
+  const RUN_STATUS = {
+    running: { tone: 'good', label: 'Running' },
+    paused: { tone: 'warn', label: 'Paused' },
+    completed: { tone: 'neutral', label: 'Completed' },
+    stopped: { tone: 'neutral', label: 'Stopped' },
+    interrupted: { tone: 'bad', label: 'Interrupted' },
+    failed: { tone: 'bad', label: 'Failed' },
+  };
+  const EVENT = {
+    started: 'Run started',
+    trip_started: 'Trip started',
+    trip_completed: 'Trip completed',
+    breakdown: 'Breakdown',
+    resumed: 'Trip resumed',
+    gps_lost: 'GPS lost',
+    network_lost: 'Network lost',
+    batch_sent: 'Waiting positions sent',
+    duplicate: 'Duplicate refused as such',
+    late: 'Late position: history only',
+    inaccurate: 'Imprecise position',
+    rejected: 'Position refused',
+    request_failed: 'Request failed, sent again later',
+    left_out: 'Trip left out',
+    paused: 'Paused',
+    running: 'Resumed',
+    speed_changed: 'Speed changed',
+    run_completed: 'Run completed',
+    run_stopped: 'Run stopped',
+    error: 'Error',
+  };
+  const WEATHER = { clear: 'clear', rain: 'rain', heavy_rain: 'heavy rain' };
+  const COUNTERS = [
+    ['positionsSent', 'Positions sent'],
+    ['accepted', 'Accepted'],
+    ['late', 'Late, history only'],
+    ['duplicate', 'Duplicates recognised'],
+    ['IMPOSSIBLE_MOVEMENT', 'Jumps refused'],
+    ['contactWithoutGps', 'Signs of life without GPS'],
+    ['breakdowns', 'Breakdowns'],
+    ['failedRequests', 'Failed requests'],
+  ];
+
+  const runs = createResource(() => api.simulations());
+  let currentId = $state(null);
+  const current = createResource(() => (currentId ? api.simulation(currentId) : null));
+  const live = createResource(() => api.liveTrips());
+  const city = createResource(api.city);
+  let now = $state(Date.now());
+
+  $effect(() => {
+    runs.reload();
+    city.reload();
+  });
+  // The newest live run that is not over, or the one chosen.
+  $effect(() => {
+    const active = runs.data?.items.find((item) => item.type === 'live' && ['running', 'paused'].includes(item.status));
+    if (!currentId && active) currentId = active.id;
+  });
+  $effect(() => {
+    if (currentId) current.reload();
+  });
+  const timer = setInterval(() => {
+    now = Date.now();
+    const run = current.data;
+    if (run && ['running', 'paused'].includes(run.status)) {
+      current.reload();
+      live.reload();
+    }
+    if (runs.data?.items.some((item) => item.type === 'dataset' && item.status === 'running')) runs.reload();
+  }, 2000);
+  onDestroy(() => clearInterval(timer));
+
+  let form = $state({ direction: 'morning', buses: 5, speed: 10, seed: 42, scenario: 'mixed', schoolId: '' });
+  const start = createAction(async () => {
+    const { schoolId, ...rest } = form;
+    const run = await api.startSimulation({
+      ...rest,
+      ...(schoolId && { schoolId }),
+      buses: Number(form.buses),
+      speed: Number(form.speed),
+      seed: Number(form.seed),
+    });
+    currentId = run.id;
+    await Promise.all([runs.reload(), current.reload(), live.reload()]);
+  });
+  const control = createAction(async (action) => {
+    await api.controlSimulation(currentId, action);
+    await Promise.all([current.reload(), runs.reload()]);
+  });
+  const faster = createAction(async (speed) => {
+    await api.simulationSpeed(currentId, speed);
+    await current.reload();
+  });
+
+  let dataset = $state({ seed: 42, days: 28, firstDate: '2026-10-05', scenario: 'mixed', coimbatore: true, chennai: true });
+  const makeDataset = createAction(async () => {
+    const cities = ['coimbatore', 'chennai'].filter((key) => dataset[key]);
+    await api.createDataset({
+      seed: Number(dataset.seed),
+      days: Number(dataset.days),
+      firstDate: dataset.firstDate,
+      scenario: dataset.scenario,
+      cities,
+    });
+    await runs.reload();
+  });
+
+  const run = $derived(current.data);
+  const active = $derived(run && ['running', 'paused'].includes(run.status));
+  // A run that has ended stands still at the moment it ended, as the server says.
+  const simulated = $derived(active && run.clock ? clockNow(run.clock, now) : (run?.simulatedNow ?? null));
+  const items = $derived(
+    (live.data?.items ?? [])
+      .filter((item) => run?.tripIds.includes(item.id))
+      .map((item) => ({ ...item, tracking: trackingNow(item.tracking, now) })),
+  );
+  const scenarios = $derived((runs.data?.scenarios ?? []).map(({ key, label }) => ({ value: key, label })));
+  const datasets = $derived((runs.data?.items ?? []).filter((item) => item.type === 'dataset'));
+</script>
+
+<PageHeading
+  title="Simulator"
+  text="Buses that drive by themselves, for demonstrations, tests and training data. Simulated data only."
+/>
+
+<div class="grid items-start gap-6 xl:grid-cols-[2fr_3fr]">
+  <Card title="Start a live run">
+    <form
+      class="space-y-4"
+      onsubmit={(event) => {
+        event.preventDefault();
+        start.run();
+      }}
+    >
+      <p class="text-sm text-muted">
+        Takes today's trips that have not started, gets them ready and drives them with the chosen faults. Every position goes
+        through the same checks as a driver's phone.
+      </p>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <Field label="Direction" options={DIRECTIONS} bind:value={form.direction} />
+        <Field label="Scenario" options={scenarios} bind:value={form.scenario} />
+        <Field label="Buses" type="number" min="1" max="20" required bind:value={form.buses} />
+        <Field
+          label="Speed"
+          options={[1, 2, 5, 10].map((value) => ({ value, label: value === 1 ? 'Real time' : `${value} times faster` }))}
+          bind:value={form.speed}
+        />
+        <Field label="Seed" type="number" min="0" required hint="The same seed gives the same journeys" bind:value={form.seed} />
+        <SchoolFilter bind:value={form.schoolId} />
+      </div>
+      {#if start.error}<Notice tone="bad">{start.error.message}</Notice>{/if}
+      <Button type="submit" kind="primary" icon={CirclePlay} busy={start.busy} disabled={active}>Start run</Button>
+    </form>
+  </Card>
+
+  <Card title="Current run">
+    {#snippet action()}
+      {#if run}<StatusBadge {...RUN_STATUS[run.status]} />{/if}
+    {/snippet}
+    {#if !run}
+      <p class="text-sm text-muted">No run yet. Start one, or choose one of the runs below.</p>
+    {:else}
+      <dl class="grid gap-3 text-sm sm:grid-cols-3">
+        <div>
+          <dt class="text-muted">Simulated time</dt>
+          <dd class="text-2xl font-semibold tabular-nums" aria-live="off">{simulated ? formatHour(new Date(simulated)) : '–'}</dd>
+        </div>
+        <div>
+          <dt class="text-muted">Speed</dt>
+          <dd class="font-medium">{run.clock?.speed ?? '–'} times real time</dd>
+        </div>
+        <div>
+          <dt class="text-muted">Scenario</dt>
+          <dd class="font-medium">
+            {scenarios.find((item) => item.value === (run.config.dayScenario ?? run.config.scenario))?.label ??
+              run.config.scenario}{#if run.config.weather}, weather: {WEATHER[run.config.weather]}{/if}
+          </dd>
+        </div>
+      </dl>
+      {#if active}
+        <div class="mt-4 flex flex-wrap gap-2">
+          {#if run.status === 'running'}
+            <Button icon={CirclePause} busy={control.busy} onclick={() => control.run('pause')}>Pause</Button>
+          {:else}
+            <Button icon={CirclePlay} busy={control.busy} onclick={() => control.run('resume')}>Resume</Button>
+          {/if}
+          <Button kind="danger" icon={CircleStop} busy={control.busy} onclick={() => control.run('stop')}>Stop</Button>
+          <div class="flex gap-1" role="group" aria-label="Speed">
+            {#each [1, 2, 5, 10] as speed (speed)}
+              <button
+                type="button"
+                aria-pressed={run.clock?.speed === speed}
+                class={[
+                  'min-h-11 min-w-11 rounded-lg border px-2 text-sm font-medium',
+                  run.clock?.speed === speed ? 'border-brand-700 bg-brand-700 text-white' : 'border-line bg-white text-brand-700',
+                ]}
+                onclick={() => faster.run(speed)}
+              >
+                {speed}×
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+      {#if control.error ?? faster.error}<div class="mt-3">
+          <Notice tone="bad">{(control.error ?? faster.error).message}</Notice>
+        </div>{/if}
+      {#if run.error}<div class="mt-3"><Notice tone="bad">{run.error}</Notice></div>{/if}
+      <ul class="mt-5 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4" aria-label="Counters">
+        {#each COUNTERS as [key, label] (key)}
+          <li class="rounded-lg bg-canvas p-3">
+            <span class="block text-muted">{label}</span><span class="text-xl font-semibold tabular-nums">
+              {run.counters[key] ?? 0}
+            </span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </Card>
+</div>
+
+{#if run && run.type === 'live'}
+  <div class="mt-6 grid items-start gap-6 xl:grid-cols-[3fr_2fr]">
+    <div>
+      {#if city.data}<LiveMap {items} serviceArea={city.data.serviceArea} />{/if}
+      <ul class="mt-4 flex flex-wrap gap-2 text-sm" aria-label="Simulated buses">
+        {#each run.buses as bus (bus.tripId)}
+          <li class="rounded-lg border border-line bg-white px-3 py-2">
+            <a class="font-medium text-brand-700 underline" href="#/trips/{bus.tripId}">{bus.bus}</a>
+            <span class="text-muted">
+              {bus.route}, {bus.state === 'waiting' ? 'waiting' : bus.state === 'done' ? 'done' : 'driving'}
+            </span>
+          </li>
+        {/each}
+      </ul>
+    </div>
+    <Card title="GPS and event log">
+      <!-- Keyboard users need to reach this list to scroll it. -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <ol class="max-h-[32rem] divide-y divide-line overflow-y-auto text-sm" aria-label="Events, newest first" tabindex="0">
+        {#each (run.events ?? []).slice(0, 80) as event, index (index)}
+          <li class="flex flex-wrap justify-between gap-2 py-2">
+            <span>
+              <span class="font-medium">{EVENT[event.kind] ?? event.kind}</span>{#if event.bus}, {event.bus}{/if}{#if event.detail}:
+                {event.detail}{/if}
+            </span>
+            <span class="text-muted tabular-nums">{formatHour(event.at)}</span>
+          </li>
+        {:else}
+          <li class="py-2 text-muted">No events yet.</li>
+        {/each}
+      </ol>
+    </Card>
+  </div>
+{/if}
+
+<div class="mt-6 grid items-start gap-6 xl:grid-cols-[2fr_3fr]">
+  <Card title="Training data">
+    <form
+      class="space-y-4"
+      onsubmit={(event) => {
+        event.preventDefault();
+        makeDataset.run();
+      }}
+    >
+      <p class="text-sm text-muted">
+        Drives every route on every school day of a period, as fast as the computer can, and writes the trips to files in
+        <code>ai-ml/datasets</code>. Nothing goes into the database. The same settings always give the same files.
+      </p>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <Field label="First day" type="date" required bind:value={dataset.firstDate} />
+        <Field label="Calendar days" type="number" min="1" max="120" required bind:value={dataset.days} />
+        <Field label="Scenario" options={scenarios} bind:value={dataset.scenario} />
+        <Field label="Seed" type="number" min="0" required bind:value={dataset.seed} />
+      </div>
+      <fieldset class="grid gap-2 sm:grid-cols-2">
+        <legend class="mb-2 text-sm font-medium">Cities</legend>
+        <CheckboxField label="Coimbatore" bind:checked={dataset.coimbatore} />
+        <CheckboxField label="Chennai" bind:checked={dataset.chennai} />
+      </fieldset>
+      {#if makeDataset.error}<Notice tone="bad">{makeDataset.error.message}</Notice>{/if}
+      <Button type="submit" kind="primary" icon={Database} busy={makeDataset.busy}>Write dataset</Button>
+    </form>
+  </Card>
+
+  <Card title="Datasets">
+    <Loadable resource={runs} rows={2}>
+      {#if datasets.length === 0}
+        <p class="text-sm text-muted">No dataset yet.</p>
+      {:else}
+        <ul class="space-y-4 text-sm">
+          {#each datasets as item (item.id)}
+            <li class="rounded-lg border border-line p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-medium break-all">{item.dataset?.name}</span>
+                <StatusBadge {...RUN_STATUS[item.status]} />
+              </div>
+              <p class="text-muted">{formatDateTime(item.startedAt)}, {item.startedBy}</p>
+              {#if item.status === 'running' && item.counters.of}
+                <p class="mt-2">Day {item.counters.day} of {item.counters.of}, {item.counters.trips} trips</p>
+              {/if}
+              {#if item.error}<p class="mt-2 text-bad-700">{item.error}</p>{/if}
+              {#if item.dataset?.counts}
+                <p class="mt-2">
+                  {item.dataset.counts.trips} trips, {item.dataset.counts.buses} buses, {item.dataset.counts.pickupLocations} pickup
+                  locations,
+                  {item.dataset.counts.gpsRows.toLocaleString('en-IN')} positions. Split {item.dataset.split.train} / {item
+                    .dataset.split.validation} /
+                  {item.dataset.split.test} days.
+                </p>
+                <table class="mt-3 w-full text-left">
+                  <caption class="sr-only">Requirements of the specification</caption>
+                  <tbody class="divide-y divide-line">
+                    {#each item.dataset.validation.checks as check (check.check)}
+                      <tr>
+                        <th scope="row" class="py-1.5 font-normal">{check.check}</th>
+                        <td class="py-1.5">
+                          <StatusBadge tone={check.passed ? 'good' : 'bad'} label={check.passed ? 'Met' : 'Not met'} />
+                        </td>
+                        <td class="py-1.5 text-muted">{check.value}</td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+                <p class="mt-2 text-muted">
+                  In {item.dataset.path}, with a description and checksums. Simulated: says nothing about real roads.
+                </p>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </Loadable>
+  </Card>
+</div>
+
+{#if (runs.data?.items ?? []).some((item) => item.type === 'live')}
+  <div class="mt-6">
+    <Card title="Earlier runs">
+      <ul class="divide-y divide-line text-sm">
+        {#each runs.data.items.filter((item) => item.type === 'live') as item (item.id)}
+          <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+            <button type="button" class="text-left font-medium text-brand-700 underline" onclick={() => (currentId = item.id)}>
+              {formatDateTime(item.startedAt)}: {item.config.buses}
+              {item.config.buses === 1 ? 'bus' : 'buses'}, {item.config.direction}, {item.config.scenario}
+            </button>
+            <StatusBadge {...RUN_STATUS[item.status]} />
+          </li>
+        {/each}
+      </ul>
+    </Card>
+  </div>
+{/if}

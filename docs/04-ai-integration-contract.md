@@ -309,9 +309,9 @@ Test values for the trip and stop above: episode 1 gives `delay_1933ce86ead2fde0
 
 | Step | Method |
 |---|---|
-| Data | 300 simulated trips from 5 buses over 30 days, at least 150 stops, fixed seed. The specification requires 100 trips |
+| Data | The default dataset of Phase 7: 1,280 simulated trips of 28 buses on 20 school days, 257 pickup locations, seed 42. One city's routes have fewer than 150 locations, so both cities are used. See [14 Simulator and datasets](14-simulator-and-datasets.md#4-datasets) |
 | Rows | One per upcoming stop every 30 seconds of a trip |
-| Split | By whole days in date order: 70% training, 15% validation, 15% test |
+| Split | By whole days in date order: 70% training, 15% validation, 15% test. Fixed in the manifest of the dataset: 14, 3 and 3 days |
 | Target | Difference between the actual time and the baseline, so the model learns a correction |
 | Missing data | Weather and traffic are hidden at random in training, because real trips will not have them |
 | Tuning | Validation days only. The test days are used once, for the final model |

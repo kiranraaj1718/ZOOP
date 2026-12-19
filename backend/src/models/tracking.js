@@ -96,6 +96,9 @@ export const tripSchema = new Schema(
     /** Delay the driver reported, as a condition of the trip, not a status. */
     reportedDelay: { type: sub({ minutes: Number, reason: String, at: Date }), default: null },
     reason: optionalText(300),
+    /** Only for simulated trips: the run that drives it, and its own clock (see services/simClock.js). */
+    simulationRunId: { type: ObjectId, default: null },
+    clock: { type: sub({ speed: Number, simStart: Date, realStart: Date, paused: Boolean }), default: null },
     /** Problems known when the trip was planned, such as an expired certificate. */
     warnings: [String],
     history: [event],
@@ -260,3 +263,27 @@ locationAccessSchema.index({ tripId: 1, startedAt: -1 });
 // To find and clear a child's entries when its data is deleted (Phase 13).
 locationAccessSchema.index({ studentId: 1, startedAt: -1 });
 locationAccessSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
+/** A run of the simulator: live, through the same API as a phone, or a dataset written to files. */
+export const simulationRunSchema = new Schema(
+  {
+    type: { type: String, enum: ['live', 'dataset'], required: true },
+    status: { type: String, enum: ['running', 'paused', 'completed', 'stopped', 'failed', 'interrupted'], required: true },
+    /** True while a live run is running or paused. The database allows one such run. */
+    active: { type: Boolean, default: false },
+    config: { type: Schema.Types.Mixed, required: true },
+    clock: { type: sub({ speed: Number, simStart: Date, realStart: Date, paused: Boolean }), default: null },
+    tripIds: [ObjectId],
+    counters: { type: Schema.Types.Mixed, default: {} },
+    /** The last 300 events, for the log on the dashboard. */
+    events: [sub({ at: Date, kind: String, bus: String, route: String, detail: String })],
+    dataset: { type: Schema.Types.Mixed, default: null },
+    startedById: ObjectId,
+    startedByName: String,
+    endedAt: when,
+    error: optionalText(500),
+  },
+  { timestamps: true, strict: 'throw', optimisticConcurrency: false },
+);
+simulationRunSchema.index({ type: 1, createdAt: -1 });
+simulationRunSchema.index({ type: 1 }, { name: 'one_active_live_run', unique: true, partialFilterExpression: { active: true } });

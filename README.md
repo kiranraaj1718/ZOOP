@@ -2,7 +2,7 @@
 
 Manages school buses, students, routes and trips, with live tracking and predicted arrival times for parents.
 
-**Status:** Phase 6 of 15 is complete: parents follow the bus of their own child live, with estimated arrival times. The simulator and AI datasets follow in Phase 7. See the [Phase 6 report](docs/phase-6-report.md).
+**Status:** Phase 7 of 15 is complete: a simulator drives buses with realistic faults, and writes reproducible datasets for training. Route optimisation follows in Phase 8. See the [Phase 7 report](docs/phase-7-report.md).
 
 ## Start and stop
 
@@ -29,6 +29,7 @@ You can also double-click `start.cmd` and `stop.cmd`. Then open <http://127.0.0.
 | `npm run prepare-database` | Shows what a production database is missing. Never needed for development         |
 | `npm run gps-sender`       | Drives today's simulated trips like drivers' phones, for trying out live tracking |
 | `npm run test:gps-load`    | 20 buses for 10 minutes against the test databases, with timings                  |
+| `npm run dataset`          | Writes a simulated dataset for training to `ai-ml/datasets`                       |
 
 The scripts only stop programs they started themselves. Everything they install stays in this folder. More in the [installation guide](docs/installation-guide.md).
 
@@ -50,6 +51,6 @@ The scripts only stop programs they started themselves. Everything they install 
 
 - [Review package](docs/00-review-package.md) · [Requirements](docs/01-requirements.md) · [Architecture](docs/02-architecture.md) · [Database](docs/03-database.md)
 - [AI integration contract](docs/04-ai-integration-contract.md) · [Roadmap, tests and risks](docs/05-roadmap-tests-risks.md) · [Decisions](docs/06-decisions.md)
-- [Tool review](docs/07-tool-review.md) · [Login, users and permissions](docs/09-authentication.md) · [Administration](docs/10-administration.md) · [Seats and routes](docs/11-seats-and-routes.md) · [Trips and tracking](docs/12-trips-and-tracking.md) · [Parent portal](docs/13-parent-portal.md) · [Test plan](docs/test-plan.md) · [Installation guide](docs/installation-guide.md)
+- [Tool review](docs/07-tool-review.md) · [Login, users and permissions](docs/09-authentication.md) · [Administration](docs/10-administration.md) · [Seats and routes](docs/11-seats-and-routes.md) · [Trips and tracking](docs/12-trips-and-tracking.md) · [Parent portal](docs/13-parent-portal.md) · [Simulator and datasets](docs/14-simulator-and-datasets.md) · [Test plan](docs/test-plan.md) · [Installation guide](docs/installation-guide.md)
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database Licence.

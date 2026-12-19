@@ -9,6 +9,7 @@ import { progressOn, shareAhead, trackOf } from './routeTrack.js';
 import { readSettings } from './settingsService.js';
 import { straightLineMeters } from './stopService.js';
 import { driverOf, isStaff, seesLocation } from './tripService.js';
+import { tripDate, tripNow } from './simClock.js';
 import { trackingOf } from './tripView.js';
 
 const { trusted } = mongoose;
@@ -114,7 +115,7 @@ export function createTrackService({ osrmClient, trips }) {
     const { models } = actor;
     const trip = await ownTrip(actor, id);
     const settings = await readSettings(models);
-    const now = Date.now();
+    const now = tripNow(trip);
     const active = ACTIVE_STATUSES.includes(trip.status);
     const ended = trip.actualEnd?.getTime();
     if (!active && !ended) throw new AppError(409, 'TRIP_NOT_ACTIVE', 'Positions are taken only while a trip is running.');
@@ -204,7 +205,7 @@ export function createTrackService({ osrmClient, trips }) {
     // Contact and counters are written together with a new position, so that listeners hear one change.
     const contact = {
       $set: {
-        lastContactAt: new Date(),
+        lastContactAt: tripDate(trip),
         gpsState: results.every(({ result }) => result === 'inaccurate') ? 'inaccurate' : 'ok',
         suspects: suspects.map((item) => ({ ...item, recordedAt: new Date(item.recordedAt) })),
       },
@@ -366,7 +367,7 @@ export function createTrackService({ osrmClient, trips }) {
     const latest = await actor.models.LatestPosition.findOneAndUpdate(
       { _id: trip._id },
       {
-        $set: { lastContactAt: new Date(), gpsState },
+        $set: { lastContactAt: tripDate(trip), gpsState },
         $setOnInsert: { busId: trip.busId, driverId: trip.driverId, schoolId: trip.schoolId },
       },
       { upsert: true, returnDocument: 'after', lean: true },

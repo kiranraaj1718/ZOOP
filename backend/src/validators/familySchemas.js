@@ -38,7 +38,10 @@ const leg = z
     plannedStart: moment,
     startedAt: at,
     endedAt: at,
-    freshness: z.object({ state: z.string(), recordedAt: at, lastContactAt: at, ageSeconds: n.nullable() }),
+    freshness: z.object({
+      ...{ state: z.string(), recordedAt: at, lastContactAt: at, ageSeconds: n.nullable() },
+      clock: z.object({ speed: z.number(), paused: z.boolean(), simStart: moment, realStart: moment }).nullable(),
+    }),
     position: z.object({ location: z.array(z.number()).length(2), heading: z.number().nullable() }).nullable(),
   })
   .nullable()

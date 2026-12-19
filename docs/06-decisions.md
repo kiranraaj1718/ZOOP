@@ -1,6 +1,6 @@
 # 06 Decisions
 
-**Updated:** 18 December 2026, Phase 6
+**Updated:** 18 December 2026, Phase 7
 
 ## 1. The nine mentor decisions
 
@@ -152,3 +152,23 @@ These were made without asking. All can be changed.
 | Refused access is recorded and answered like an unknown child. Ten refusals close the connection | Nobody can find out which children exist |
 | One demonstration family for each city, linked to existing simulated students | No family had children on different buses |
 | All GPS settings of Phase 5 can now be changed on the Settings page | They existed only in the programming interface |
+
+## 10. Decisions made during Phase 7
+
+You approved this phase with "start phase 7", without further conditions. These were made without asking. All can be changed.
+
+| Decision | Reason |
+|---|---|
+| Each simulated trip has its own clock, and every time rule asks the trip | Positions at 10 times speed would otherwise be refused as being in the future, and old ones shown as current. Real trips have no clock |
+| A live run starts five minutes before its first trip, whatever the time of day | A morning run can be shown in the evening |
+| Live runs use today's trips of the simulated data, and leave them completed | They are real trips of the simulation, seen by the office and by parents |
+| One live run at a time | Two runs could pick the same buses. The database allows one |
+| The simulator acts in the drivers' names, without their login | The same services and checks as the phone. The audit log marks the request as `simulation-<run>` |
+| A refusal with real data answers `SIMULATION_ONLY` (409), not 403 | The role may run the simulator; only the data is wrong |
+| Datasets are written to files, not into MongoDB | The approval of Phase 1 said so; they are large and made again at will |
+| The default dataset uses both cities, 4 weeks from 5 October 2026, seed 42 | One city has fewer than 150 pickup locations. A fixed date makes the same dataset on every computer |
+| Datasets contain the true place as well as what the phone reported | To judge the data. A model may only use what the phone reports, and the description says so |
+| The dataset uses the route files of the demonstration data | Without the database, the same on every computer. Later changes in the application are not in it |
+| All traffic, weather and fault numbers are my assumptions | There are no measurements. They are in one versioned file and in every dataset |
+| A Python loader refuses files whose checksums do not fit | Phase 9 cannot train on changed data by mistake |
+

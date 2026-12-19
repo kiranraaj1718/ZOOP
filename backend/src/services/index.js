@@ -3,6 +3,7 @@ import { createAuthService } from './authService.js';
 import { createDashboardService } from './dashboardService.js';
 import { createDriverService } from './driverService.js';
 import { createFamilyService } from './familyService.js';
+import { createSimulationService } from '../simulation/runner.js';
 import { createFleetService } from './fleetService.js';
 import { createImportService } from './importService.js';
 import { createMaintenanceService } from './maintenanceService.js';
@@ -20,11 +21,12 @@ import { createUserService } from './userService.js';
 import { createWaitingListService } from './waitingListService.js';
 
 /** Everything the routes work with: accounts and the records of the transport office. */
-export function createServices({ config, city, database, osrmClient, logger, importHooks }) {
+export function createServices({ config, city, database, osrmClient, logger, importHooks, simulatorOptions }) {
   const auth = createAuthService({ config, environments: database.environments });
   const users = createUserService({ auth, city });
   const trips = createTripService({ city, osrmClient });
   // A published or withdrawn route changes the trips of today and the next days.
+  const tracking = createTrackService({ osrmClient, trips });
   const routes = createRouteService({ city, osrmClient, onChange: () => trips.forgetPlans() });
   return {
     auth,
@@ -45,7 +47,8 @@ export function createServices({ config, city, database, osrmClient, logger, imp
     settings: createSettingsService(),
     dashboard: createDashboardService({ city }),
     trips,
+    tracking,
+    simulator: createSimulationService({ city, trips, tracking, logger, ...simulatorOptions }),
     family: createFamilyService({ city, trips }),
-    tracking: createTrackService({ osrmClient, trips }),
   };
 }

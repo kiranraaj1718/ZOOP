@@ -76,6 +76,8 @@ After updating from Phase 4, run `npm run seed` once for each city. It adds the 
 
 After updating from Phase 5, run `npm run seed` once for each city. It adds the account `family1@<city>.example.com`, which shows every situation of the parent portal.
 
+After updating from Phase 6, nothing needs to be run. `npm run dataset` writes the default training dataset when it is needed.
+
 ## 5. Your other programs
 
 - Nothing is installed outside the project folder. No services, registry entries or environment variables are added.
