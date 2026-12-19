@@ -1,0 +1,85 @@
+{
+  "registered": "2026-12-19",
+  "note": "Written and committed before the first optimisation run on demonstration data. Not to be changed after results are seen; a change needs a new file version and is reported.",
+  "fileVersion": 1,
+  "baseline": "naive 1.0.0",
+  "data": {
+    "source": "data/demo/<city>/*.json, made by 'npm run demo-data' (fixed seed 20261216). The SHA-256 of the files is stored with every result.",
+    "cities": ["coimbatore", "chennai"],
+    "matrix": "OSRM table of the city that is configured in .env (CITY), the same matrix for baseline and optimiser"
+  },
+  "rules": {
+    "serviceSeconds": 45,
+    "trafficFactor": 1.25,
+    "maxRouteMinutes": 90,
+    "keepStopTogether": "prefer",
+    "allowUnallocated": false,
+    "solver": { "timeLimitSeconds": 30, "alternatives": 1, "seed": 42 },
+    "repetitions": 3,
+    "explanation": "Defaults of the settings page (dwell 45 s, buffer 25 %, longest route 90 minutes). The optimiser is limited by time, so its result can differ between runs; every repetition is reported."
+  },
+  "selection": {
+    "students": "Students whose transport in the direction is enabled, each at the location of that direction, in code order",
+    "locations": "Locations used by those students",
+    "buses": "Buses of data/demo/<city>/buses.json in code order, with their capacity. Every bus is a vehicle with a driver"
+  },
+  "acceptance": {
+    "scenarios": ["full-morning", "full-evening", "five-buses-morning", "five-buses-evening"],
+    "criterion": "Met only if, in every repetition, the optimiser's total distance over these scenarios in both cities is lower than the baseline's, with both feasible in each scenario, the same students placed, and no rule violated in either. Every scenario is reported, including any where the baseline is shorter."
+  },
+  "scenarios": [
+    {
+      "id": "full-morning",
+      "direction": "morning",
+      "students": "all",
+      "buses": { "count": 20 },
+      "purpose": "Operational scale: all 20 buses, every student with morning transport (947 or 949), 150 to 152 locations"
+    },
+    {
+      "id": "full-evening",
+      "direction": "evening",
+      "students": "all",
+      "buses": { "count": 20 },
+      "purpose": "Operational scale in the evening: 892 students, 152 to 155 locations"
+    },
+    {
+      "id": "five-buses-morning",
+      "direction": "morning",
+      "students": "first-per-location",
+      "locations": { "first": 150 },
+      "buses": { "count": 5 },
+      "maxRouteMinutes": 180,
+      "purpose": "At least 150 locations with 5 buses (60, 50, 60, 50 and 60 seats): the first 150 locations in code order, one student each (the first by code). 30 locations per bus cannot be driven in 90 minutes, so this scenario allows 180"
+    },
+    {
+      "id": "five-buses-evening",
+      "direction": "evening",
+      "students": "first-per-location",
+      "locations": { "first": 150 },
+      "buses": { "count": 5 },
+      "maxRouteMinutes": 180,
+      "purpose": "The same in the evening"
+    },
+    {
+      "id": "tight-capacity-morning",
+      "direction": "morning",
+      "students": "all",
+      "buses": { "fewestThatFit": true },
+      "purpose": "Capacity-constrained: the fewest buses in code order whose seats are at least the students (18 buses, 990 seats)"
+    },
+    {
+      "id": "unavailable-buses-morning",
+      "direction": "morning",
+      "students": "all",
+      "buses": { "count": 20, "unavailable": ["BUS-01", "BUS-02"] },
+      "purpose": "Two buses are listed but unavailable; neither may be used"
+    },
+    {
+      "id": "too-few-seats-morning",
+      "direction": "morning",
+      "students": "all",
+      "buses": { "count": 10 },
+      "purpose": "Infeasible: 550 seats for more than 900 students. Both must report proven infeasibility, not a timeout"
+    }
+  ]
+}
