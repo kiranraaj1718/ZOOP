@@ -170,21 +170,23 @@ sequenceDiagram
   participant O as OSRM
   participant Y as Python optimiser
   participant M as MongoDB
-  A->>B: Request optimisation
-  B->>M: Save proposal as "solving"
-  B->>O: Distance and time matrix
-  B->>Y: Stops, buses, limits, matrix
-  Y-->>B: Proposals, status, baselines
-  B->>B: Re-check capacity, students and distances
-  B->>M: Save as "ready for review"
-  A->>B: Compare, adjust, approve
-  B->>B: Check that source data has not changed
-  B->>M: New route versions and allocations in one transaction
+  A->>B: Request optimisation (buses, students, rules)
+  B->>M: Save run as "running" (one at a time)
+  B->>O: Distance and time matrix (checked, retried, reused)
+  B->>Y: IDs, numbers and matrix only
+  Y-->>B: Proposals, status, baseline (M1), routes in force
+  B->>B: Same independent checks for every plan
+  B->>O: Road shapes for the maps
+  B->>M: Save as "waiting for a decision"
+  A->>B: Compare, approve with reason and first day
+  B->>B: Fingerprint of the input unchanged?
+  B->>M: Seats, route versions, new and stopped routes, audit: one transaction
 ```
 
-- If students, buses or routes changed after the calculation, approval is refused and a recalculation is offered.
-- Approval creates new route versions for future trips. Trips already created keep their version unless an administrator updates them.
-- The backend checks the result itself and does not trust the solver's own totals.
+- If students, seats, buses, drivers or route versions changed after the calculation, approval is refused, the proposal is marked "out of date" and a new run is needed.
+- Approval creates new route versions from tomorrow at the earliest. Trips before that day, and trips under way, keep their version; planned trips from that day follow the new versions.
+- The backend checks the result itself and does not trust the solver's own totals. Python never writes to MongoDB.
+- Implemented in Phase 8: [optimisationService.js](../backend/src/services/optimisationService.js), [optimisationCheck.js](../backend/src/services/optimisationCheck.js), [ai-ml/optimization](../ai-ml/optimization).
 
 ## 6. ETA, delays and notifications
 
@@ -254,7 +256,7 @@ Base path `/api/v1`. The full definition will be generated from the validation r
 | Places | `/schools`, `/stops` |
 | Allocation | `/allocations`, `/allocations/plan`, `/allocations/suggestions`, `/waiting-list` |
 | Routes | `/routes`, `/routes/:id/draft`, `/routes/:id/versions`, `/route-versions`, `/schedules` |
-| Optimisation | `POST /route-proposals`, `GET /route-proposals/:id`, `POST /route-proposals/:id/approve`, `POST /route-proposals/:id/reject` |
+| Optimisation (built) | `GET /optimisation/options`, `GET /optimisations`, `POST /optimisations`, `GET /optimisations/:id`, `POST /optimisations/:id/approve`, `POST /optimisations/:id/reject` |
 | Trips (built) | `/trips`, `/trips/summary`, `POST /trips/:id/{ready,start,interrupt,resume,complete,cancel}`, `/trips/:id/assignment`, `/trips/:id/corrections`, `/incidents` |
 | Driver (built) | `GET /driver/trips`, `POST /trips/:id/positions`, `POST /trips/:id/contact`, `POST /trips/:id/points/:index/{arrive,depart,skip}`, `POST /trips/:id/{delay,incidents}`. Attendance follows in Phase 11 |
 | Tracking (built) | `GET /tracking/live`, `GET /trips/:id/positions`, `GET /tracking/access` |
@@ -283,10 +285,10 @@ In live simulation, buses send GPS through the same API as a phone, so demonstra
 
 | Failure | Behaviour |
 |---|---|
-| Python service down | Baseline ETA continues and is labelled as such. Optimisation shows as unavailable |
+| Python service down | Baseline ETA continues and is labelled as such. An optimisation ends as "service failure" (`AI_UNAVAILABLE`) or "timeout" (`AI_TIMEOUT`); routes in force are unchanged |
 | No trained model | Baseline ETA |
 | Redis down | Latest positions are read from MongoDB. Reconnection is automatic |
-| OSRM down | Saved route shapes and distances still serve trips. New optimisation is paused |
+| OSRM down | Saved route shapes and distances still serve trips. An optimisation ends as `ROADS_UNAVAILABLE` after three tries; straight lines are never used as road distances |
 | MongoDB down | Requests fail clearly. Driver phones keep queuing GPS points and send them later |
 | Phone offline | Points are queued on the phone and sent in order on reconnection |
 | Backend restart | Outbox and trip state continue from MongoDB. A student import that was running can be continued |

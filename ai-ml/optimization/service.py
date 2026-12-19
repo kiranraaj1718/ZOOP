@@ -1,5 +1,7 @@
 """One optimisation: proofs first, then the baseline and the optimiser on the same problem, then the same checks."""
 
+from dataclasses import replace
+
 import ortools
 
 from optimization.baseline import solve_baseline
@@ -20,9 +22,12 @@ def _current(problem: Problem, request: OptimisationRequest, groups_of: dict[str
             continue
         sequence = []
         for stop in route.stops:
-            # A current route may carry part of a stop's students; it is measured as it is.
+            # A current route may carry part of a stop's students: only those seated on it are counted.
             on_route = set(stop.studentIds)
-            sequence += [group for group in groups_of.get(stop.stopId, []) if on_route & set(group.student_ids)]
+            for group in groups_of.get(stop.stopId, []):
+                riders = tuple(student for student in group.student_ids if student in on_route)
+                if riders:
+                    sequence.append(replace(group, student_ids=riders))
         if sequence:
             assignment[route.vehicleId] = sequence
     plan = to_plan(problem, assignment)

@@ -97,7 +97,22 @@ export function judgeAcceptance(registered, resultsByCity) {
     const fair = complete && rows.every((row) => row.comparison?.fair);
     const optimiser = complete ? rows.reduce((sum, row) => sum + row.comparison.proposal.distanceMeters, 0) : null;
     const baseline = complete ? rows.reduce((sum, row) => sum + row.comparison.baseline.distanceMeters, 0) : null;
-    repetitions.push({ repetition: rep, complete, fair, optimiser, baseline, lower: fair && optimiser < baseline });
+    // For the report only, not for the verdict: the totals over the comparisons that are fair, and which are not.
+    const fairRows = rows.filter((row) => row?.comparison?.fair);
+    const sum = (key) => fairRows.reduce((total, row) => total + row.comparison[key].distanceMeters, 0);
+    const notFair = cities.flatMap((city) =>
+      wanted
+        .filter(
+          (id) => !resultsByCity[city].results.find((row) => row.scenario === id && row.repetition === rep)?.comparison?.fair,
+        )
+        .map((id) => `${city} ${id}`),
+    );
+    const subset = { count: fairRows.length, of: rows.length, baseline: sum('baseline'), optimiser: sum('proposal'), notFair };
+    repetitions.push({
+      ...{ repetition: rep, complete, fair, lower: fair && optimiser < baseline, subset },
+      // Totals over scenarios where a plan is missing or breaks a rule would compare unlike things.
+      ...{ optimiser: fair ? optimiser : null, baseline: fair ? baseline : null },
+    });
   }
   const met = repetitions.length > 0 && repetitions.every((item) => item.lower);
   return { decided: true, met, why: met ? null : 'Not lower in every repetition, or a comparison was not fair', repetitions };

@@ -494,41 +494,122 @@ export function createRouteService({ city, osrmClient, onChange = () => {} }) {
       const draft = await findDraft(models, route._id, session);
       if (!draft) throw noDraft();
       r.assertVersion(draft, version);
-      const lock = [{ $inc: { guard: 1 } }, { session, timestamps: false }];
-      await models.Bus.updateOne({ _id: draft.busId }, ...lock);
-      await models.Driver.updateOne({ _id: draft.driverId }, ...lock);
-      await models.Stop.updateMany({ _id: r.ids(draft.stops.map((stop) => stop.stopId)) }, ...lock);
-
-      const review = await readReview(models, route.toObject(), draft.toObject(), session);
-      if (review.problems.length > 0)
-        throw new AppError(409, 'ROUTE_NOT_READY', 'This route cannot be published yet.', {
-          details: review.problems.map(({ code, message }) => ({ field: code, message })),
-        });
-      if (review.fingerprint !== seen)
-        throw new AppError(409, 'STALE', 'Something about this route has changed since you checked it. Check it again.');
-
-      // The new version takes over on its first day. Periods that have not begun by then are replaced.
-      const affected = [...route.periods.map((period) => period.busId), draft.busId];
-      const earlier = route.periods.filter((period) => periodRange(period).from < review.from);
-      for (const period of earlier) if (periodRange(period).to >= review.from) period.to = yesterday(review.from);
-      const previous = earlier.at(-1)?.number ?? null;
-      const bus = review.world.buses.get(String(draft.busId));
-      const students = seatsOn(review.world, route, review.from);
-      route.periods = [...earlier, toPeriod(draft.toObject())];
-      route.status = 'published';
-      await route.save({ session });
-      draft.set({
-        ...{ status: 'published', publishedAt: new Date(), publishedById: actor.id, publishedByName: actor.name },
-        approved: { students, capacity: bus.capacity },
-      });
-      await draft.save({ session });
-      await saveBusLoads(models, affected, now(), session);
-      const changes = { number: draft.number, previous, from: review.from, bus: bus.code };
-      return { audit: { action: 'route.published', target: target(route), changes, reason: draft.reason || undefined } };
+      return { audit: await publishLocked(models, session, actor, route, draft, seen) };
     });
     onChange();
     return get(actor, id);
   }
+
+  /**
+   * The approval itself, inside a transaction that has locked the route. Bus, driver and locations are locked
+   * too and everything is judged again. "seen" is the fingerprint the person checked; null when the caller has
+   * just made the draft itself in this transaction.
+   */
+  async function publishLocked(models, session, actor, route, draft, seen) {
+    const lock = [{ $inc: { guard: 1 } }, { session, timestamps: false }];
+    await models.Bus.updateOne({ _id: draft.busId }, ...lock);
+    await models.Driver.updateOne({ _id: draft.driverId }, ...lock);
+    await models.Stop.updateMany({ _id: r.ids(draft.stops.map((stop) => stop.stopId)) }, ...lock);
+
+    const review = await readReview(models, route.toObject(), draft.toObject(), session);
+    if (review.problems.length > 0)
+      throw new AppError(409, 'ROUTE_NOT_READY', 'This route cannot be published yet.', {
+        details: review.problems.map(({ code, message }) => ({ field: code, message })),
+      });
+    if (seen !== null && review.fingerprint !== seen)
+      throw new AppError(409, 'STALE', 'Something about this route has changed since you checked it. Check it again.');
+
+    // The new version takes over on its first day. Periods that have not begun by then are replaced.
+    const affected = [...route.periods.map((period) => period.busId), draft.busId];
+    const earlier = route.periods.filter((period) => periodRange(period).from < review.from);
+    for (const period of earlier) if (periodRange(period).to >= review.from) period.to = yesterday(review.from);
+    const previous = earlier.at(-1)?.number ?? null;
+    const bus = review.world.buses.get(String(draft.busId));
+    const students = seatsOn(review.world, route, review.from);
+    route.periods = [...earlier, toPeriod(draft.toObject())];
+    route.status = 'published';
+    await route.save({ session });
+    draft.set({
+      ...{ status: 'published', publishedAt: new Date(), publishedById: actor.id, publishedByName: actor.name },
+      approved: { students, capacity: bus.capacity },
+    });
+    await draft.save({ session });
+    await saveBusLoads(models, affected, now(), session);
+    const changes = { number: draft.number, previous, from: review.from, bus: bus.code };
+    return { action: 'route.published', target: target(route), changes, reason: draft.reason || undefined };
+  }
+
+  /**
+   * For an approved optimisation, inside the caller's transaction: a new version of a route with the given
+   * stops from a day on, approved at once. Calculated before, as for a person's draft. The versions before stay.
+   */
+  async function replaceInSession(models, session, actor, { routeId, stops, calculation, from, reason }) {
+    const route = await lockRoute(models, routeId, session);
+    assertEditable(route);
+    const previous = await models.RouteVersion.findOne({ routeId: route._id, status: 'published' })
+      .sort({ number: -1 })
+      .session(session)
+      .lean();
+    const fields = {
+      ...copyOf(previous),
+      ...{ stops: await resolveStops(models, route, stops, session), calculation },
+      ...{ effectiveFrom: r.toDate(from), effectiveTo: null, reason, basedOn: previous.number },
+    };
+    const draft = await startDraft(models, route, fields, actor, session);
+    const saved = { action: 'route.draft_saved', target: target(route), changes: { number: draft.number }, reason };
+    const published = await publishLocked(models, session, actor, route, draft, null);
+    return { routeId: route._id, versionId: draft._id, number: draft.number, audit: [saved, published] };
+  }
+
+  /** For an approved optimisation: a new route for a bus that had none in this direction, approved at once. */
+  async function createInSession(models, session, actor, fields) {
+    const { school, name, direction, busId, driverId, stops, calculation, from, reason } = fields;
+    const { defaultBufferPercent: bufferPercent } = await readSettings(models);
+    const draft = {
+      ...{ busId, driverId, stops: [], calculation: null, bufferPercent, reason },
+      ...{ schoolTime: usualTime(school, direction), operatingDays: school.operatingDays },
+    };
+    const created = await insertRoute(models, { name, direction, school, draft }, actor, session);
+    const route = await lockRoute(models, created._id, session);
+    const first = await findDraft(models, route._id, session);
+    first.set({ stops: await resolveStops(models, route, stops, session), calculation, effectiveFrom: r.toDate(from) });
+    await first.save({ session });
+    const made = { action: 'route.created', target: target(route), changes: { direction, by: 'optimisation' }, reason };
+    const published = await publishLocked(models, session, actor, route, first, null);
+    return { routeId: route._id, versionId: first._id, number: first.number, audit: [made, published] };
+  }
+
+  /**
+   * For an approved optimisation: a route whose students all moved stops running from a day on. Its versions and
+   * the days before stay as they were; trips of earlier days are not touched.
+   */
+  async function endInSession(models, session, actor, { routeId, from, reason }) {
+    const route = await lockRoute(models, routeId, session);
+    // Seats moved by the caller end the day before; any other seat would be left on a route that does not run.
+    const seats = await models.SeatAllocation.countDocuments({ routeId: route._id, ...currentOrLater(from) }).session(session);
+    if (seats > 0)
+      throw new AppError(
+        409,
+        'ROUTE_IN_USE',
+        `${seats} students have seats on ${route.name} from that day and are not part of the change. Move or cancel them first.`,
+      );
+    const before = route.periods.length;
+    route.periods = route.periods
+      .filter((period) => r.day(period.from) < from)
+      .map((period) => (endOf(period.to) >= from ? { ...period.toObject(), to: yesterday(from) } : period));
+    await route.save({ session });
+    await saveBusLoads(
+      models,
+      route.periods.map((period) => period.busId),
+      now(),
+      session,
+    );
+    const changes = { lastDay: r.addDays(from, -1), periodsBefore: before };
+    return { action: 'route.ended', target: target(route), changes, reason };
+  }
+
+  /** The time the school expects buses in a direction, for a new route. */
+  const schoolTimeOf = (school, direction) => usualTime(school, direction);
 
   /** Publishing is not in this list: it has its own way, because it needs a review. */
   const NEXT = { draft: ['archived'], published: ['inactive'], inactive: ['archived'], archived: [] };
@@ -627,5 +708,8 @@ export function createRouteService({ city, osrmClient, onChange = () => {} }) {
   return {
     ...{ list, published, get, getVersion, compare, listVersions, usableStops, preview, create, rename, saveDraft },
     ...{ calculateDraft, discardDraft, restore, duplicate, check, publish, setStatus, schedule, exportCsv },
+    ...{ replaceInSession, createInSession, endInSession, schoolTimeOf },
+    calculate: (plan) => calculateRoute(osrmClient, plan),
+    changed: () => onChange(),
   };
 }

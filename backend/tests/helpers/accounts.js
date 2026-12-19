@@ -12,7 +12,7 @@ export const PASSWORD = 'Correct-Horse-Battery-9';
 export const ORIGIN = 'http://127.0.0.1:5273';
 
 /** The complete application on the test databases, with one account for each role. */
-export async function startTestSystem({ osrmClient, importHooks, simulatorOptions, ...settings } = {}) {
+export async function startTestSystem({ osrmClient, aiClient, importHooks, simulatorOptions, ...settings } = {}) {
   const config = { ...integrationConfig(), CORS_ORIGINS: [ORIGIN], RATE_LIMIT_PER_MINUTE: 100_000, ...settings };
   const { logger, lines } = captureLogs('debug');
   // The tests delete data, so they run on the two test databases only.
@@ -24,7 +24,7 @@ export async function startTestSystem({ osrmClient, importHooks, simulatorOption
     throw new Error('MongoDB is not running. Start it with: node scripts/services.mjs start mongo');
 
   const city = loadCity(config.CITY);
-  const accounts = createServices({ config, city, database, osrmClient, logger, importHooks, simulatorOptions });
+  const accounts = createServices({ config, city, database, osrmClient, aiClient, logger, importHooks, simulatorOptions });
   const app = createApp({ config, logger, city, ...accounts });
   const server = createServer(app);
   const environments = Object.values(database.environments);

@@ -110,6 +110,16 @@ class TestBaseline:
         evening = build_problem(request([(1000, 0, 1), (3000, 0, 1), (2000, 0, 1)], [10], direction="evening"))
         assert [g.stop_id for g in nearest_order(evening, evening.groups)] == ["stop-01", "stop-03", "stop-02"]
 
+    def test_the_nearest_next_stop_is_measured_in_the_driving_direction(self):
+        # From stop 1 the bus drives on. Stop 2 is near in that direction and stop 3 far (one-way streets);
+        # the way back to stop 1 is the other way round, and must not decide.
+        places = [SCHOOL, north_east(3000, 0), north_east(2000, 0), north_east(2000, 300)]
+        matrix = [[0.0 if i == j else straight(a, b) * 1.3 for j, b in enumerate(places)] for i, a in enumerate(places)]
+        matrix[1][2], matrix[2][1] = 1300.0, 6000.0
+        matrix[1][3], matrix[3][1] = 5000.0, 100.0
+        problem = build_problem(request([(3000, 0, 1), (2000, 0, 1), (2000, 300, 1)], [10], matrix=matrix))
+        assert [g.stop_id for g in nearest_order(problem, problem.groups)] == ["stop-01", "stop-02", "stop-03"]
+
     def test_fills_the_largest_bus_first_and_never_beyond_its_seats(self):
         result, assignment = solve_baseline(build_problem(request(RING, [10, 30, 20])))
         assert result.feasible
@@ -237,6 +247,16 @@ class TestOptimiser:
         result = optimise(request(stops, [10], currentRoutes=current))
         measured = result.baselines.current.plan.totals.distanceMeters
         assert measured > result.proposals[0].totals.distanceMeters  # 1 -> 2 -> school drives past the school's side
+
+    def test_counts_only_the_students_seated_on_a_current_route(self):
+        # Stop 2 has two students; only one is seated on the route in force, the other has no seat yet.
+        stops = [(1000, 0, 2), (2000, 0, 2)]
+        current = [{"vehicleId": "bus-1", "stops": [{"stopId": "stop-01", "studentIds": ["s-0001", "s-0002"]}, {"stopId": "stop-02", "studentIds": ["s-0003"]}]}]
+        plan = optimise(request(stops, [10], allow=True, currentRoutes=current)).baselines.current.plan
+        carried = [student for route in plan.routes for stop in route.stops for student in stop.studentIds]
+        assert sorted(carried) == ["s-0001", "s-0002", "s-0003"]
+        assert plan.routes[0].students == 3 and plan.routes[0].stops[-1].loadAfter == 3
+        assert [item.studentId for item in plan.unallocatedStudents] == ["s-0004"]
 
 
 class TestEndpoint:

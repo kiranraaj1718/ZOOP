@@ -3,6 +3,7 @@ import { expect, expectGoodLayout, expectHeading, login, PEOPLE, test, unique } 
 const OFFICE_MENU = [
   ...['Dashboard', 'School Management', 'Fleet Management', 'Driver Management', 'Student Management', 'Parent Management'],
   ...['Pickup & Drop-off Locations', 'Maintenance', 'Seat Allocation', 'Waiting List', 'Route Management', 'Route Builder'],
+  'AI Route Optimisation',
   ...['Transport Schedules', 'Route Version History', 'Live Tracking', 'Trips', 'Simulator'],
   ...['User Management', 'Roles & Permissions', 'Audit Logs', 'Settings', 'System Status', 'My Account'],
 ];

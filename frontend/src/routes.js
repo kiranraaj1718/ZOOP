@@ -21,6 +21,7 @@ import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import UserCog from '@lucide/svelte/icons/user-cog';
 import UserRound from '@lucide/svelte/icons/user-round';
 import Users from '@lucide/svelte/icons/users';
+import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 import Wrench from '@lucide/svelte/icons/wrench';
 import { wrap } from 'svelte-spa-router/wrap';
 
@@ -148,6 +149,14 @@ const PAGES = [
   {
     path: '/route-builder/:id',
     page: () => import('./pages/RouteBuilderPage.svelte'),
+    needs: ['students.read', 'allocations.manage'],
+  },
+  {
+    path: '/optimisation',
+    page: () => import('./pages/OptimisationPage.svelte'),
+    label: 'AI Route Optimisation',
+    icon: WandSparkles,
+    group: PLANNING,
     needs: ['students.read', 'allocations.manage'],
   },
   {

@@ -122,6 +122,18 @@ Names are fixed now so that none is lost. "Started" means that the underlying me
 | The dashboard drives a bus, pauses and stops it, at three screen sizes | `frontend/tests/e2e/simulator.spec.js` |
 | Python reads a dataset only when its checksums fit, split by whole days | `ai-ml/tests/test_dataset.py` |
 
+## Phase 8 scenarios
+
+| Scenario | Where |
+|---|---|
+| Contract 1.1, proven infeasibility (seats, group too large, too far, packing), baseline M1 steps, every start of the sweep, nearest next stop in driving direction, open start and end, second trips, statuses kept apart | `ai-ml/tests/test_optimisation.py` |
+| Independent checks: unknown or unavailable bus, wrong stop, twice, capacity, time, claimed distance, missing students; comparison only with the same students | `backend/tests/unit/optimisation.test.js` |
+| Matrix: retries, reuse, invalid answers, unreachable places | same |
+| A run from the API: IDs only, checks, history, nothing changed; one at a time; AI down, timeout, invalid input, roads down; plan breaking a rule | `backend/tests/integration/optimisation-runs.test.js` |
+| Approval: new versions from tomorrow, new route for a spare bus, unused route stopped, seats moved, trip under way untouched, audit; stale data; rollback; two approvals at once; rejection; permission | same |
+| Registered evaluation, both cities, baseline against optimiser | `npm run evaluate-optimisation`, [results](test-results/phase-8-evaluation.md) |
+| The page: run, compare on two maps, open a route, approve; configured city without choice; layout at three screen sizes | `frontend/tests/e2e/optimisation.spec.js` |
+
 ## Planned load tests
 
 `npm run test:load` measures the health checks only. `npm run test:gps-load` runs 20 buses since Phase 5. Phase 14 adds:

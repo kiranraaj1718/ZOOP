@@ -7,6 +7,7 @@ import { createSimulationService } from '../simulation/runner.js';
 import { createFleetService } from './fleetService.js';
 import { createImportService } from './importService.js';
 import { createMaintenanceService } from './maintenanceService.js';
+import { createOptimisationService } from './optimisationService.js';
 import { createParentService } from './parentService.js';
 import { createRoleService } from './roleService.js';
 import { createRouteService } from './routeService.js';
@@ -21,7 +22,7 @@ import { createUserService } from './userService.js';
 import { createWaitingListService } from './waitingListService.js';
 
 /** Everything the routes work with: accounts and the records of the transport office. */
-export function createServices({ config, city, database, osrmClient, logger, importHooks, simulatorOptions }) {
+export function createServices({ config, city, database, osrmClient, aiClient, logger, importHooks, simulatorOptions }) {
   const auth = createAuthService({ config, environments: database.environments });
   const users = createUserService({ auth, city });
   const trips = createTripService({ city, osrmClient });
@@ -50,5 +51,6 @@ export function createServices({ config, city, database, osrmClient, logger, imp
     tracking,
     simulator: createSimulationService({ city, trips, tracking, logger, ...simulatorOptions }),
     family: createFamilyService({ city, trips }),
+    optimisation: createOptimisationService({ city, routes, osrmClient, aiClient, logger }),
   };
 }

@@ -153,11 +153,22 @@ async function writeReport(registered) {
     '',
     verdict.decided ? `**${verdict.met ? 'Met' : 'Not met'}.** ${verdict.why ?? ''}` : `**Not decided.** ${verdict.why}`,
     '',
+    'Totals over all acceptance scenarios are shown only when every comparison is fair; otherwise they would add up unlike things.',
+    '',
     '| Repetition | Fair in every scenario | Baseline total (km) | Optimiser total (km) | Saving |',
     '|---|---|---:|---:|---:|',
     ...verdict.repetitions.map(
       (r) =>
         `| ${r.repetition} | ${r.fair ? 'Yes' : 'No'} | ${km(r.baseline)} | ${km(r.optimiser)} | ${r.fair ? percent((r.baseline - r.optimiser) / r.baseline) : '–'} |`,
+    ),
+    '',
+    'For information only, not the registered criterion: the same totals over the fair comparisons alone.',
+    '',
+    '| Repetition | Fair comparisons | Baseline (km) | Optimiser (km) | Saving | Not fair |',
+    '|---|---|---:|---:|---:|---|',
+    ...verdict.repetitions.map(
+      ({ repetition, subset: s }) =>
+        `| ${repetition} | ${s.count} of ${s.of} | ${km(s.baseline)} | ${km(s.optimiser)} | ${s.baseline > 0 ? percent((s.baseline - s.optimiser) / s.baseline) : '–'} | ${s.notFair.join(', ') || '–'} |`,
     ),
     '',
   ];
@@ -176,7 +187,9 @@ async function writeReport(registered) {
         ? '–'
         : c.fair
           ? 'Both pass, same students'
-          : `${c.why}${c.proposal.problems.length ? `: ${c.proposal.problems.slice(0, 2).join('; ')}` : ''}`;
+          : !c.baseline.ok && !c.proposal.ok
+            ? 'Neither has a plan that keeps every rule'
+            : `${c.why}${c.proposal.problems.length ? `: ${c.proposal.problems.slice(0, 2).join('; ')}` : ''}`;
       lines.push(
         `| ${row.scenario} | ${row.repetition} | ${row.size.students} / ${row.size.locations} / ${row.size.available} of ${row.size.buses} (${row.size.seats}) | ${row.status} | ${row.baseline.status}${row.baseline.method ? ` (${row.baseline.method})` : ''} | ${km(c?.baseline.distanceMeters)} | ${km(c?.proposal.distanceMeters)} | ${percent(c?.distanceSaving)} | ${percent(c?.durationSaving)} | ${row.baseline.totals?.vehiclesUsed ?? '–'} / ${row.optimiser.totals?.vehiclesUsed ?? '–'} | ${(row.optimiser.elapsedMs / 1000).toFixed(1)} | ${(row.baseline.elapsedMs / 1000).toFixed(1)} | ${checks} |`,
       );

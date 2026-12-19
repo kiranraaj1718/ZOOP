@@ -99,7 +99,16 @@ describe('evaluation scenarios', () => {
     });
     assert.equal(judgeAcceptance(rules, { a: { results: [row(1, 90, 100), row(2, 95, 100)] } }).met, true);
     assert.equal(judgeAcceptance(rules, { a: { results: [row(1, 90, 100), row(2, 101, 100)] } }).met, false);
-    assert.equal(judgeAcceptance(rules, { a: { results: [row(1, 90, 100), row(2, 80, 100, false)] } }).met, false);
+    const unfair = judgeAcceptance(rules, { a: { results: [row(1, 90, 100), row(2, 80, 100, false)] } });
+    assert.equal(unfair.met, false);
+    // An unfair repetition has no totals; the fair comparisons alone are reported apart, with what is left out.
+    assert.deepEqual(
+      unfair.repetitions.map(({ baseline, optimiser, subset }) => [baseline, optimiser, subset.count, subset.notFair]),
+      [
+        [100, 90, 1, []],
+        [null, null, 0, ['a x']],
+      ],
+    );
     assert.equal(judgeAcceptance(rules, {}).decided, false);
   });
 });

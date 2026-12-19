@@ -6,7 +6,8 @@ const SPEED = 10;
 
 /** Stands in for OSRM with distances that can be checked by hand. Set "down" or "outside" to make it fail. */
 export function fakeRoads() {
-  const roads = { down: false, outside: false, calls: 0 };
+  // "turning" makes routes through several places longer than the table says, as when a bus cannot turn round.
+  const roads = { down: false, outside: false, calls: 0, turning: 1 };
   const check = () => {
     roads.calls += 1;
     if (roads.down) throw serviceUnavailable('Road routing');
@@ -19,7 +20,11 @@ export function fakeRoads() {
   roads.client = {
     async route(points) {
       check();
-      const legs = points.slice(1).map((point, index) => leg(points[index], point));
+      const legs = points.slice(1).map((point, index) => {
+        const plain = leg(points[index], point);
+        const factor = index > 0 ? roads.turning : 1;
+        return { distanceMeters: plain.distanceMeters * factor, durationSeconds: plain.durationSeconds * factor };
+      });
       return { geometry: { type: 'LineString', coordinates: points }, legs };
     },
     async table(points) {

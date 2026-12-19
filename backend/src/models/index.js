@@ -9,6 +9,7 @@ import {
   tripIncidentSchema,
   tripSchema,
 } from './tracking.js';
+import { optimisationRunSchema } from './optimisation.js';
 import { routeSchema, routeVersionSchema, seatAllocationSchema, waitingSchema } from './transport.js';
 
 const { Schema } = mongoose;
@@ -375,6 +376,7 @@ const SCHEMAS = {
   TripIncident: [tripIncidentSchema, 'tripIncidents'],
   LocationAccess: [locationAccessSchema, 'locationAccessLogs'],
   SimulationRun: [simulationRunSchema, 'simulationRuns'],
+  OptimisationRun: [optimisationRunSchema, 'optimisationRuns'],
   Import: [importSchema, 'importHistory'],
   Setting: [settingSchema, 'systemSettings'],
   Student: [studentSchema, 'students'],

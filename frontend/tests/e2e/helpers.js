@@ -11,7 +11,9 @@ const { CITY } = loadEnv();
 const { cities } = JSON.parse(readFileSync(new URL('../../../config/cities.json', import.meta.url), 'utf8'));
 export const city = cities[CITY];
 export const cityKey = CITY;
-export const unique = (info) => `${info.project.name}-${Date.now().toString(36)}`.toUpperCase();
+// Short enough for codes of 20 characters with "E2E-" in front; two random characters part tests started in the same millisecond.
+export const unique = (info) =>
+  `${info.project.name.slice(0, 3)}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 4).padEnd(2, '0')}`.toUpperCase();
 
 export const PEOPLE = {
   superAdmin: 'superadmin1@example.com',

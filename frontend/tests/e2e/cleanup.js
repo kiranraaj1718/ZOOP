@@ -27,6 +27,8 @@ export default async function cleanup() {
   for (const model of [SeatAllocation, Waiting]) await model.collection.deleteMany({ studentId: { $in: students } });
   await Student.collection.deleteMany({ _id: { $in: students } });
   await Stop.collection.deleteMany({ name: /^E2E / });
+  const schools = await School.collection.distinct('_id', { name: /^E2E / });
+  await planning.OptimisationRun.collection.deleteMany({ schoolId: { $in: schools } });
   await School.collection.deleteMany({ name: /^E2E / });
   // Only the browser tests import files into the simulated data as this person.
   const importer = await User.collection.findOne({ email: 'admin2@example.com' });

@@ -8,7 +8,7 @@
 
 | # | Question | Default | Status | Who decides | Needed before |
 |---|---|---|---|---|---|
-| M1 | What is the "naive baseline" for route optimisation? | Group stops by direction around the school until each bus is full, then always drive to the nearest next stop. Same limits and distances as the optimiser ([04, section 2.4](04-ai-integration-contract.md#24-baselines)) | **Approval needed.** Agreed on 16 December: it must be documented before evaluation. The exact definition, version `naive 1.0.0`, was proposed on 19 December 2026 ([04, section 2.4](04-ai-integration-contract.md#24-baselines)): the sweep method from every starting stop in both directions, full capacity, nearest next stop. Waiting for confirmation | Mentor | Phase 8 |
+| M1 | What is the "naive baseline" for route optimisation? | The sweep method from every starting stop in both directions, full capacity, nearest next stop, same limits and distances as the optimiser ([04, section 2.4](04-ai-integration-contract.md#24-baselines)) | **Approved on 19 December 2026** as proposed, version `naive 1.0.0`, before any evaluation run. Not changed after the results | Mentor | Phase 8 |
 | M2 | What is the shared ETA baseline? | Remaining road distance ÷ expected speed by time of day, plus planned stop time ([04, section 3.1](04-ai-integration-contract.md#31-shared-baseline)) | **Approved** on 18 December 2026, as proposed in 04, section 3.1. Version 1.0.0 is implemented in Node.js and Python | – | – |
 | M3 | When does a parent lose live tracking? | When their child is dropped off or marked absent, or when the trip ends, whichever comes first | **Approved** on 16 December: at the child's drop-off, and never beyond the active trip. "Marked absent" is an addition in the same spirit | – | – |
 | M4 | What can a parent see on the map? | The bus, their own stop and the number of stops before it. Other stops are hidden | **Approved** on 18 December 2026, with additional safeguards | – | – |
@@ -18,7 +18,7 @@
 | M8 | How many schools? | One. Records keep a school reference, so more can be added | Technical default | – | Phase 3 |
 | M9 | Which optional features are included? | Web Push and email: yes. QR attendance and Docker: only if time allows | **Approval needed.** Affects scope | Mentor | Phase 12 |
 
-M1 blocks the optimiser of Phase 8. None of the other open decisions blocks Phase 8. M8: Phase 3 works with one school or several, without separate tenants.
+M1 was approved on 19 December 2026. M8: Phase 3 works with one school or several, without separate tenants.
 
 ## 2. Principles approved on 16 December 2026
 
@@ -172,3 +172,23 @@ You approved this phase with "start phase 7", without further conditions. These 
 | All traffic, weather and fault numbers are my assumptions | There are no measurements. They are in one versioned file and in every dataset |
 | A Python loader refuses files whose checksums do not fit | Phase 9 cannot train on changed data by mistake |
 
+## 11. Decisions made during Phase 8
+
+Made without an explicit approval; each can be changed.
+
+| Decision | Reason |
+|---|---|
+| Running an optimisation needs `allocations.manage`; approving or rejecting needs `routes.approve` as well. No new permission | The same rights as preparing and publishing routes by hand. A new permission would change the roles stored in the database |
+| One optimisation at a time per city, by a unique index | The solver uses a whole processor core for the time limit; two runs would slow each other and could plan the same buses |
+| A run is a vehicle per published route trip plus each ready spare bus with a driver | One bus can make two trips; a route's second trip must fit between the first and the turnaround |
+| Students seated on the chosen buses always take part; students without a seat take part when chosen | A plan must never leave a seated student behind; approval refuses it (`SEATS_WOULD_BE_LOST`) |
+| Approval starts tomorrow at the earliest, at most 60 days ahead | Trips of today, and trips under way, are never changed |
+| A changed input marks the proposal out of date, and nothing is changed | The fingerprint covers buses, capacities, drivers, route versions, stops and seats of the run |
+| A route the proposal does not need stops the day before; a spare bus gets a new route named after the bus | The approval applies the whole proposal. Stopping a route with other seats on it is refused |
+| Fuel at an assumed 5 km per litre, shown as an estimate only | There are no fuel measurements. Not used for any claim |
+| Percentages against the routes in force only when they carry the same students | Otherwise the numbers compare unlike plans |
+| The optimiser does not try to keep students on their present bus | Not in the specification. The explanation says how many change bus |
+| Road shapes for the maps from OSRM; a route OSRM cannot draw is drawn as dotted straight lines and labelled so | Straight lines are never presented as roads |
+| A proposed route is timed again as publishing will time it; over the limit, the proposal cannot be approved | Otherwise an approval would be refused in the middle by the publishing checks. The two measurements differ in turning at stops (see the report) |
+| The longest route of a run may not exceed the limit of the settings | Publishing applies that limit; a longer one was silently cut before |
+| Diagnostics with other settings (120 s, more buses, a lower bound) are reported apart from the registered evaluation | They explain results; they do not change the criterion |

@@ -60,9 +60,11 @@ After five consecutive ETA failures, Node.js stops calling for 30 seconds and us
 
 ### 2.1 Request
 
+**Schema 1.1 since Phase 8** (`POST /optimisation` of the Python service, [contract.py](../ai-ml/optimization/contract.py)). Changes from 1.0: a vehicle may carry its own `maxRouteDurationSeconds`, `schoolLegCountsInTime` and `schoolTime` (a bus that makes two trips); every model refuses unknown fields; the matrix must be square, of the size of the places, with no negative or missing value (an unreachable pair is `null` and is handled as unreachable, never as a straight line).
+
 ```json
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "requestId": "7b0c3f1e-5f0c-4a55-9d39-0f4f2f0d9a11",
   "direction": "morning",
   "school": { "nodeIndex": 0, "location": [77.209, 28.6139] },
@@ -101,7 +103,8 @@ After five consecutive ETA failures, Node.js stops calling for 30 seconds and us
 - `vehicles` lists only what can be used: every published route whose bus and driver are ready (`vehicleId` is the route, because one bus can make two trips), and every other ready bus that has a driver (`vehicleId` is the bus). Node.js decides that before calling.
 - `timeWindow` is null until times at locations become a wish that has to be kept.
 - `trafficFactor` is 1 plus the extra time for traffic from the settings.
-- **Since Phase 4** [`optimisationInput.js`](../backend/src/services/optimisationInput.js) builds this request from the stored data. A test compares it with this contract. Nothing sends it yet.
+- **Since Phase 8** [`optimisationService.js`](../backend/src/services/optimisationService.js) builds this request from the stored data and sends it. The request holds IDs, coordinates and numbers only, never names.
+- The matrix comes from OSRM `table` ([`optimisationMatrix.js`](../backend/src/services/optimisationMatrix.js)): 30 s timeout, two more tries after 0.5 s and 1.5 s when OSRM does not answer, the last 12 matrices kept by a hash of the places, and every answer checked (size, numbers). A place OSRM cannot reach is reported per place.
 - `schoolTime` is the arrival deadline in the morning and the departure time in the evening. Here 29,700 is 08:15.
 - `keepStopTogether` is `require`, `prefer` (split only when necessary) or `off`.
 
@@ -109,7 +112,7 @@ After five consecutive ETA failures, Node.js stops calling for 30 seconds and us
 
 ```json
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "requestId": "7b0c3f1e-5f0c-4a55-9d39-0f4f2f0d9a11",
   "status": "FEASIBLE",
   "statusReasons": [],
@@ -133,16 +136,19 @@ After five consecutive ETA failures, Node.js stops calling for 30 seconds and us
     }
   ],
   "baselines": {
-    "naive": { "feasible": true, "distanceMeters": 1210, "durationSeconds": 321 },
-    "current": { "feasible": true, "distanceMeters": 1210, "durationSeconds": 321 }
+    "naive": { "version": "naive 1.0.0", "status": "FEASIBLE", "method": "sweep", "feasible": true, "reasons": [], "plan": { "…": "a plan like a proposal" }, "elapsedMs": 4 },
+    "current": { "feasible": true, "plan": { "…": "the routes in force, measured with the same rule" } }
   },
-  "solver": { "name": "ortools", "version": "9.15.6755", "elapsedMs": 30012, "timeLimitReached": true }
+  "solver": {
+    "name": "ortools", "version": "9.15.6755", "optimiserVersion": "bell-cvrp 1.0.0", "elapsedMs": 30012,
+    "timeLimitReached": true, "firstSolution": "PATH_CHEAPEST_ARC", "metaheuristic": "GUIDED_LOCAL_SEARCH", "startedFromPacking": false
+  }
 }
 ```
 
 With one stop there is nothing to improve, so every total is the same. The duration is 225 s of driving × 1.25 traffic, plus 40 s at the stop.
 
-**From proposal to route:** each proposed route becomes a normal draft (`draftFromProposal`). Node.js calculates its distances again, compares it with the version in force on the same page that compares versions, and a person approves it. Seats are moved only after that, by the usual seat functions.
+**From proposal to route (Phase 8):** a person with `routes.approve` approves a proposal on the page "AI Route Optimisation", with a reason and a first day (tomorrow at the earliest, at most 60 days ahead). Node.js first rebuilds the fingerprint of the input (buses, capacities, drivers, route versions, stops and seats); if anything changed since the run, the proposal is marked **stale** and nothing changes. Otherwise one MongoDB transaction ends changed seats the day before, gives the routes new versions from the first day through the normal publishing checks (a spare bus gets a new route, a route that is no longer needed stops), gives the new seats and writes the audit entries. Any refusal undoes all of it. Earlier versions stay in the history, and trips before the first day, including those under way, are not touched.
 
 ### 2.3 Status values
 
@@ -152,7 +158,9 @@ With one stop there is nothing to improve, so every total is the same. The durat
 | `PARTIAL` | Some students could not be placed; only when `allowUnallocated` is true | Review, with the list of students |
 | `INFEASIBLE` | **Proven** impossible, with the reason | What must change, for example "12 more seats needed" |
 | `NO_SOLUTION_FOUND` | The time ran out. A solution may still exist | Try again with more time |
-| `ERROR` | Unexpected failure | Try again; logged |
+| `ERROR` | Unexpected failure, or the best plan failed the checks of Python itself | Try again; logged |
+
+Node.js adds the failures that happen outside the solver. The page shows seven categories: **valid** (`FEASIBLE`, or `PARTIAL` with the list), **found within the time limit** (always said: no plan is called optimal), **proven infeasible**, **no solution found**, **timeout** (`AI_TIMEOUT`: no answer within the time limit plus 120 s), **invalid input** (`INVALID_INPUT`, `INVALID_MATRIX`) and **service failure** (`AI_UNAVAILABLE`, `ROADS_UNAVAILABLE`). A run still going when the server restarts is marked `interrupted`.
 
 `INFEASIBLE` is returned only after one of these checks proves it:
 
@@ -167,7 +175,7 @@ The packing check also supplies a valid starting solution when the normal starti
 
 #### Naive baseline (decision M1), version `naive 1.0.0`
 
-**Proposed on 19 December 2026, waiting for confirmation. No optimisation experiment runs before it is confirmed.** Any later change gets a new version, and every optimisation run stores the version it was compared with.
+**Proposed and approved on 19 December 2026 as written here, before any optimisation experiment.** It was not changed after the results were seen. Any later change gets a new version, and every optimisation run stores the version it was compared with. Implementation: [baseline.py](../ai-ml/optimization/baseline.py).
 
 It is the classic sweep method, done carefully, not a plan made weak on purpose. It gets exactly the same request as the optimiser (section 2.1): the same students, stops, available buses and capacities, the same matrix, traffic factor, time at stops, school time and maximum route time. Nothing in it is random.
 
@@ -212,7 +220,9 @@ The published routes, when they exist, are shown as a third column for the offic
 
 ### 2.5 Checks by Node.js
 
-Before saving a proposal, Node.js confirms that all IDs were in the request, each student appears exactly once, no bus is over capacity, and the distances match the matrix. A failed check discards the result and is logged.
+[`optimisationCheck.js`](../backend/src/services/optimisationCheck.js) checks every proposal, the baseline and the routes in force in the same way, independently of Python: every vehicle known and available, every student known and at the stop of the request, each student once, no bus over capacity, every stop known, a road between consecutive places, no route over its time limit, the distance and duration recalculated from the matrix within 1 m and 1 s of what Python claims, and every student either placed or listed with a reason. A proposal that fails is shown with its problems and cannot be approved.
+
+Each proposed route is also timed as publishing will time it (`calculateRoute` of Phase 4: OSRM `route`, the route's own buffer and stop times). OSRM's `route` does not let a bus turn round at a stop, while the `table` used by both the optimiser and the baseline measures every pair of places on its own, so a route can take longer at publishing. A proposal with a route over the limit of the settings is marked as not approvable, with the minutes per route. On the demonstration evening this was 2 of 15 routes (94 and 95 minutes against 90). Which assumption is right for buses is an open decision (report of Phase 8, section 8).
 
 ## 3. ETA prediction
 

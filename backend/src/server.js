@@ -29,7 +29,7 @@ const cache = createCache(config, logger);
 const osrmClient = createOsrmClient({ baseUrl: config.OSRM_URL });
 const aiClient = createAiClient({ baseUrl: config.AI_SERVICE_URL, internalKey: config.AI_INTERNAL_KEY, logger });
 const healthService = createHealthService({ database, cache, aiClient, osrmClient, city, logger });
-const services = createServices({ config, city, database, osrmClient, logger });
+const services = createServices({ config, city, database, osrmClient, aiClient, logger });
 
 const server = createServer(createApp({ config, logger, city, healthService, ...services }));
 const environments = Object.values(database.environments).filter(({ name }) => name === 'live' || config.SIMULATION_ENABLED);
