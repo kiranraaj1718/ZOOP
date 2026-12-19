@@ -32,7 +32,8 @@
     "format": "prettier --write .",
     "gps-sender": "node scripts/gps-sender.mjs",
     "test:gps-load": "node scripts/gps-load-test.mjs",
-    "dataset": "node scripts/generate-dataset.mjs"
+    "dataset": "node scripts/generate-dataset.mjs",
+    "evaluate-optimisation": "node scripts/evaluate-optimisation.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

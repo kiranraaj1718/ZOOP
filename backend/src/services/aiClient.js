@@ -2,10 +2,15 @@ import { requestJson } from '../utils/httpClient.js';
 
 /** Calls the Python service. The internal key proves that the caller is this backend. */
 export function createAiClient({ baseUrl, internalKey, logger }) {
-  async function request(path, { requestId, timeout }) {
+  async function request(path, { requestId, timeout, body }) {
     try {
       return await requestJson('AI service', `${baseUrl}${path}`, {
-        headers: { 'X-Internal-Key': internalKey, ...(requestId && { 'X-Request-Id': requestId }) },
+        headers: {
+          'X-Internal-Key': internalKey,
+          ...(requestId && { 'X-Request-Id': requestId }),
+          ...(body && { 'Content-Type': 'application/json' }),
+        },
+        ...(body && { method: 'POST', body: JSON.stringify(body) }),
         timeout,
       });
     } catch (error) {
@@ -16,5 +21,8 @@ export function createAiClient({ baseUrl, internalKey, logger }) {
 
   return {
     health: (requestId) => request('/health', { requestId, timeout: 2000 }),
+    /** Waits for the solver's time limit and the baseline, plus a margin for building the answer. */
+    optimise: (body) =>
+      request('/optimisation', { requestId: body.requestId, body, timeout: (body.solver.timeLimitSeconds + 120) * 1000 }),
   };
 }

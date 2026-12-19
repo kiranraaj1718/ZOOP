@@ -16,6 +16,8 @@ from pydantic import BaseModel
 from api.errors import register_error_handlers
 from api.logs import configure_logging
 from api.settings import Settings
+from optimization.contract import OptimisationRequest, OptimisationResponse
+from optimization.service import optimise
 
 logger = logging.getLogger("ai")
 VALID_REQUEST_ID = re.compile(r"[\w-]{8,64}")
@@ -80,6 +82,11 @@ def create_app(settings: Settings) -> FastAPI:
     @app.get("/health")
     def health() -> HealthResponse:
         return HealthResponse(solver=SolverStatus(), model=ModelStatus())
+
+    # A plain function: FastAPI runs it in a worker thread, so a long search does not block health checks.
+    @app.post("/optimisation")
+    def optimisation(body: OptimisationRequest) -> OptimisationResponse:
+        return optimise(body)
 
     return app
 

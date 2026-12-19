@@ -1,0 +1,253 @@
+"""Route optimisation on small problems that can be checked by hand. No demonstration data is used here."""
+
+import math
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from api.main import create_app
+from api.settings import Settings
+from optimization.baseline import VERSION, bearing, solve_baseline
+from optimization.checks import pack
+from optimization.contract import OptimisationRequest
+from optimization.problem import build_problem, measure, nearest_order
+from optimization.service import optimise
+
+SCHOOL = (76.95, 11.0)
+
+
+def north_east(meters_north: float, meters_east: float) -> tuple[float, float]:
+    lat = SCHOOL[1] + meters_north / 111_195
+    lon = SCHOOL[0] + meters_east / (111_195 * math.cos(math.radians(SCHOOL[1])))
+    return (lon, lat)
+
+
+def straight(a, b) -> float:
+    dx = (a[0] - b[0]) * 111_195 * math.cos(math.radians(SCHOOL[1]))
+    dy = (a[1] - b[1]) * 111_195
+    return math.hypot(dx, dy)
+
+
+def request(stops, vehicles, direction="morning", limit=3600, keep="prefer", allow=False, seconds=2, matrix=None, **extra):
+    """stops: [(north, east, students)]; vehicles: [capacity or dict]. Roads are 1.3 x straight, at 10 m/s."""
+    places = [SCHOOL] + [north_east(n, e) for n, e, _ in stops]
+    distance = matrix or [[0.0 if i == j else straight(a, b) * 1.3 for j, b in enumerate(places)] for i, a in enumerate(places)]
+    duration = [[None if value is None else value / 10 for value in row] for row in distance]
+    counter = iter(range(1, 10_000))
+    return OptimisationRequest.model_validate(
+        {
+            "schemaVersion": "1.1",
+            "requestId": "test-request",
+            "direction": direction,
+            "school": {"nodeIndex": 0, "location": SCHOOL},
+            "vehicles": [
+                {"vehicleId": f"bus-{i}", "capacity": v, "available": True} if isinstance(v, int) else {"vehicleId": f"bus-{i}", **v}
+                for i, v in enumerate(vehicles, start=1)
+            ],
+            "stops": [
+                {
+                    "stopId": f"stop-{i:02d}",
+                    "nodeIndex": i,
+                    "location": places[i],
+                    "studentIds": [f"s-{next(counter):04d}" for _ in range(count)],
+                    "serviceSeconds": 40,
+                }
+                for i, (_, _, count) in enumerate(stops, start=1)
+            ],
+            "matrix": {"source": "osrm", "distanceMeters": distance, "durationSeconds": duration, "trafficFactor": 1.25},
+            "constraints": {"schoolTime": 8 * 3600, "maxRouteDurationSeconds": limit, "keepStopTogether": keep, "allowUnallocated": allow},
+            "solver": {"timeLimitSeconds": seconds, "alternatives": 1, "seed": 42},
+            **extra,
+        }
+    )
+
+
+RING = [(3000 * math.cos(a), 3000 * math.sin(a), 3) for a in [i * math.pi / 6 for i in range(12)]]
+
+
+def students_of(plan):
+    return sorted(student for route in plan.routes for stop in route.stops for student in stop.studentIds)
+
+
+class TestContract:
+    def test_refuses_a_matrix_of_the_wrong_size_negative_values_and_repeated_students(self):
+        good = request([(1000, 0, 2), (2000, 0, 2)], [10]).model_dump()
+        bad = dict(good, matrix=dict(good["matrix"], distanceMeters=good["matrix"]["distanceMeters"][:2]))
+        with pytest.raises(ValidationError, match="3 x 3"):
+            OptimisationRequest.model_validate(bad)
+        negative = [row[:] for row in good["matrix"]["durationSeconds"]]
+        negative[1][2] = -5
+        with pytest.raises(ValidationError, match="negative"):
+            OptimisationRequest.model_validate(dict(good, matrix=dict(good["matrix"], durationSeconds=negative)))
+        twice = [dict(stop) for stop in good["stops"]]
+        twice[1]["studentIds"] = twice[0]["studentIds"]
+        with pytest.raises(ValidationError, match="student appears"):
+            OptimisationRequest.model_validate(dict(good, stops=twice))
+
+    def test_a_vehicle_limit_cannot_be_longer_than_the_general_one(self):
+        with pytest.raises(ValidationError, match="longer than the general"):
+            request([(1000, 0, 2)], [{"capacity": 10, "available": True, "maxRouteDurationSeconds": 7200}])
+
+
+class TestBaseline:
+    def test_is_the_approved_version_and_gives_the_same_plan_every_time(self):
+        problem = build_problem(request(RING, [20, 20]))
+        first, _ = solve_baseline(problem)
+        second, _ = solve_baseline(build_problem(request(RING, [20, 20])))
+        assert first.version == VERSION == "naive 1.0.0"
+        assert first.model_dump(exclude={"elapsedMs"}) == second.model_dump(exclude={"elapsedMs"})
+        assert first.status == "FEASIBLE" and first.feasible and first.method == "sweep"
+        assert len(students_of(first.plan)) == 36
+
+    def test_bearings_go_clockwise_from_north(self):
+        problem = build_problem(request([(1000, 0, 1), (0, 1000, 1), (-1000, 0, 1), (0, -1000, 1)], [10]))
+        assert [round(bearing(problem, g)) for g in problem.groups] == [0, 90, 180, 270]
+
+    def test_a_morning_route_starts_furthest_from_the_school_then_takes_the_nearest_stop(self):
+        problem = build_problem(request([(1000, 0, 1), (3000, 0, 1), (2000, 0, 1)], [10]))
+        assert [g.stop_id for g in nearest_order(problem, problem.groups)] == ["stop-02", "stop-03", "stop-01"]
+        evening = build_problem(request([(1000, 0, 1), (3000, 0, 1), (2000, 0, 1)], [10], direction="evening"))
+        assert [g.stop_id for g in nearest_order(evening, evening.groups)] == ["stop-01", "stop-03", "stop-02"]
+
+    def test_fills_the_largest_bus_first_and_never_beyond_its_seats(self):
+        result, assignment = solve_baseline(build_problem(request(RING, [10, 30, 20])))
+        assert result.feasible
+        loads = {route.vehicleId: route.students for route in result.plan.routes}
+        assert all(route.students <= route.capacity for route in result.plan.routes)
+        assert loads["bus-2"] == 30  # the 30-seat bus first, filled before the next bus is opened
+
+    def test_tries_every_starting_stop_and_keeps_the_shortest(self):
+        # Three clusters; the first one lies across north (350 to 2 degrees). A sweep that starts at north puts
+        # the stop at 2 degrees with the eastern cluster; only a start at 350 degrees keeps each cluster whole.
+        def at(degrees):
+            return (3000 * math.cos(math.radians(degrees)), 3000 * math.sin(math.radians(degrees)), 2)
+
+        bearings = [350, 352, 354, 2, 120, 122, 124, 240, 242, 244]
+        problem = build_problem(request([at(b) for b in bearings], [8, 6, 6]))
+        result, _ = solve_baseline(problem)
+        groups = sorted(sorted(stop.stopId for stop in route.stops) for route in result.plan.routes)
+        assert groups == [["stop-01", "stop-02", "stop-03", "stop-04"], ["stop-05", "stop-06", "stop-07"], ["stop-08", "stop-09", "stop-10"]]
+
+    def test_respects_the_time_limit_by_opening_the_next_bus(self):
+        far = [(8000 * math.cos(a), 8000 * math.sin(a), 1) for a in [0, 2, 4]]
+        result, _ = solve_baseline(build_problem(request(far, [50, 50, 50], limit=1500)))
+        assert result.feasible and len(result.plan.routes) == 3
+
+
+class TestProofs:
+    def test_too_few_seats_is_proven_infeasible(self):
+        result = optimise(request(RING, [10, 10]))
+        assert result.status == "INFEASIBLE"
+        assert [r.code for r in result.statusReasons] == ["TOO_FEW_SEATS"]
+        assert "16 more seats" in result.statusReasons[0].message
+        assert not result.baselines.naive.feasible
+
+    def test_a_group_that_must_stay_together_and_fits_no_bus_is_proven_infeasible(self):
+        result = optimise(request([(1000, 0, 12)], [10, 10], keep="require"))
+        assert result.status == "INFEASIBLE" and result.statusReasons[0].code == "GROUP_TOO_LARGE"
+
+    def test_an_oversized_group_is_split_the_same_way_for_both_when_allowed(self):
+        result = optimise(request([(1000, 0, 12)], [10, 10]))
+        assert result.status == "FEASIBLE"
+        sizes = sorted(len(stop.studentIds) for route in result.proposals[0].routes for stop in route.stops)
+        base = sorted(len(stop.studentIds) for route in result.baselines.naive.plan.routes for stop in route.stops)
+        assert sizes == base == [2, 10]
+
+    def test_groups_that_cannot_be_packed_are_proven_infeasible_by_the_packing_check(self):
+        # 9 students and 10 seats, but three groups of 3 do not fit two buses of 5.
+        problem = build_problem(request([(1000, 0, 3), (2000, 0, 3), (3000, 0, 3)], [5, 5]))
+        assert pack(problem).status == "IMPOSSIBLE"
+        result = optimise(request([(1000, 0, 3), (2000, 0, 3), (3000, 0, 3)], [5, 5]))
+        assert result.status == "INFEASIBLE" and result.statusReasons[0].code == "SEATS_DO_NOT_FIT"
+
+    def test_when_nothing_proves_it_a_failed_search_is_no_solution_found_not_infeasible(self):
+        # Seats fit (packing succeeds), each stop alone is within the limit, but the one bus cannot drive both
+        # in time. None of the proofs covers that, so the answer must not claim infeasibility.
+        stops = [(4000, 0, 2), (-4000, 0, 2)]
+        result = optimise(request(stops, [10], limit=900, seconds=1))
+        assert result.status == "NO_SOLUTION_FOUND"
+        assert result.baselines.naive.status == "NOT_FOUND" and not result.baselines.naive.feasible
+
+    def test_a_stop_without_roads_is_left_out_for_both_or_proves_infeasibility(self):
+        stops = [(1000, 0, 2), (2000, 0, 2)]
+        base = request(stops, [10]).model_dump()
+        for name in ("distanceMeters", "durationSeconds"):
+            rows = base["matrix"][name]
+            for i in range(3):
+                if i != 2:
+                    rows[i][2] = rows[2][i] = None
+        strict = optimise(OptimisationRequest.model_validate(base))
+        assert strict.status == "INFEASIBLE" and strict.statusReasons[0].code == "UNREACHABLE"
+        base["constraints"]["allowUnallocated"] = True
+        lenient = optimise(OptimisationRequest.model_validate(base))
+        assert lenient.status == "PARTIAL"
+        left = {u.reason for u in lenient.proposals[0].unallocatedStudents}
+        assert left == {"UNREACHABLE"}
+        assert students_of(lenient.proposals[0]) == students_of(lenient.baselines.naive.plan)
+
+
+class TestOptimiser:
+    def test_never_longer_than_the_baseline_here_never_over_capacity_and_places_the_same_students(self):
+        result = optimise(request(RING + [(1500, 1500, 4), (-1500, 900, 5)], [20, 15, 15], seconds=3))
+        assert result.status == "FEASIBLE"
+        best, base = result.proposals[0], result.baselines.naive.plan
+        assert not best.constraintViolations and not base.constraintViolations
+        assert all(route.students <= route.capacity for route in best.routes)
+        assert students_of(best) == students_of(base)
+        assert best.totals.distanceMeters <= base.totals.distanceMeters
+        assert result.solver.optimiserVersion == "bell-cvrp 1.0.0"
+
+    def test_follows_road_distances_in_the_driving_direction(self):
+        # From stop 1 to stop 2 is short, from 2 to 1 a long detour (a one-way street).
+        places = [SCHOOL, north_east(2000, 0), north_east(1000, 0)]
+        matrix = [[0.0 if i == j else straight(a, b) * 1.3 for j, b in enumerate(places)] for i, a in enumerate(places)]
+        matrix[2][1] = 9000.0
+        problem = build_problem(request([(2000, 0, 1), (1000, 0, 1)], [10], matrix=matrix))
+        a, b = problem.groups
+        assert measure(problem, problem.vehicles[0], [a, b]).distance < measure(problem, problem.vehicles[0], [b, a]).distance
+        result = optimise(request([(2000, 0, 1), (1000, 0, 1)], [10], matrix=matrix))
+        assert [s.stopId for s in result.proposals[0].routes[0].stops] == ["stop-01", "stop-02"]
+
+    def test_keeps_the_limit_of_a_bus_that_makes_another_trip_with_the_drive_from_the_school(self):
+        stops = [(3000, 0, 2), (3200, 0, 2)]
+        second = {"capacity": 10, "available": True, "maxRouteDurationSeconds": 700, "schoolLegCountsInTime": True}
+        result = optimise(request(stops, [second, 10]))
+        assert result.status == "FEASIBLE"
+        for route in result.proposals[0].routes:
+            if route.vehicleId == "bus-1":
+                assert route.durationSeconds <= 700
+        assert not result.proposals[0].constraintViolations
+
+    def test_evening_routes_start_at_the_school(self):
+        result = optimise(request(RING, [20, 20], direction="evening"))
+        assert result.status == "FEASIBLE"
+        for route in result.proposals[0].routes:
+            assert route.stops[0].loadAfter == route.students - len(route.stops[0].studentIds)
+            assert route.stops[-1].loadAfter == 0
+
+    def test_unavailable_buses_are_never_used(self):
+        result = optimise(request(RING, [{"capacity": 40, "available": False}, 20, 20]))
+        assert {route.vehicleId for route in result.proposals[0].routes} <= {"bus-2", "bus-3"}
+        assert {route.vehicleId for route in result.baselines.naive.plan.routes} <= {"bus-2", "bus-3"}
+
+    def test_measures_the_current_routes_with_the_same_rule(self):
+        stops = [(1000, 0, 2), (2000, 0, 2)]
+        current = [{"vehicleId": "bus-1", "stops": [{"stopId": "stop-01", "studentIds": ["s-0001", "s-0002"]}, {"stopId": "stop-02", "studentIds": ["s-0003", "s-0004"]}]}]
+        result = optimise(request(stops, [10], currentRoutes=current))
+        measured = result.baselines.current.plan.totals.distanceMeters
+        assert measured > result.proposals[0].totals.distanceMeters  # 1 -> 2 -> school drives past the school's side
+
+
+class TestEndpoint:
+    def test_needs_the_key_checks_the_contract_and_answers(self):
+        client = TestClient(create_app(Settings(internal_key="k" * 32)))
+        body = request([(1000, 0, 2)], [10]).model_dump(mode="json")
+        assert client.post("/optimisation", json=body).status_code == 401
+        headers = {"X-Internal-Key": "k" * 32}
+        broken = dict(body, stops=[])
+        refused = client.post("/optimisation", json=broken, headers=headers)
+        assert refused.status_code == 422 and refused.json()["error"]["code"] == "VALIDATION_FAILED"
+        answered = client.post("/optimisation", json=body, headers=headers)
+        assert answered.status_code == 200
+        assert answered.json()["status"] == "FEASIBLE" and answered.json()["schemaVersion"] == "1.1"
