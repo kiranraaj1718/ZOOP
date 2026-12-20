@@ -136,6 +136,18 @@ describe('revised acceptance', () => {
     assert.equal(judgeRevised(method, byCity(rows), proofs).met, true);
   });
 
+  it('file version 2 (Coimbatore only, 2026-12-20) judges Coimbatore alone; version 1 still both cities', () => {
+    const v2 = JSON.parse(readFileSync(new URL('../../ai-ml/evaluation/revised-method-v2.json', import.meta.url), 'utf8'));
+    const rows = {
+      coimbatore: all(good),
+      chennai: [good('full-morning'), good('full-evening'), unresolved('five-buses-morning'), unresolved('five-buses-evening')],
+    };
+    assert.deepEqual(v2.acceptance.cities, ['coimbatore']);
+    assert.equal(judgeRevised(v2, byCity(rows)).met, true);
+    assert.equal(judgeRevised(v2, byCity(rows)).repetitions[0].comparable.count, 4);
+    assert.equal(judgeRevised(method, byCity(rows)).met, false);
+  });
+
   it('not met when a city is missing', () => {
     const verdict = judgeRevised(method, { coimbatore: { results: all(good) } });
     assert.equal(verdict.met, false);

@@ -7,7 +7,7 @@
  *   npm run evaluate-optimisation -- --summary   only the combined report from the results that exist
  *   npm run evaluate-optimisation -- --aligned   Phase 8.1: a bus does not turn round at a stop (schema 1.2)
  *   npm run evaluate-optimisation -- --revised   as --aligned, judged also by the revised method of Phase 8.1
- *                                                (ai-ml/evaluation/revised-method.json), next to the original criterion
+ *                                                (ai-ml/evaluation/revised-method.json and -v2.json), next to the original criterion
  *   ... -- --out <folder>                    write the results to ai-ml/evaluation/results/<folder>/ instead
  *
  * Results: ai-ml/evaluation/results/<city>.json and docs/test-results/phase-8-evaluation.md (original method,
@@ -32,7 +32,10 @@ import { fromRoot } from './lib/paths.mjs';
 const SCENARIOS = fromRoot('ai-ml', 'evaluation', 'scenarios.json');
 const REVISED = process.argv.includes('--revised');
 const ALIGNED = REVISED || process.argv.includes('--aligned');
-const METHOD = fromRoot('ai-ml', 'evaluation', 'revised-method.json');
+// Every registered file version of the revised method, newest first; each is judged and reported.
+const METHODS = ['revised-method-v2.json', 'revised-method.json']
+  .map((name) => ({ name, file: fromRoot('ai-ml', 'evaluation', name) }))
+  .filter(({ file }) => existsSync(file));
 const OUT = process.argv.includes('--out')
   ? process.argv[process.argv.indexOf('--out') + 1]
   : REVISED
@@ -211,10 +214,11 @@ async function evaluateCity() {
 }
 
 /** The revised method's verdict and classes (Phase 8.1). No percentage except over COMPARABLE comparisons. */
-function revisedSection(method, revised, byCity, proofs) {
+function revisedSection(name, method, revised, byCity, proofs) {
   const lines = [
-    `## Revised method (revised-method.json, registered ${method.registered})`,
+    `## Revised method, file version ${method.fileVersion} (${name}): ${method.acceptance.cities.join(' and ')}`,
     '',
+    ...(method.scopeChange ? [`Scope change: ${method.scopeChange}`, ''] : []),
     `**${revised.met ? 'Met' : 'Not met'}.** ${method.acceptance.criterion}`,
     '',
     '| Repetition | Passes | Comparable | Feasibility improvement | Infeasibility handled | Unresolved | Optimisation failure | Failed validation | Baseline km (comparable) | Optimiser km (comparable) | Saving (comparable) | Failing |',
@@ -229,7 +233,7 @@ function revisedSection(method, revised, byCity, proofs) {
     '| City | Scenario | # | Class | Meaning | Why | Optimiser km |',
     '|---|---|---|---|---|---|---:|',
   ];
-  for (const [city, output] of Object.entries(byCity))
+  for (const [city, output] of Object.entries(byCity).filter(([key]) => method.acceptance.cities.includes(key)))
     for (const row of output.results) {
       const judged = classify(row, proofs[city]?.[row.scenario]);
       lines.push(
@@ -255,10 +259,12 @@ async function writeReport(registered) {
   for (const city of registered.data.cities)
     if (existsSync(`${RESULTS}/${city}.json`)) byCity[city] = JSON.parse(await readFile(`${RESULTS}/${city}.json`, 'utf8'));
   const verdict = judgeAcceptance(registered, byCity);
-  const method = REVISED ? JSON.parse(await readFile(METHOD, 'utf8')) : null;
   const proofs =
     REVISED && existsSync(`${RESULTS}/proofs.json`) ? JSON.parse(await readFile(`${RESULTS}/proofs.json`, 'utf8')) : {};
-  const revised = method && judgeRevised(method, byCity, proofs);
+  const methods = REVISED
+    ? await Promise.all(METHODS.map(async ({ name, file }) => ({ name, method: JSON.parse(await readFile(file, 'utf8')) })))
+    : [];
+  const revised = methods.length > 0;
   const lines = [
     ALIGNED ? '# Phase 8.1 optimisation evaluation: a bus does not turn round at a stop' : '# Phase 8 optimisation evaluation',
     '',
@@ -270,7 +276,7 @@ async function writeReport(registered) {
       : []),
     `Scenarios registered on ${registered.registered} ([scenarios.json](../../ai-ml/evaluation/scenarios.json)), baseline ${registered.baseline}. Solver time limit ${registered.rules.solver.timeLimitSeconds} s, ${registered.rules.repetitions} repetitions of the acceptance scenarios. Distances are road distances from OSRM; times include the traffic factor ${registered.rules.trafficFactor} and ${registered.rules.serviceSeconds} s at each stop. Fuel is not part of the evaluation.`,
     '',
-    ...(revised ? revisedSection(method, revised, byCity, proofs) : []),
+    ...methods.flatMap(({ name, method }) => revisedSection(name, method, judgeRevised(method, byCity, proofs), byCity, proofs)),
     revised ? '## Original criterion (scenarios.json), unchanged' : '## Acceptance',
     '',
     verdict.decided ? `**${verdict.met ? 'Met' : 'Not met'}.** ${verdict.why ?? ''}` : `**Not decided.** ${verdict.why}`,
@@ -358,12 +364,16 @@ if (import.meta.main) {
     const registered = process.argv.includes('--summary') ? JSON.parse(await readFile(SCENARIOS, 'utf8')) : await evaluateCity();
     const verdict = await writeReport(registered);
     if (REVISED) {
-      const method = JSON.parse(await readFile(METHOD, 'utf8'));
-      const byCity = {};
-      for (const city of method.acceptance.cities)
-        if (existsSync(`${RESULTS}/${city}.json`)) byCity[city] = JSON.parse(await readFile(`${RESULTS}/${city}.json`, 'utf8'));
       const proofs = existsSync(`${RESULTS}/proofs.json`) ? JSON.parse(await readFile(`${RESULTS}/proofs.json`, 'utf8')) : {};
-      console.log(`Revised method: ${judgeRevised(method, byCity, proofs).met ? 'met' : 'not met'}`);
+      for (const { name, file } of METHODS) {
+        const method = JSON.parse(await readFile(file, 'utf8'));
+        const byCity = {};
+        for (const city of method.acceptance.cities)
+          if (existsSync(`${RESULTS}/${city}.json`)) byCity[city] = JSON.parse(await readFile(`${RESULTS}/${city}.json`, 'utf8'));
+        console.log(
+          `Revised method ${name} (${method.acceptance.cities.join(', ')}): ${judgeRevised(method, byCity, proofs).met ? 'met' : 'not met'}`,
+        );
+      }
     }
     console.log(
       `Original criterion: ${verdict.decided ? (verdict.met ? 'met' : 'not met') : 'not decided'}${verdict.why ? ` (${verdict.why})` : ''}`,

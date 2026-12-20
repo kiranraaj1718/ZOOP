@@ -63,13 +63,15 @@ export function classify(row, proof = null) {
 export function judgeRevised(method, byCity, proofs = {}) {
   const wanted = method.acceptance.scenarios;
   const repetitions = new Map();
-  for (const [city, output] of Object.entries(byCity))
+  for (const [city, output] of Object.entries(byCity)) {
+    if (!method.acceptance.cities.includes(city)) continue; // a city outside this file version's scope
     for (const row of output.results) {
       if (!wanted.includes(row.scenario)) continue;
       const judged = classify(row, proofs[city]?.[row.scenario]);
       if (!repetitions.has(row.repetition)) repetitions.set(row.repetition, []);
       repetitions.get(row.repetition).push({ city, row, ...judged });
     }
+  }
   const missing = method.acceptance.cities.filter((city) => !byCity[city]);
   const result = [...repetitions.entries()]
     .sort(([a], [b]) => a - b)

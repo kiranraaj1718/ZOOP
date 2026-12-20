@@ -210,3 +210,12 @@ The routing rule was decided by the reviewer on 19 December 2026: a bus does not
 | A proposal is approvable only if every route has a road shape and is within the limit by the publishing calculation; the difference from the optimiser's measure is kept per route | OSRM chooses directions by its own routing weight, which can differ by a few seconds from the quickest choice |
 | Browser tests answer map tile requests with a local blank tile (`E2E_MAP_TILES=online` loads the real ones) | Tile downloads from openstreetmap.org failed tests when the internet was slow |
 | Test helpers no longer put trips at 03:00 at the earliest | Between midnight and about 02:00 the trips were then too early to start, and several routes of one bus landed on the same time |
+
+### Decided by the reviewer on 20 December 2026
+
+| Decision | Consequence |
+|---|---|
+| Option B: the routing corrections approved; the baseline's reading of a stop with two directions (its nearer direction) accepted; the revised evaluation method approved with six classes | Registered in [revised-method.json](../ai-ml/evaluation/revised-method.json) (file version 1) before the revised run; the original criterion of [scenarios.json](../ai-ml/evaluation/scenarios.json) stays registered and is reported unchanged |
+| One final, time-limited investigation of Chennai's five-bus scenarios | Configurations I1 to I7 registered and run ([investigation](../ai-ml/evaluation/investigation/README.md)); no plan found and none proven impossible |
+| **Coimbatore is the only demonstration city** from now on: development, simulation, AI/ML training and testing | Chennai optimisation experiments stopped. Chennai data (`data/demo/chennai`, its OSRM files) and every Chennai result are kept, nothing deleted. The installation still supports both cities (`CITY`); only the demonstration and the tests use Coimbatore |
+| The scope change does not alter earlier results | [revised-method-v2.json](../ai-ml/evaluation/revised-method-v2.json) (file version 2) judges Coimbatore only; file version 1 (both cities, with the Chennai run made before the change) and the original criterion keep their own verdicts, all reported side by side |
