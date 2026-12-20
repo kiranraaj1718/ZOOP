@@ -35,3 +35,6 @@ Thumbs.db
 
 # Generated demonstration data (npm run demo-data)
 data/demo/*/
+
+# Phase 9: ETA training rows, made again by training/build_rows.py
+ai-ml/work/
