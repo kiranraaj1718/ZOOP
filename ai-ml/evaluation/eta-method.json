@@ -1,0 +1,29 @@
+{
+  "registered": "2026-12-20",
+  "fileVersion": 1,
+  "note": "Written and committed before the dataset of Phase 9 is generated and before any training. A change needs a new file version and is reported.",
+  "contract": "docs/04-ai-integration-contract.md section 4, with the changes listed under 'changes'",
+  "dataset": {
+    "command": "node scripts/build-optimised-routes.mjs && npm run dataset -- --cities coimbatore --routes optimised",
+    "city": "coimbatore",
+    "routes": "The optimiser's routes of the revised Phase 8.1 evaluation (full-morning and full-evening, repetition 1): 37 routes, 150 and 152 locations",
+    "seed": 42,
+    "firstDate": "2026-10-05",
+    "days": 28,
+    "scenario": "mixed",
+    "intervalSeconds": 10,
+    "split": "By whole days in date order as the generator writes it in the manifest: 14 training, 3 validation, 3 test school days. Trips of one day are never split."
+  },
+  "rows": "training/build_rows.py: every 30 seconds of a trip, one row per upcoming point not yet reached; only positions received live (lost, jump, sent-late and out-of-order positions left out); no row from a position older than 5 minutes (the baseline gives no estimate then)",
+  "features": "prediction/eta_features.py, the same code for training and the live service: baseline seconds, remaining road and road-network time, points, stop time and students in between, standing at a point, lateness at the next point, delay at the last point reached, recent speed and its ratio to the road network, historical speed ratio of the pairs of points ahead, local hour, weekday, direction, position age and accuracy, time since the start, start delay, share of the route done",
+  "target": "Actual seconds to the point minus the shared baseline 1.0.0; prediction = baseline + correction, at least 0",
+  "model": "LightGBM 4.7.0, objective l1, learning rate 0.05, feature and bagging fraction 0.8, seed 42, deterministic; grid num_leaves {15, 63} x min_data_in_leaf {100, 500}; early stopping (100 rounds) on validation MAE; the configuration with the lowest validation MAE (trips weighted equally) is chosen",
+  "measures": "On the test days, once: MAE and RMSE of model and baseline with every test trip weighted equally (the criterion), pooled over rows for information; by time remaining (0-5, 5-15, over 15 minutes); 95 % range of the MAE difference from 2,000 resamples of whole test days",
+  "criterion": "Met only if the model's MAE (trips weighted equally) on the held-out test days is lower than the shared baseline's. Otherwise it is reported as not met and the baseline stays in use.",
+  "changes": [
+    "Coimbatore only (scope change of 2026-12-20) instead of both cities; the demonstration routes of Coimbatore cover 144 locations, so the optimiser's routes (150 and 152) are driven instead",
+    "No weather or traffic features: the live system does not know them (the contract planned to hide them at random)",
+    "Historical speed ratios come from training days only, and for a training row its own day is left out"
+  ],
+  "activation": "The model is stored with its version, checksums, dataset hash, settings and measures; Node.js records it in modelVersions. It is used live only after an administrator activates it, and only if the criterion is met. The baseline is the fallback whenever the model or the AI service is unavailable or slow."
+}

@@ -3,13 +3,14 @@
  *
  *   npm run dataset                                  4 weeks from 5 October 2026, both cities, seed 42
  *   npm run dataset -- --seed 7 --days 56 --scenario mixed --cities coimbatore
+ *   npm run dataset -- --cities coimbatore --routes optimised   the optimiser's routes (build-optimised-routes.mjs)
  *
  * The same settings always give byte-for-byte the same files. The folder holds a description (README.md) and
  * a manifest with checksums and the check against the specification.
  */
 import { existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { generateDataset } from '../backend/src/simulation/dataset.js';
+import { generateDataset, ROUTE_SETS } from '../backend/src/simulation/dataset.js';
 import { fromRoot } from './lib/paths.mjs';
 
 const { values } = parseArgs({
@@ -19,10 +20,14 @@ const { values } = parseArgs({
     first: { type: 'string', default: '2026-10-05' },
     scenario: { type: 'string', default: 'mixed' },
     cities: { type: 'string', default: 'coimbatore,chennai' },
+    routes: { type: 'string', default: 'demo' },
   },
 });
-const cities = values.cities.split(',').filter((key) => existsSync(fromRoot('data', 'demo', key, 'routes.json')));
-const name = `sim-${cities.join('-')}-s${values.seed}-${values.first}-${values.days}d-${values.scenario}`;
+if (!ROUTE_SETS[values.routes]) throw new Error(`--routes is one of ${Object.keys(ROUTE_SETS).join(', ')}`);
+const cities = values.cities
+  .split(',')
+  .filter((key) => existsSync(fromRoot('data', 'demo', key, `${ROUTE_SETS[values.routes]}.json`)));
+const name = `sim-${cities.join('-')}-s${values.seed}-${values.first}-${values.days}d-${values.scenario}${values.routes === 'demo' ? '' : `-${values.routes}`}`;
 const outDir = fromRoot('ai-ml', 'datasets', name);
 if (existsSync(outDir)) {
   console.error(`${name} exists already. The same settings give the same data, so there is nothing to do.`);
@@ -30,7 +35,8 @@ if (existsSync(outDir)) {
 }
 const started = Date.now();
 const manifest = await generateDataset({
-  ...{ cities, seed: Number(values.seed), days: Number(values.days), firstDate: values.first, scenario: values.scenario, outDir },
+  ...{ cities, seed: Number(values.seed), days: Number(values.days), firstDate: values.first, scenario: values.scenario },
+  ...{ routeSet: values.routes, outDir },
   onProgress: ({ day, of }) => process.stdout.write(`\r  day ${day} of ${of}`),
 });
 console.log(

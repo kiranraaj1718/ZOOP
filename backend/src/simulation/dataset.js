@@ -23,10 +23,13 @@ export function otherGaps(samples) {
 }
 const ROOT = new URL('../../../', import.meta.url);
 
+/** Files of route sets: the demonstration routes, or the optimiser's routes of Phase 8.1 (build-optimised-routes). */
+export const ROUTE_SETS = { demo: 'routes', optimised: 'routes-optimised' };
+
 /** Routes of the demonstration data of a city, as trips the engine can drive. Read from files only. */
-export function routesOf(cityKey, root = ROOT) {
+export function routesOf(cityKey, root = ROOT, routeSet = 'demo') {
   const folder = new URL(`data/demo/${cityKey}/`, root);
-  if (!existsSync(new URL('routes.json', folder))) return null;
+  if (!existsSync(new URL(`${ROUTE_SETS[routeSet]}.json`, folder))) return null;
   const read = (name) => JSON.parse(readFileSync(new URL(`${name}.json`, folder), 'utf8'));
   const { cities } = JSON.parse(readFileSync(new URL('config/cities.json', root), 'utf8'));
   const city = cities[cityKey];
@@ -39,7 +42,7 @@ export function routesOf(cityKey, root = ROOT) {
           `${direction} ${student[direction].stopCode}`,
           (riders.get(`${direction} ${student[direction].stopCode}`) ?? 0) + 1,
         );
-  return read('routes').map((route) => {
+  return read(ROUTE_SETS[routeSet]).map((route) => {
     const school = {
       kind: 'school',
       code: 'SCHOOL',
@@ -103,9 +106,19 @@ function schoolDays(first, days) {
  * Writes a dataset: every trip of the routes on every school day, driven by the engine. The same settings always
  * give byte-for-byte the same files, which the manifest proves with checksums.
  */
-export async function generateDataset({ cities, seed, days, firstDate, scenario = 'mixed', outDir, onProgress = () => {} }) {
+export async function generateDataset({
+  cities,
+  seed,
+  days,
+  firstDate,
+  scenario = 'mixed',
+  routeSet = 'demo',
+  outDir,
+  onProgress = () => {},
+}) {
   if (!SCENARIOS[scenario]) throw new Error(`Unknown scenario ${scenario}`);
-  const routes = cities.flatMap((city) => routesOf(city) ?? []);
+  if (!ROUTE_SETS[routeSet]) throw new Error(`Unknown route set ${routeSet}`);
+  const routes = cities.flatMap((city) => routesOf(city, ROOT, routeSet) ?? []);
   if (routes.length === 0) throw new Error('There is no demonstration data. Run: npm run demo-data');
   mkdirSync(outDir, { recursive: true });
   const files = { trips: 'trips.csv', stops: 'stop_events.csv', gps: 'gps.csv' };
@@ -316,7 +329,7 @@ export async function generateDataset({ cities, seed, days, firstDate, scenario 
     simulated: true,
     notice: 'Simulated trips. Results on this data say nothing reliable about real roads.',
     simulatorVersion: SIMULATOR_VERSION,
-    settings: { cities, seed, days, firstDate, scenario, intervalSeconds: 10, scenarios: SCENARIOS },
+    settings: { cities, seed, days, firstDate, scenario, routeSet, intervalSeconds: 10, scenarios: SCENARIOS },
     dates,
     split,
     counts: { ...counts, buses: buses.size, pickupLocations: pickups.size, routes: routes.length },
@@ -373,7 +386,7 @@ export function reportOf(manifest) {
     '',
     `**${manifest.notice}**`,
     '',
-    `Seed ${manifest.settings.seed}, ${manifest.dates.length} school days from ${manifest.dates[0]}, scenario "${manifest.settings.scenario}", simulator ${manifest.simulatorVersion}, cities ${manifest.settings.cities.join(' and ')}.`,
+    `Seed ${manifest.settings.seed}, ${manifest.dates.length} school days from ${manifest.dates[0]}, scenario "${manifest.settings.scenario}", simulator ${manifest.simulatorVersion}, cities ${manifest.settings.cities.join(' and ')}, ${manifest.settings.routeSet === 'optimised' ? "the optimiser's routes of Phase 8.1" : 'the demonstration routes'}.`,
     '',
     '## Requirements of the specification',
     '',
