@@ -240,9 +240,9 @@ function revisedSection(name, method, revised, byCity, proofs) {
         `| ${city} | ${row.scenario} | ${row.repetition} | ${judged.class} | ${CLASSES[judged.class]} | ${judged.why} | ${judged.class === 'COMPARABLE' || judged.class === 'FEASIBILITY_IMPROVEMENT' ? km(row.comparison.proposal.distanceMeters) : '–'} |`,
       );
     }
-  const proven = Object.entries(proofs).flatMap(([city, list]) =>
-    Object.entries(list).map(([scenario, proof]) => ({ city, scenario, proof })),
-  );
+  const proven = Object.entries(proofs)
+    .filter(([city]) => method.acceptance.cities.includes(city))
+    .flatMap(([city, list]) => Object.entries(list).map(([scenario, proof]) => ({ city, scenario, proof })));
   if (proven.length) {
     lines.push('', 'Exact searches (feasibility.py) read from proofs.json:', '');
     for (const { city, scenario, proof } of proven)
