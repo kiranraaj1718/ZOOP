@@ -45,8 +45,15 @@ test('every management page opens and fits the screen', async ({ page }) => {
 });
 
 test('the dashboard shows real figures, charts with tables, and what does not exist yet', async ({ page }) => {
+  // The figure the page itself received: other tests and scripts (the Phase 8.1 approval demonstration) add and
+  // remove students in the same simulated data, so a fixed number would depend on what else ran before.
+  const answer = page.waitForResponse((response) => /\/api\/v1\/dashboard(\?|$)/.test(response.url()) && response.ok());
   await login(page, PEOPLE.admin);
-  await expect(page.getByRole('link', { name: /^Registered students/ })).toContainText(/students (9|1,9|2,0)\d/);
+  const { students } = await (await answer).json();
+  expect(students.registered).toBeGreaterThanOrEqual(900); // the seeded demonstration students at least
+  await expect(page.getByRole('link', { name: /^Registered students/ })).toContainText(
+    `students ${students.registered.toLocaleString('en-IN')}`,
+  );
   await expect(page.locator('canvas')).toHaveCount(2);
   await page.getByText('Show as a table').first().click();
   await expect(page.getByRole('columnheader', { name: 'With transport' })).toBeVisible();

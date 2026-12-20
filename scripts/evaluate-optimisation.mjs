@@ -6,11 +6,15 @@
  *   npm run evaluate-optimisation            all scenarios of the configured city
  *   npm run evaluate-optimisation -- --summary   only the combined report from the results that exist
  *   npm run evaluate-optimisation -- --aligned   Phase 8.1: a bus does not turn round at a stop (schema 1.2)
+ *   npm run evaluate-optimisation -- --revised   as --aligned, judged also by the revised method of Phase 8.1
+ *                                                (ai-ml/evaluation/revised-method.json), next to the original criterion
  *   ... -- --out <folder>                    write the results to ai-ml/evaluation/results/<folder>/ instead
  *
  * Results: ai-ml/evaluation/results/<city>.json and docs/test-results/phase-8-evaluation.md (original method,
  * Phase 8); with --aligned ai-ml/evaluation/results/phase-8.1/<city>.json and
- * docs/test-results/phase-8.1-evaluation.md. The scenarios and the baseline are the same in both.
+ * docs/test-results/phase-8.1-evaluation.md; with --revised ai-ml/evaluation/results/phase-8.1-revised/ and
+ * docs/test-results/phase-8.1-revised-evaluation.md (an exact proof for a scenario, if any, is read from proofs.json
+ * there). The scenarios and the baseline are the same in all.
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -22,14 +26,28 @@ import { createMatrixSource } from '../backend/src/services/optimisationMatrix.j
 import { createOsrmClient } from '../backend/src/services/osrmClient.js';
 import { loadEnv, selectedCity } from './lib/env.mjs';
 import { judgeAcceptance, scenarioRequest } from './lib/optimisation-scenarios.mjs';
+import { CLASSES, classify, judgeRevised } from './lib/revised-evaluation.mjs';
 import { fromRoot } from './lib/paths.mjs';
 
 const SCENARIOS = fromRoot('ai-ml', 'evaluation', 'scenarios.json');
-const ALIGNED = process.argv.includes('--aligned');
-const OUT = process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : ALIGNED ? 'phase-8.1' : null;
+const REVISED = process.argv.includes('--revised');
+const ALIGNED = REVISED || process.argv.includes('--aligned');
+const METHOD = fromRoot('ai-ml', 'evaluation', 'revised-method.json');
+const OUT = process.argv.includes('--out')
+  ? process.argv[process.argv.indexOf('--out') + 1]
+  : REVISED
+    ? 'phase-8.1-revised'
+    : ALIGNED
+      ? 'phase-8.1'
+      : null;
 const RESULTS = OUT ? fromRoot('ai-ml', 'evaluation', 'results', OUT) : fromRoot('ai-ml', 'evaluation', 'results');
 const REPORT = ALIGNED
-  ? fromRoot('docs', 'test-results', OUT === 'phase-8.1' ? 'phase-8.1-evaluation.md' : `evaluation-${OUT}.md`)
+  ? fromRoot(
+      'docs',
+      'test-results',
+      { 'phase-8.1': 'phase-8.1-evaluation.md', 'phase-8.1-revised': 'phase-8.1-revised-evaluation.md' }[OUT] ??
+        `evaluation-${OUT}.md`,
+    )
   : OUT
     ? fromRoot('docs', 'test-results', `evaluation-${OUT}.md`)
     : fromRoot('docs', 'test-results', 'phase-8-evaluation.md');
@@ -192,11 +210,55 @@ async function evaluateCity() {
   return registered;
 }
 
+/** The revised method's verdict and classes (Phase 8.1). No percentage except over COMPARABLE comparisons. */
+function revisedSection(method, revised, byCity, proofs) {
+  const lines = [
+    `## Revised method (revised-method.json, registered ${method.registered})`,
+    '',
+    `**${revised.met ? 'Met' : 'Not met'}.** ${method.acceptance.criterion}`,
+    '',
+    '| Repetition | Passes | Comparable | Feasibility improvement | Infeasibility handled | Unresolved | Optimisation failure | Failed validation | Baseline km (comparable) | Optimiser km (comparable) | Saving (comparable) | Failing |',
+    '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|',
+    ...revised.repetitions.map(
+      (r) =>
+        `| ${r.repetition} | ${r.passes ? 'Yes' : 'No'} | ${r.counts.COMPARABLE} | ${r.counts.FEASIBILITY_IMPROVEMENT} | ${r.counts.INFEASIBILITY_HANDLED} | ${r.counts.UNRESOLVED} | ${r.counts.OPTIMISATION_FAILURE} | ${r.counts.FAILED_VALIDATION} | ${km(r.comparable.baseline)} | ${km(r.comparable.optimiser)} | ${r.comparable.baseline > 0 ? percent((r.comparable.baseline - r.comparable.optimiser) / r.comparable.baseline) : '–'} | ${r.failing.join(', ') || '–'} |`,
+    ),
+    '',
+    'Every comparison of every scenario, by class. A feasibility improvement or a handled infeasibility is never given as a percentage saving.',
+    '',
+    '| City | Scenario | # | Class | Meaning | Why | Optimiser km |',
+    '|---|---|---|---|---|---|---:|',
+  ];
+  for (const [city, output] of Object.entries(byCity))
+    for (const row of output.results) {
+      const judged = classify(row, proofs[city]?.[row.scenario]);
+      lines.push(
+        `| ${city} | ${row.scenario} | ${row.repetition} | ${judged.class} | ${CLASSES[judged.class]} | ${judged.why} | ${judged.class === 'COMPARABLE' || judged.class === 'FEASIBILITY_IMPROVEMENT' ? km(row.comparison.proposal.distanceMeters) : '–'} |`,
+      );
+    }
+  const proven = Object.entries(proofs).flatMap(([city, list]) =>
+    Object.entries(list).map(([scenario, proof]) => ({ city, scenario, proof })),
+  );
+  if (proven.length) {
+    lines.push('', 'Exact searches (feasibility.py) read from proofs.json:', '');
+    for (const { city, scenario, proof } of proven)
+      lines.push(
+        `- ${city} ${scenario}: ${proof.final}, bound ${proof.boundMinutes} of ${proof.availableMinutes} minutes, ${proof.seconds} s${proof.note ? `. ${proof.note}` : ''}`,
+      );
+  }
+  lines.push('');
+  return lines;
+}
+
 async function writeReport(registered) {
   const byCity = {};
   for (const city of registered.data.cities)
     if (existsSync(`${RESULTS}/${city}.json`)) byCity[city] = JSON.parse(await readFile(`${RESULTS}/${city}.json`, 'utf8'));
   const verdict = judgeAcceptance(registered, byCity);
+  const method = REVISED ? JSON.parse(await readFile(METHOD, 'utf8')) : null;
+  const proofs =
+    REVISED && existsSync(`${RESULTS}/proofs.json`) ? JSON.parse(await readFile(`${RESULTS}/proofs.json`, 'utf8')) : {};
+  const revised = method && judgeRevised(method, byCity, proofs);
   const lines = [
     ALIGNED ? '# Phase 8.1 optimisation evaluation: a bus does not turn round at a stop' : '# Phase 8 optimisation evaluation',
     '',
@@ -208,7 +270,8 @@ async function writeReport(registered) {
       : []),
     `Scenarios registered on ${registered.registered} ([scenarios.json](../../ai-ml/evaluation/scenarios.json)), baseline ${registered.baseline}. Solver time limit ${registered.rules.solver.timeLimitSeconds} s, ${registered.rules.repetitions} repetitions of the acceptance scenarios. Distances are road distances from OSRM; times include the traffic factor ${registered.rules.trafficFactor} and ${registered.rules.serviceSeconds} s at each stop. Fuel is not part of the evaluation.`,
     '',
-    '## Acceptance',
+    ...(revised ? revisedSection(method, revised, byCity, proofs) : []),
+    revised ? '## Original criterion (scenarios.json), unchanged' : '## Acceptance',
     '',
     verdict.decided ? `**${verdict.met ? 'Met' : 'Not met'}.** ${verdict.why ?? ''}` : `**Not decided.** ${verdict.why}`,
     '',
@@ -237,8 +300,8 @@ async function writeReport(registered) {
       '',
       `Run on ${output.ranOn.slice(0, 16).replace('T', ' ')} UTC. Road matrix of ${output.matrix.places} places${output.matrix.nodes ? ` (${output.matrix.nodes} nodes; ${output.matrix.oneDirection ?? 0} stops passable in one direction only)` : ''} in ${(output.matrix.elapsedMs / 1000).toFixed(1)} s. Data: stops ${output.dataSha256.stops.slice(0, 12)}, students ${output.dataSha256.students.slice(0, 12)}, buses ${output.dataSha256.buses.slice(0, 12)}.`,
       '',
-      '| Scenario | # | Students / locations / buses (seats) | Status | Baseline | Baseline km | Optimiser km | Distance saving | Time saving | Buses used B / O | Solver s | Baseline s | Checks |',
-      '|---|---|---|---|---|---:|---:|---:|---:|---|---:|---:|---|',
+      `| Scenario | # | Students / locations / buses (seats) | Status | Baseline | Baseline km | Optimiser km | Distance saving | Time saving | Buses used B / O | Solver s | Baseline s | Checks |${REVISED ? ' Class |' : ''}`,
+      `|---|---|---|---|---|---:|---:|---:|---:|---|---:|---:|---|${REVISED ? '---|' : ''}`,
     );
     for (const row of output.results) {
       const c = row.comparison;
@@ -250,7 +313,7 @@ async function writeReport(registered) {
             ? 'Neither has a plan that keeps every rule'
             : `${c.why}${c.proposal.problems.length ? `: ${c.proposal.problems.slice(0, 2).join('; ')}` : ''}`;
       lines.push(
-        `| ${row.scenario} | ${row.repetition} | ${row.size.students} / ${row.size.locations} / ${row.size.available} of ${row.size.buses} (${row.size.seats}) | ${row.status} | ${row.baseline.status}${row.baseline.method ? ` (${row.baseline.method})` : ''} | ${km(c?.baseline.distanceMeters)} | ${km(c?.proposal.distanceMeters)} | ${percent(c?.distanceSaving)} | ${percent(c?.durationSaving)} | ${row.baseline.totals?.vehiclesUsed ?? '–'} / ${row.optimiser.totals?.vehiclesUsed ?? '–'} | ${(row.optimiser.elapsedMs / 1000).toFixed(1)} | ${(row.baseline.elapsedMs / 1000).toFixed(1)} | ${checks} |`,
+        `| ${row.scenario} | ${row.repetition} | ${row.size.students} / ${row.size.locations} / ${row.size.available} of ${row.size.buses} (${row.size.seats}) | ${row.status} | ${row.baseline.status}${row.baseline.method ? ` (${row.baseline.method})` : ''} | ${km(c?.baseline.distanceMeters)} | ${km(c?.proposal.distanceMeters)} | ${percent(c?.distanceSaving)} | ${percent(c?.durationSaving)} | ${row.baseline.totals?.vehiclesUsed ?? '–'} / ${row.optimiser.totals?.vehiclesUsed ?? '–'} | ${(row.optimiser.elapsedMs / 1000).toFixed(1)} | ${(row.baseline.elapsedMs / 1000).toFixed(1)} | ${checks} |${REVISED ? ` ${classify(row, proofs[city]?.[row.scenario]).class} |` : ''}`,
       );
     }
     const reasons = output.results.filter((row) => row.statusReasons.length > 0);
@@ -294,8 +357,16 @@ if (import.meta.main) {
   try {
     const registered = process.argv.includes('--summary') ? JSON.parse(await readFile(SCENARIOS, 'utf8')) : await evaluateCity();
     const verdict = await writeReport(registered);
+    if (REVISED) {
+      const method = JSON.parse(await readFile(METHOD, 'utf8'));
+      const byCity = {};
+      for (const city of method.acceptance.cities)
+        if (existsSync(`${RESULTS}/${city}.json`)) byCity[city] = JSON.parse(await readFile(`${RESULTS}/${city}.json`, 'utf8'));
+      const proofs = existsSync(`${RESULTS}/proofs.json`) ? JSON.parse(await readFile(`${RESULTS}/proofs.json`, 'utf8')) : {};
+      console.log(`Revised method: ${judgeRevised(method, byCity, proofs).met ? 'met' : 'not met'}`);
+    }
     console.log(
-      `Acceptance: ${verdict.decided ? (verdict.met ? 'met' : 'not met') : 'not decided'}${verdict.why ? ` (${verdict.why})` : ''}`,
+      `Original criterion: ${verdict.decided ? (verdict.met ? 'met' : 'not met') : 'not decided'}${verdict.why ? ` (${verdict.why})` : ''}`,
     );
     console.log(`Report: ${path.relative(fromRoot(), REPORT)}`);
   } catch (error) {
