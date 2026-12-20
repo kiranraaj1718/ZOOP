@@ -27,11 +27,18 @@ export function fakeRoads() {
       });
       return { geometry: { type: 'LineString', coordinates: points }, legs };
     },
+    // Every road here is two-way and straight: a stop can be passed in both directions at the same point.
+    async departure(from, to) {
+      check();
+      const bearing = (Math.atan2(to[0] - from[0], to[1] - from[1]) * 180) / Math.PI;
+      return { bearing: (bearing + 360) % 360, location: from };
+    },
     async table(points) {
       check();
       return {
         distanceMeters: points.map((a) => points.map((b) => leg(a, b).distanceMeters)),
         durationSeconds: points.map((a) => points.map((b) => leg(a, b).durationSeconds)),
+        snapped: points,
       };
     },
   };

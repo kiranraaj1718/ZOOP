@@ -19,7 +19,7 @@ class Group:
 
     index: int
     stop_id: str
-    node: int
+    nodes: tuple[int, ...]  # one node per direction in which the bus can pass the stop (schema 1.2), else one
     student_ids: tuple[str, ...]
     service_seconds: float
     piece: int = 0
@@ -27,6 +27,11 @@ class Group:
     @property
     def size(self) -> int:
         return len(self.student_ids)
+
+    @property
+    def node(self) -> int:
+        """The stop's first node: where it is on the map. Its distances are those of all its nodes."""
+        return self.nodes[0]
 
 
 @dataclass(frozen=True)
@@ -36,6 +41,7 @@ class Vehicle:
     limit_seconds: float
     school_leg_in_time: bool
     school_time: int
+    traffic: float = 1.0
 
 
 @dataclass
@@ -54,21 +60,24 @@ class Problem:
     # Students left out before solving, the same for both methods, with the proven reason.
     excluded: list[Unallocated] = field(default_factory=list)
 
-    def leg(self, a: int, b: int) -> tuple[float, float] | None:
+    def leg(self, a: int, b: int, traffic: float | None = None) -> tuple[float, float] | None:
         """Distance and time of driving from node a to node b, in the driving direction; None if no road."""
         if a == b:
             return 0.0, 0.0
         d, t = self.distance[a][b], self.duration[a][b]
         if d is None or t is None:
             return None
-        return d, t * self.traffic
+        return d, t * (self.traffic if traffic is None else traffic)
 
-    def school_leg(self, group: Group, vehicle: Vehicle) -> float:
-        """Time between the school and the route for a vehicle that drives it before or after (time only)."""
-        if not vehicle.school_leg_in_time:
-            return 0.0
-        leg = self.leg(SCHOOL, group.node) if self.direction == "morning" else self.leg(group.node, SCHOOL)
-        return math.inf if leg is None else leg[1]
+    def road_distance(self, a: int, group: Group) -> tuple[float, int]:
+        """The shortest road distance from node a to the stop of a group, and the node it arrives at."""
+        found = [(math.inf if a != n and self.distance[a][n] is None else (0.0 if a == n else self.distance[a][n]), n) for n in group.nodes]
+        return min(found)
+
+    def distance_to_school(self, group: Group) -> float:
+        """The shortest road distance from the stop to the school, whichever way the bus leaves it."""
+        found = [self.distance[n][SCHOOL] for n in group.nodes if self.distance[n][SCHOOL] is not None]
+        return min(found) if found else math.inf
 
 
 def build_problem(request: OptimisationRequest) -> Problem:
@@ -81,6 +90,7 @@ def build_problem(request: OptimisationRequest) -> Problem:
             limit_seconds=min(general, vehicle.maxRouteDurationSeconds or general),
             school_leg_in_time=vehicle.schoolLegCountsInTime,
             school_time=vehicle.schoolTime if vehicle.schoolTime is not None else request.constraints.schoolTime,
+            traffic=vehicle.trafficFactor if vehicle.trafficFactor is not None else request.matrix.trafficFactor,
         )
         for vehicle in available
     ]
@@ -94,11 +104,11 @@ def build_problem(request: OptimisationRequest) -> Problem:
         if largest and len(students) > largest and keep != "require":
             pieces = [students[i : i + largest] for i in range(0, len(students), largest)]
         for number, piece in enumerate(pieces):
-            groups.append(Group(len(groups), stop.stopId, stop.nodeIndex, piece, stop.serviceSeconds, number))
+            groups.append(Group(len(groups), stop.stopId, tuple(stop.nodes), piece, stop.serviceSeconds, number))
     return Problem(
         direction=request.direction,
         school_location=request.school.location,
-        locations={stop.nodeIndex: stop.location for stop in request.stops},
+        locations={stop.nodes[0]: stop.location for stop in request.stops},
         distance=request.matrix.distanceMeters,
         duration=request.matrix.durationSeconds,
         traffic=request.matrix.trafficFactor,
@@ -116,6 +126,60 @@ class Measured:
     duration: float
     arrivals: tuple[float, ...]
     reachable: bool
+    nodes: tuple[int, ...] = ()  # the node taken at each stop, that is the direction the bus passes it
+
+
+def headings(problem: Problem, vehicle: Vehicle, sequence: list[Group]) -> tuple[list[int], float, float, float] | None:
+    """
+    The node of each stop for a stop order: the choice that makes the route quickest, ties by distance, as the
+    road calculation for publishing chooses. With one node per stop there is nothing to choose. Returns the nodes,
+    the distance, the driving time and the time-only school leg; None if a stop cannot be reached by road.
+    The time-only leg takes part in the choice, so the measure is never longer than a route the solver checked.
+    """
+    morning = problem.direction == "morning"
+    traffic = vehicle.traffic
+    # (time, distance, school-leg time, nodes) of the best way to arrive at each node of the current stop.
+    states: dict[int, tuple[float, float, float, tuple[int, ...]]] = {}
+    for n in sequence[0].nodes:
+        if morning:
+            if vehicle.school_leg_in_time:
+                leg = problem.leg(SCHOOL, n, traffic)
+                if leg is None:
+                    continue
+                states[n] = (leg[1], 0.0, leg[1], (n,))
+            else:
+                states[n] = (0.0, 0.0, 0.0, (n,))
+        else:
+            leg = problem.leg(SCHOOL, n, traffic)
+            if leg is not None:
+                states[n] = (leg[1], leg[0], 0.0, (n,))
+    for group in sequence[1:]:
+        following: dict[int, tuple[float, float, float, tuple[int, ...]]] = {}
+        for n in group.nodes:
+            for m, (time, distance, extra, path) in states.items():
+                leg = problem.leg(m, n, traffic)
+                if leg is None:
+                    continue
+                candidate = (time + leg[1], distance + leg[0], extra, path + (n,))
+                if n not in following or candidate[:2] < following[n][:2]:
+                    following[n] = candidate
+        states = following
+    finals = []
+    for m, (time, distance, extra, path) in states.items():
+        if morning:
+            leg = problem.leg(m, SCHOOL, traffic)
+            if leg is not None:
+                finals.append((time + leg[1], distance + leg[0], extra, path))
+        elif vehicle.school_leg_in_time:
+            leg = problem.leg(m, SCHOOL, traffic)
+            if leg is not None:
+                finals.append((time + leg[1], distance, leg[1], path))
+        else:
+            finals.append((time, distance, 0.0, path))
+    if not finals:
+        return None
+    time, distance, extra, path = min(finals, key=lambda item: (item[0], item[1], item[3]))
+    return list(path), distance, time - extra, extra
 
 
 def measure(problem: Problem, vehicle: Vehicle, sequence: list[Group]) -> Measured:
@@ -123,21 +187,16 @@ def measure(problem: Problem, vehicle: Vehicle, sequence: list[Group]) -> Measur
     Distance and time of one route, the rule of docs/04, section 2.4, step 5. Morning: first stop to last stop,
     then to the school. Evening: school to the first stop, then to the last. Duration: driving time times the
     traffic factor, plus the time at every stop, plus the time-only school leg of a vehicle that has one.
-    Arrivals are seconds after the start of the route.
+    Each stop is passed in the direction that headings() chooses. Arrivals are seconds after the start.
     """
     if not sequence:
         return Measured(0.0, 0.0, (), True)
-    nodes = [group.node for group in sequence]
+    chosen = headings(problem, vehicle, sequence)
+    if chosen is None:
+        return Measured(math.inf, math.inf, (), False)
+    nodes, distance, _, extra = chosen
     path = nodes + [SCHOOL] if problem.direction == "morning" else [SCHOOL] + nodes
-    distance = 0.0
-    driving: list[float] = []
-    for a, b in zip(path, path[1:]):
-        leg = problem.leg(a, b)
-        if leg is None:
-            return Measured(math.inf, math.inf, (), False)
-        distance += leg[0]
-        driving.append(leg[1])
-    extra = problem.school_leg(sequence[0] if problem.direction == "morning" else sequence[-1], vehicle)
+    driving = [problem.leg(a, b, vehicle.traffic)[1] for a, b in zip(path, path[1:])]
     arrivals: list[float] = []
     clock = extra if problem.direction == "morning" else 0.0
     if problem.direction == "morning":
@@ -150,7 +209,7 @@ def measure(problem: Problem, vehicle: Vehicle, sequence: list[Group]) -> Measur
             arrivals.append(clock)
             clock += group.service_seconds
         clock += extra
-    return Measured(distance, clock, tuple(arrivals), math.isfinite(clock))
+    return Measured(distance, clock, tuple(arrivals), math.isfinite(clock), tuple(nodes))
 
 
 def nearest_order(problem: Problem, groups: list[Group]) -> list[Group]:
@@ -162,21 +221,20 @@ def nearest_order(problem: Problem, groups: list[Group]) -> list[Group]:
     if not left:
         return []
 
-    def far(value: float | None) -> float:
-        return math.inf if value is None else value
-
+    # A stop with two nodes (schema 1.2) is as far as its nearer node, and the bus is then at that node. The first
+    # stop of a morning route is left the way that is shortest to the school.
     if problem.direction == "morning":
-        current = min(left, key=lambda group: (-far(problem.distance[group.node][SCHOOL]), group.stop_id, group.piece))
-        at = current.node
+        current = min(left, key=lambda group: (-problem.distance_to_school(group), group.stop_id, group.piece))
+        at = min(current.nodes, key=lambda n: (math.inf if problem.distance[n][SCHOOL] is None else problem.distance[n][SCHOOL], n))
         order = [current]
         left.remove(current)
     else:
         at, order = SCHOOL, []
     while left:
-        step = min(left, key=lambda group: (0.0 if group.node == at else far(problem.distance[at][group.node]), group.stop_id, group.piece))
+        step = min(left, key=lambda group: (problem.road_distance(at, group)[0], group.stop_id, group.piece))
         order.append(step)
         left.remove(step)
-        at = step.node
+        at = problem.road_distance(at, step)[1]
     return order
 
 

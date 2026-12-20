@@ -134,6 +134,19 @@ Names are fixed now so that none is lost. "Started" means that the underlying me
 | Registered evaluation, both cities, baseline against optimiser | `npm run evaluate-optimisation`, [results](test-results/phase-8-evaluation.md) |
 | The page: run, compare on two maps, open a route, approve; configured city without choice; layout at three screen sizes | `frontend/tests/e2e/optimisation.spec.js` |
 
+## Phase 8.1 scenarios
+
+| Scenario | Where |
+|---|---|
+| No turning at stops: a stop order measured with the quickest directions equals trying every direction; going back costs a turn; one direction per stop in optimiser and baseline; the vehicle's own traffic factor; one node per stop in 1.2 gives the plan of 1.1; contract keeps 1.1 and 1.2 apart; a plan that leaves a stop out is no solution | `ai-ml/tests/test_optimisation.py` |
+| The same measure in the independent Node.js checks; the matrix with directions (one-way road, no road to the school); OSRM table in blocks with bearings | `backend/tests/unit/optimisation.test.js` |
+| A run sends schema 1.2 with directions and the route's own buffer, and agrees with the publishing calculation | `backend/tests/integration/optimisation-runs.test.js` |
+| Scenario requests cut from a matrix with directions | `scripts/tests/optimisation-scenarios.test.mjs` |
+| Evaluation with the aligned measure, both cities, every route calculated again as publishing does | `npm run evaluate-optimisation -- --aligned`, [results](test-results/phase-8.1-evaluation.md) |
+| Diagnostics of the five-bus scenarios: capacity, geography, lower bound, baseline sweeps, solver at 30, 120 and 300 s and other strategies | `node scripts/diagnose-optimisation.mjs` |
+| End-to-end approval in the simulated data: optimise, compare, check seats and times, refused approval changes nothing, approve, old versions kept, trips of today untouched | `node scripts/demo-optimisation-approval.mjs`, evidence for [Coimbatore](test-results/phase-8.1-approval-demo-coimbatore.md) and [Chennai](test-results/phase-8.1-approval-demo-chennai.md) |
+| Map tiles answered locally in every browser test; the optimisation test checks they were | `frontend/tests/e2e/helpers.js`, `optimisation.spec.js` |
+
 ## Planned load tests
 
 `npm run test:load` measures the health checks only. `npm run test:gps-load` runs 20 buses since Phase 5. Phase 14 adds:

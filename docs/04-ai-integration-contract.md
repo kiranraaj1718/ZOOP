@@ -60,6 +60,15 @@ After five consecutive ETA failures, Node.js stops calling for 30 seconds and us
 
 ### 2.1 Request
 
+**Schema 1.2 since Phase 8.1: a bus does not turn round at a stop.** The rule of route publishing (Phase 4: OSRM `route`, which passes a stop and drives on) now holds for the optimiser, the baseline and every check too. Changes from 1.1:
+
+- A stop has `nodeIndexes` instead of `nodeIndex`: one node of the matrix for each direction in which a bus can pass it on its road, one or two. The nodes of all stops are numbered 1, 2, 3 … in stop order; the matrix has the school and every node. A route takes each of its stops in exactly one of its nodes.
+- A vehicle may carry its own `trafficFactor`: the buffer of its own route, which publishing applies. Without it the matrix's applies.
+- The matrix ([`optimisationMatrix.js`](../backend/src/services/optimisationMatrix.js), "headed"): OSRM gives the bearing of the road where a bus leaves the stop for the school; the stop becomes a node for that bearing and one for the opposite (OSRM `bearings`, range 45 degrees). A direction is kept only where OSRM places it within 3 m of the stop's own point on the road: on a one-way or divided road the opposite direction lands on another road and is dropped. A stop with no road to the school keeps one node without a direction and is reported as unreachable. More than 400 nodes are asked for in blocks of rows.
+- Requests of schema 1.0 and 1.1 are still answered, with one node per stop and the measure of Phase 8: the original evaluation can be repeated. The answer carries the schema of the request (1.1 for 1.0).
+
+Measured on the demonstration data of Coimbatore (Phase 8.1): 311 of 320 directions kept, 9 stops passable in one direction only. The OSRM route through a route's stops, as publishing calculates it, equals the measure through these nodes to 0.0 s on all but one of the routes checked; on that one OSRM passed a stop the other way, 5 s slower and 160 m shorter, because OSRM chooses by its own routing weight, which the `table` service does not give. Over every plan of the aligned evaluation that keeps the rules, the largest difference was 5.0 s and 160.4 m in Coimbatore (321 routes) and 21.0 s and 165.9 m in Chennai (255 routes). With the measured directions passed as `bearings`, OSRM gives the measure exactly. The approval therefore still calculates every route as publishing does (section 2.5).
+
 **Schema 1.1 since Phase 8** (`POST /optimisation` of the Python service, [contract.py](../ai-ml/optimization/contract.py)). Changes from 1.0: a vehicle may carry its own `maxRouteDurationSeconds`, `schoolLegCountsInTime` and `schoolTime` (a bus that makes two trips); every model refuses unknown fields; the matrix must be square, of the size of the places, with no negative or missing value (an unreachable pair is `null` and is handled as unreachable, never as a straight line).
 
 ```json
@@ -195,6 +204,7 @@ It is the classic sweep method, done carefully, not a plan made weak on purpose.
 - Morning: start at the stop with the longest road distance **to** the school, then always drive to the stop with the shortest road distance from where the bus is, then to the school.
 - Evening: start at the school, drive to the stop with the shortest road distance from the school, then always to the nearest next stop. The route ends at the last stop.
 - Ties: the lower `stopId`. Distances are read in the driving direction, because A to B may differ from B to A on one-way roads.
+- **Schema 1.2 (Phase 8.1), how a stop with two directions is read:** the road distance to a stop is that to the nearer of its nodes, and the bus is then at that node; the first stop of a morning route is left in the direction that is shortest to the school. With one node per stop nothing changes (tested: the same plan as schema 1.1). The rules above are unchanged and the version stays `naive 1.0.0`; this reading had to be defined for the new measure and is to be confirmed by the reviewer (report of Phase 8.1).
 
 **4. Capacity.** A bus takes at most its `capacity`. Unlike the demonstration routes of Phase 4, there is no 85% target and no overfull route.
 
@@ -202,6 +212,7 @@ It is the classic sweep method, done carefully, not a plan made weak on purpose.
 
 - Distance: the sum of `distanceMeters` of the matrix over the legs in driving order. Morning: first stop to last stop, then to the school. Evening: school to first stop, then to the last stop. No legs from or to a garage, for either.
 - Duration: the sum of `durationSeconds` of those legs × `trafficFactor`, plus `serviceSeconds` at each stop.
+- **Schema 1.2 (Phase 8.1):** for a given stop order, each stop is passed in the direction that makes the route quickest (ties: shortest), which is what OSRM's route for publishing chooses; the time-only school leg of a bus that makes another trip takes part in that choice. The traffic factor is the vehicle's own when it has one. The same rule for the baseline, the optimiser, the routes in force and the Node.js checks.
 - Time: the morning route arrives at `schoolTime`, and the evening route leaves at `schoolTime`. A limit that the request sets for a single bus (for example because it makes another trip) counts for both in the same way.
 
 **6. Infeasible results.** The baseline never leaves a student out. If it cannot place everyone it reports why, and no saving is claimed. A baseline that breaks any rule is `"feasible": false` and is not used to claim savings either.
@@ -222,7 +233,9 @@ The published routes, when they exist, are shown as a third column for the offic
 
 [`optimisationCheck.js`](../backend/src/services/optimisationCheck.js) checks every proposal, the baseline and the routes in force in the same way, independently of Python: every vehicle known and available, every student known and at the stop of the request, each student once, no bus over capacity, every stop known, a road between consecutive places, no route over its time limit, the distance and duration recalculated from the matrix within 1 m and 1 s of what Python claims, and every student either placed or listed with a reason. A proposal that fails is shown with its problems and cannot be approved.
 
-Each proposed route is also timed as publishing will time it (`calculateRoute` of Phase 4: OSRM `route`, the route's own buffer and stop times). OSRM's `route` does not let a bus turn round at a stop, while the `table` used by both the optimiser and the baseline measures every pair of places on its own, so a route can take longer at publishing. A proposal with a route over the limit of the settings is marked as not approvable, with the minutes per route. On the demonstration evening this was 2 of 15 routes (94 and 95 minutes against 90). Which assumption is right for buses is an open decision (report of Phase 8, section 8).
+Each proposed route is also calculated as publishing will calculate it (`calculateRoute` of Phase 4: OSRM `route` with the full road shape, the route's own buffer and stop times). A proposal is approvable only if every route has a road shape and is within the limit of the settings; otherwise it is marked as not approvable, with the minutes per route. For each route the difference from the optimiser's measure is kept, and the page shows the largest.
+
+In Phase 8 (schema 1.1) the optimiser measured every pair of places on its own, as if a bus could turn round at a stop, and 2 of 15 routes of a demonstration evening were 94 and 95 minutes at publishing against 90. **Since Phase 8.1 (schema 1.2) the optimiser measures as publishing does**: on the demonstration data the difference is 0 s on almost every route and at most a few seconds (Phase 8.1 report).
 
 ## 3. ETA prediction
 

@@ -40,6 +40,7 @@ def optimise(request: OptimisationRequest) -> OptimisationResponse:
 
     def answer(status, proposals, baseline, solved=None):
         return OptimisationResponse(
+            schemaVersion="1.2" if request.schemaVersion == "1.2" else "1.1",
             requestId=request.requestId,
             status=status,
             statusReasons=reasons,

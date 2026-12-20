@@ -5,7 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SCHEMA_VERSION = "1.1"
+SCHEMA_VERSION = "1.2"
+SchemaVersion = Literal["1.0", "1.1", "1.2"]
 Direction = Literal["morning", "evening"]
 Status = Literal["FEASIBLE", "PARTIAL", "INFEASIBLE", "NO_SOLUTION_FOUND", "ERROR"]
 
@@ -30,15 +31,24 @@ class Vehicle(Strict):
     # drive counts against the limit, its distance does not, the same for baseline and optimiser.
     schoolLegCountsInTime: bool = False
     schoolTime: int | None = Field(default=None, ge=0, le=86_400)
+    # 1.2: the buffer of this vehicle's own route, if it differs from the matrix's. Publishing uses the route's own.
+    trafficFactor: float | None = Field(default=None, ge=1, le=5)
 
 
 class Stop(Strict):
     stopId: str = Field(min_length=1, max_length=64)
-    nodeIndex: int = Field(ge=1)
+    # 1.1: one node per stop. 1.2: one node per direction in which a bus can drive past the stop on its road
+    # (at most two), because a bus does not turn round at a stop. A route takes each of its stops in one of them.
+    nodeIndex: int | None = Field(default=None, ge=1)
+    nodeIndexes: list[int] | None = Field(default=None, min_length=1, max_length=2)
     location: tuple[float, float]
     studentIds: list[str] = Field(min_length=1)
     serviceSeconds: float = Field(ge=0, le=3600)
     timeWindow: None = None
+
+    @property
+    def nodes(self) -> list[int]:
+        return self.nodeIndexes if self.nodeIndexes is not None else [self.nodeIndex]
 
 
 Row = list[float | None]
@@ -75,7 +85,7 @@ class Solver(Strict):
 
 
 class OptimisationRequest(Strict):
-    schemaVersion: Literal["1.0", "1.1"]
+    schemaVersion: SchemaVersion
     requestId: str = Field(min_length=1, max_length=64)
     direction: Direction
     school: School
@@ -88,11 +98,18 @@ class OptimisationRequest(Strict):
 
     @model_validator(mode="after")
     def consistent(self) -> "OptimisationRequest":
-        size = len(self.stops) + 1
+        for stop in self.stops:
+            if self.schemaVersion != "1.2" and (stop.nodeIndex is None or stop.nodeIndexes is not None):
+                raise ValueError("before schema 1.2 every stop has a nodeIndex and no nodeIndexes")
+            if self.schemaVersion == "1.2" and (stop.nodeIndexes is None or stop.nodeIndex is not None):
+                raise ValueError("in schema 1.2 every stop has nodeIndexes and no nodeIndex")
+        if self.schemaVersion != "1.2" and any(vehicle.trafficFactor is not None for vehicle in self.vehicles):
+            raise ValueError("a vehicle's own traffic factor needs schema 1.2")
+        size = sum(len(stop.nodes) for stop in self.stops) + 1
         for name in ("distanceMeters", "durationSeconds"):
             rows = getattr(self.matrix, name)
             if len(rows) != size or any(len(row) != size for row in rows):
-                raise ValueError(f"matrix.{name} must be {size} x {size}: the school and every stop")
+                raise ValueError(f"matrix.{name} must be {size} x {size}: the school and every node of every stop")
             for i, row in enumerate(rows):
                 for j, value in enumerate(row):
                     if value is None:
@@ -103,7 +120,7 @@ class OptimisationRequest(Strict):
                         raise ValueError(f"matrix.{name} holds a negative or infinite value")
                     if i == j and value > 1:
                         raise ValueError(f"matrix.{name} must be 0 from a place to itself")
-        if [stop.nodeIndex for stop in self.stops] != list(range(1, size)):
+        if [node for stop in self.stops for node in stop.nodes] != list(range(1, size)):
             raise ValueError("stops must have the node indexes 1, 2, 3 ... in order")
         if len({stop.stopId for stop in self.stops}) != len(self.stops):
             raise ValueError("a stop appears twice")
@@ -198,7 +215,7 @@ class SolverInfo(Strict):
 
 
 class OptimisationResponse(Strict):
-    schemaVersion: Literal["1.1"] = SCHEMA_VERSION
+    schemaVersion: SchemaVersion = SCHEMA_VERSION
     requestId: str
     status: Status
     statusReasons: list[Reason]

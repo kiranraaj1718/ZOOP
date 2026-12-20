@@ -1,5 +1,6 @@
 """Route optimisation on small problems that can be checked by hand. No demonstration data is used here."""
 
+import itertools
 import math
 
 import pytest
@@ -206,7 +207,7 @@ class TestOptimiser:
         assert all(route.students <= route.capacity for route in best.routes)
         assert students_of(best) == students_of(base)
         assert best.totals.distanceMeters <= base.totals.distanceMeters
-        assert result.solver.optimiserVersion == "bell-cvrp 1.0.0"
+        assert result.solver.optimiserVersion == "bell-cvrp 1.1.0"
 
     def test_follows_road_distances_in_the_driving_direction(self):
         # From stop 1 to stop 2 is short, from 2 to 1 a long detour (a one-way street).
@@ -257,6 +258,146 @@ class TestOptimiser:
         assert sorted(carried) == ["s-0001", "s-0002", "s-0003"]
         assert plan.routes[0].students == 3 and plan.routes[0].stops[-1].loadAfter == 3
         assert [item.studentId for item in plan.unallocatedStudents] == ["s-0004"]
+
+
+TURN = 800.0  # metres of detour to turn round somewhere, because a bus does not turn at a stop
+
+
+def street(positions, direction="morning", limit=3600, vehicles=(20,), traffic=None, seconds=2, allow=False):
+    """
+    Stops on one straight street north of the school at the given metres, each passable heading north (+1) or
+    south (-1): schema 1.2, two nodes per stop. Driving on in the same heading costs the distance; turning round
+    costs TURN more, twice if the bus must go back the way it came.
+    """
+    nodes = [(0.0, 0)] + [(p, h) for p in positions for h in (+1, -1)]
+
+    def cost(a, b):
+        (p1, h1), (p2, h2) = a, b
+        if a == b:
+            return 0.0
+        gap = abs(p2 - p1)
+        if h1 == 0:  # from the school: any heading
+            return gap + (0.0 if h2 * (p2 - p1) >= 0 else TURN)
+        if h2 == 0:
+            return gap + (0.0 if h1 * (p2 - p1) >= 0 else TURN)
+        if h1 == h2:
+            return gap + (0.0 if h1 * (p2 - p1) >= 0 else 2 * TURN)
+        return gap + TURN
+
+    distance = [[cost(a, b) for b in nodes] for a in nodes]
+    counter = iter(range(1, 10_000))
+    body = {
+        "schemaVersion": "1.2",
+        "requestId": "street",
+        "direction": direction,
+        "school": {"nodeIndex": 0, "location": SCHOOL},
+        "vehicles": [
+            {"vehicleId": f"bus-{i}", "capacity": v, "available": True, **({"trafficFactor": traffic} if traffic else {})}
+            for i, v in enumerate(vehicles, start=1)
+        ],
+        "stops": [
+            {
+                "stopId": f"stop-{i + 1:02d}",
+                "nodeIndexes": [2 * i + 1, 2 * i + 2],
+                "location": north_east(p, 0),
+                "studentIds": [f"s-{next(counter):04d}"],
+                "serviceSeconds": 40,
+            }
+            for i, p in enumerate(positions)
+        ],
+        "matrix": {"source": "osrm", "distanceMeters": distance, "durationSeconds": [[v / 10 for v in row] for row in distance], "trafficFactor": 1.25},
+        "constraints": {"schoolTime": 8 * 3600, "maxRouteDurationSeconds": limit, "keepStopTogether": "prefer", "allowUnallocated": allow},
+        "solver": {"timeLimitSeconds": seconds, "alternatives": 1, "seed": 42},
+    }
+    return OptimisationRequest.model_validate(body), distance
+
+
+def brute_force(distance, nodes_of, order, direction):
+    """The quickest route for a stop order over every choice of heading, the slow way."""
+    best = None
+    for pick in itertools.product(*[nodes_of[i] for i in order]):
+        path = list(pick) + [0] if direction == "morning" else [0] + list(pick)
+        total = sum(distance[a][b] for a, b in zip(path, path[1:]))
+        best = total if best is None else min(best, total)
+    return best
+
+
+class TestNoTurningAtStops:
+    def test_a_stop_order_is_measured_with_the_quickest_headings_as_publishing_does(self):
+        for direction in ("morning", "evening"):
+            req, distance = street([1000, 2000, 3000, 2500], direction=direction)
+            problem = build_problem(req)
+            nodes_of = [group.nodes for group in problem.groups]
+            for order in itertools.permutations(range(4)):
+                measured = measure(problem, problem.vehicles[0], [problem.groups[i] for i in order])
+                assert measured.distance == brute_force(distance, nodes_of, order, direction)
+                # Every stop is passed in exactly one of its two directions.
+                assert [problem.groups[i].nodes.index(n) in (0, 1) for i, n in zip(order, measured.nodes)] == [True] * 4
+
+    def test_going_back_to_a_stop_behind_the_bus_costs_a_turn(self):
+        req, _ = street([1000, 2000])
+        problem = build_problem(req)
+        near, far = problem.groups
+        # Morning from the far stop towards the school: no turn. The other way round: north to the near stop,
+        # on to the far one, which is then passed heading south after one turn, and back to the school.
+        assert measure(problem, problem.vehicles[0], [far, near]).distance == 2000
+        assert measure(problem, problem.vehicles[0], [near, far]).distance == 1000 + TURN + 2000
+
+    def test_the_optimiser_and_the_baseline_use_one_heading_per_stop_and_the_same_measure(self):
+        positions = [600, 1400, 2100, 2900, 3300, 4100, 900, 3700]
+        req, distance = street(positions, vehicles=(3, 3, 3))
+        result = optimise(req)
+        assert result.status == "FEASIBLE" and result.schemaVersion == "1.2"
+        problem = build_problem(req)
+        index = {group.stop_id: group.index for group in problem.groups}
+        nodes_of = [group.nodes for group in problem.groups]
+        for plan in (result.proposals[0], result.baselines.naive.plan):
+            assert not plan.constraintViolations
+            assert sorted(stop.stopId for route in plan.routes for stop in route.stops) == sorted(index)
+            for route in plan.routes:
+                order = [index[stop.stopId] for stop in route.stops]
+                assert route.distanceMeters == round(brute_force(distance, nodes_of, order, "morning"), 1)
+        assert result.proposals[0].totals.distanceMeters <= result.baselines.naive.plan.totals.distanceMeters
+
+    def test_when_everybody_must_be_placed_a_plan_that_leaves_a_stop_out_is_no_solution(self):
+        # One bus; each stop alone fits the limit, both together do not; the seats suffice: nothing proves it.
+        # The far stop alone: 9000 m at 10 m/s x 1.25 + 40 s = 1165 s; with the near one on the way 1205 s.
+        req, _ = street([1000, 9000], limit=1180, vehicles=(10,))
+        result = optimise(req)
+        assert result.status == "NO_SOLUTION_FOUND"
+        assert result.proposals == []
+        assert [reason.code for reason in result.statusReasons] == ["NO_SOLUTION_FOUND"]
+
+    def test_a_vehicle_takes_its_own_traffic_factor(self):
+        plain, _ = street([1000, 2000])
+        slow, _ = street([1000, 2000], traffic=2.0)
+        p, q = build_problem(plain), build_problem(slow)
+        a = measure(p, p.vehicles[0], list(reversed(p.groups)))
+        b = measure(q, q.vehicles[0], list(reversed(q.groups)))
+        assert a.distance == b.distance
+        assert round(a.duration - 80, 6) == round(200 * 1.25, 6) and round(b.duration - 80, 6) == round(200 * 2.0, 6)
+
+    def test_one_node_per_stop_in_schema_1_2_gives_the_plan_of_schema_1_1(self):
+        old = request(RING + [(1500, 1500, 4)], [20, 15, 15], seconds=2)
+        body = old.model_dump(mode="json")
+        body["schemaVersion"] = "1.2"
+        for stop in body["stops"]:
+            stop["nodeIndexes"], stop["nodeIndex"] = [stop["nodeIndex"]], None
+        new = OptimisationRequest.model_validate(body)
+        a, b = optimise(old), optimise(new)
+        assert a.baselines.naive.plan == b.baselines.naive.plan
+        assert a.proposals[0].totals == b.proposals[0].totals
+
+    def test_the_contract_keeps_the_nodes_of_each_version_apart(self):
+        req, _ = street([1000, 2000])
+        body = req.model_dump(mode="json")
+        with pytest.raises(ValidationError):
+            OptimisationRequest.model_validate(dict(body, schemaVersion="1.1"))
+        gap = dict(body, stops=[dict(body["stops"][0], nodeIndexes=[1, 3]), dict(body["stops"][1], nodeIndexes=[2, 4])])
+        with pytest.raises(ValidationError):
+            OptimisationRequest.model_validate(gap)
+        with pytest.raises(ValidationError):
+            request([(1000, 0, 2)], [{"capacity": 10, "available": True, "trafficFactor": 1.5}])
 
 
 class TestEndpoint:

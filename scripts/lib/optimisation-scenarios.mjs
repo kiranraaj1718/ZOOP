@@ -38,20 +38,25 @@ export function selectScenario(scenario, { students, stops, buses }) {
 
 /**
  * The request. "cityMatrix" holds the school (row 0) and every stop of the city in code order; the scenario's
- * matrix is the part for its own locations.
+ * matrix is the part for its own locations. A matrix with directions (cityMatrix.headed, Phase 8.1) has one
+ * node per direction a bus can pass a stop in, listed in cityMatrix.nodesOf, and gives a request of schema 1.2;
+ * otherwise one node per stop and schema 1.1, as in the original evaluation.
  */
 export function scenarioRequest({ scenario, rules, city, data, cityMatrix, requestId }) {
   const { direction } = scenario;
   const { students, vehicles } = selectScenario(scenario, data);
   const allStops = [...data.stops].sort(byCode);
-  const rowOf = new Map(allStops.map((stop, index) => [stop.code, index + 1]));
+  const headed = Boolean(cityMatrix.headed);
+  const rowsOf = new Map(allStops.map((stop, index) => [stop.code, headed ? cityMatrix.nodesOf[index] : [index + 1]]));
   const groups = Map.groupBy(students, (student) => student[direction].stopCode);
   const used = allStops.filter((stop) => groups.has(stop.code));
-  const rows = [0, ...used.map((stop) => rowOf.get(stop.code))];
+  const rows = [0, ...used.flatMap((stop) => rowsOf.get(stop.code))];
+  let next = 1;
+  const nodesOf = used.map((stop) => rowsOf.get(stop.code).map(() => next++));
   const cut = (matrix) => rows.map((i) => rows.map((j) => matrix[i][j]));
   const limit = (scenario.maxRouteMinutes ?? rules.maxRouteMinutes) * 60;
   return {
-    ...{ schemaVersion: '1.1', requestId, direction },
+    ...{ schemaVersion: headed ? '1.2' : '1.1', requestId, direction },
     school: { nodeIndex: 0, location: city.demoSchool.location },
     vehicles: vehicles.map((bus) => ({
       vehicleId: bus.code,
@@ -60,7 +65,8 @@ export function scenarioRequest({ scenario, rules, city, data, cityMatrix, reque
       garageNodeIndex: null,
     })),
     stops: used.map((stop, index) => ({
-      ...{ stopId: stop.code, nodeIndex: index + 1, location: stop.location },
+      ...{ stopId: stop.code, location: stop.location },
+      ...(headed ? { nodeIndexes: nodesOf[index] } : { nodeIndex: index + 1 }),
       studentIds: groups.get(stop.code).map((student) => student.code),
       ...{ serviceSeconds: rules.serviceSeconds, timeWindow: null },
     })),

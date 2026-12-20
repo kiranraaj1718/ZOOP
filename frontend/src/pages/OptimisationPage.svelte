@@ -554,11 +554,18 @@
           {#each proposal.unallocated as item (item.studentId)}<li>{item.name}, {item.stop}: {item.why}</li>{/each}
         </ul>
       {/if}
+      {#if proposal.publishing?.ok === true}
+        <p class="mt-4 text-sm text-muted" data-testid="publishing-check">
+          Every route was calculated again as publishing calculates it, with its full road shape: all within the limit of
+          {proposal.publishing.limitMinutes} minutes{#if proposal.publishing.largestDifferenceSeconds !== null && proposal.publishing.largestDifferenceSeconds !== undefined},
+            at most
+            {proposal.publishing.largestDifferenceSeconds} s different from the optimiser's own measure{/if}.
+        </p>
+      {/if}
       {#if proposal.publishing?.ok === false}
         <div class="mt-4">
           <Notice tone="bad">
-            Cannot be approved as it is: {proposal.publishing.problems.join('; ')}. The optimiser measures with road distances
-            between every two places, where a bus may turn round at a stop; publishing does not allow that.
+            Cannot be approved as it is: {proposal.publishing.problems.join('; ')}. Publishing would refuse these routes.
           </Notice>
         </div>
       {/if}

@@ -198,6 +198,18 @@ describe('a run', () => {
     expect(run.decision.status).toBe('pending');
     const [request] = ai.requests;
     expect(request.stops.flatMap((stop) => stop.studentIds).sort()).toEqual(Object.values(students).sort());
+    // A bus does not turn round at a stop: every stop is a node for each direction it can be passed in, and each
+    // vehicle has the buffer that publishing will apply to it.
+    expect(request.schemaVersion).toBe('1.2');
+    expect(request.stops.map((stop) => [stop.nodeIndex, stop.nodeIndexes.length])).toEqual(
+      request.stops.map(() => [undefined, 2]),
+    );
+    expect(request.matrix.distanceMeters).toHaveLength(1 + 2 * request.stops.length);
+    const bufferA = (await admin.send('get', `/routes/${routeA.id}`)).body.current.bufferPercent;
+    expect(request.vehicles.find((vehicle) => vehicle.vehicleId === routeA.id).trafficFactor).toBe(1 + bufferA / 100);
+    // Calculated again as publishing calculates it, the proposal agrees with the optimiser's measure.
+    expect(run.result.proposals[0].publishing.ok).toBe(true);
+    expect(run.result.proposals[0].publishing.largestDifferenceSeconds).toBeLessThanOrEqual(1);
     expect(JSON.stringify(request)).not.toMatch(/Student|Route A|Test School/);
     expect(run.result.comparison).toMatchObject({ fair: true, sameStudents: true });
     expect(run.result.proposals[0].check.ok).toBe(true);

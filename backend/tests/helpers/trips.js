@@ -34,7 +34,10 @@ export function createTripWorld(system) {
     async route(admin, { schoolId, stops, direction = 'morning', name = 'Route', inMinutes = 20, driver, busId, capacity }) {
       const who = driver ?? (await world.driver());
       const bus = busId ?? (await system.addBus(schoolId, { capacity: capacity ?? 40 }));
-      const target = Math.min(Math.max(secondsNow() + inMinutes * 60, 3 * 3600), DAY_SECONDS - 120);
+      // No earliest time: the route starts inMinutes from now, less its few minutes of driving, so never before
+      // midnight. A floor of 03:00 (until Phase 8.1) put the trips of every test on 03:00 when the tests ran between
+      // midnight and about 02:00: too early to get ready, and routes of one bus on top of each other.
+      const target = Math.min(secondsNow() + inMinutes * 60, DAY_SECONDS - 120);
       const route = await plan.route(admin, {
         ...{ schoolId, stops, direction, name, busId: bus, driverId: who.driverId },
         ...{ schoolTime: Math.round(target / 60) * 60, operatingDays: EVERY_DAY },

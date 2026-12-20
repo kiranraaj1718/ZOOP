@@ -1,23 +1,47 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { AppError } from '../utils/errors.js';
+import { straightLineMeters } from './stopService.js';
 
 const KEEP = 12;
 const RETRIES = [500, 1500];
+/** How far a direction may land from the stop's own point on the road and still count as the same road. */
+export const SAME_ROAD_METERS = 3;
+/** How far a bearing of the road may be off when OSRM places a point for one direction. */
+const BEARING_RANGE = 45;
+const AT_ONCE = 8;
 
 /**
  * The road matrix for the optimiser: distance and driving time between the school and every stop, both ways,
  * from OSRM. Never straight lines. The same matrix goes to the baseline and to the optimiser.
  *
+ * With "headed" (the default) every stop is one node for each direction in which a bus can pass it on its
+ * road, because a bus does not turn round at a stop (the rule of route publishing, Phase 4). A route through
+ * such nodes then measures exactly what OSRM's route calculation for publishing measures. Without it, one node
+ * per stop, as in Phase 8 (contract 1.1): kept to repeat the original evaluation.
+ *
  * - A request that times out or finds OSRM down is tried twice more, after 0.5 and 1.5 seconds.
  * - A place the map does not cover is not retried: the answer would be the same.
  * - The last matrices are kept by their points, so a second run on the same stops asks OSRM nothing.
  */
-export function createMatrixSource({ osrmClient, timeout = 30_000, wait = sleep }) {
+export function createMatrixSource({ osrmClient, timeout = 30_000, wait = sleep, headed = true }) {
   const kept = new Map();
+  const retried = async (ask) => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await ask();
+      } catch (error) {
+        // An answer such as "no road" (400) would be the same again.
+        if (error.code !== 'SERVICE_UNAVAILABLE' || error.upstreamStatus === 400 || attempt >= RETRIES.length) throw error;
+        await wait(RETRIES[attempt]);
+      }
+    }
+  };
 
   return async function matrixOf(points) {
-    const key = createHash('sha256').update(JSON.stringify(points)).digest('hex');
+    const key = createHash('sha256')
+      .update(JSON.stringify([headed, points]))
+      .digest('hex');
     const known = kept.get(key);
     if (known) {
       kept.delete(key);
@@ -25,21 +49,88 @@ export function createMatrixSource({ osrmClient, timeout = 30_000, wait = sleep 
       return { ...known, reused: true };
     }
     const started = Date.now();
-    let table;
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        table = await osrmClient.table(points, { timeout });
-        break;
-      } catch (error) {
-        if (error.code !== 'SERVICE_UNAVAILABLE' || attempt >= RETRIES.length) throw error;
-        await wait(RETRIES[attempt]);
-      }
-    }
-    const matrix = { ...checkMatrix(table, points.length), elapsedMs: Date.now() - started, key };
+    const built = headed
+      ? await headedMatrix(points, retried, osrmClient, timeout)
+      : {
+          ...checkMatrix(await retried(() => osrmClient.table(points, { timeout })), points.length),
+          nodesOf: points.slice(1).map((_, index) => [index + 1]),
+          headings: null,
+        };
+    const matrix = { ...built, headed, elapsedMs: Date.now() - started, key };
     kept.set(key, matrix);
     if (kept.size > KEEP) kept.delete(kept.keys().next().value);
     return { ...matrix, reused: false };
   };
+}
+
+async function inTurn(items, work) {
+  const results = Array.from({ length: items.length });
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await work(items[index]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, worker));
+  return results;
+}
+
+/**
+ * The matrix of nodes with a direction. For each stop, OSRM gives the bearing of its road where a bus leaves it
+ * for the school; the stop becomes a node for that bearing and one for the opposite. A direction is kept only
+ * where OSRM places it on the same point of the road as the stop itself: on a one-way road or a divided road the
+ * opposite direction lands on another road, which is not this stop, and is dropped. A direction without a road
+ * to or from the school is dropped too while the stop has another; a stop with none keeps one node, so that the
+ * optimiser can name it as unreachable.
+ */
+async function headedMatrix(points, retried, osrmClient, timeout) {
+  const [school, ...stops] = points;
+  // OSRM answers 400 when there is no road from the stop to the school: such a stop keeps one node without a
+  // direction, and the optimiser names it as unreachable.
+  const departures = await inTurn(stops, (stop) =>
+    retried(() => osrmClient.departure(stop, school, { timeout })).catch((error) => {
+      if (error.upstreamStatus === 400) return null;
+      throw error;
+    }),
+  );
+  const nodes = [{ stop: null, location: school, bearing: null }];
+  const ownNodes = departures.map((departure, stop) =>
+    (departure ? [0, 180] : [null]).map((turn) => {
+      nodes.push({ stop, location: stops[stop], bearing: turn === null ? null : (Math.round(departure.bearing) + turn) % 360 });
+      return nodes.length - 1;
+    }),
+  );
+  const table = await retried(() =>
+    osrmClient.table(
+      nodes.map((node) => node.location),
+      { timeout, bearings: nodes.map((node) => (node.bearing === null ? null : [node.bearing, BEARING_RANGE])) },
+    ),
+  );
+  const all = checkMatrix(table, nodes.length);
+  const reaches = (k) => [all.distanceMeters, all.durationSeconds].every((rows) => rows[0][k] !== null && rows[k][0] !== null);
+  const keep = [0];
+  const nodesOf = [];
+  const headings = [];
+  departures.forEach((departure, stop) => {
+    const own = ownNodes[stop];
+    const onRoad = departure
+      ? own.filter((k) => straightLineMeters(table.snapped[k], departure.location) <= SAME_ROAD_METERS)
+      : own;
+    const usable = onRoad.filter(reaches);
+    const chosen = usable.length > 0 ? usable : [onRoad[0] ?? own[0]];
+    nodesOf.push(chosen.map((k) => keep.length + chosen.indexOf(k)));
+    headings.push(chosen.map((k) => nodes[k].bearing));
+    keep.push(...chosen);
+  });
+  const cut = (rows) => keep.map((i) => keep.map((j) => rows[i][j]));
+  const distanceMeters = cut(all.distanceMeters);
+  const durationSeconds = cut(all.durationSeconds);
+  // A stop is unreachable when none of its nodes has a road to and from the school.
+  const unreachable = nodesOf
+    .map((own, stop) => (own.some((k) => reaches(keep[k])) ? null : stop + 1))
+    .filter((stop) => stop !== null);
+  return { distanceMeters, durationSeconds, unreachable, nodesOf, headings };
 }
 
 /**

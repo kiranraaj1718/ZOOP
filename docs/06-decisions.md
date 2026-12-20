@@ -192,3 +192,21 @@ Made without an explicit approval; each can be changed.
 | A proposed route is timed again as publishing will time it; over the limit, the proposal cannot be approved | Otherwise an approval would be refused in the middle by the publishing checks. The two measurements differ in turning at stops (see the report) |
 | The longest route of a run may not exceed the limit of the settings | Publishing applies that limit; a longer one was silently cut before |
 | Diagnostics with other settings (120 s, more buses, a lower bound) are reported apart from the registered evaluation | They explain results; they do not change the criterion |
+
+## 12. Decisions made during Phase 8.1
+
+The routing rule was decided by the reviewer on 19 December 2026: a bus does not turn round at a stop (the rule of Phase 4 publishing), and the baseline, the optimiser, OSRM and publishing are aligned to it. The rest was made without an explicit approval; each can be changed.
+
+| Decision | Reason |
+|---|---|
+| Each stop is one matrix node per direction a bus can pass it on its road (contract 1.2); a route takes exactly one of them | OSRM's route for publishing passes a stop and drives on. A matrix of pairs measured on their own (1.1) lets a bus turn at every stop |
+| The road direction at a stop is the bearing OSRM gives where a bus leaves it for the school; the opposite direction is kept only where OSRM places it within 3 m of the same point | On a one-way or divided road the opposite direction lands on another road, which is not the stop |
+| For a stop order, the measure takes the quickest directions (ties: shortest) | This is what OSRM's route chooses; checked against it on every route of the evaluation |
+| Each vehicle carries the buffer of its own route (`trafficFactor`) | Publishing applies the route's own buffer, not the default |
+| The baseline reads a stop with two directions as its nearer direction; its rules and version (`naive 1.0.0`) are unchanged | The approved rules say "road distance"; this is how that reads with two nodes. With one node per stop the result is identical (tested). To be confirmed by the reviewer |
+| A stop with two directions has a very large penalty for being left out instead of a hard rule; a plan that still leaves somebody out is not a solution | With the hard rule OR-Tools found no first plan for 150 stops and 5 buses even in 300 s; with the penalty it did in 30 s. Found by the diagnostics; the first run with the hard rule is kept and reported |
+| Optimiser version `bell-cvrp 1.1.0` | The model changed (directions, own buffers, penalty) |
+| Requests of schema 1.0 and 1.1 are still answered as in Phase 8 | The original evaluation can be repeated; it is reported apart |
+| A proposal is approvable only if every route has a road shape and is within the limit by the publishing calculation; the difference from the optimiser's measure is kept per route | OSRM chooses directions by its own routing weight, which can differ by a few seconds from the quickest choice |
+| Browser tests answer map tile requests with a local blank tile (`E2E_MAP_TILES=online` loads the real ones) | Tile downloads from openstreetmap.org failed tests when the internet was slow |
+| Test helpers no longer put trips at 03:00 at the earliest | Between midnight and about 02:00 the trips were then too early to start, and several routes of one bus landed on the same time |

@@ -5,14 +5,19 @@
  *
  *   npm run evaluate-optimisation            all scenarios of the configured city
  *   npm run evaluate-optimisation -- --summary   only the combined report from the results that exist
+ *   npm run evaluate-optimisation -- --aligned   Phase 8.1: a bus does not turn round at a stop (schema 1.2)
+ *   ... -- --out <folder>                    write the results to ai-ml/evaluation/results/<folder>/ instead
  *
- * Results: ai-ml/evaluation/results/<city>.json and docs/test-results/phase-8-evaluation.md.
+ * Results: ai-ml/evaluation/results/<city>.json and docs/test-results/phase-8-evaluation.md (original method,
+ * Phase 8); with --aligned ai-ml/evaluation/results/phase-8.1/<city>.json and
+ * docs/test-results/phase-8.1-evaluation.md. The scenarios and the baseline are the same in both.
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { createAiClient } from '../backend/src/services/aiClient.js';
-import { compareToBaseline } from '../backend/src/services/optimisationCheck.js';
+import { compareToBaseline, measureRoute } from '../backend/src/services/optimisationCheck.js';
 import { createMatrixSource } from '../backend/src/services/optimisationMatrix.js';
 import { createOsrmClient } from '../backend/src/services/osrmClient.js';
 import { loadEnv, selectedCity } from './lib/env.mjs';
@@ -20,8 +25,14 @@ import { judgeAcceptance, scenarioRequest } from './lib/optimisation-scenarios.m
 import { fromRoot } from './lib/paths.mjs';
 
 const SCENARIOS = fromRoot('ai-ml', 'evaluation', 'scenarios.json');
-const RESULTS = fromRoot('ai-ml', 'evaluation', 'results');
-const REPORT = fromRoot('docs', 'test-results', 'phase-8-evaluation.md');
+const ALIGNED = process.argv.includes('--aligned');
+const OUT = process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : ALIGNED ? 'phase-8.1' : null;
+const RESULTS = OUT ? fromRoot('ai-ml', 'evaluation', 'results', OUT) : fromRoot('ai-ml', 'evaluation', 'results');
+const REPORT = ALIGNED
+  ? fromRoot('docs', 'test-results', OUT === 'phase-8.1' ? 'phase-8.1-evaluation.md' : `evaluation-${OUT}.md`)
+  : OUT
+    ? fromRoot('docs', 'test-results', `evaluation-${OUT}.md`)
+    : fromRoot('docs', 'test-results', 'phase-8-evaluation.md');
 const FILES = ['stops', 'students', 'buses'];
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
@@ -43,11 +54,44 @@ async function evaluateCity() {
   const ai = createAiClient({ baseUrl: env.AI_SERVICE_URL, internalKey: env.AI_INTERNAL_KEY, logger: console });
 
   const stops = [...data.stops].sort((a, b) => a.code.localeCompare(b.code));
-  const matrixOf = createMatrixSource({ osrmClient: osrm, timeout: 60_000 });
+  const matrixOf = createMatrixSource({ osrmClient: osrm, timeout: 60_000, headed: ALIGNED });
   const cityMatrix = await matrixOf([city.demoSchool.location, ...stops.map((stop) => stop.location)]);
   if (cityMatrix.unreachable.length > 0)
     console.log(`Note: ${cityMatrix.unreachable.length} locations have no road to or from the school`);
-  console.log(`${city.name}: road matrix of ${stops.length + 1} places in ${cityMatrix.elapsedMs} ms`);
+  const oneWay = ALIGNED ? cityMatrix.nodesOf.filter((nodes) => nodes.length === 1).length : null;
+  console.log(
+    `${city.name}: road matrix of ${stops.length + 1} places, ${cityMatrix.distanceMeters.length} nodes, in ${cityMatrix.elapsedMs} ms` +
+      (ALIGNED ? `; ${oneWay} stops can be passed in one direction only` : ''),
+  );
+
+  /**
+   * Every route of a plan calculated again as publishing calculates it (OSRM route through the stops, which does
+   * not turn round at a stop, the traffic factor and the stop time), and compared with the measure of the checks.
+   */
+  async function asPublished(request, plan) {
+    const location = new Map(request.stops.map((stop) => [stop.stopId, stop]));
+    const limit = request.constraints.maxRouteDurationSeconds;
+    const found = { routes: 0, overLimit: 0, undrawn: 0, largestSeconds: 0, largestMeters: 0, distanceMeters: 0, seconds: 0 };
+    for (const route of plan?.routes ?? []) {
+      const ids = route.stops.map((stop) => stop.stopId);
+      const points = ids.map((id) => location.get(id).location);
+      const path = request.direction === 'morning' ? [...points, request.school.location] : [request.school.location, ...points];
+      const road = await osrm.route(path, { timeout: 30_000 });
+      const vehicle = request.vehicles.find((item) => item.vehicleId === route.vehicleId);
+      const seconds =
+        road.legs.reduce((sum, leg) => sum + leg.durationSeconds * request.matrix.trafficFactor, 0) +
+        ids.reduce((sum, id) => sum + location.get(id).serviceSeconds, 0);
+      const measured = measureRoute(request, vehicle, ids);
+      found.routes += 1;
+      found.overLimit += seconds > limit + 0.5 ? 1 : 0;
+      found.undrawn += road.geometry?.coordinates?.length ? 0 : 1;
+      found.largestSeconds = Math.max(found.largestSeconds, Math.abs(seconds - measured.duration));
+      found.largestMeters = Math.max(found.largestMeters, Math.abs(road.distanceMeters - measured.distance));
+      found.distanceMeters += road.distanceMeters;
+      found.seconds += seconds;
+    }
+    return found;
+  }
 
   const results = [];
   for (const scenario of registered.scenarios) {
@@ -61,6 +105,10 @@ async function evaluateCity() {
       const proposal = answer.proposals[0] ?? null;
       const baseline = answer.baselines.naive;
       const comparison = proposal || baseline.plan ? compareToBaseline(request, proposal, baseline.plan) : null;
+      const published = {
+        optimiser: proposal ? await asPublished(request, proposal) : null,
+        baseline: baseline.plan ? await asPublished(request, baseline.plan) : null,
+      };
       const row = {
         ...{ scenario: scenario.id, repetition, direction: scenario.direction },
         size: {
@@ -104,6 +152,7 @@ async function evaluateCity() {
           },
         },
         wallMs,
+        published,
         // Bus and stop codes only: enough to draw or check the plans again, no names.
         routes: {
           optimiser: (proposal?.routes ?? []).map((route) => ({
@@ -128,11 +177,15 @@ async function evaluateCity() {
   }
   await mkdir(RESULTS, { recursive: true });
   const output = {
+    method: ALIGNED ? 'aligned: one node per direction of a stop, schema 1.2' : 'original: one node per stop, schema 1.1',
     city: city.key,
     ranOn: new Date().toISOString(),
     scenariosSha256: sha(registeredText),
     dataSha256: Object.fromEntries(FILES.map((name) => [name, sha(texts[name])])),
-    matrix: { places: stops.length + 1, elapsedMs: cityMatrix.elapsedMs, unreachable: cityMatrix.unreachable.length },
+    matrix: {
+      ...{ places: stops.length + 1, nodes: cityMatrix.distanceMeters.length, oneDirection: oneWay },
+      ...{ elapsedMs: cityMatrix.elapsedMs, unreachable: cityMatrix.unreachable.length },
+    },
     results,
   };
   await writeFile(`${RESULTS}/${city.key}.json`, `${JSON.stringify(output, null, 1)}\n`);
@@ -145,8 +198,14 @@ async function writeReport(registered) {
     if (existsSync(`${RESULTS}/${city}.json`)) byCity[city] = JSON.parse(await readFile(`${RESULTS}/${city}.json`, 'utf8'));
   const verdict = judgeAcceptance(registered, byCity);
   const lines = [
-    '# Phase 8 optimisation evaluation',
+    ALIGNED ? '# Phase 8.1 optimisation evaluation: a bus does not turn round at a stop' : '# Phase 8 optimisation evaluation',
     '',
+    ...(ALIGNED
+      ? [
+          'A new experiment, reported apart from the original evaluation of Phase 8 ([phase-8-evaluation.md](phase-8-evaluation.md)), which stays as it was. Same registered scenarios, same data, same baseline rules (naive 1.0.0). What changed is the measure, for every plan alike: each stop is a node for each direction a bus can pass it in on its road, so a route is measured as the road calculation for publishing measures it (OSRM route, which does not turn round at a stop). Optimiser bell-cvrp 1.1.0.',
+          '',
+        ]
+      : []),
     `Scenarios registered on ${registered.registered} ([scenarios.json](../../ai-ml/evaluation/scenarios.json)), baseline ${registered.baseline}. Solver time limit ${registered.rules.solver.timeLimitSeconds} s, ${registered.rules.repetitions} repetitions of the acceptance scenarios. Distances are road distances from OSRM; times include the traffic factor ${registered.rules.trafficFactor} and ${registered.rules.serviceSeconds} s at each stop. Fuel is not part of the evaluation.`,
     '',
     '## Acceptance',
@@ -176,7 +235,7 @@ async function writeReport(registered) {
     lines.push(
       `## ${city[0].toUpperCase()}${city.slice(1)}`,
       '',
-      `Run on ${output.ranOn.slice(0, 16).replace('T', ' ')} UTC. Road matrix of ${output.matrix.places} places in ${(output.matrix.elapsedMs / 1000).toFixed(1)} s. Data: stops ${output.dataSha256.stops.slice(0, 12)}, students ${output.dataSha256.students.slice(0, 12)}, buses ${output.dataSha256.buses.slice(0, 12)}.`,
+      `Run on ${output.ranOn.slice(0, 16).replace('T', ' ')} UTC. Road matrix of ${output.matrix.places} places${output.matrix.nodes ? ` (${output.matrix.nodes} nodes; ${output.matrix.oneDirection ?? 0} stops passable in one direction only)` : ''} in ${(output.matrix.elapsedMs / 1000).toFixed(1)} s. Data: stops ${output.dataSha256.stops.slice(0, 12)}, students ${output.dataSha256.students.slice(0, 12)}, buses ${output.dataSha256.buses.slice(0, 12)}.`,
       '',
       '| Scenario | # | Students / locations / buses (seats) | Status | Baseline | Baseline km | Optimiser km | Distance saving | Time saving | Buses used B / O | Solver s | Baseline s | Checks |',
       '|---|---|---|---|---|---:|---:|---:|---:|---|---:|---:|---|',
@@ -200,6 +259,24 @@ async function writeReport(registered) {
       for (const row of reasons)
         lines.push(`- ${row.scenario} #${row.repetition}: ${row.statusReasons.map((r) => `${r.code}: ${r.message}`).join('; ')}`);
     }
+    // Plans that pass the checks, and plans that do not (a baseline by packing that breaks the time rule).
+    const plans = output.results.flatMap((row) => [
+      row.published?.optimiser && { ...row.published.optimiser, ok: row.comparison?.proposal.ok },
+      row.published?.baseline && { ...row.published.baseline, ok: row.comparison?.baseline.ok },
+    ]);
+    const valid = plans.filter((item) => item?.ok);
+    const broken = plans.filter((item) => item && !item.ok);
+    if (valid.length > 0) {
+      const most = (key) => Math.max(...valid.map((item) => item[key]));
+      const sum = (list, key) => list.reduce((total, item) => total + item[key], 0);
+      lines.push(
+        '',
+        `Every route calculated again as publishing does (OSRM route, no turning at stops). Plans that pass the checks: ${valid.length} plans, ${sum(valid, 'routes')} routes, ${sum(valid, 'overLimit')} over the limit of their scenario, ${sum(valid, 'undrawn')} without a road shape; largest difference from the measure of the checks ${most('largestSeconds').toFixed(1)} s and ${most('largestMeters').toFixed(1)} m.` +
+          (broken.length
+            ? ` Plans that already break a rule (baseline by packing): ${broken.length}, ${sum(broken, 'overLimit')} of ${sum(broken, 'routes')} routes over the limit.`
+            : ''),
+      );
+    }
     const better = output.results.filter((row) => row.comparison?.fair && row.comparison.distanceSaving < 0);
     lines.push(
       '',
@@ -220,7 +297,7 @@ if (import.meta.main) {
     console.log(
       `Acceptance: ${verdict.decided ? (verdict.met ? 'met' : 'not met') : 'not decided'}${verdict.why ? ` (${verdict.why})` : ''}`,
     );
-    console.log('Report: docs/test-results/phase-8-evaluation.md');
+    console.log(`Report: ${path.relative(fromRoot(), REPORT)}`);
   } catch (error) {
     console.error(error.code === 'SERVICE_UNAVAILABLE' ? `${error.message} Start the services with: npm start` : error);
     process.exitCode = 1;

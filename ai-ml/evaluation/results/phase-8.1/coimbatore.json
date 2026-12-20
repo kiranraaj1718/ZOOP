@@ -1,0 +1,7816 @@
+{
+ "method": "aligned: one node per direction of a stop, schema 1.2",
+ "city": "coimbatore",
+ "ranOn": "2026-12-20T06:28:25.466Z",
+ "scenariosSha256": "e34ed12ce354664b0130ebb58fbd4788bdeaf96c1d90c9db251da5f0a51f2190",
+ "dataSha256": {
+  "stops": "e50f8ddb9404fba99f2ad303a91b2000dd0d6d4195667fb286fd723bde964f47",
+  "students": "b279f436c38f56afa60ace2ab333121c0f5867009fd404bf041bfdf6f545e4f5",
+  "buses": "7898bfa34f6f8ed6bafeb952f9f0e7e59f1af9c5319f40e6b91b7dc3f5d1969a"
+ },
+ "matrix": {
+  "places": 161,
+  "nodes": 312,
+  "oneDirection": 9,
+  "elapsedMs": 1014,
+  "unreachable": 0
+ },
+ "results": [
+  {
+   "scenario": "full-morning",
+   "repetition": 1,
+   "direction": "morning",
+   "size": {
+    "students": 947,
+    "locations": 152,
+    "buses": 20,
+    "available": 20,
+    "seats": 1100,
+    "maxRouteMinutes": 90
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "FEASIBLE",
+    "method": "sweep",
+    "feasible": true,
+    "reasons": [],
+    "elapsedMs": 114,
+    "totals": {
+     "distanceMeters": 455903.7,
+     "durationSeconds": 62493,
+     "stops": 152,
+     "students": 947,
+     "vehiclesUsed": 19,
+     "capacityUtilisation": 0.9019
+    },
+    "violations": []
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 382764,
+     "durationSeconds": 55628.1,
+     "stops": 152,
+     "students": 947,
+     "vehiclesUsed": 19,
+     "capacityUtilisation": 0.9019
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30141,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": true,
+    "why": null,
+    "sameStudents": true,
+    "distanceSaving": 0.16042795879919394,
+    "durationSaving": 0.10985030323396221,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 382763.9999999999,
+     "durationSeconds": 55628.125
+    },
+    "baseline": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 455903.69999999995,
+     "durationSeconds": 62493
+    }
+   },
+   "wallMs": 30699,
+   "published": {
+    "optimiser": {
+     "routes": 19,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.1000000000003638,
+     "distanceMeters": 382764.2999999999,
+     "seconds": 55628.125
+    },
+    "baseline": {
+     "routes": 19,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.10000000000218279,
+     "distanceMeters": 455904.19999999995,
+     "seconds": 62493
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-103",
+       "STOP-031",
+       "STOP-015",
+       "STOP-117",
+       "STOP-118"
+      ],
+      "students": 47
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-067",
+       "STOP-129",
+       "STOP-042",
+       "STOP-059",
+       "STOP-025"
+      ],
+      "students": 42
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-108",
+       "STOP-022",
+       "STOP-160",
+       "STOP-097",
+       "STOP-125",
+       "STOP-092",
+       "STOP-136",
+       "STOP-049",
+       "STOP-071",
+       "STOP-075"
+      ],
+      "students": 58
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-155",
+       "STOP-072",
+       "STOP-083",
+       "STOP-060",
+       "STOP-144",
+       "STOP-087",
+       "STOP-027"
+      ],
+      "students": 43
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-148",
+       "STOP-063",
+       "STOP-106",
+       "STOP-019",
+       "STOP-134",
+       "STOP-076",
+       "STOP-006",
+       "STOP-147",
+       "STOP-062",
+       "STOP-111",
+       "STOP-052"
+      ],
+      "students": 58
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-105",
+       "STOP-017",
+       "STOP-123",
+       "STOP-037",
+       "STOP-012",
+       "STOP-115",
+       "STOP-104",
+       "STOP-098",
+       "STOP-011"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-130",
+       "STOP-043",
+       "STOP-157",
+       "STOP-077",
+       "STOP-120",
+       "STOP-088",
+       "STOP-034",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-128",
+       "STOP-156"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-048",
+       "STOP-135",
+       "STOP-078",
+       "STOP-007",
+       "STOP-036",
+       "STOP-084",
+       "STOP-053"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-018",
+       "STOP-081",
+       "STOP-137",
+       "STOP-051",
+       "STOP-073",
+       "STOP-096",
+       "STOP-122",
+       "STOP-132",
+       "STOP-045",
+       "STOP-026"
+      ],
+      "students": 55
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-158",
+       "STOP-002",
+       "STOP-074"
+      ],
+      "students": 24
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-119",
+       "STOP-033",
+       "STOP-046",
+       "STOP-133",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-090",
+       "STOP-146",
+       "STOP-124",
+       "STOP-038",
+       "STOP-139",
+       "STOP-126"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-032",
+       "STOP-149",
+       "STOP-065"
+      ],
+      "students": 39
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-151",
+       "STOP-005",
+       "STOP-095",
+       "STOP-003",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-140",
+       "STOP-024"
+      ],
+      "students": 58
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-020",
+       "STOP-054",
+       "STOP-040",
+       "STOP-114",
+       "STOP-029",
+       "STOP-138"
+      ],
+      "students": 39
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-154",
+       "STOP-070",
+       "STOP-057",
+       "STOP-142",
+       "STOP-110",
+       "STOP-030",
+       "STOP-116"
+      ],
+      "students": 54
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-016",
+       "STOP-100",
+       "STOP-109",
+       "STOP-023",
+       "STOP-131",
+       "STOP-041",
+       "STOP-127",
+       "STOP-152"
+      ],
+      "students": 54
+     },
+     {
+      "vehicleId": "BUS-18",
+      "stops": [
+       "STOP-079",
+       "STOP-085",
+       "STOP-086",
+       "STOP-121",
+       "STOP-064",
+       "STOP-035",
+       "STOP-099",
+       "STOP-010",
+       "STOP-068"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-082",
+       "STOP-143",
+       "STOP-058",
+       "STOP-101",
+       "STOP-013",
+       "STOP-061",
+       "STOP-145",
+       "STOP-028",
+       "STOP-056",
+       "STOP-141",
+       "STOP-069",
+       "STOP-001"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-20",
+      "stops": [
+       "STOP-150",
+       "STOP-066",
+       "STOP-080",
+       "STOP-039",
+       "STOP-008",
+       "STOP-112"
+      ],
+      "students": 50
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-005",
+       "STOP-095",
+       "STOP-151",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-140",
+       "STOP-110",
+       "STOP-024",
+       "STOP-116"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-150",
+       "STOP-066",
+       "STOP-080",
+       "STOP-097",
+       "STOP-039",
+       "STOP-125"
+      ],
+      "students": 47
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-123",
+       "STOP-037",
+       "STOP-012",
+       "STOP-115",
+       "STOP-100",
+       "STOP-017",
+       "STOP-105",
+       "STOP-003",
+       "STOP-030",
+       "STOP-065"
+      ],
+      "students": 55
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-108",
+       "STOP-022",
+       "STOP-160",
+       "STOP-008",
+       "STOP-001",
+       "STOP-092",
+       "STOP-028"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-130",
+       "STOP-043",
+       "STOP-109",
+       "STOP-023",
+       "STOP-131",
+       "STOP-104",
+       "STOP-016"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-058",
+       "STOP-143",
+       "STOP-101",
+       "STOP-013",
+       "STOP-082",
+       "STOP-061",
+       "STOP-145",
+       "STOP-056",
+       "STOP-069",
+       "STOP-112",
+       "STOP-074"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-157",
+       "STOP-077",
+       "STOP-120",
+       "STOP-088",
+       "STOP-034",
+       "STOP-098",
+       "STOP-091",
+       "STOP-102",
+       "STOP-068",
+       "STOP-152",
+       "STOP-127",
+       "STOP-041"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-135",
+       "STOP-141",
+       "STOP-045",
+       "STOP-002",
+       "STOP-026"
+      ],
+      "students": 41
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-155",
+       "STOP-072",
+       "STOP-083",
+       "STOP-014",
+       "STOP-010",
+       "STOP-099",
+       "STOP-144",
+       "STOP-060",
+       "STOP-087",
+       "STOP-011",
+       "STOP-128",
+       "STOP-027"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-048",
+       "STOP-007",
+       "STOP-078",
+       "STOP-158",
+       "STOP-036",
+       "STOP-122",
+       "STOP-132",
+       "STOP-053"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-119",
+       "STOP-033",
+       "STOP-079",
+       "STOP-085",
+       "STOP-086",
+       "STOP-121",
+       "STOP-064",
+       "STOP-035"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-137",
+       "STOP-051",
+       "STOP-081",
+       "STOP-018",
+       "STOP-073",
+       "STOP-096",
+       "STOP-084",
+       "STOP-118"
+      ],
+      "students": 43
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-133",
+       "STOP-020",
+       "STOP-139",
+       "STOP-126",
+       "STOP-040",
+       "STOP-029",
+       "STOP-156"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-154",
+       "STOP-070",
+       "STOP-057",
+       "STOP-015",
+       "STOP-117",
+       "STOP-032"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-046",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-146",
+       "STOP-038",
+       "STOP-124",
+       "STOP-054",
+       "STOP-114",
+       "STOP-111",
+       "STOP-052",
+       "STOP-071",
+       "STOP-138"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-16",
+      "stops": [
+       "STOP-142",
+       "STOP-103",
+       "STOP-031"
+      ],
+      "students": 46
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-148",
+       "STOP-063",
+       "STOP-090",
+       "STOP-062",
+       "STOP-059",
+       "STOP-025",
+       "STOP-049",
+       "STOP-136",
+       "STOP-075"
+      ],
+      "students": 51
+     },
+     {
+      "vehicleId": "BUS-18",
+      "stops": [
+       "STOP-149"
+      ],
+      "students": 17
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-106",
+       "STOP-019",
+       "STOP-134",
+       "STOP-076",
+       "STOP-006",
+       "STOP-147",
+       "STOP-129",
+       "STOP-042",
+       "STOP-067"
+      ],
+      "students": 58
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "full-morning",
+   "repetition": 2,
+   "direction": "morning",
+   "size": {
+    "students": 947,
+    "locations": 152,
+    "buses": 20,
+    "available": 20,
+    "seats": 1100,
+    "maxRouteMinutes": 90
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "FEASIBLE",
+    "method": "sweep",
+    "feasible": true,
+    "reasons": [],
+    "elapsedMs": 103,
+    "totals": {
+     "distanceMeters": 455903.7,
+     "durationSeconds": 62493,
+     "stops": 152,
+     "students": 947,
+     "vehiclesUsed": 19,
+     "capacityUtilisation": 0.9019
+    },
+    "violations": []
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 382764,
+     "durationSeconds": 55628.1,
+     "stops": 152,
+     "students": 947,
+     "vehiclesUsed": 19,
+     "capacityUtilisation": 0.9019
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30101,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": true,
+    "why": null,
+    "sameStudents": true,
+    "distanceSaving": 0.16042795879919394,
+    "durationSaving": 0.10985030323396221,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 382763.9999999999,
+     "durationSeconds": 55628.125
+    },
+    "baseline": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 455903.69999999995,
+     "durationSeconds": 62493
+    }
+   },
+   "wallMs": 30488,
+   "published": {
+    "optimiser": {
+     "routes": 19,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.1000000000003638,
+     "distanceMeters": 382764.2999999999,
+     "seconds": 55628.125
+    },
+    "baseline": {
+     "routes": 19,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.10000000000218279,
+     "distanceMeters": 455904.19999999995,
+     "seconds": 62493
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-103",
+       "STOP-031",
+       "STOP-015",
+       "STOP-117",
+       "STOP-118"
+      ],
+      "students": 47
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-067",
+       "STOP-129",
+       "STOP-042",
+       "STOP-059",
+       "STOP-025"
+      ],
+      "students": 42
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-108",
+       "STOP-022",
+       "STOP-160",
+       "STOP-097",
+       "STOP-125",
+       "STOP-092",
+       "STOP-136",
+       "STOP-049",
+       "STOP-071",
+       "STOP-075"
+      ],
+      "students": 58
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-155",
+       "STOP-072",
+       "STOP-083",
+       "STOP-060",
+       "STOP-144",
+       "STOP-087",
+       "STOP-027"
+      ],
+      "students": 43
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-148",
+       "STOP-063",
+       "STOP-106",
+       "STOP-019",
+       "STOP-134",
+       "STOP-076",
+       "STOP-006",
+       "STOP-147",
+       "STOP-062",
+       "STOP-111",
+       "STOP-052"
+      ],
+      "students": 58
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-105",
+       "STOP-017",
+       "STOP-123",
+       "STOP-037",
+       "STOP-012",
+       "STOP-115",
+       "STOP-104",
+       "STOP-098",
+       "STOP-011"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-130",
+       "STOP-043",
+       "STOP-157",
+       "STOP-077",
+       "STOP-120",
+       "STOP-088",
+       "STOP-034",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-128",
+       "STOP-156"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-048",
+       "STOP-135",
+       "STOP-078",
+       "STOP-007",
+       "STOP-036",
+       "STOP-084",
+       "STOP-053"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-018",
+       "STOP-081",
+       "STOP-137",
+       "STOP-051",
+       "STOP-073",
+       "STOP-096",
+       "STOP-122",
+       "STOP-132",
+       "STOP-045",
+       "STOP-026"
+      ],
+      "students": 55
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-158",
+       "STOP-002",
+       "STOP-074"
+      ],
+      "students": 24
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-119",
+       "STOP-033",
+       "STOP-046",
+       "STOP-133",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-090",
+       "STOP-146",
+       "STOP-124",
+       "STOP-038",
+       "STOP-139",
+       "STOP-126"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-032",
+       "STOP-149",
+       "STOP-065"
+      ],
+      "students": 39
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-151",
+       "STOP-005",
+       "STOP-095",
+       "STOP-003",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-140",
+       "STOP-024"
+      ],
+      "students": 58
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-020",
+       "STOP-054",
+       "STOP-040",
+       "STOP-114",
+       "STOP-029",
+       "STOP-138"
+      ],
+      "students": 39
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-154",
+       "STOP-070",
+       "STOP-057",
+       "STOP-142",
+       "STOP-110",
+       "STOP-030",
+       "STOP-116"
+      ],
+      "students": 54
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-016",
+       "STOP-100",
+       "STOP-109",
+       "STOP-023",
+       "STOP-131",
+       "STOP-041",
+       "STOP-127",
+       "STOP-152"
+      ],
+      "students": 54
+     },
+     {
+      "vehicleId": "BUS-18",
+      "stops": [
+       "STOP-079",
+       "STOP-085",
+       "STOP-086",
+       "STOP-121",
+       "STOP-064",
+       "STOP-035",
+       "STOP-099",
+       "STOP-010",
+       "STOP-068"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-082",
+       "STOP-143",
+       "STOP-058",
+       "STOP-101",
+       "STOP-013",
+       "STOP-061",
+       "STOP-145",
+       "STOP-028",
+       "STOP-056",
+       "STOP-141",
+       "STOP-069",
+       "STOP-001"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-20",
+      "stops": [
+       "STOP-150",
+       "STOP-066",
+       "STOP-080",
+       "STOP-039",
+       "STOP-008",
+       "STOP-112"
+      ],
+      "students": 50
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-005",
+       "STOP-095",
+       "STOP-151",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-140",
+       "STOP-110",
+       "STOP-024",
+       "STOP-116"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-150",
+       "STOP-066",
+       "STOP-080",
+       "STOP-097",
+       "STOP-039",
+       "STOP-125"
+      ],
+      "students": 47
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-123",
+       "STOP-037",
+       "STOP-012",
+       "STOP-115",
+       "STOP-100",
+       "STOP-017",
+       "STOP-105",
+       "STOP-003",
+       "STOP-030",
+       "STOP-065"
+      ],
+      "students": 55
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-108",
+       "STOP-022",
+       "STOP-160",
+       "STOP-008",
+       "STOP-001",
+       "STOP-092",
+       "STOP-028"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-130",
+       "STOP-043",
+       "STOP-109",
+       "STOP-023",
+       "STOP-131",
+       "STOP-104",
+       "STOP-016"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-058",
+       "STOP-143",
+       "STOP-101",
+       "STOP-013",
+       "STOP-082",
+       "STOP-061",
+       "STOP-145",
+       "STOP-056",
+       "STOP-069",
+       "STOP-112",
+       "STOP-074"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-157",
+       "STOP-077",
+       "STOP-120",
+       "STOP-088",
+       "STOP-034",
+       "STOP-098",
+       "STOP-091",
+       "STOP-102",
+       "STOP-068",
+       "STOP-152",
+       "STOP-127",
+       "STOP-041"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-135",
+       "STOP-141",
+       "STOP-045",
+       "STOP-002",
+       "STOP-026"
+      ],
+      "students": 41
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-155",
+       "STOP-072",
+       "STOP-083",
+       "STOP-014",
+       "STOP-010",
+       "STOP-099",
+       "STOP-144",
+       "STOP-060",
+       "STOP-087",
+       "STOP-011",
+       "STOP-128",
+       "STOP-027"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-048",
+       "STOP-007",
+       "STOP-078",
+       "STOP-158",
+       "STOP-036",
+       "STOP-122",
+       "STOP-132",
+       "STOP-053"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-119",
+       "STOP-033",
+       "STOP-079",
+       "STOP-085",
+       "STOP-086",
+       "STOP-121",
+       "STOP-064",
+       "STOP-035"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-137",
+       "STOP-051",
+       "STOP-081",
+       "STOP-018",
+       "STOP-073",
+       "STOP-096",
+       "STOP-084",
+       "STOP-118"
+      ],
+      "students": 43
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-133",
+       "STOP-020",
+       "STOP-139",
+       "STOP-126",
+       "STOP-040",
+       "STOP-029",
+       "STOP-156"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-154",
+       "STOP-070",
+       "STOP-057",
+       "STOP-015",
+       "STOP-117",
+       "STOP-032"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-046",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-146",
+       "STOP-038",
+       "STOP-124",
+       "STOP-054",
+       "STOP-114",
+       "STOP-111",
+       "STOP-052",
+       "STOP-071",
+       "STOP-138"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-16",
+      "stops": [
+       "STOP-142",
+       "STOP-103",
+       "STOP-031"
+      ],
+      "students": 46
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-148",
+       "STOP-063",
+       "STOP-090",
+       "STOP-062",
+       "STOP-059",
+       "STOP-025",
+       "STOP-049",
+       "STOP-136",
+       "STOP-075"
+      ],
+      "students": 51
+     },
+     {
+      "vehicleId": "BUS-18",
+      "stops": [
+       "STOP-149"
+      ],
+      "students": 17
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-106",
+       "STOP-019",
+       "STOP-134",
+       "STOP-076",
+       "STOP-006",
+       "STOP-147",
+       "STOP-129",
+       "STOP-042",
+       "STOP-067"
+      ],
+      "students": 58
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "full-morning",
+   "repetition": 3,
+   "direction": "morning",
+   "size": {
+    "students": 947,
+    "locations": 152,
+    "buses": 20,
+    "available": 20,
+    "seats": 1100,
+    "maxRouteMinutes": 90
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "FEASIBLE",
+    "method": "sweep",
+    "feasible": true,
+    "reasons": [],
+    "elapsedMs": 112,
+    "totals": {
+     "distanceMeters": 455903.7,
+     "durationSeconds": 62493,
+     "stops": 152,
+     "students": 947,
+     "vehiclesUsed": 19,
+     "capacityUtilisation": 0.9019
+    },
+    "violations": []
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 382764,
+     "durationSeconds": 55628.1,
+     "stops": 152,
+     "students": 947,
+     "vehiclesUsed": 19,
+     "capacityUtilisation": 0.9019
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30090,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": true,
+    "why": null,
+    "sameStudents": true,
+    "distanceSaving": 0.16042795879919394,
+    "durationSaving": 0.10985030323396221,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 382763.9999999999,
+     "durationSeconds": 55628.125
+    },
+    "baseline": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 455903.69999999995,
+     "durationSeconds": 62493
+    }
+   },
+   "wallMs": 30494,
+   "published": {
+    "optimiser": {
+     "routes": 19,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.1000000000003638,
+     "distanceMeters": 382764.2999999999,
+     "seconds": 55628.125
+    },
+    "baseline": {
+     "routes": 19,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.10000000000218279,
+     "distanceMeters": 455904.19999999995,
+     "seconds": 62493
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-103",
+       "STOP-031",
+       "STOP-015",
+       "STOP-117",
+       "STOP-118"
+      ],
+      "students": 47
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-067",
+       "STOP-129",
+       "STOP-042",
+       "STOP-059",
+       "STOP-025"
+      ],
+      "students": 42
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-108",
+       "STOP-022",
+       "STOP-160",
+       "STOP-097",
+       "STOP-125",
+       "STOP-092",
+       "STOP-136",
+       "STOP-049",
+       "STOP-071",
+       "STOP-075"
+      ],
+      "students": 58
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-155",
+       "STOP-072",
+       "STOP-083",
+       "STOP-060",
+       "STOP-144",
+       "STOP-087",
+       "STOP-027"
+      ],
+      "students": 43
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-148",
+       "STOP-063",
+       "STOP-106",
+       "STOP-019",
+       "STOP-134",
+       "STOP-076",
+       "STOP-006",
+       "STOP-147",
+       "STOP-062",
+       "STOP-111",
+       "STOP-052"
+      ],
+      "students": 58
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-105",
+       "STOP-017",
+       "STOP-123",
+       "STOP-037",
+       "STOP-012",
+       "STOP-115",
+       "STOP-104",
+       "STOP-098",
+       "STOP-011"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-130",
+       "STOP-043",
+       "STOP-157",
+       "STOP-077",
+       "STOP-120",
+       "STOP-088",
+       "STOP-034",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-128",
+       "STOP-156"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-048",
+       "STOP-135",
+       "STOP-078",
+       "STOP-007",
+       "STOP-036",
+       "STOP-084",
+       "STOP-053"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-018",
+       "STOP-081",
+       "STOP-137",
+       "STOP-051",
+       "STOP-073",
+       "STOP-096",
+       "STOP-122",
+       "STOP-132",
+       "STOP-045",
+       "STOP-026"
+      ],
+      "students": 55
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-158",
+       "STOP-002",
+       "STOP-074"
+      ],
+      "students": 24
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-119",
+       "STOP-033",
+       "STOP-046",
+       "STOP-133",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-090",
+       "STOP-146",
+       "STOP-124",
+       "STOP-038",
+       "STOP-139",
+       "STOP-126"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-032",
+       "STOP-149",
+       "STOP-065"
+      ],
+      "students": 39
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-151",
+       "STOP-005",
+       "STOP-095",
+       "STOP-003",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-140",
+       "STOP-024"
+      ],
+      "students": 58
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-020",
+       "STOP-054",
+       "STOP-040",
+       "STOP-114",
+       "STOP-029",
+       "STOP-138"
+      ],
+      "students": 39
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-154",
+       "STOP-070",
+       "STOP-057",
+       "STOP-142",
+       "STOP-110",
+       "STOP-030",
+       "STOP-116"
+      ],
+      "students": 54
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-016",
+       "STOP-100",
+       "STOP-109",
+       "STOP-023",
+       "STOP-131",
+       "STOP-041",
+       "STOP-127",
+       "STOP-152"
+      ],
+      "students": 54
+     },
+     {
+      "vehicleId": "BUS-18",
+      "stops": [
+       "STOP-079",
+       "STOP-085",
+       "STOP-086",
+       "STOP-121",
+       "STOP-064",
+       "STOP-035",
+       "STOP-099",
+       "STOP-010",
+       "STOP-068"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-082",
+       "STOP-143",
+       "STOP-058",
+       "STOP-101",
+       "STOP-013",
+       "STOP-061",
+       "STOP-145",
+       "STOP-028",
+       "STOP-056",
+       "STOP-141",
+       "STOP-069",
+       "STOP-001"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-20",
+      "stops": [
+       "STOP-150",
+       "STOP-066",
+       "STOP-080",
+       "STOP-039",
+       "STOP-008",
+       "STOP-112"
+      ],
+      "students": 50
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-005",
+       "STOP-095",
+       "STOP-151",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-140",
+       "STOP-110",
+       "STOP-024",
+       "STOP-116"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-150",
+       "STOP-066",
+       "STOP-080",
+       "STOP-097",
+       "STOP-039",
+       "STOP-125"
+      ],
+      "students": 47
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-123",
+       "STOP-037",
+       "STOP-012",
+       "STOP-115",
+       "STOP-100",
+       "STOP-017",
+       "STOP-105",
+       "STOP-003",
+       "STOP-030",
+       "STOP-065"
+      ],
+      "students": 55
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-108",
+       "STOP-022",
+       "STOP-160",
+       "STOP-008",
+       "STOP-001",
+       "STOP-092",
+       "STOP-028"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-130",
+       "STOP-043",
+       "STOP-109",
+       "STOP-023",
+       "STOP-131",
+       "STOP-104",
+       "STOP-016"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-058",
+       "STOP-143",
+       "STOP-101",
+       "STOP-013",
+       "STOP-082",
+       "STOP-061",
+       "STOP-145",
+       "STOP-056",
+       "STOP-069",
+       "STOP-112",
+       "STOP-074"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-157",
+       "STOP-077",
+       "STOP-120",
+       "STOP-088",
+       "STOP-034",
+       "STOP-098",
+       "STOP-091",
+       "STOP-102",
+       "STOP-068",
+       "STOP-152",
+       "STOP-127",
+       "STOP-041"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-135",
+       "STOP-141",
+       "STOP-045",
+       "STOP-002",
+       "STOP-026"
+      ],
+      "students": 41
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-155",
+       "STOP-072",
+       "STOP-083",
+       "STOP-014",
+       "STOP-010",
+       "STOP-099",
+       "STOP-144",
+       "STOP-060",
+       "STOP-087",
+       "STOP-011",
+       "STOP-128",
+       "STOP-027"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-048",
+       "STOP-007",
+       "STOP-078",
+       "STOP-158",
+       "STOP-036",
+       "STOP-122",
+       "STOP-132",
+       "STOP-053"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-119",
+       "STOP-033",
+       "STOP-079",
+       "STOP-085",
+       "STOP-086",
+       "STOP-121",
+       "STOP-064",
+       "STOP-035"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-137",
+       "STOP-051",
+       "STOP-081",
+       "STOP-018",
+       "STOP-073",
+       "STOP-096",
+       "STOP-084",
+       "STOP-118"
+      ],
+      "students": 43
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-133",
+       "STOP-020",
+       "STOP-139",
+       "STOP-126",
+       "STOP-040",
+       "STOP-029",
+       "STOP-156"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-154",
+       "STOP-070",
+       "STOP-057",
+       "STOP-015",
+       "STOP-117",
+       "STOP-032"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-046",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-146",
+       "STOP-038",
+       "STOP-124",
+       "STOP-054",
+       "STOP-114",
+       "STOP-111",
+       "STOP-052",
+       "STOP-071",
+       "STOP-138"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-16",
+      "stops": [
+       "STOP-142",
+       "STOP-103",
+       "STOP-031"
+      ],
+      "students": 46
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-148",
+       "STOP-063",
+       "STOP-090",
+       "STOP-062",
+       "STOP-059",
+       "STOP-025",
+       "STOP-049",
+       "STOP-136",
+       "STOP-075"
+      ],
+      "students": 51
+     },
+     {
+      "vehicleId": "BUS-18",
+      "stops": [
+       "STOP-149"
+      ],
+      "students": 17
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-106",
+       "STOP-019",
+       "STOP-134",
+       "STOP-076",
+       "STOP-006",
+       "STOP-147",
+       "STOP-129",
+       "STOP-042",
+       "STOP-067"
+      ],
+      "students": 58
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "full-evening",
+   "repetition": 1,
+   "direction": "evening",
+   "size": {
+    "students": 892,
+    "locations": 155,
+    "buses": 20,
+    "available": 20,
+    "seats": 1100,
+    "maxRouteMinutes": 90
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "FEASIBLE",
+    "method": "sweep",
+    "feasible": true,
+    "reasons": [],
+    "elapsedMs": 121,
+    "totals": {
+     "distanceMeters": 415077.5,
+     "durationSeconds": 59611.6,
+     "stops": 155,
+     "students": 892,
+     "vehiclesUsed": 17,
+     "capacityUtilisation": 0.9389
+    },
+    "violations": []
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 369750.1,
+     "durationSeconds": 55506.1,
+     "stops": 155,
+     "students": 892,
+     "vehiclesUsed": 18,
+     "capacityUtilisation": 0.892
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30097,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": true,
+    "why": null,
+    "sameStudents": true,
+    "distanceSaving": 0.10920225740976101,
+    "durationSaving": 0.06886898683346929,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 369750.1,
+     "durationSeconds": 55506
+    },
+    "baseline": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 415077.50000000006,
+     "durationSeconds": 59611.375
+    }
+   },
+   "wallMs": 30937,
+   "published": {
+    "optimiser": {
+     "routes": 18,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.8999999999978172,
+     "distanceMeters": 369751.3,
+     "seconds": 55506
+    },
+    "baseline": {
+     "routes": 17,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.2000000000007276,
+     "distanceMeters": 415077.9,
+     "seconds": 59611.375
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-110",
+       "STOP-057",
+       "STOP-154",
+       "STOP-070",
+       "STOP-018",
+       "STOP-081",
+       "STOP-137",
+       "STOP-051"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-152",
+       "STOP-127",
+       "STOP-041",
+       "STOP-104",
+       "STOP-131",
+       "STOP-100",
+       "STOP-109",
+       "STOP-023"
+      ],
+      "students": 55
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-141",
+       "STOP-056",
+       "STOP-145",
+       "STOP-028",
+       "STOP-160",
+       "STOP-097",
+       "STOP-022",
+       "STOP-108"
+      ],
+      "students": 37
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-075",
+       "STOP-136",
+       "STOP-049",
+       "STOP-067",
+       "STOP-092",
+       "STOP-153",
+       "STOP-069",
+       "STOP-061",
+       "STOP-013",
+       "STOP-101",
+       "STOP-058",
+       "STOP-143",
+       "STOP-082"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-128",
+       "STOP-068",
+       "STOP-016",
+       "STOP-115",
+       "STOP-012",
+       "STOP-037",
+       "STOP-123",
+       "STOP-017",
+       "STOP-105"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-074",
+       "STOP-112",
+       "STOP-001",
+       "STOP-125",
+       "STOP-008",
+       "STOP-039",
+       "STOP-080",
+       "STOP-066",
+       "STOP-150"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-156",
+       "STOP-035",
+       "STOP-064",
+       "STOP-121",
+       "STOP-086",
+       "STOP-085",
+       "STOP-159",
+       "STOP-079",
+       "STOP-155",
+       "STOP-072"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-118",
+       "STOP-117",
+       "STOP-015",
+       "STOP-140",
+       "STOP-055",
+       "STOP-004",
+       "STOP-094",
+       "STOP-003",
+       "STOP-095",
+       "STOP-005",
+       "STOP-151"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-126",
+       "STOP-139",
+       "STOP-020",
+       "STOP-047",
+       "STOP-021",
+       "STOP-107",
+       "STOP-046",
+       "STOP-133",
+       "STOP-119",
+       "STOP-033"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-138",
+       "STOP-111",
+       "STOP-062",
+       "STOP-147",
+       "STOP-006",
+       "STOP-076",
+       "STOP-134",
+       "STOP-019",
+       "STOP-106",
+       "STOP-063",
+       "STOP-148",
+       "STOP-090"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-087",
+       "STOP-099",
+       "STOP-010",
+       "STOP-144",
+       "STOP-060",
+       "STOP-083"
+      ],
+      "students": 22
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-002",
+       "STOP-053",
+       "STOP-045",
+       "STOP-132",
+       "STOP-036",
+       "STOP-096",
+       "STOP-122",
+       "STOP-073"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-026",
+       "STOP-084",
+       "STOP-158",
+       "STOP-078",
+       "STOP-007",
+       "STOP-048",
+       "STOP-135"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-116",
+       "STOP-030",
+       "STOP-024",
+       "STOP-031",
+       "STOP-103",
+       "STOP-142"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-16",
+      "stops": [
+       "STOP-071",
+       "STOP-029",
+       "STOP-114",
+       "STOP-050",
+       "STOP-040",
+       "STOP-054",
+       "STOP-038",
+       "STOP-124",
+       "STOP-146"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-027",
+       "STOP-011",
+       "STOP-014",
+       "STOP-102",
+       "STOP-091",
+       "STOP-098",
+       "STOP-034",
+       "STOP-088",
+       "STOP-120",
+       "STOP-077",
+       "STOP-157",
+       "STOP-043",
+       "STOP-130"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-18",
+      "stops": [
+       "STOP-052",
+       "STOP-025",
+       "STOP-042",
+       "STOP-129",
+       "STOP-059"
+      ],
+      "students": 43
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-065",
+       "STOP-149",
+       "STOP-032"
+      ],
+      "students": 35
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-152",
+       "STOP-068",
+       "STOP-011",
+       "STOP-014",
+       "STOP-102",
+       "STOP-091",
+       "STOP-034",
+       "STOP-120",
+       "STOP-088",
+       "STOP-083",
+       "STOP-077",
+       "STOP-157",
+       "STOP-072",
+       "STOP-155"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-067",
+       "STOP-125",
+       "STOP-039",
+       "STOP-080",
+       "STOP-066",
+       "STOP-076",
+       "STOP-134"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-127",
+       "STOP-041",
+       "STOP-098",
+       "STOP-016",
+       "STOP-131",
+       "STOP-104",
+       "STOP-023",
+       "STOP-130",
+       "STOP-043"
+      ],
+      "students": 53
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-136",
+       "STOP-042",
+       "STOP-129",
+       "STOP-147",
+       "STOP-006",
+       "STOP-019",
+       "STOP-106",
+       "STOP-148"
+      ],
+      "students": 44
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-065",
+       "STOP-030",
+       "STOP-012",
+       "STOP-115",
+       "STOP-100",
+       "STOP-109",
+       "STOP-037",
+       "STOP-123",
+       "STOP-017",
+       "STOP-105"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-075",
+       "STOP-049",
+       "STOP-025",
+       "STOP-059",
+       "STOP-062",
+       "STOP-146",
+       "STOP-090",
+       "STOP-063"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-116",
+       "STOP-024",
+       "STOP-110",
+       "STOP-140",
+       "STOP-055",
+       "STOP-004",
+       "STOP-094",
+       "STOP-003",
+       "STOP-095",
+       "STOP-005",
+       "STOP-151"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-138",
+       "STOP-071",
+       "STOP-052",
+       "STOP-114",
+       "STOP-111",
+       "STOP-050",
+       "STOP-054",
+       "STOP-038",
+       "STOP-124",
+       "STOP-021",
+       "STOP-107",
+       "STOP-047"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-149",
+       "STOP-031",
+       "STOP-103",
+       "STOP-142"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-029",
+       "STOP-126",
+       "STOP-139",
+       "STOP-040",
+       "STOP-020",
+       "STOP-046",
+       "STOP-133"
+      ],
+      "students": 47
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-032",
+       "STOP-118",
+       "STOP-117",
+       "STOP-015",
+       "STOP-057",
+       "STOP-070",
+       "STOP-154",
+       "STOP-018"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-156",
+       "STOP-035",
+       "STOP-121",
+       "STOP-086",
+       "STOP-085",
+       "STOP-159",
+       "STOP-079",
+       "STOP-033",
+       "STOP-119"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-084",
+       "STOP-036",
+       "STOP-007",
+       "STOP-078",
+       "STOP-122",
+       "STOP-096",
+       "STOP-073",
+       "STOP-051",
+       "STOP-137",
+       "STOP-081"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-027",
+       "STOP-128",
+       "STOP-087",
+       "STOP-010",
+       "STOP-099",
+       "STOP-064",
+       "STOP-144",
+       "STOP-060"
+      ],
+      "students": 46
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-002",
+       "STOP-053",
+       "STOP-045",
+       "STOP-132",
+       "STOP-026",
+       "STOP-158",
+       "STOP-135",
+       "STOP-048"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-074",
+       "STOP-112",
+       "STOP-153",
+       "STOP-069",
+       "STOP-056",
+       "STOP-141",
+       "STOP-061",
+       "STOP-145",
+       "STOP-013",
+       "STOP-101",
+       "STOP-143",
+       "STOP-058",
+       "STOP-082"
+      ],
+      "students": 53
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-001",
+       "STOP-092",
+       "STOP-008",
+       "STOP-160",
+       "STOP-097",
+       "STOP-150",
+       "STOP-028",
+       "STOP-022",
+       "STOP-108"
+      ],
+      "students": 54
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "full-evening",
+   "repetition": 2,
+   "direction": "evening",
+   "size": {
+    "students": 892,
+    "locations": 155,
+    "buses": 20,
+    "available": 20,
+    "seats": 1100,
+    "maxRouteMinutes": 90
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "FEASIBLE",
+    "method": "sweep",
+    "feasible": true,
+    "reasons": [],
+    "elapsedMs": 128,
+    "totals": {
+     "distanceMeters": 415077.5,
+     "durationSeconds": 59611.6,
+     "stops": 155,
+     "students": 892,
+     "vehiclesUsed": 17,
+     "capacityUtilisation": 0.9389
+    },
+    "violations": []
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 369750.1,
+     "durationSeconds": 55506.1,
+     "stops": 155,
+     "students": 892,
+     "vehiclesUsed": 18,
+     "capacityUtilisation": 0.892
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30090,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": true,
+    "why": null,
+    "sameStudents": true,
+    "distanceSaving": 0.10920225740976101,
+    "durationSaving": 0.06886898683346929,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 369750.1,
+     "durationSeconds": 55506
+    },
+    "baseline": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 415077.50000000006,
+     "durationSeconds": 59611.375
+    }
+   },
+   "wallMs": 30932,
+   "published": {
+    "optimiser": {
+     "routes": 18,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.8999999999978172,
+     "distanceMeters": 369751.3,
+     "seconds": 55506
+    },
+    "baseline": {
+     "routes": 17,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.2000000000007276,
+     "distanceMeters": 415077.9,
+     "seconds": 59611.375
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-110",
+       "STOP-057",
+       "STOP-154",
+       "STOP-070",
+       "STOP-018",
+       "STOP-081",
+       "STOP-137",
+       "STOP-051"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-152",
+       "STOP-127",
+       "STOP-041",
+       "STOP-104",
+       "STOP-131",
+       "STOP-100",
+       "STOP-109",
+       "STOP-023"
+      ],
+      "students": 55
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-141",
+       "STOP-056",
+       "STOP-145",
+       "STOP-028",
+       "STOP-160",
+       "STOP-097",
+       "STOP-022",
+       "STOP-108"
+      ],
+      "students": 37
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-075",
+       "STOP-136",
+       "STOP-049",
+       "STOP-067",
+       "STOP-092",
+       "STOP-153",
+       "STOP-069",
+       "STOP-061",
+       "STOP-013",
+       "STOP-101",
+       "STOP-058",
+       "STOP-143",
+       "STOP-082"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-128",
+       "STOP-068",
+       "STOP-016",
+       "STOP-115",
+       "STOP-012",
+       "STOP-037",
+       "STOP-123",
+       "STOP-017",
+       "STOP-105"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-074",
+       "STOP-112",
+       "STOP-001",
+       "STOP-125",
+       "STOP-008",
+       "STOP-039",
+       "STOP-080",
+       "STOP-066",
+       "STOP-150"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-156",
+       "STOP-035",
+       "STOP-064",
+       "STOP-121",
+       "STOP-086",
+       "STOP-085",
+       "STOP-159",
+       "STOP-079",
+       "STOP-155",
+       "STOP-072"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-118",
+       "STOP-117",
+       "STOP-015",
+       "STOP-140",
+       "STOP-055",
+       "STOP-004",
+       "STOP-094",
+       "STOP-003",
+       "STOP-095",
+       "STOP-005",
+       "STOP-151"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-126",
+       "STOP-139",
+       "STOP-020",
+       "STOP-047",
+       "STOP-021",
+       "STOP-107",
+       "STOP-046",
+       "STOP-133",
+       "STOP-119",
+       "STOP-033"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-138",
+       "STOP-111",
+       "STOP-062",
+       "STOP-147",
+       "STOP-006",
+       "STOP-076",
+       "STOP-134",
+       "STOP-019",
+       "STOP-106",
+       "STOP-063",
+       "STOP-148",
+       "STOP-090"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-087",
+       "STOP-099",
+       "STOP-010",
+       "STOP-144",
+       "STOP-060",
+       "STOP-083"
+      ],
+      "students": 22
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-002",
+       "STOP-053",
+       "STOP-045",
+       "STOP-132",
+       "STOP-036",
+       "STOP-096",
+       "STOP-122",
+       "STOP-073"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-026",
+       "STOP-084",
+       "STOP-158",
+       "STOP-078",
+       "STOP-007",
+       "STOP-048",
+       "STOP-135"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-116",
+       "STOP-030",
+       "STOP-024",
+       "STOP-031",
+       "STOP-103",
+       "STOP-142"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-16",
+      "stops": [
+       "STOP-071",
+       "STOP-029",
+       "STOP-114",
+       "STOP-050",
+       "STOP-040",
+       "STOP-054",
+       "STOP-038",
+       "STOP-124",
+       "STOP-146"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-027",
+       "STOP-011",
+       "STOP-014",
+       "STOP-102",
+       "STOP-091",
+       "STOP-098",
+       "STOP-034",
+       "STOP-088",
+       "STOP-120",
+       "STOP-077",
+       "STOP-157",
+       "STOP-043",
+       "STOP-130"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-18",
+      "stops": [
+       "STOP-052",
+       "STOP-025",
+       "STOP-042",
+       "STOP-129",
+       "STOP-059"
+      ],
+      "students": 43
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-065",
+       "STOP-149",
+       "STOP-032"
+      ],
+      "students": 35
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-152",
+       "STOP-068",
+       "STOP-011",
+       "STOP-014",
+       "STOP-102",
+       "STOP-091",
+       "STOP-034",
+       "STOP-120",
+       "STOP-088",
+       "STOP-083",
+       "STOP-077",
+       "STOP-157",
+       "STOP-072",
+       "STOP-155"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-067",
+       "STOP-125",
+       "STOP-039",
+       "STOP-080",
+       "STOP-066",
+       "STOP-076",
+       "STOP-134"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-127",
+       "STOP-041",
+       "STOP-098",
+       "STOP-016",
+       "STOP-131",
+       "STOP-104",
+       "STOP-023",
+       "STOP-130",
+       "STOP-043"
+      ],
+      "students": 53
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-136",
+       "STOP-042",
+       "STOP-129",
+       "STOP-147",
+       "STOP-006",
+       "STOP-019",
+       "STOP-106",
+       "STOP-148"
+      ],
+      "students": 44
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-065",
+       "STOP-030",
+       "STOP-012",
+       "STOP-115",
+       "STOP-100",
+       "STOP-109",
+       "STOP-037",
+       "STOP-123",
+       "STOP-017",
+       "STOP-105"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-075",
+       "STOP-049",
+       "STOP-025",
+       "STOP-059",
+       "STOP-062",
+       "STOP-146",
+       "STOP-090",
+       "STOP-063"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-116",
+       "STOP-024",
+       "STOP-110",
+       "STOP-140",
+       "STOP-055",
+       "STOP-004",
+       "STOP-094",
+       "STOP-003",
+       "STOP-095",
+       "STOP-005",
+       "STOP-151"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-138",
+       "STOP-071",
+       "STOP-052",
+       "STOP-114",
+       "STOP-111",
+       "STOP-050",
+       "STOP-054",
+       "STOP-038",
+       "STOP-124",
+       "STOP-021",
+       "STOP-107",
+       "STOP-047"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-149",
+       "STOP-031",
+       "STOP-103",
+       "STOP-142"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-029",
+       "STOP-126",
+       "STOP-139",
+       "STOP-040",
+       "STOP-020",
+       "STOP-046",
+       "STOP-133"
+      ],
+      "students": 47
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-032",
+       "STOP-118",
+       "STOP-117",
+       "STOP-015",
+       "STOP-057",
+       "STOP-070",
+       "STOP-154",
+       "STOP-018"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-156",
+       "STOP-035",
+       "STOP-121",
+       "STOP-086",
+       "STOP-085",
+       "STOP-159",
+       "STOP-079",
+       "STOP-033",
+       "STOP-119"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-084",
+       "STOP-036",
+       "STOP-007",
+       "STOP-078",
+       "STOP-122",
+       "STOP-096",
+       "STOP-073",
+       "STOP-051",
+       "STOP-137",
+       "STOP-081"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-027",
+       "STOP-128",
+       "STOP-087",
+       "STOP-010",
+       "STOP-099",
+       "STOP-064",
+       "STOP-144",
+       "STOP-060"
+      ],
+      "students": 46
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-002",
+       "STOP-053",
+       "STOP-045",
+       "STOP-132",
+       "STOP-026",
+       "STOP-158",
+       "STOP-135",
+       "STOP-048"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-074",
+       "STOP-112",
+       "STOP-153",
+       "STOP-069",
+       "STOP-056",
+       "STOP-141",
+       "STOP-061",
+       "STOP-145",
+       "STOP-013",
+       "STOP-101",
+       "STOP-143",
+       "STOP-058",
+       "STOP-082"
+      ],
+      "students": 53
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-001",
+       "STOP-092",
+       "STOP-008",
+       "STOP-160",
+       "STOP-097",
+       "STOP-150",
+       "STOP-028",
+       "STOP-022",
+       "STOP-108"
+      ],
+      "students": 54
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "full-evening",
+   "repetition": 3,
+   "direction": "evening",
+   "size": {
+    "students": 892,
+    "locations": 155,
+    "buses": 20,
+    "available": 20,
+    "seats": 1100,
+    "maxRouteMinutes": 90
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "FEASIBLE",
+    "method": "sweep",
+    "feasible": true,
+    "reasons": [],
+    "elapsedMs": 121,
+    "totals": {
+     "distanceMeters": 415077.5,
+     "durationSeconds": 59611.6,
+     "stops": 155,
+     "students": 892,
+     "vehiclesUsed": 17,
+     "capacityUtilisation": 0.9389
+    },
+    "violations": []
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 369750.1,
+     "durationSeconds": 55506.1,
+     "stops": 155,
+     "students": 892,
+     "vehiclesUsed": 18,
+     "capacityUtilisation": 0.892
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30089,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": true,
+    "why": null,
+    "sameStudents": true,
+    "distanceSaving": 0.10920225740976101,
+    "durationSaving": 0.06886898683346929,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 369750.1,
+     "durationSeconds": 55506
+    },
+    "baseline": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 415077.50000000006,
+     "durationSeconds": 59611.375
+    }
+   },
+   "wallMs": 30914,
+   "published": {
+    "optimiser": {
+     "routes": 18,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.8999999999978172,
+     "distanceMeters": 369751.3,
+     "seconds": 55506
+    },
+    "baseline": {
+     "routes": 17,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.2000000000007276,
+     "distanceMeters": 415077.9,
+     "seconds": 59611.375
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-110",
+       "STOP-057",
+       "STOP-154",
+       "STOP-070",
+       "STOP-018",
+       "STOP-081",
+       "STOP-137",
+       "STOP-051"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-152",
+       "STOP-127",
+       "STOP-041",
+       "STOP-104",
+       "STOP-131",
+       "STOP-100",
+       "STOP-109",
+       "STOP-023"
+      ],
+      "students": 55
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-141",
+       "STOP-056",
+       "STOP-145",
+       "STOP-028",
+       "STOP-160",
+       "STOP-097",
+       "STOP-022",
+       "STOP-108"
+      ],
+      "students": 37
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-075",
+       "STOP-136",
+       "STOP-049",
+       "STOP-067",
+       "STOP-092",
+       "STOP-153",
+       "STOP-069",
+       "STOP-061",
+       "STOP-013",
+       "STOP-101",
+       "STOP-058",
+       "STOP-143",
+       "STOP-082"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-128",
+       "STOP-068",
+       "STOP-016",
+       "STOP-115",
+       "STOP-012",
+       "STOP-037",
+       "STOP-123",
+       "STOP-017",
+       "STOP-105"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-074",
+       "STOP-112",
+       "STOP-001",
+       "STOP-125",
+       "STOP-008",
+       "STOP-039",
+       "STOP-080",
+       "STOP-066",
+       "STOP-150"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-156",
+       "STOP-035",
+       "STOP-064",
+       "STOP-121",
+       "STOP-086",
+       "STOP-085",
+       "STOP-159",
+       "STOP-079",
+       "STOP-155",
+       "STOP-072"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-118",
+       "STOP-117",
+       "STOP-015",
+       "STOP-140",
+       "STOP-055",
+       "STOP-004",
+       "STOP-094",
+       "STOP-003",
+       "STOP-095",
+       "STOP-005",
+       "STOP-151"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-126",
+       "STOP-139",
+       "STOP-020",
+       "STOP-047",
+       "STOP-021",
+       "STOP-107",
+       "STOP-046",
+       "STOP-133",
+       "STOP-119",
+       "STOP-033"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-138",
+       "STOP-111",
+       "STOP-062",
+       "STOP-147",
+       "STOP-006",
+       "STOP-076",
+       "STOP-134",
+       "STOP-019",
+       "STOP-106",
+       "STOP-063",
+       "STOP-148",
+       "STOP-090"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-087",
+       "STOP-099",
+       "STOP-010",
+       "STOP-144",
+       "STOP-060",
+       "STOP-083"
+      ],
+      "students": 22
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-002",
+       "STOP-053",
+       "STOP-045",
+       "STOP-132",
+       "STOP-036",
+       "STOP-096",
+       "STOP-122",
+       "STOP-073"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-026",
+       "STOP-084",
+       "STOP-158",
+       "STOP-078",
+       "STOP-007",
+       "STOP-048",
+       "STOP-135"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-116",
+       "STOP-030",
+       "STOP-024",
+       "STOP-031",
+       "STOP-103",
+       "STOP-142"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-16",
+      "stops": [
+       "STOP-071",
+       "STOP-029",
+       "STOP-114",
+       "STOP-050",
+       "STOP-040",
+       "STOP-054",
+       "STOP-038",
+       "STOP-124",
+       "STOP-146"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-027",
+       "STOP-011",
+       "STOP-014",
+       "STOP-102",
+       "STOP-091",
+       "STOP-098",
+       "STOP-034",
+       "STOP-088",
+       "STOP-120",
+       "STOP-077",
+       "STOP-157",
+       "STOP-043",
+       "STOP-130"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-18",
+      "stops": [
+       "STOP-052",
+       "STOP-025",
+       "STOP-042",
+       "STOP-129",
+       "STOP-059"
+      ],
+      "students": 43
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-065",
+       "STOP-149",
+       "STOP-032"
+      ],
+      "students": 35
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-152",
+       "STOP-068",
+       "STOP-011",
+       "STOP-014",
+       "STOP-102",
+       "STOP-091",
+       "STOP-034",
+       "STOP-120",
+       "STOP-088",
+       "STOP-083",
+       "STOP-077",
+       "STOP-157",
+       "STOP-072",
+       "STOP-155"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-067",
+       "STOP-125",
+       "STOP-039",
+       "STOP-080",
+       "STOP-066",
+       "STOP-076",
+       "STOP-134"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-127",
+       "STOP-041",
+       "STOP-098",
+       "STOP-016",
+       "STOP-131",
+       "STOP-104",
+       "STOP-023",
+       "STOP-130",
+       "STOP-043"
+      ],
+      "students": 53
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-136",
+       "STOP-042",
+       "STOP-129",
+       "STOP-147",
+       "STOP-006",
+       "STOP-019",
+       "STOP-106",
+       "STOP-148"
+      ],
+      "students": 44
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-065",
+       "STOP-030",
+       "STOP-012",
+       "STOP-115",
+       "STOP-100",
+       "STOP-109",
+       "STOP-037",
+       "STOP-123",
+       "STOP-017",
+       "STOP-105"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-075",
+       "STOP-049",
+       "STOP-025",
+       "STOP-059",
+       "STOP-062",
+       "STOP-146",
+       "STOP-090",
+       "STOP-063"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-116",
+       "STOP-024",
+       "STOP-110",
+       "STOP-140",
+       "STOP-055",
+       "STOP-004",
+       "STOP-094",
+       "STOP-003",
+       "STOP-095",
+       "STOP-005",
+       "STOP-151"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-138",
+       "STOP-071",
+       "STOP-052",
+       "STOP-114",
+       "STOP-111",
+       "STOP-050",
+       "STOP-054",
+       "STOP-038",
+       "STOP-124",
+       "STOP-021",
+       "STOP-107",
+       "STOP-047"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-149",
+       "STOP-031",
+       "STOP-103",
+       "STOP-142"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-029",
+       "STOP-126",
+       "STOP-139",
+       "STOP-040",
+       "STOP-020",
+       "STOP-046",
+       "STOP-133"
+      ],
+      "students": 47
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-032",
+       "STOP-118",
+       "STOP-117",
+       "STOP-015",
+       "STOP-057",
+       "STOP-070",
+       "STOP-154",
+       "STOP-018"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-156",
+       "STOP-035",
+       "STOP-121",
+       "STOP-086",
+       "STOP-085",
+       "STOP-159",
+       "STOP-079",
+       "STOP-033",
+       "STOP-119"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-084",
+       "STOP-036",
+       "STOP-007",
+       "STOP-078",
+       "STOP-122",
+       "STOP-096",
+       "STOP-073",
+       "STOP-051",
+       "STOP-137",
+       "STOP-081"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-027",
+       "STOP-128",
+       "STOP-087",
+       "STOP-010",
+       "STOP-099",
+       "STOP-064",
+       "STOP-144",
+       "STOP-060"
+      ],
+      "students": 46
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-002",
+       "STOP-053",
+       "STOP-045",
+       "STOP-132",
+       "STOP-026",
+       "STOP-158",
+       "STOP-135",
+       "STOP-048"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-074",
+       "STOP-112",
+       "STOP-153",
+       "STOP-069",
+       "STOP-056",
+       "STOP-141",
+       "STOP-061",
+       "STOP-145",
+       "STOP-013",
+       "STOP-101",
+       "STOP-143",
+       "STOP-058",
+       "STOP-082"
+      ],
+      "students": 53
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-001",
+       "STOP-092",
+       "STOP-008",
+       "STOP-160",
+       "STOP-097",
+       "STOP-150",
+       "STOP-028",
+       "STOP-022",
+       "STOP-108"
+      ],
+      "students": 54
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "five-buses-morning",
+   "repetition": 1,
+   "direction": "morning",
+   "size": {
+    "students": 150,
+    "locations": 150,
+    "buses": 5,
+    "available": 5,
+    "seats": 280,
+    "maxRouteMinutes": 180
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "NOT_FOUND",
+    "method": "packing",
+    "feasible": false,
+    "reasons": [
+     {
+      "code": "BASELINE_BREAKS_RULES",
+      "message": "The grouping by seats gives routes that break a rule: BUS-01: takes 437.1 minutes, the limit is 180; BUS-02: takes 472.3 minutes, the limit is 180; BUS-03: takes 509.8 minutes, the limit is 180"
+     }
+    ],
+    "elapsedMs": 527,
+    "totals": {
+     "distanceMeters": 683904,
+     "durationSeconds": 85155.3,
+     "stops": 150,
+     "students": 150,
+     "vehiclesUsed": 3,
+     "capacityUtilisation": 0.8824
+    },
+    "violations": [
+     "BUS-01: takes 437.1 minutes, the limit is 180",
+     "BUS-02: takes 472.3 minutes, the limit is 180",
+     "BUS-03: takes 509.8 minutes, the limit is 180"
+    ]
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 336483,
+     "durationSeconds": 51836.2,
+     "stops": 150,
+     "students": 150,
+     "vehiclesUsed": 5,
+     "capacityUtilisation": 0.5357
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30089,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": false,
+    "why": "The baseline has no plan that keeps every rule",
+    "sameStudents": true,
+    "distanceSaving": null,
+    "durationSaving": null,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 336482.99999999994,
+     "durationSeconds": 51836.25
+    },
+    "baseline": {
+     "ok": false,
+     "problems": [
+      "BUS-01: takes 437.1 minutes, the limit is 180",
+      "BUS-02: takes 472.3 minutes, the limit is 180",
+      "BUS-03: takes 509.8 minutes, the limit is 180"
+     ],
+     "distanceMeters": 683903.9999999999,
+     "durationSeconds": 85155.375
+    }
+   },
+   "wallMs": 30733,
+   "published": {
+    "optimiser": {
+     "routes": 5,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.10000000001309672,
+     "distanceMeters": 336483.1,
+     "seconds": 51836.25
+    },
+    "baseline": {
+     "routes": 3,
+     "overLimit": 3,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.39999999999417923,
+     "distanceMeters": 683904.9,
+     "seconds": 85155.375
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-016",
+       "STOP-100",
+       "STOP-109",
+       "STOP-023",
+       "STOP-131",
+       "STOP-104",
+       "STOP-098",
+       "STOP-034",
+       "STOP-088",
+       "STOP-120",
+       "STOP-157",
+       "STOP-130",
+       "STOP-043",
+       "STOP-077",
+       "STOP-072",
+       "STOP-155",
+       "STOP-079",
+       "STOP-085",
+       "STOP-086",
+       "STOP-121",
+       "STOP-035",
+       "STOP-064",
+       "STOP-144",
+       "STOP-060",
+       "STOP-083",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-010",
+       "STOP-099",
+       "STOP-087",
+       "STOP-011",
+       "STOP-128"
+      ],
+      "students": 33
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-041",
+       "STOP-127",
+       "STOP-068",
+       "STOP-152",
+       "STOP-027",
+       "STOP-156",
+       "STOP-075",
+       "STOP-074",
+       "STOP-002",
+       "STOP-045",
+       "STOP-132",
+       "STOP-036",
+       "STOP-096",
+       "STOP-122",
+       "STOP-078",
+       "STOP-135",
+       "STOP-061",
+       "STOP-145",
+       "STOP-028",
+       "STOP-097",
+       "STOP-022",
+       "STOP-108",
+       "STOP-150",
+       "STOP-066",
+       "STOP-080",
+       "STOP-039",
+       "STOP-008",
+       "STOP-125",
+       "STOP-129",
+       "STOP-042",
+       "STOP-025",
+       "STOP-111",
+       "STOP-114",
+       "STOP-052",
+       "STOP-071"
+      ],
+      "students": 35
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-070",
+       "STOP-154",
+       "STOP-151",
+       "STOP-005",
+       "STOP-095",
+       "STOP-003",
+       "STOP-123",
+       "STOP-105",
+       "STOP-017",
+       "STOP-037",
+       "STOP-115",
+       "STOP-012",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-140",
+       "STOP-142",
+       "STOP-057",
+       "STOP-103",
+       "STOP-110",
+       "STOP-024",
+       "STOP-031",
+       "STOP-015",
+       "STOP-117",
+       "STOP-118",
+       "STOP-032",
+       "STOP-149",
+       "STOP-116",
+       "STOP-030",
+       "STOP-065"
+      ],
+      "students": 30
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-046",
+       "STOP-133",
+       "STOP-119",
+       "STOP-033",
+       "STOP-020",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-090",
+       "STOP-063",
+       "STOP-148",
+       "STOP-106",
+       "STOP-019",
+       "STOP-134",
+       "STOP-076",
+       "STOP-006",
+       "STOP-147",
+       "STOP-059",
+       "STOP-062",
+       "STOP-146",
+       "STOP-124",
+       "STOP-038",
+       "STOP-054",
+       "STOP-040",
+       "STOP-139",
+       "STOP-126",
+       "STOP-029",
+       "STOP-138"
+      ],
+      "students": 28
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-082",
+       "STOP-143",
+       "STOP-058",
+       "STOP-101",
+       "STOP-013",
+       "STOP-048",
+       "STOP-007",
+       "STOP-073",
+       "STOP-051",
+       "STOP-137",
+       "STOP-081",
+       "STOP-018",
+       "STOP-084",
+       "STOP-053",
+       "STOP-026",
+       "STOP-112",
+       "STOP-136",
+       "STOP-049",
+       "STOP-067",
+       "STOP-092",
+       "STOP-001",
+       "STOP-069",
+       "STOP-056",
+       "STOP-141"
+      ],
+      "students": 24
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-106",
+       "STOP-039",
+       "STOP-125",
+       "STOP-056",
+       "STOP-061",
+       "STOP-045",
+       "STOP-132",
+       "STOP-084",
+       "STOP-002",
+       "STOP-007",
+       "STOP-122",
+       "STOP-073",
+       "STOP-081",
+       "STOP-117",
+       "STOP-031",
+       "STOP-024",
+       "STOP-149",
+       "STOP-118",
+       "STOP-075",
+       "STOP-071",
+       "STOP-128",
+       "STOP-041",
+       "STOP-099",
+       "STOP-144",
+       "STOP-126",
+       "STOP-114",
+       "STOP-049",
+       "STOP-067",
+       "STOP-139",
+       "STOP-120",
+       "STOP-043",
+       "STOP-017",
+       "STOP-123",
+       "STOP-012",
+       "STOP-131",
+       "STOP-100",
+       "STOP-004",
+       "STOP-140",
+       "STOP-095",
+       "STOP-013",
+       "STOP-033"
+      ],
+      "students": 41
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-148",
+       "STOP-063",
+       "STOP-047",
+       "STOP-021",
+       "STOP-107",
+       "STOP-020",
+       "STOP-038",
+       "STOP-124",
+       "STOP-062",
+       "STOP-111",
+       "STOP-052",
+       "STOP-029",
+       "STOP-156",
+       "STOP-065",
+       "STOP-032",
+       "STOP-074",
+       "STOP-026",
+       "STOP-001",
+       "STOP-069",
+       "STOP-141",
+       "STOP-135",
+       "STOP-145",
+       "STOP-097",
+       "STOP-080",
+       "STOP-006",
+       "STOP-147",
+       "STOP-129",
+       "STOP-042",
+       "STOP-092",
+       "STOP-040",
+       "STOP-054",
+       "STOP-010",
+       "STOP-087",
+       "STOP-083",
+       "STOP-077",
+       "STOP-016",
+       "STOP-109",
+       "STOP-104",
+       "STOP-094",
+       "STOP-003",
+       "STOP-105",
+       "STOP-154",
+       "STOP-070",
+       "STOP-018",
+       "STOP-051",
+       "STOP-096",
+       "STOP-110",
+       "STOP-103",
+       "STOP-085",
+       "STOP-108"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-058",
+       "STOP-143",
+       "STOP-101",
+       "STOP-082",
+       "STOP-048",
+       "STOP-078",
+       "STOP-036",
+       "STOP-053",
+       "STOP-112",
+       "STOP-136",
+       "STOP-025",
+       "STOP-059",
+       "STOP-146",
+       "STOP-008",
+       "STOP-066",
+       "STOP-150",
+       "STOP-076",
+       "STOP-134",
+       "STOP-019",
+       "STOP-090",
+       "STOP-046",
+       "STOP-133",
+       "STOP-119",
+       "STOP-079",
+       "STOP-155",
+       "STOP-072",
+       "STOP-088",
+       "STOP-034",
+       "STOP-098",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-060",
+       "STOP-086",
+       "STOP-121",
+       "STOP-064",
+       "STOP-035",
+       "STOP-011",
+       "STOP-068",
+       "STOP-152",
+       "STOP-127",
+       "STOP-030",
+       "STOP-116",
+       "STOP-027",
+       "STOP-138",
+       "STOP-015",
+       "STOP-142",
+       "STOP-057",
+       "STOP-055",
+       "STOP-115",
+       "STOP-023",
+       "STOP-037",
+       "STOP-130",
+       "STOP-157",
+       "STOP-005",
+       "STOP-151",
+       "STOP-137",
+       "STOP-028",
+       "STOP-022"
+      ],
+      "students": 59
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "five-buses-morning",
+   "repetition": 2,
+   "direction": "morning",
+   "size": {
+    "students": 150,
+    "locations": 150,
+    "buses": 5,
+    "available": 5,
+    "seats": 280,
+    "maxRouteMinutes": 180
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "NOT_FOUND",
+    "method": "packing",
+    "feasible": false,
+    "reasons": [
+     {
+      "code": "BASELINE_BREAKS_RULES",
+      "message": "The grouping by seats gives routes that break a rule: BUS-01: takes 437.1 minutes, the limit is 180; BUS-02: takes 472.3 minutes, the limit is 180; BUS-03: takes 509.8 minutes, the limit is 180"
+     }
+    ],
+    "elapsedMs": 675,
+    "totals": {
+     "distanceMeters": 683904,
+     "durationSeconds": 85155.3,
+     "stops": 150,
+     "students": 150,
+     "vehiclesUsed": 3,
+     "capacityUtilisation": 0.8824
+    },
+    "violations": [
+     "BUS-01: takes 437.1 minutes, the limit is 180",
+     "BUS-02: takes 472.3 minutes, the limit is 180",
+     "BUS-03: takes 509.8 minutes, the limit is 180"
+    ]
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 336585.8,
+     "durationSeconds": 51841.1,
+     "stops": 150,
+     "students": 150,
+     "vehiclesUsed": 5,
+     "capacityUtilisation": 0.5357
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30089,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": false,
+    "why": "The baseline has no plan that keeps every rule",
+    "sameStudents": true,
+    "distanceSaving": null,
+    "durationSaving": null,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 336585.8,
+     "durationSeconds": 51841.25
+    },
+    "baseline": {
+     "ok": false,
+     "problems": [
+      "BUS-01: takes 437.1 minutes, the limit is 180",
+      "BUS-02: takes 472.3 minutes, the limit is 180",
+      "BUS-03: takes 509.8 minutes, the limit is 180"
+     ],
+     "distanceMeters": 683903.9999999999,
+     "durationSeconds": 85155.375
+    }
+   },
+   "wallMs": 30918,
+   "published": {
+    "optimiser": {
+     "routes": 5,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.10000000001309672,
+     "distanceMeters": 336585.89999999997,
+     "seconds": 51841.25
+    },
+    "baseline": {
+     "routes": 3,
+     "overLimit": 3,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.39999999999417923,
+     "distanceMeters": 683904.9,
+     "seconds": 85155.375
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-016",
+       "STOP-100",
+       "STOP-109",
+       "STOP-023",
+       "STOP-131",
+       "STOP-104",
+       "STOP-098",
+       "STOP-034",
+       "STOP-088",
+       "STOP-120",
+       "STOP-157",
+       "STOP-130",
+       "STOP-043",
+       "STOP-077",
+       "STOP-072",
+       "STOP-155",
+       "STOP-079",
+       "STOP-085",
+       "STOP-086",
+       "STOP-121",
+       "STOP-035",
+       "STOP-064",
+       "STOP-144",
+       "STOP-060",
+       "STOP-083",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-010",
+       "STOP-099",
+       "STOP-087",
+       "STOP-011",
+       "STOP-128"
+      ],
+      "students": 33
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-041",
+       "STOP-127",
+       "STOP-068",
+       "STOP-152",
+       "STOP-027",
+       "STOP-156",
+       "STOP-075",
+       "STOP-074",
+       "STOP-002",
+       "STOP-045",
+       "STOP-132",
+       "STOP-036",
+       "STOP-096",
+       "STOP-122",
+       "STOP-007",
+       "STOP-078",
+       "STOP-135",
+       "STOP-061",
+       "STOP-145",
+       "STOP-028",
+       "STOP-097",
+       "STOP-022",
+       "STOP-108",
+       "STOP-150",
+       "STOP-066",
+       "STOP-080",
+       "STOP-039",
+       "STOP-008",
+       "STOP-125",
+       "STOP-129",
+       "STOP-042",
+       "STOP-025",
+       "STOP-111",
+       "STOP-114",
+       "STOP-052",
+       "STOP-071"
+      ],
+      "students": 36
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-070",
+       "STOP-154",
+       "STOP-151",
+       "STOP-005",
+       "STOP-095",
+       "STOP-003",
+       "STOP-123",
+       "STOP-105",
+       "STOP-017",
+       "STOP-037",
+       "STOP-115",
+       "STOP-012",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-140",
+       "STOP-142",
+       "STOP-057",
+       "STOP-103",
+       "STOP-110",
+       "STOP-024",
+       "STOP-031",
+       "STOP-015",
+       "STOP-117",
+       "STOP-118",
+       "STOP-032",
+       "STOP-149",
+       "STOP-116",
+       "STOP-030",
+       "STOP-065"
+      ],
+      "students": 30
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-046",
+       "STOP-133",
+       "STOP-119",
+       "STOP-033",
+       "STOP-020",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-090",
+       "STOP-063",
+       "STOP-148",
+       "STOP-106",
+       "STOP-019",
+       "STOP-134",
+       "STOP-076",
+       "STOP-006",
+       "STOP-147",
+       "STOP-059",
+       "STOP-062",
+       "STOP-146",
+       "STOP-124",
+       "STOP-038",
+       "STOP-054",
+       "STOP-040",
+       "STOP-139",
+       "STOP-126",
+       "STOP-029",
+       "STOP-138"
+      ],
+      "students": 28
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-082",
+       "STOP-143",
+       "STOP-058",
+       "STOP-101",
+       "STOP-013",
+       "STOP-048",
+       "STOP-073",
+       "STOP-051",
+       "STOP-137",
+       "STOP-081",
+       "STOP-018",
+       "STOP-084",
+       "STOP-053",
+       "STOP-026",
+       "STOP-112",
+       "STOP-136",
+       "STOP-049",
+       "STOP-067",
+       "STOP-092",
+       "STOP-001",
+       "STOP-069",
+       "STOP-056",
+       "STOP-141"
+      ],
+      "students": 23
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-106",
+       "STOP-039",
+       "STOP-125",
+       "STOP-056",
+       "STOP-061",
+       "STOP-045",
+       "STOP-132",
+       "STOP-084",
+       "STOP-002",
+       "STOP-007",
+       "STOP-122",
+       "STOP-073",
+       "STOP-081",
+       "STOP-117",
+       "STOP-031",
+       "STOP-024",
+       "STOP-149",
+       "STOP-118",
+       "STOP-075",
+       "STOP-071",
+       "STOP-128",
+       "STOP-041",
+       "STOP-099",
+       "STOP-144",
+       "STOP-126",
+       "STOP-114",
+       "STOP-049",
+       "STOP-067",
+       "STOP-139",
+       "STOP-120",
+       "STOP-043",
+       "STOP-017",
+       "STOP-123",
+       "STOP-012",
+       "STOP-131",
+       "STOP-100",
+       "STOP-004",
+       "STOP-140",
+       "STOP-095",
+       "STOP-013",
+       "STOP-033"
+      ],
+      "students": 41
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-148",
+       "STOP-063",
+       "STOP-047",
+       "STOP-021",
+       "STOP-107",
+       "STOP-020",
+       "STOP-038",
+       "STOP-124",
+       "STOP-062",
+       "STOP-111",
+       "STOP-052",
+       "STOP-029",
+       "STOP-156",
+       "STOP-065",
+       "STOP-032",
+       "STOP-074",
+       "STOP-026",
+       "STOP-001",
+       "STOP-069",
+       "STOP-141",
+       "STOP-135",
+       "STOP-145",
+       "STOP-097",
+       "STOP-080",
+       "STOP-006",
+       "STOP-147",
+       "STOP-129",
+       "STOP-042",
+       "STOP-092",
+       "STOP-040",
+       "STOP-054",
+       "STOP-010",
+       "STOP-087",
+       "STOP-083",
+       "STOP-077",
+       "STOP-016",
+       "STOP-109",
+       "STOP-104",
+       "STOP-094",
+       "STOP-003",
+       "STOP-105",
+       "STOP-154",
+       "STOP-070",
+       "STOP-018",
+       "STOP-051",
+       "STOP-096",
+       "STOP-110",
+       "STOP-103",
+       "STOP-085",
+       "STOP-108"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-058",
+       "STOP-143",
+       "STOP-101",
+       "STOP-082",
+       "STOP-048",
+       "STOP-078",
+       "STOP-036",
+       "STOP-053",
+       "STOP-112",
+       "STOP-136",
+       "STOP-025",
+       "STOP-059",
+       "STOP-146",
+       "STOP-008",
+       "STOP-066",
+       "STOP-150",
+       "STOP-076",
+       "STOP-134",
+       "STOP-019",
+       "STOP-090",
+       "STOP-046",
+       "STOP-133",
+       "STOP-119",
+       "STOP-079",
+       "STOP-155",
+       "STOP-072",
+       "STOP-088",
+       "STOP-034",
+       "STOP-098",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-060",
+       "STOP-086",
+       "STOP-121",
+       "STOP-064",
+       "STOP-035",
+       "STOP-011",
+       "STOP-068",
+       "STOP-152",
+       "STOP-127",
+       "STOP-030",
+       "STOP-116",
+       "STOP-027",
+       "STOP-138",
+       "STOP-015",
+       "STOP-142",
+       "STOP-057",
+       "STOP-055",
+       "STOP-115",
+       "STOP-023",
+       "STOP-037",
+       "STOP-130",
+       "STOP-157",
+       "STOP-005",
+       "STOP-151",
+       "STOP-137",
+       "STOP-028",
+       "STOP-022"
+      ],
+      "students": 59
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "five-buses-morning",
+   "repetition": 3,
+   "direction": "morning",
+   "size": {
+    "students": 150,
+    "locations": 150,
+    "buses": 5,
+    "available": 5,
+    "seats": 280,
+    "maxRouteMinutes": 180
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "NOT_FOUND",
+    "method": "packing",
+    "feasible": false,
+    "reasons": [
+     {
+      "code": "BASELINE_BREAKS_RULES",
+      "message": "The grouping by seats gives routes that break a rule: BUS-01: takes 437.1 minutes, the limit is 180; BUS-02: takes 472.3 minutes, the limit is 180; BUS-03: takes 509.8 minutes, the limit is 180"
+     }
+    ],
+    "elapsedMs": 1403,
+    "totals": {
+     "distanceMeters": 683904,
+     "durationSeconds": 85155.3,
+     "stops": 150,
+     "students": 150,
+     "vehiclesUsed": 3,
+     "capacityUtilisation": 0.8824
+    },
+    "violations": [
+     "BUS-01: takes 437.1 minutes, the limit is 180",
+     "BUS-02: takes 472.3 minutes, the limit is 180",
+     "BUS-03: takes 509.8 minutes, the limit is 180"
+    ]
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 336585.8,
+     "durationSeconds": 51841.1,
+     "stops": 150,
+     "students": 150,
+     "vehiclesUsed": 5,
+     "capacityUtilisation": 0.5357
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30192,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": false,
+    "why": "The baseline has no plan that keeps every rule",
+    "sameStudents": true,
+    "distanceSaving": null,
+    "durationSaving": null,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 336585.8,
+     "durationSeconds": 51841.25
+    },
+    "baseline": {
+     "ok": false,
+     "problems": [
+      "BUS-01: takes 437.1 minutes, the limit is 180",
+      "BUS-02: takes 472.3 minutes, the limit is 180",
+      "BUS-03: takes 509.8 minutes, the limit is 180"
+     ],
+     "distanceMeters": 683903.9999999999,
+     "durationSeconds": 85155.375
+    }
+   },
+   "wallMs": 31823,
+   "published": {
+    "optimiser": {
+     "routes": 5,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.10000000001309672,
+     "distanceMeters": 336585.89999999997,
+     "seconds": 51841.25
+    },
+    "baseline": {
+     "routes": 3,
+     "overLimit": 3,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.39999999999417923,
+     "distanceMeters": 683904.9,
+     "seconds": 85155.375
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-016",
+       "STOP-100",
+       "STOP-109",
+       "STOP-023",
+       "STOP-131",
+       "STOP-104",
+       "STOP-098",
+       "STOP-034",
+       "STOP-088",
+       "STOP-120",
+       "STOP-157",
+       "STOP-130",
+       "STOP-043",
+       "STOP-077",
+       "STOP-072",
+       "STOP-155",
+       "STOP-079",
+       "STOP-085",
+       "STOP-086",
+       "STOP-121",
+       "STOP-035",
+       "STOP-064",
+       "STOP-144",
+       "STOP-060",
+       "STOP-083",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-010",
+       "STOP-099",
+       "STOP-087",
+       "STOP-011",
+       "STOP-128"
+      ],
+      "students": 33
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-041",
+       "STOP-127",
+       "STOP-068",
+       "STOP-152",
+       "STOP-027",
+       "STOP-156",
+       "STOP-075",
+       "STOP-074",
+       "STOP-002",
+       "STOP-045",
+       "STOP-132",
+       "STOP-036",
+       "STOP-096",
+       "STOP-122",
+       "STOP-007",
+       "STOP-078",
+       "STOP-135",
+       "STOP-061",
+       "STOP-145",
+       "STOP-028",
+       "STOP-097",
+       "STOP-022",
+       "STOP-108",
+       "STOP-150",
+       "STOP-066",
+       "STOP-080",
+       "STOP-039",
+       "STOP-008",
+       "STOP-125",
+       "STOP-129",
+       "STOP-042",
+       "STOP-025",
+       "STOP-111",
+       "STOP-114",
+       "STOP-052",
+       "STOP-071"
+      ],
+      "students": 36
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-070",
+       "STOP-154",
+       "STOP-151",
+       "STOP-005",
+       "STOP-095",
+       "STOP-003",
+       "STOP-123",
+       "STOP-105",
+       "STOP-017",
+       "STOP-037",
+       "STOP-115",
+       "STOP-012",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-140",
+       "STOP-142",
+       "STOP-057",
+       "STOP-103",
+       "STOP-110",
+       "STOP-024",
+       "STOP-031",
+       "STOP-015",
+       "STOP-117",
+       "STOP-118",
+       "STOP-032",
+       "STOP-149",
+       "STOP-116",
+       "STOP-030",
+       "STOP-065"
+      ],
+      "students": 30
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-046",
+       "STOP-133",
+       "STOP-119",
+       "STOP-033",
+       "STOP-020",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-090",
+       "STOP-063",
+       "STOP-148",
+       "STOP-106",
+       "STOP-019",
+       "STOP-134",
+       "STOP-076",
+       "STOP-006",
+       "STOP-147",
+       "STOP-059",
+       "STOP-062",
+       "STOP-146",
+       "STOP-124",
+       "STOP-038",
+       "STOP-054",
+       "STOP-040",
+       "STOP-139",
+       "STOP-126",
+       "STOP-029",
+       "STOP-138"
+      ],
+      "students": 28
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-082",
+       "STOP-143",
+       "STOP-058",
+       "STOP-101",
+       "STOP-013",
+       "STOP-048",
+       "STOP-073",
+       "STOP-051",
+       "STOP-137",
+       "STOP-081",
+       "STOP-018",
+       "STOP-084",
+       "STOP-053",
+       "STOP-026",
+       "STOP-112",
+       "STOP-136",
+       "STOP-049",
+       "STOP-067",
+       "STOP-092",
+       "STOP-001",
+       "STOP-069",
+       "STOP-056",
+       "STOP-141"
+      ],
+      "students": 23
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-106",
+       "STOP-039",
+       "STOP-125",
+       "STOP-056",
+       "STOP-061",
+       "STOP-045",
+       "STOP-132",
+       "STOP-084",
+       "STOP-002",
+       "STOP-007",
+       "STOP-122",
+       "STOP-073",
+       "STOP-081",
+       "STOP-117",
+       "STOP-031",
+       "STOP-024",
+       "STOP-149",
+       "STOP-118",
+       "STOP-075",
+       "STOP-071",
+       "STOP-128",
+       "STOP-041",
+       "STOP-099",
+       "STOP-144",
+       "STOP-126",
+       "STOP-114",
+       "STOP-049",
+       "STOP-067",
+       "STOP-139",
+       "STOP-120",
+       "STOP-043",
+       "STOP-017",
+       "STOP-123",
+       "STOP-012",
+       "STOP-131",
+       "STOP-100",
+       "STOP-004",
+       "STOP-140",
+       "STOP-095",
+       "STOP-013",
+       "STOP-033"
+      ],
+      "students": 41
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-148",
+       "STOP-063",
+       "STOP-047",
+       "STOP-021",
+       "STOP-107",
+       "STOP-020",
+       "STOP-038",
+       "STOP-124",
+       "STOP-062",
+       "STOP-111",
+       "STOP-052",
+       "STOP-029",
+       "STOP-156",
+       "STOP-065",
+       "STOP-032",
+       "STOP-074",
+       "STOP-026",
+       "STOP-001",
+       "STOP-069",
+       "STOP-141",
+       "STOP-135",
+       "STOP-145",
+       "STOP-097",
+       "STOP-080",
+       "STOP-006",
+       "STOP-147",
+       "STOP-129",
+       "STOP-042",
+       "STOP-092",
+       "STOP-040",
+       "STOP-054",
+       "STOP-010",
+       "STOP-087",
+       "STOP-083",
+       "STOP-077",
+       "STOP-016",
+       "STOP-109",
+       "STOP-104",
+       "STOP-094",
+       "STOP-003",
+       "STOP-105",
+       "STOP-154",
+       "STOP-070",
+       "STOP-018",
+       "STOP-051",
+       "STOP-096",
+       "STOP-110",
+       "STOP-103",
+       "STOP-085",
+       "STOP-108"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-058",
+       "STOP-143",
+       "STOP-101",
+       "STOP-082",
+       "STOP-048",
+       "STOP-078",
+       "STOP-036",
+       "STOP-053",
+       "STOP-112",
+       "STOP-136",
+       "STOP-025",
+       "STOP-059",
+       "STOP-146",
+       "STOP-008",
+       "STOP-066",
+       "STOP-150",
+       "STOP-076",
+       "STOP-134",
+       "STOP-019",
+       "STOP-090",
+       "STOP-046",
+       "STOP-133",
+       "STOP-119",
+       "STOP-079",
+       "STOP-155",
+       "STOP-072",
+       "STOP-088",
+       "STOP-034",
+       "STOP-098",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-060",
+       "STOP-086",
+       "STOP-121",
+       "STOP-064",
+       "STOP-035",
+       "STOP-011",
+       "STOP-068",
+       "STOP-152",
+       "STOP-127",
+       "STOP-030",
+       "STOP-116",
+       "STOP-027",
+       "STOP-138",
+       "STOP-015",
+       "STOP-142",
+       "STOP-057",
+       "STOP-055",
+       "STOP-115",
+       "STOP-023",
+       "STOP-037",
+       "STOP-130",
+       "STOP-157",
+       "STOP-005",
+       "STOP-151",
+       "STOP-137",
+       "STOP-028",
+       "STOP-022"
+      ],
+      "students": 59
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "five-buses-evening",
+   "repetition": 1,
+   "direction": "evening",
+   "size": {
+    "students": 150,
+    "locations": 150,
+    "buses": 5,
+    "available": 5,
+    "seats": 280,
+    "maxRouteMinutes": 180
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "NOT_FOUND",
+    "method": "packing",
+    "feasible": false,
+    "reasons": [
+     {
+      "code": "BASELINE_BREAKS_RULES",
+      "message": "The grouping by seats gives routes that break a rule: BUS-01: takes 383.5 minutes, the limit is 180; BUS-02: takes 500.2 minutes, the limit is 180; BUS-03: takes 512.7 minutes, the limit is 180"
+     }
+    ],
+    "elapsedMs": 854,
+    "totals": {
+     "distanceMeters": 666575.1,
+     "durationSeconds": 83780.9,
+     "stops": 150,
+     "students": 150,
+     "vehiclesUsed": 3,
+     "capacityUtilisation": 0.8824
+    },
+    "violations": [
+     "BUS-01: takes 383.5 minutes, the limit is 180",
+     "BUS-02: takes 500.2 minutes, the limit is 180",
+     "BUS-03: takes 512.7 minutes, the limit is 180"
+    ]
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 322806.4,
+     "durationSeconds": 50452.9,
+     "stops": 150,
+     "students": 150,
+     "vehiclesUsed": 5,
+     "capacityUtilisation": 0.5357
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30109,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": false,
+    "why": "The baseline has no plan that keeps every rule",
+    "sameStudents": true,
+    "distanceSaving": null,
+    "durationSaving": null,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 322806.4,
+     "durationSeconds": 50453
+    },
+    "baseline": {
+     "ok": false,
+     "problems": [
+      "BUS-01: takes 383.5 minutes, the limit is 180",
+      "BUS-02: takes 500.2 minutes, the limit is 180",
+      "BUS-03: takes 512.7 minutes, the limit is 180"
+     ],
+     "distanceMeters": 666575.0999999999,
+     "durationSeconds": 83780.875
+    }
+   },
+   "wallMs": 31091,
+   "published": {
+    "optimiser": {
+     "routes": 5,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 1,
+     "distanceMeters": 322807.7,
+     "seconds": 50453
+    },
+    "baseline": {
+     "routes": 3,
+     "overLimit": 3,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.1999999999825377,
+     "distanceMeters": 666575.5,
+     "seconds": 83780.875
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-138",
+       "STOP-029",
+       "STOP-114",
+       "STOP-111",
+       "STOP-050",
+       "STOP-040",
+       "STOP-126",
+       "STOP-139",
+       "STOP-054",
+       "STOP-038",
+       "STOP-124",
+       "STOP-146",
+       "STOP-062",
+       "STOP-059",
+       "STOP-147",
+       "STOP-006",
+       "STOP-076",
+       "STOP-134",
+       "STOP-019",
+       "STOP-106",
+       "STOP-063",
+       "STOP-148",
+       "STOP-090",
+       "STOP-047",
+       "STOP-021",
+       "STOP-107",
+       "STOP-046",
+       "STOP-133",
+       "STOP-119",
+       "STOP-033"
+      ],
+      "students": 30
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-052",
+       "STOP-136",
+       "STOP-049",
+       "STOP-067",
+       "STOP-092",
+       "STOP-069",
+       "STOP-153",
+       "STOP-001",
+       "STOP-112",
+       "STOP-026",
+       "STOP-002",
+       "STOP-053",
+       "STOP-132",
+       "STOP-045",
+       "STOP-141",
+       "STOP-056",
+       "STOP-125",
+       "STOP-008",
+       "STOP-039",
+       "STOP-080",
+       "STOP-066",
+       "STOP-150",
+       "STOP-028",
+       "STOP-145",
+       "STOP-061",
+       "STOP-013",
+       "STOP-101",
+       "STOP-058",
+       "STOP-143",
+       "STOP-082"
+      ],
+      "students": 30
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-152",
+       "STOP-068",
+       "STOP-127",
+       "STOP-041",
+       "STOP-104",
+       "STOP-016",
+       "STOP-100",
+       "STOP-012",
+       "STOP-115",
+       "STOP-131",
+       "STOP-023",
+       "STOP-109",
+       "STOP-037",
+       "STOP-123",
+       "STOP-017",
+       "STOP-105",
+       "STOP-130",
+       "STOP-043",
+       "STOP-077",
+       "STOP-072",
+       "STOP-155",
+       "STOP-079",
+       "STOP-085",
+       "STOP-020"
+      ],
+      "students": 24
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-065",
+       "STOP-149",
+       "STOP-116",
+       "STOP-024",
+       "STOP-110",
+       "STOP-103",
+       "STOP-057",
+       "STOP-142",
+       "STOP-140",
+       "STOP-055",
+       "STOP-004",
+       "STOP-094",
+       "STOP-003",
+       "STOP-095",
+       "STOP-005",
+       "STOP-151",
+       "STOP-154",
+       "STOP-070",
+       "STOP-018",
+       "STOP-081",
+       "STOP-137",
+       "STOP-051",
+       "STOP-073",
+       "STOP-096",
+       "STOP-122",
+       "STOP-007",
+       "STOP-048",
+       "STOP-135",
+       "STOP-078",
+       "STOP-036",
+       "STOP-084"
+      ],
+      "students": 31
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-027",
+       "STOP-128",
+       "STOP-011",
+       "STOP-086",
+       "STOP-144",
+       "STOP-060",
+       "STOP-083",
+       "STOP-120",
+       "STOP-088",
+       "STOP-034",
+       "STOP-098",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-010",
+       "STOP-121",
+       "STOP-064",
+       "STOP-035",
+       "STOP-099",
+       "STOP-087",
+       "STOP-030",
+       "STOP-031",
+       "STOP-015",
+       "STOP-117",
+       "STOP-118",
+       "STOP-032",
+       "STOP-074",
+       "STOP-075",
+       "STOP-071",
+       "STOP-025",
+       "STOP-042",
+       "STOP-129",
+       "STOP-097",
+       "STOP-022",
+       "STOP-108"
+      ],
+      "students": 35
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-138",
+       "STOP-074",
+       "STOP-112",
+       "STOP-002",
+       "STOP-045",
+       "STOP-007",
+       "STOP-122",
+       "STOP-117",
+       "STOP-031",
+       "STOP-024",
+       "STOP-116",
+       "STOP-127",
+       "STOP-041",
+       "STOP-098",
+       "STOP-083",
+       "STOP-060",
+       "STOP-099",
+       "STOP-121",
+       "STOP-139",
+       "STOP-124",
+       "STOP-049",
+       "STOP-039",
+       "STOP-080",
+       "STOP-066",
+       "STOP-125",
+       "STOP-013",
+       "STOP-143",
+       "STOP-148",
+       "STOP-033",
+       "STOP-119",
+       "STOP-072",
+       "STOP-043",
+       "STOP-130",
+       "STOP-105",
+       "STOP-017",
+       "STOP-131",
+       "STOP-012",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-070"
+      ],
+      "students": 41
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-128",
+       "STOP-152",
+       "STOP-068",
+       "STOP-010",
+       "STOP-144",
+       "STOP-086",
+       "STOP-064",
+       "STOP-040",
+       "STOP-050",
+       "STOP-038",
+       "STOP-062",
+       "STOP-146",
+       "STOP-042",
+       "STOP-092",
+       "STOP-001",
+       "STOP-069",
+       "STOP-061",
+       "STOP-026",
+       "STOP-053",
+       "STOP-084",
+       "STOP-096",
+       "STOP-073",
+       "STOP-051",
+       "STOP-018",
+       "STOP-154",
+       "STOP-140",
+       "STOP-110",
+       "STOP-103",
+       "STOP-032",
+       "STOP-029",
+       "STOP-091",
+       "STOP-102",
+       "STOP-016",
+       "STOP-109",
+       "STOP-123",
+       "STOP-003",
+       "STOP-095",
+       "STOP-104",
+       "STOP-020",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-147",
+       "STOP-006",
+       "STOP-076",
+       "STOP-134",
+       "STOP-106",
+       "STOP-108",
+       "STOP-082",
+       "STOP-079"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-065",
+       "STOP-149",
+       "STOP-030",
+       "STOP-015",
+       "STOP-142",
+       "STOP-057",
+       "STOP-081",
+       "STOP-137",
+       "STOP-036",
+       "STOP-078",
+       "STOP-135",
+       "STOP-048",
+       "STOP-145",
+       "STOP-028",
+       "STOP-097",
+       "STOP-150",
+       "STOP-008",
+       "STOP-129",
+       "STOP-059",
+       "STOP-025",
+       "STOP-111",
+       "STOP-114",
+       "STOP-052",
+       "STOP-071",
+       "STOP-075",
+       "STOP-027",
+       "STOP-011",
+       "STOP-087",
+       "STOP-035",
+       "STOP-126",
+       "STOP-054",
+       "STOP-067",
+       "STOP-153",
+       "STOP-141",
+       "STOP-056",
+       "STOP-132",
+       "STOP-118",
+       "STOP-136",
+       "STOP-014",
+       "STOP-034",
+       "STOP-120",
+       "STOP-088",
+       "STOP-077",
+       "STOP-155",
+       "STOP-085",
+       "STOP-046",
+       "STOP-133",
+       "STOP-090",
+       "STOP-063",
+       "STOP-019",
+       "STOP-022",
+       "STOP-101",
+       "STOP-058",
+       "STOP-100",
+       "STOP-023",
+       "STOP-115",
+       "STOP-037",
+       "STOP-005",
+       "STOP-151"
+      ],
+      "students": 59
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "five-buses-evening",
+   "repetition": 2,
+   "direction": "evening",
+   "size": {
+    "students": 150,
+    "locations": 150,
+    "buses": 5,
+    "available": 5,
+    "seats": 280,
+    "maxRouteMinutes": 180
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "NOT_FOUND",
+    "method": "packing",
+    "feasible": false,
+    "reasons": [
+     {
+      "code": "BASELINE_BREAKS_RULES",
+      "message": "The grouping by seats gives routes that break a rule: BUS-01: takes 383.5 minutes, the limit is 180; BUS-02: takes 500.2 minutes, the limit is 180; BUS-03: takes 512.7 minutes, the limit is 180"
+     }
+    ],
+    "elapsedMs": 784,
+    "totals": {
+     "distanceMeters": 666575.1,
+     "durationSeconds": 83780.9,
+     "stops": 150,
+     "students": 150,
+     "vehiclesUsed": 3,
+     "capacityUtilisation": 0.8824
+    },
+    "violations": [
+     "BUS-01: takes 383.5 minutes, the limit is 180",
+     "BUS-02: takes 500.2 minutes, the limit is 180",
+     "BUS-03: takes 512.7 minutes, the limit is 180"
+    ]
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 322806.4,
+     "durationSeconds": 50452.9,
+     "stops": 150,
+     "students": 150,
+     "vehiclesUsed": 5,
+     "capacityUtilisation": 0.5357
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30161,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": false,
+    "why": "The baseline has no plan that keeps every rule",
+    "sameStudents": true,
+    "distanceSaving": null,
+    "durationSaving": null,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 322806.4,
+     "durationSeconds": 50453
+    },
+    "baseline": {
+     "ok": false,
+     "problems": [
+      "BUS-01: takes 383.5 minutes, the limit is 180",
+      "BUS-02: takes 500.2 minutes, the limit is 180",
+      "BUS-03: takes 512.7 minutes, the limit is 180"
+     ],
+     "distanceMeters": 666575.0999999999,
+     "durationSeconds": 83780.875
+    }
+   },
+   "wallMs": 31077,
+   "published": {
+    "optimiser": {
+     "routes": 5,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 1,
+     "distanceMeters": 322807.7,
+     "seconds": 50453
+    },
+    "baseline": {
+     "routes": 3,
+     "overLimit": 3,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.1999999999825377,
+     "distanceMeters": 666575.5,
+     "seconds": 83780.875
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-138",
+       "STOP-029",
+       "STOP-114",
+       "STOP-111",
+       "STOP-050",
+       "STOP-040",
+       "STOP-126",
+       "STOP-139",
+       "STOP-054",
+       "STOP-038",
+       "STOP-124",
+       "STOP-146",
+       "STOP-062",
+       "STOP-059",
+       "STOP-147",
+       "STOP-006",
+       "STOP-076",
+       "STOP-134",
+       "STOP-019",
+       "STOP-106",
+       "STOP-063",
+       "STOP-148",
+       "STOP-090",
+       "STOP-047",
+       "STOP-021",
+       "STOP-107",
+       "STOP-046",
+       "STOP-133",
+       "STOP-119",
+       "STOP-033"
+      ],
+      "students": 30
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-052",
+       "STOP-136",
+       "STOP-049",
+       "STOP-067",
+       "STOP-092",
+       "STOP-069",
+       "STOP-153",
+       "STOP-001",
+       "STOP-112",
+       "STOP-026",
+       "STOP-002",
+       "STOP-053",
+       "STOP-132",
+       "STOP-045",
+       "STOP-141",
+       "STOP-056",
+       "STOP-125",
+       "STOP-008",
+       "STOP-039",
+       "STOP-080",
+       "STOP-066",
+       "STOP-150",
+       "STOP-028",
+       "STOP-145",
+       "STOP-061",
+       "STOP-013",
+       "STOP-101",
+       "STOP-058",
+       "STOP-143",
+       "STOP-082"
+      ],
+      "students": 30
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-152",
+       "STOP-068",
+       "STOP-127",
+       "STOP-041",
+       "STOP-104",
+       "STOP-016",
+       "STOP-100",
+       "STOP-012",
+       "STOP-115",
+       "STOP-131",
+       "STOP-023",
+       "STOP-109",
+       "STOP-037",
+       "STOP-123",
+       "STOP-017",
+       "STOP-105",
+       "STOP-130",
+       "STOP-043",
+       "STOP-077",
+       "STOP-072",
+       "STOP-155",
+       "STOP-079",
+       "STOP-085",
+       "STOP-020"
+      ],
+      "students": 24
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-065",
+       "STOP-149",
+       "STOP-116",
+       "STOP-024",
+       "STOP-110",
+       "STOP-103",
+       "STOP-057",
+       "STOP-142",
+       "STOP-140",
+       "STOP-055",
+       "STOP-004",
+       "STOP-094",
+       "STOP-003",
+       "STOP-095",
+       "STOP-005",
+       "STOP-151",
+       "STOP-154",
+       "STOP-070",
+       "STOP-018",
+       "STOP-081",
+       "STOP-137",
+       "STOP-051",
+       "STOP-073",
+       "STOP-096",
+       "STOP-122",
+       "STOP-007",
+       "STOP-048",
+       "STOP-135",
+       "STOP-078",
+       "STOP-036",
+       "STOP-084"
+      ],
+      "students": 31
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-027",
+       "STOP-128",
+       "STOP-011",
+       "STOP-086",
+       "STOP-144",
+       "STOP-060",
+       "STOP-083",
+       "STOP-120",
+       "STOP-088",
+       "STOP-034",
+       "STOP-098",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-010",
+       "STOP-121",
+       "STOP-064",
+       "STOP-035",
+       "STOP-099",
+       "STOP-087",
+       "STOP-030",
+       "STOP-031",
+       "STOP-015",
+       "STOP-117",
+       "STOP-118",
+       "STOP-032",
+       "STOP-074",
+       "STOP-075",
+       "STOP-071",
+       "STOP-025",
+       "STOP-042",
+       "STOP-129",
+       "STOP-097",
+       "STOP-022",
+       "STOP-108"
+      ],
+      "students": 35
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-138",
+       "STOP-074",
+       "STOP-112",
+       "STOP-002",
+       "STOP-045",
+       "STOP-007",
+       "STOP-122",
+       "STOP-117",
+       "STOP-031",
+       "STOP-024",
+       "STOP-116",
+       "STOP-127",
+       "STOP-041",
+       "STOP-098",
+       "STOP-083",
+       "STOP-060",
+       "STOP-099",
+       "STOP-121",
+       "STOP-139",
+       "STOP-124",
+       "STOP-049",
+       "STOP-039",
+       "STOP-080",
+       "STOP-066",
+       "STOP-125",
+       "STOP-013",
+       "STOP-143",
+       "STOP-148",
+       "STOP-033",
+       "STOP-119",
+       "STOP-072",
+       "STOP-043",
+       "STOP-130",
+       "STOP-105",
+       "STOP-017",
+       "STOP-131",
+       "STOP-012",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-070"
+      ],
+      "students": 41
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-128",
+       "STOP-152",
+       "STOP-068",
+       "STOP-010",
+       "STOP-144",
+       "STOP-086",
+       "STOP-064",
+       "STOP-040",
+       "STOP-050",
+       "STOP-038",
+       "STOP-062",
+       "STOP-146",
+       "STOP-042",
+       "STOP-092",
+       "STOP-001",
+       "STOP-069",
+       "STOP-061",
+       "STOP-026",
+       "STOP-053",
+       "STOP-084",
+       "STOP-096",
+       "STOP-073",
+       "STOP-051",
+       "STOP-018",
+       "STOP-154",
+       "STOP-140",
+       "STOP-110",
+       "STOP-103",
+       "STOP-032",
+       "STOP-029",
+       "STOP-091",
+       "STOP-102",
+       "STOP-016",
+       "STOP-109",
+       "STOP-123",
+       "STOP-003",
+       "STOP-095",
+       "STOP-104",
+       "STOP-020",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-147",
+       "STOP-006",
+       "STOP-076",
+       "STOP-134",
+       "STOP-106",
+       "STOP-108",
+       "STOP-082",
+       "STOP-079"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-065",
+       "STOP-149",
+       "STOP-030",
+       "STOP-015",
+       "STOP-142",
+       "STOP-057",
+       "STOP-081",
+       "STOP-137",
+       "STOP-036",
+       "STOP-078",
+       "STOP-135",
+       "STOP-048",
+       "STOP-145",
+       "STOP-028",
+       "STOP-097",
+       "STOP-150",
+       "STOP-008",
+       "STOP-129",
+       "STOP-059",
+       "STOP-025",
+       "STOP-111",
+       "STOP-114",
+       "STOP-052",
+       "STOP-071",
+       "STOP-075",
+       "STOP-027",
+       "STOP-011",
+       "STOP-087",
+       "STOP-035",
+       "STOP-126",
+       "STOP-054",
+       "STOP-067",
+       "STOP-153",
+       "STOP-141",
+       "STOP-056",
+       "STOP-132",
+       "STOP-118",
+       "STOP-136",
+       "STOP-014",
+       "STOP-034",
+       "STOP-120",
+       "STOP-088",
+       "STOP-077",
+       "STOP-155",
+       "STOP-085",
+       "STOP-046",
+       "STOP-133",
+       "STOP-090",
+       "STOP-063",
+       "STOP-019",
+       "STOP-022",
+       "STOP-101",
+       "STOP-058",
+       "STOP-100",
+       "STOP-023",
+       "STOP-115",
+       "STOP-037",
+       "STOP-005",
+       "STOP-151"
+      ],
+      "students": 59
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "five-buses-evening",
+   "repetition": 3,
+   "direction": "evening",
+   "size": {
+    "students": 150,
+    "locations": 150,
+    "buses": 5,
+    "available": 5,
+    "seats": 280,
+    "maxRouteMinutes": 180
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "NOT_FOUND",
+    "method": "packing",
+    "feasible": false,
+    "reasons": [
+     {
+      "code": "BASELINE_BREAKS_RULES",
+      "message": "The grouping by seats gives routes that break a rule: BUS-01: takes 383.5 minutes, the limit is 180; BUS-02: takes 500.2 minutes, the limit is 180; BUS-03: takes 512.7 minutes, the limit is 180"
+     }
+    ],
+    "elapsedMs": 877,
+    "totals": {
+     "distanceMeters": 666575.1,
+     "durationSeconds": 83780.9,
+     "stops": 150,
+     "students": 150,
+     "vehiclesUsed": 3,
+     "capacityUtilisation": 0.8824
+    },
+    "violations": [
+     "BUS-01: takes 383.5 minutes, the limit is 180",
+     "BUS-02: takes 500.2 minutes, the limit is 180",
+     "BUS-03: takes 512.7 minutes, the limit is 180"
+    ]
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 322806.4,
+     "durationSeconds": 50452.9,
+     "stops": 150,
+     "students": 150,
+     "vehiclesUsed": 5,
+     "capacityUtilisation": 0.5357
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30099,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": false,
+    "why": "The baseline has no plan that keeps every rule",
+    "sameStudents": true,
+    "distanceSaving": null,
+    "durationSaving": null,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 322806.4,
+     "durationSeconds": 50453
+    },
+    "baseline": {
+     "ok": false,
+     "problems": [
+      "BUS-01: takes 383.5 minutes, the limit is 180",
+      "BUS-02: takes 500.2 minutes, the limit is 180",
+      "BUS-03: takes 512.7 minutes, the limit is 180"
+     ],
+     "distanceMeters": 666575.0999999999,
+     "durationSeconds": 83780.875
+    }
+   },
+   "wallMs": 31153,
+   "published": {
+    "optimiser": {
+     "routes": 5,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 1,
+     "distanceMeters": 322807.7,
+     "seconds": 50453
+    },
+    "baseline": {
+     "routes": 3,
+     "overLimit": 3,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.1999999999825377,
+     "distanceMeters": 666575.5,
+     "seconds": 83780.875
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-138",
+       "STOP-029",
+       "STOP-114",
+       "STOP-111",
+       "STOP-050",
+       "STOP-040",
+       "STOP-126",
+       "STOP-139",
+       "STOP-054",
+       "STOP-038",
+       "STOP-124",
+       "STOP-146",
+       "STOP-062",
+       "STOP-059",
+       "STOP-147",
+       "STOP-006",
+       "STOP-076",
+       "STOP-134",
+       "STOP-019",
+       "STOP-106",
+       "STOP-063",
+       "STOP-148",
+       "STOP-090",
+       "STOP-047",
+       "STOP-021",
+       "STOP-107",
+       "STOP-046",
+       "STOP-133",
+       "STOP-119",
+       "STOP-033"
+      ],
+      "students": 30
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-052",
+       "STOP-136",
+       "STOP-049",
+       "STOP-067",
+       "STOP-092",
+       "STOP-069",
+       "STOP-153",
+       "STOP-001",
+       "STOP-112",
+       "STOP-026",
+       "STOP-002",
+       "STOP-053",
+       "STOP-132",
+       "STOP-045",
+       "STOP-141",
+       "STOP-056",
+       "STOP-125",
+       "STOP-008",
+       "STOP-039",
+       "STOP-080",
+       "STOP-066",
+       "STOP-150",
+       "STOP-028",
+       "STOP-145",
+       "STOP-061",
+       "STOP-013",
+       "STOP-101",
+       "STOP-058",
+       "STOP-143",
+       "STOP-082"
+      ],
+      "students": 30
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-152",
+       "STOP-068",
+       "STOP-127",
+       "STOP-041",
+       "STOP-104",
+       "STOP-016",
+       "STOP-100",
+       "STOP-012",
+       "STOP-115",
+       "STOP-131",
+       "STOP-023",
+       "STOP-109",
+       "STOP-037",
+       "STOP-123",
+       "STOP-017",
+       "STOP-105",
+       "STOP-130",
+       "STOP-043",
+       "STOP-077",
+       "STOP-072",
+       "STOP-155",
+       "STOP-079",
+       "STOP-085",
+       "STOP-020"
+      ],
+      "students": 24
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-065",
+       "STOP-149",
+       "STOP-116",
+       "STOP-024",
+       "STOP-110",
+       "STOP-103",
+       "STOP-057",
+       "STOP-142",
+       "STOP-140",
+       "STOP-055",
+       "STOP-004",
+       "STOP-094",
+       "STOP-003",
+       "STOP-095",
+       "STOP-005",
+       "STOP-151",
+       "STOP-154",
+       "STOP-070",
+       "STOP-018",
+       "STOP-081",
+       "STOP-137",
+       "STOP-051",
+       "STOP-073",
+       "STOP-096",
+       "STOP-122",
+       "STOP-007",
+       "STOP-048",
+       "STOP-135",
+       "STOP-078",
+       "STOP-036",
+       "STOP-084"
+      ],
+      "students": 31
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-027",
+       "STOP-128",
+       "STOP-011",
+       "STOP-086",
+       "STOP-144",
+       "STOP-060",
+       "STOP-083",
+       "STOP-120",
+       "STOP-088",
+       "STOP-034",
+       "STOP-098",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-010",
+       "STOP-121",
+       "STOP-064",
+       "STOP-035",
+       "STOP-099",
+       "STOP-087",
+       "STOP-030",
+       "STOP-031",
+       "STOP-015",
+       "STOP-117",
+       "STOP-118",
+       "STOP-032",
+       "STOP-074",
+       "STOP-075",
+       "STOP-071",
+       "STOP-025",
+       "STOP-042",
+       "STOP-129",
+       "STOP-097",
+       "STOP-022",
+       "STOP-108"
+      ],
+      "students": 35
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-138",
+       "STOP-074",
+       "STOP-112",
+       "STOP-002",
+       "STOP-045",
+       "STOP-007",
+       "STOP-122",
+       "STOP-117",
+       "STOP-031",
+       "STOP-024",
+       "STOP-116",
+       "STOP-127",
+       "STOP-041",
+       "STOP-098",
+       "STOP-083",
+       "STOP-060",
+       "STOP-099",
+       "STOP-121",
+       "STOP-139",
+       "STOP-124",
+       "STOP-049",
+       "STOP-039",
+       "STOP-080",
+       "STOP-066",
+       "STOP-125",
+       "STOP-013",
+       "STOP-143",
+       "STOP-148",
+       "STOP-033",
+       "STOP-119",
+       "STOP-072",
+       "STOP-043",
+       "STOP-130",
+       "STOP-105",
+       "STOP-017",
+       "STOP-131",
+       "STOP-012",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-070"
+      ],
+      "students": 41
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-128",
+       "STOP-152",
+       "STOP-068",
+       "STOP-010",
+       "STOP-144",
+       "STOP-086",
+       "STOP-064",
+       "STOP-040",
+       "STOP-050",
+       "STOP-038",
+       "STOP-062",
+       "STOP-146",
+       "STOP-042",
+       "STOP-092",
+       "STOP-001",
+       "STOP-069",
+       "STOP-061",
+       "STOP-026",
+       "STOP-053",
+       "STOP-084",
+       "STOP-096",
+       "STOP-073",
+       "STOP-051",
+       "STOP-018",
+       "STOP-154",
+       "STOP-140",
+       "STOP-110",
+       "STOP-103",
+       "STOP-032",
+       "STOP-029",
+       "STOP-091",
+       "STOP-102",
+       "STOP-016",
+       "STOP-109",
+       "STOP-123",
+       "STOP-003",
+       "STOP-095",
+       "STOP-104",
+       "STOP-020",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-147",
+       "STOP-006",
+       "STOP-076",
+       "STOP-134",
+       "STOP-106",
+       "STOP-108",
+       "STOP-082",
+       "STOP-079"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-065",
+       "STOP-149",
+       "STOP-030",
+       "STOP-015",
+       "STOP-142",
+       "STOP-057",
+       "STOP-081",
+       "STOP-137",
+       "STOP-036",
+       "STOP-078",
+       "STOP-135",
+       "STOP-048",
+       "STOP-145",
+       "STOP-028",
+       "STOP-097",
+       "STOP-150",
+       "STOP-008",
+       "STOP-129",
+       "STOP-059",
+       "STOP-025",
+       "STOP-111",
+       "STOP-114",
+       "STOP-052",
+       "STOP-071",
+       "STOP-075",
+       "STOP-027",
+       "STOP-011",
+       "STOP-087",
+       "STOP-035",
+       "STOP-126",
+       "STOP-054",
+       "STOP-067",
+       "STOP-153",
+       "STOP-141",
+       "STOP-056",
+       "STOP-132",
+       "STOP-118",
+       "STOP-136",
+       "STOP-014",
+       "STOP-034",
+       "STOP-120",
+       "STOP-088",
+       "STOP-077",
+       "STOP-155",
+       "STOP-085",
+       "STOP-046",
+       "STOP-133",
+       "STOP-090",
+       "STOP-063",
+       "STOP-019",
+       "STOP-022",
+       "STOP-101",
+       "STOP-058",
+       "STOP-100",
+       "STOP-023",
+       "STOP-115",
+       "STOP-037",
+       "STOP-005",
+       "STOP-151"
+      ],
+      "students": 59
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "tight-capacity-morning",
+   "repetition": 1,
+   "direction": "morning",
+   "size": {
+    "students": 947,
+    "locations": 152,
+    "buses": 18,
+    "available": 18,
+    "seats": 990,
+    "maxRouteMinutes": 90
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "FEASIBLE",
+    "method": "sweep",
+    "feasible": true,
+    "reasons": [],
+    "elapsedMs": 107,
+    "totals": {
+     "distanceMeters": 476456.5,
+     "durationSeconds": 64160.6,
+     "stops": 152,
+     "students": 947,
+     "vehiclesUsed": 18,
+     "capacityUtilisation": 0.9566
+    },
+    "violations": []
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 400365.7,
+     "durationSeconds": 56615.5,
+     "stops": 152,
+     "students": 947,
+     "vehiclesUsed": 18,
+     "capacityUtilisation": 0.9566
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30091,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": true,
+    "why": null,
+    "sameStudents": true,
+    "distanceSaving": 0.15970146277781908,
+    "durationSaving": 0.11759376875180212,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 400365.69999999995,
+     "durationSeconds": 56615.625
+    },
+    "baseline": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 476456.4999999999,
+     "durationSeconds": 64160.5
+    }
+   },
+   "wallMs": 32893,
+   "published": {
+    "optimiser": {
+     "routes": 18,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 5,
+     "largestMeters": 160.39999999999418,
+     "distanceMeters": 400205.9000000001,
+     "seconds": 56620.625
+    },
+    "baseline": {
+     "routes": 18,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.2999999999992724,
+     "distanceMeters": 476456.99999999994,
+     "seconds": 64160.5
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-155",
+       "STOP-072",
+       "STOP-083",
+       "STOP-060",
+       "STOP-144",
+       "STOP-064",
+       "STOP-035",
+       "STOP-041",
+       "STOP-127",
+       "STOP-068",
+       "STOP-152"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-108",
+       "STOP-022",
+       "STOP-039",
+       "STOP-147",
+       "STOP-059",
+       "STOP-025"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-130",
+       "STOP-043",
+       "STOP-157",
+       "STOP-077",
+       "STOP-120",
+       "STOP-088",
+       "STOP-034",
+       "STOP-098",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-010",
+       "STOP-099"
+      ],
+      "students": 58
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-105",
+       "STOP-017",
+       "STOP-123",
+       "STOP-037",
+       "STOP-012",
+       "STOP-115",
+       "STOP-131",
+       "STOP-104",
+       "STOP-011"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-148",
+       "STOP-063",
+       "STOP-106",
+       "STOP-019",
+       "STOP-134",
+       "STOP-080",
+       "STOP-008",
+       "STOP-112"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-119",
+       "STOP-033",
+       "STOP-079",
+       "STOP-085",
+       "STOP-086",
+       "STOP-121",
+       "STOP-139",
+       "STOP-126",
+       "STOP-029",
+       "STOP-138"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-048",
+       "STOP-135",
+       "STOP-158",
+       "STOP-078",
+       "STOP-007",
+       "STOP-036",
+       "STOP-132",
+       "STOP-026"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-082",
+       "STOP-143",
+       "STOP-058",
+       "STOP-101",
+       "STOP-013",
+       "STOP-061",
+       "STOP-145",
+       "STOP-028",
+       "STOP-001"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-150",
+       "STOP-066",
+       "STOP-160",
+       "STOP-097",
+       "STOP-125",
+       "STOP-069",
+       "STOP-056",
+       "STOP-141",
+       "STOP-045",
+       "STOP-074"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-118",
+       "STOP-032",
+       "STOP-027",
+       "STOP-156"
+      ],
+      "students": 43
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-151",
+       "STOP-005",
+       "STOP-095",
+       "STOP-003",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-140",
+       "STOP-116"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-076",
+       "STOP-006",
+       "STOP-062",
+       "STOP-124",
+       "STOP-038",
+       "STOP-054",
+       "STOP-040",
+       "STOP-114"
+      ],
+      "students": 46
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-154",
+       "STOP-070",
+       "STOP-057",
+       "STOP-142",
+       "STOP-110",
+       "STOP-024",
+       "STOP-030"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-129",
+       "STOP-042",
+       "STOP-067",
+       "STOP-092",
+       "STOP-136",
+       "STOP-049",
+       "STOP-071",
+       "STOP-075"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-103",
+       "STOP-031",
+       "STOP-015",
+       "STOP-117",
+       "STOP-149"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-16",
+      "stops": [
+       "STOP-016",
+       "STOP-100",
+       "STOP-109",
+       "STOP-023",
+       "STOP-087",
+       "STOP-128",
+       "STOP-065"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-018",
+       "STOP-081",
+       "STOP-137",
+       "STOP-051",
+       "STOP-073",
+       "STOP-096",
+       "STOP-122",
+       "STOP-084",
+       "STOP-053",
+       "STOP-002"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-18",
+      "stops": [
+       "STOP-020",
+       "STOP-046",
+       "STOP-133",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-090",
+       "STOP-146",
+       "STOP-111",
+       "STOP-052"
+      ],
+      "students": 47
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-01",
+      "stops": [
+       "STOP-048",
+       "STOP-135",
+       "STOP-078",
+       "STOP-007",
+       "STOP-036",
+       "STOP-158",
+       "STOP-132",
+       "STOP-053"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-02",
+      "stops": [
+       "STOP-119",
+       "STOP-033",
+       "STOP-079",
+       "STOP-085",
+       "STOP-121",
+       "STOP-035",
+       "STOP-139",
+       "STOP-156"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-137",
+       "STOP-051",
+       "STOP-081",
+       "STOP-018",
+       "STOP-117",
+       "STOP-118",
+       "STOP-032",
+       "STOP-084",
+       "STOP-096",
+       "STOP-122",
+       "STOP-073"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-133",
+       "STOP-046",
+       "STOP-020",
+       "STOP-040",
+       "STOP-126",
+       "STOP-029"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-154",
+       "STOP-070",
+       "STOP-057",
+       "STOP-015",
+       "STOP-031"
+      ],
+      "students": 55
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-146",
+       "STOP-038",
+       "STOP-124",
+       "STOP-054",
+       "STOP-114",
+       "STOP-111",
+       "STOP-052",
+       "STOP-071",
+       "STOP-075",
+       "STOP-138"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-151",
+       "STOP-142",
+       "STOP-110",
+       "STOP-103",
+       "STOP-149"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-148",
+       "STOP-063",
+       "STOP-090",
+       "STOP-062",
+       "STOP-059",
+       "STOP-025",
+       "STOP-049",
+       "STOP-136"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-005",
+       "STOP-095",
+       "STOP-003",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-140",
+       "STOP-024",
+       "STOP-030",
+       "STOP-116"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-106",
+       "STOP-019",
+       "STOP-006",
+       "STOP-147",
+       "STOP-129",
+       "STOP-042",
+       "STOP-067"
+      ],
+      "students": 42
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-123",
+       "STOP-037",
+       "STOP-109",
+       "STOP-023",
+       "STOP-100",
+       "STOP-115",
+       "STOP-012",
+       "STOP-017",
+       "STOP-105",
+       "STOP-065"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-134",
+       "STOP-076",
+       "STOP-066",
+       "STOP-080",
+       "STOP-039",
+       "STOP-125"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-130",
+       "STOP-043",
+       "STOP-098",
+       "STOP-016",
+       "STOP-131",
+       "STOP-104",
+       "STOP-041",
+       "STOP-127"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-108",
+       "STOP-022",
+       "STOP-160",
+       "STOP-097",
+       "STOP-150",
+       "STOP-008",
+       "STOP-092"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-157",
+       "STOP-077",
+       "STOP-120",
+       "STOP-088",
+       "STOP-034",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-083",
+       "STOP-072",
+       "STOP-155",
+       "STOP-011",
+       "STOP-068",
+       "STOP-152"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-16",
+      "stops": [
+       "STOP-058",
+       "STOP-143",
+       "STOP-101",
+       "STOP-056",
+       "STOP-069",
+       "STOP-001",
+       "STOP-112",
+       "STOP-028"
+      ],
+      "students": 46
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-086",
+       "STOP-144",
+       "STOP-010",
+       "STOP-099",
+       "STOP-064",
+       "STOP-060",
+       "STOP-087",
+       "STOP-128",
+       "STOP-027"
+      ],
+      "students": 55
+     },
+     {
+      "vehicleId": "BUS-18",
+      "stops": [
+       "STOP-082",
+       "STOP-013",
+       "STOP-061",
+       "STOP-145",
+       "STOP-141",
+       "STOP-045",
+       "STOP-002",
+       "STOP-026",
+       "STOP-074"
+      ],
+      "students": 45
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "unavailable-buses-morning",
+   "repetition": 1,
+   "direction": "morning",
+   "size": {
+    "students": 947,
+    "locations": 152,
+    "buses": 20,
+    "available": 18,
+    "seats": 990,
+    "maxRouteMinutes": 90
+   },
+   "status": "FEASIBLE",
+   "statusReasons": [],
+   "baseline": {
+    "status": "FEASIBLE",
+    "method": "sweep",
+    "feasible": true,
+    "reasons": [],
+    "elapsedMs": 93,
+    "totals": {
+     "distanceMeters": 476456.5,
+     "durationSeconds": 64160.6,
+     "stops": 152,
+     "students": 947,
+     "vehiclesUsed": 18,
+     "capacityUtilisation": 0.9566
+    },
+    "violations": []
+   },
+   "optimiser": {
+    "totals": {
+     "distanceMeters": 400365.7,
+     "durationSeconds": 56615.5,
+     "stops": 152,
+     "students": 947,
+     "vehiclesUsed": 18,
+     "capacityUtilisation": 0.9566
+    },
+    "violations": [],
+    "unallocated": 0,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 30087,
+    "timeLimitReached": true,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": {
+    "fair": true,
+    "why": null,
+    "sameStudents": true,
+    "distanceSaving": 0.15970146277781908,
+    "durationSaving": 0.11759376875180212,
+    "proposal": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 400365.69999999995,
+     "durationSeconds": 56615.625
+    },
+    "baseline": {
+     "ok": true,
+     "problems": [],
+     "distanceMeters": 476456.4999999999,
+     "durationSeconds": 64160.5
+    }
+   },
+   "wallMs": 32545,
+   "published": {
+    "optimiser": {
+     "routes": 18,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 5,
+     "largestMeters": 160.39999999999418,
+     "distanceMeters": 400205.9000000001,
+     "seconds": 56620.625
+    },
+    "baseline": {
+     "routes": 18,
+     "overLimit": 0,
+     "undrawn": 0,
+     "largestSeconds": 0,
+     "largestMeters": 0.2999999999992724,
+     "distanceMeters": 476456.99999999994,
+     "seconds": 64160.5
+    }
+   },
+   "routes": {
+    "optimiser": [
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-155",
+       "STOP-072",
+       "STOP-083",
+       "STOP-060",
+       "STOP-144",
+       "STOP-064",
+       "STOP-035",
+       "STOP-041",
+       "STOP-127",
+       "STOP-068",
+       "STOP-152"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-108",
+       "STOP-022",
+       "STOP-039",
+       "STOP-147",
+       "STOP-059",
+       "STOP-025"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-130",
+       "STOP-043",
+       "STOP-157",
+       "STOP-077",
+       "STOP-120",
+       "STOP-088",
+       "STOP-034",
+       "STOP-098",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-010",
+       "STOP-099"
+      ],
+      "students": 58
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-105",
+       "STOP-017",
+       "STOP-123",
+       "STOP-037",
+       "STOP-012",
+       "STOP-115",
+       "STOP-131",
+       "STOP-104",
+       "STOP-011"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-148",
+       "STOP-063",
+       "STOP-106",
+       "STOP-019",
+       "STOP-134",
+       "STOP-080",
+       "STOP-008",
+       "STOP-112"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-119",
+       "STOP-033",
+       "STOP-079",
+       "STOP-085",
+       "STOP-086",
+       "STOP-121",
+       "STOP-139",
+       "STOP-126",
+       "STOP-029",
+       "STOP-138"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-048",
+       "STOP-135",
+       "STOP-158",
+       "STOP-078",
+       "STOP-007",
+       "STOP-036",
+       "STOP-132",
+       "STOP-026"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-082",
+       "STOP-143",
+       "STOP-058",
+       "STOP-101",
+       "STOP-013",
+       "STOP-061",
+       "STOP-145",
+       "STOP-028",
+       "STOP-001"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-150",
+       "STOP-066",
+       "STOP-160",
+       "STOP-097",
+       "STOP-125",
+       "STOP-069",
+       "STOP-056",
+       "STOP-141",
+       "STOP-045",
+       "STOP-074"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-118",
+       "STOP-032",
+       "STOP-027",
+       "STOP-156"
+      ],
+      "students": 43
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-151",
+       "STOP-005",
+       "STOP-095",
+       "STOP-003",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-140",
+       "STOP-116"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-076",
+       "STOP-006",
+       "STOP-062",
+       "STOP-124",
+       "STOP-038",
+       "STOP-054",
+       "STOP-040",
+       "STOP-114"
+      ],
+      "students": 46
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-154",
+       "STOP-070",
+       "STOP-057",
+       "STOP-142",
+       "STOP-110",
+       "STOP-024",
+       "STOP-030"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-16",
+      "stops": [
+       "STOP-129",
+       "STOP-042",
+       "STOP-067",
+       "STOP-092",
+       "STOP-136",
+       "STOP-049",
+       "STOP-071",
+       "STOP-075"
+      ],
+      "students": 45
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-103",
+       "STOP-031",
+       "STOP-015",
+       "STOP-117",
+       "STOP-149"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-18",
+      "stops": [
+       "STOP-016",
+       "STOP-100",
+       "STOP-109",
+       "STOP-023",
+       "STOP-087",
+       "STOP-128",
+       "STOP-065"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-018",
+       "STOP-081",
+       "STOP-137",
+       "STOP-051",
+       "STOP-073",
+       "STOP-096",
+       "STOP-122",
+       "STOP-084",
+       "STOP-053",
+       "STOP-002"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-20",
+      "stops": [
+       "STOP-020",
+       "STOP-046",
+       "STOP-133",
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-090",
+       "STOP-146",
+       "STOP-111",
+       "STOP-052"
+      ],
+      "students": 47
+     }
+    ],
+    "baseline": [
+     {
+      "vehicleId": "BUS-03",
+      "stops": [
+       "STOP-048",
+       "STOP-135",
+       "STOP-078",
+       "STOP-007",
+       "STOP-036",
+       "STOP-158",
+       "STOP-132",
+       "STOP-053"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-04",
+      "stops": [
+       "STOP-119",
+       "STOP-033",
+       "STOP-079",
+       "STOP-085",
+       "STOP-121",
+       "STOP-035",
+       "STOP-139",
+       "STOP-156"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-05",
+      "stops": [
+       "STOP-137",
+       "STOP-051",
+       "STOP-081",
+       "STOP-018",
+       "STOP-117",
+       "STOP-118",
+       "STOP-032",
+       "STOP-084",
+       "STOP-096",
+       "STOP-122",
+       "STOP-073"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-06",
+      "stops": [
+       "STOP-133",
+       "STOP-046",
+       "STOP-020",
+       "STOP-040",
+       "STOP-126",
+       "STOP-029"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-07",
+      "stops": [
+       "STOP-154",
+       "STOP-070",
+       "STOP-057",
+       "STOP-015",
+       "STOP-031"
+      ],
+      "students": 55
+     },
+     {
+      "vehicleId": "BUS-08",
+      "stops": [
+       "STOP-107",
+       "STOP-021",
+       "STOP-047",
+       "STOP-146",
+       "STOP-038",
+       "STOP-124",
+       "STOP-054",
+       "STOP-114",
+       "STOP-111",
+       "STOP-052",
+       "STOP-071",
+       "STOP-075",
+       "STOP-138"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-09",
+      "stops": [
+       "STOP-151",
+       "STOP-142",
+       "STOP-110",
+       "STOP-103",
+       "STOP-149"
+      ],
+      "students": 56
+     },
+     {
+      "vehicleId": "BUS-10",
+      "stops": [
+       "STOP-148",
+       "STOP-063",
+       "STOP-090",
+       "STOP-062",
+       "STOP-059",
+       "STOP-025",
+       "STOP-049",
+       "STOP-136"
+      ],
+      "students": 48
+     },
+     {
+      "vehicleId": "BUS-11",
+      "stops": [
+       "STOP-005",
+       "STOP-095",
+       "STOP-003",
+       "STOP-094",
+       "STOP-004",
+       "STOP-055",
+       "STOP-140",
+       "STOP-024",
+       "STOP-030",
+       "STOP-116"
+      ],
+      "students": 57
+     },
+     {
+      "vehicleId": "BUS-12",
+      "stops": [
+       "STOP-106",
+       "STOP-019",
+       "STOP-006",
+       "STOP-147",
+       "STOP-129",
+       "STOP-042",
+       "STOP-067"
+      ],
+      "students": 42
+     },
+     {
+      "vehicleId": "BUS-13",
+      "stops": [
+       "STOP-123",
+       "STOP-037",
+       "STOP-109",
+       "STOP-023",
+       "STOP-100",
+       "STOP-115",
+       "STOP-012",
+       "STOP-017",
+       "STOP-105",
+       "STOP-065"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-14",
+      "stops": [
+       "STOP-134",
+       "STOP-076",
+       "STOP-066",
+       "STOP-080",
+       "STOP-039",
+       "STOP-125"
+      ],
+      "students": 49
+     },
+     {
+      "vehicleId": "BUS-15",
+      "stops": [
+       "STOP-130",
+       "STOP-043",
+       "STOP-098",
+       "STOP-016",
+       "STOP-131",
+       "STOP-104",
+       "STOP-041",
+       "STOP-127"
+      ],
+      "students": 60
+     },
+     {
+      "vehicleId": "BUS-16",
+      "stops": [
+       "STOP-108",
+       "STOP-022",
+       "STOP-160",
+       "STOP-097",
+       "STOP-150",
+       "STOP-008",
+       "STOP-092"
+      ],
+      "students": 50
+     },
+     {
+      "vehicleId": "BUS-17",
+      "stops": [
+       "STOP-157",
+       "STOP-077",
+       "STOP-120",
+       "STOP-088",
+       "STOP-034",
+       "STOP-091",
+       "STOP-102",
+       "STOP-014",
+       "STOP-083",
+       "STOP-072",
+       "STOP-155",
+       "STOP-011",
+       "STOP-068",
+       "STOP-152"
+      ],
+      "students": 59
+     },
+     {
+      "vehicleId": "BUS-18",
+      "stops": [
+       "STOP-058",
+       "STOP-143",
+       "STOP-101",
+       "STOP-056",
+       "STOP-069",
+       "STOP-001",
+       "STOP-112",
+       "STOP-028"
+      ],
+      "students": 46
+     },
+     {
+      "vehicleId": "BUS-19",
+      "stops": [
+       "STOP-086",
+       "STOP-144",
+       "STOP-010",
+       "STOP-099",
+       "STOP-064",
+       "STOP-060",
+       "STOP-087",
+       "STOP-128",
+       "STOP-027"
+      ],
+      "students": 55
+     },
+     {
+      "vehicleId": "BUS-20",
+      "stops": [
+       "STOP-082",
+       "STOP-013",
+       "STOP-061",
+       "STOP-145",
+       "STOP-141",
+       "STOP-045",
+       "STOP-002",
+       "STOP-026",
+       "STOP-074"
+      ],
+      "students": 45
+     }
+    ]
+   }
+  },
+  {
+   "scenario": "too-few-seats-morning",
+   "repetition": 1,
+   "direction": "morning",
+   "size": {
+    "students": 947,
+    "locations": 152,
+    "buses": 10,
+    "available": 10,
+    "seats": 550,
+    "maxRouteMinutes": 90
+   },
+   "status": "INFEASIBLE",
+   "statusReasons": [
+    {
+     "code": "TOO_FEW_SEATS",
+     "message": "947 students and 550 seats: 397 more seats are needed"
+    }
+   ],
+   "baseline": {
+    "status": "INFEASIBLE",
+    "method": null,
+    "feasible": false,
+    "reasons": [
+     {
+      "code": "SEATS_DO_NOT_FIT",
+      "message": "The groups cannot be fitted into the buses, as the packing check proves"
+     },
+     {
+      "code": "NOT_COMPARED",
+      "message": "The problem is infeasible"
+     }
+    ],
+    "elapsedMs": 138,
+    "totals": null,
+    "violations": []
+   },
+   "optimiser": {
+    "totals": null,
+    "violations": [],
+    "unallocated": null,
+    "usedUnavailable": 0,
+    "name": "ortools",
+    "version": "9.15.6755",
+    "optimiserVersion": "bell-cvrp 1.1.0",
+    "elapsedMs": 0,
+    "timeLimitReached": false,
+    "firstSolution": "PATH_CHEAPEST_ARC",
+    "metaheuristic": "GUIDED_LOCAL_SEARCH",
+    "startedFromPacking": false
+   },
+   "comparison": null,
+   "wallMs": 208,
+   "published": {
+    "optimiser": null,
+    "baseline": null
+   },
+   "routes": {
+    "optimiser": [],
+    "baseline": []
+   }
+  }
+ ]
+}

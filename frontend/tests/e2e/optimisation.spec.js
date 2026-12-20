@@ -5,7 +5,11 @@ import { prepareTrip } from './trip.js';
  * AI route optimisation in the simulated data, on a school of its own: one route with two locations, two
  * students seated on it and one without a seat. Everything made here is named E2E and removed afterwards.
  */
-test('the office optimises a route, compares it on two maps and approves it from tomorrow', async ({ page, request }, info) => {
+test('the office optimises a route, compares it on two maps and approves it from tomorrow', async ({
+  page,
+  request,
+  offlineTiles,
+}, info) => {
   // Only one optimisation runs at a time, so the whole flow runs at one screen size; the page is checked at all three below.
   test.skip(info.project.name !== 'desktop', 'One optimisation at a time');
   test.setTimeout(180_000);
@@ -39,6 +43,9 @@ test('the office optimises a route, compares it on two maps and approves it from
   await expect(page.getByRole('table', { name: /Distance, time, buses and students/ })).toContainText('Routes in force');
   await expect(page.getByRole('region', { name: 'Map of the proposal' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Map of the routes in force' })).toBeVisible();
+  // The map backgrounds came from the test itself, not from the internet.
+  if (process.env.E2E_MAP_TILES !== 'online') expect(offlineTiles.count).toBeGreaterThan(0);
+  await expect(page.getByTestId('publishing-check')).toContainText('within the limit of 90 minutes');
   await expect(page.getByTestId('explanations')).toContainText('students without a seat get one');
   await expect(page.getByText(/Fuel is an estimate/)).toBeVisible();
   // The route opens with its locations in order, with times and students.

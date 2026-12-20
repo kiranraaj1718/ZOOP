@@ -1,5 +1,6 @@
 """
-Capacitated vehicle routing with OR-Tools. Every group of students is a node; a morning route ends at the school
+Capacitated vehicle routing with OR-Tools. Every group of students is a node, or two when the bus can pass its stop
+in either direction (exactly one of them is used). A morning route ends at the school
 and may begin anywhere, an evening route begins at the school and may end anywhere. Seats and the time limit of
 each bus are hard rules. The cost is road distance in metres, the measure the comparison uses.
 
@@ -12,9 +13,9 @@ from dataclasses import dataclass
 from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 
 from optimization.checks import Packing
-from optimization.problem import SCHOOL, Group, Problem, nearest_order
+from optimization.problem import SCHOOL, Group, Problem, headings, nearest_order
 
-OPTIMISER_VERSION = "bell-cvrp 1.0.0"
+OPTIMISER_VERSION = "bell-cvrp 1.1.0"
 NO_ROAD = 10_000_000  # Metres or seconds for a pair without a road: never worth taking; a plan using it fails its checks.
 STRATEGIES = ["PATH_CHEAPEST_ARC", "SAVINGS", "PARALLEL_CHEAPEST_INSERTION"]
 
@@ -29,75 +30,98 @@ class Solved:
     failure: str | None  # "NO_SOLUTION_FOUND" or "INVALID" when nothing was found
 
 
-def _model(problem: Problem):
+def _model(problem: Problem, soft: bool = False):
+    """
+    One routing node for each node of each group: a stop that a bus can pass in two directions (schema 1.2) is
+    two nodes, of which exactly one is used. Then the school and the open end.
+    """
     groups, vehicles = problem.groups, problem.vehicles
-    g = len(groups)
-    school, free = g, g + 1  # node g is the school, g + 1 the open end (morning start, evening end)
+    owner: list[int] = []  # routing node -> group
+    place: list[int] = []  # routing node -> node of the matrix
+    first_of: list[list[int]] = []  # group -> its routing nodes
+    for group in groups:
+        first_of.append([])
+        for node in group.nodes:
+            first_of[-1].append(len(owner))
+            owner.append(group.index)
+            place.append(node)
+    r = len(owner)
+    school, free = r, r + 1  # the school, then the open end (morning start, evening end)
     morning = problem.direction == "morning"
     starts = [free if morning else school] * len(vehicles)
     ends = [school if morning else free] * len(vehicles)
-    manager = pywrapcp.RoutingIndexManager(g + 2, len(vehicles), starts, ends)
+    manager = pywrapcp.RoutingIndexManager(r + 2, len(vehicles), starts, ends)
     routing = pywrapcp.RoutingModel(manager)
+    size = r + 2
 
     def node_of(n: int) -> int:
-        return groups[n].node if n < g else SCHOOL
+        return place[n] if n < r else SCHOOL
 
-    def leg(a: int, b: int) -> tuple[int, int]:
+    def leg(a: int, b: int, traffic: float) -> tuple[int, int]:
         if a == free or b == free:
             return 0, 0
-        found = problem.leg(node_of(a), node_of(b))
+        found = problem.leg(node_of(a), node_of(b), traffic)
         if found is None:
             return NO_ROAD, NO_ROAD
         return round(found[0]), round(found[1])
 
-    size = g + 2
-    distance = [[leg(a, b)[0] for b in range(size)] for a in range(size)]
-    driving = [[leg(a, b)[1] for b in range(size)] for a in range(size)]
-    service = [round(groups[n].service_seconds) if n < g else 0 for n in range(size)]
+    distance = [[leg(a, b, 1.0)[0] for b in range(size)] for a in range(size)]
+    service = [round(groups[owner[n]].service_seconds) if n < r else 0 for n in range(size)]
 
     distance_index = routing.RegisterTransitCallback(
         lambda i, j: distance[manager.IndexToNode(i)][manager.IndexToNode(j)]
     )
     routing.SetArcCostEvaluatorOfAllVehicles(distance_index)
 
-    demand = [groups[n].size if n < g else 0 for n in range(size)]
+    demand = [groups[owner[n]].size if n < r else 0 for n in range(size)]
     demand_index = routing.RegisterUnaryTransitCallback(lambda i: demand[manager.IndexToNode(i)])
     routing.AddDimensionWithVehicleCapacity(demand_index, 0, [v.capacity for v in vehicles], True, "Seats")
 
-    # Time: stop time when leaving a stop plus the drive. A bus that also drives between the school and the route
-    # counts that drive in time only, the same rule as problem.measure().
-    def time_callback(with_school_leg: bool):
-        def transit(i: int, j: int) -> int:
-            a, b = manager.IndexToNode(i), manager.IndexToNode(j)
-            if with_school_leg and morning and a == free and b < g:
-                return driving[school][b]
-            if with_school_leg and not morning and b == free and a < g:
-                return service[a] + driving[a][school]
-            return service[a] + driving[a][b]
+    # Time: stop time when leaving a stop plus the drive, with the vehicle's own traffic factor. A bus that also
+    # drives between the school and the route counts that drive in time only, the same rule as problem.measure().
+    callbacks: dict[tuple[float, bool], int] = {}
 
-        return routing.RegisterTransitCallback(transit)
+    def time_callback(traffic: float, with_school_leg: bool) -> int:
+        key = (traffic, with_school_leg)
+        if key not in callbacks:
+            driving = [[leg(a, b, traffic)[1] for b in range(size)] for a in range(size)]
 
-    plain, with_leg = time_callback(False), time_callback(True)
-    transits = [with_leg if v.school_leg_in_time else plain for v in vehicles]
+            def transit(i: int, j: int) -> int:
+                a, b = manager.IndexToNode(i), manager.IndexToNode(j)
+                if with_school_leg and morning and a == free and b < r:
+                    return driving[school][b]
+                if with_school_leg and not morning and b == free and a < r:
+                    return service[a] + driving[a][school]
+                return service[a] + driving[a][b]
+
+            callbacks[key] = routing.RegisterTransitCallback(transit)
+        return callbacks[key]
+
+    transits = [time_callback(v.traffic, v.school_leg_in_time) for v in vehicles]
     routing.AddDimensionWithVehicleTransitAndCapacity(transits, 0, [int(v.limit_seconds) for v in vehicles], True, "Time")
 
-    if problem.allow_unallocated:
-        for n in range(g):
+    for n, nodes in enumerate(first_of):
+        indexes = [manager.NodeToIndex(k) for k in nodes]
+        if problem.allow_unallocated or soft or len(indexes) > 1:
             # Leaving a student out costs more than any detour, so it happens only when nothing else is possible.
-            routing.AddDisjunction([manager.NodeToIndex(n)], 1_000_000_000 * groups[n].size)
-    return manager, routing
+            # A stop with two directions has this penalty also when everybody must be placed: with "exactly one of
+            # the two" as a hard rule, OR-Tools found no first plan for 150 stops and 5 buses even in 300 s (Phase
+            # 8.1 diagnostics). With the penalty it can start from a partial plan; a plan that still leaves
+            # somebody out is then not a solution (solve_routes). "soft" does the same for every stop (diagnostics).
+            routing.AddDisjunction(indexes, 1_000_000_000 * groups[n].size)
+    return manager, routing, owner, first_of
 
 
-def _routes(problem: Problem, manager, routing, solution) -> dict[str, list[Group]]:
+def _routes(problem: Problem, manager, routing, solution, owner: list[int]) -> dict[str, list[Group]]:
     found: dict[str, list[Group]] = {}
-    g = len(problem.groups)
+    r = len(owner)
     for v, vehicle in enumerate(problem.vehicles):
         index = routing.Start(v)
         sequence = []
         while not routing.IsEnd(index):
             node = manager.IndexToNode(index)
-            if node < g:
-                sequence.append(problem.groups[node])
+            if node < r:
+                sequence.append(problem.groups[owner[node]])
             index = solution.Value(routing.NextVar(index))
         if sequence:
             found[vehicle.vehicle_id] = sequence
@@ -123,17 +147,22 @@ def solve_routes(problem: Problem, seconds: float, alternatives: int, packing: P
     from_packing = False
     limit_reached = False
     for strategy in STRATEGIES[:alternatives]:
-        manager, routing = _model(problem)
+        manager, routing, owner, first_of = _model(problem)
         attempt_started = time.perf_counter()
         solution = routing.SolveWithParameters(_parameters(strategy, share))
         if solution is None and packing and packing.status == "FITS":
             # The usual start failed. The grouping of the packing check, each bus in nearest-stop order, is a
             # start for the search; the search then changes it freely.
-            manager, routing = _model(problem)
-            starts = [
-                [manager.NodeToIndex(group.index) for group in nearest_order(problem, packing.assignment.get(v.vehicle_id, []))]
-                for v in problem.vehicles
-            ]
+            manager, routing, owner, first_of = _model(problem)
+            starts = []
+            for v in problem.vehicles:
+                order = nearest_order(problem, packing.assignment.get(v.vehicle_id, []))
+                taken = headings(problem, v, order) if order else None
+                nodes = taken[0] if taken else [group.node for group in order]
+                # The routing node of each group for the direction chosen by the measure.
+                starts.append(
+                    [manager.NodeToIndex(first_of[group.index][group.nodes.index(node)]) for group, node in zip(order, nodes)]
+                )
             routing.CloseModelWithParameters(_parameters(strategy, share))
             initial = routing.ReadAssignmentFromRoutes(starts, True)
             if initial is not None:
@@ -142,7 +171,11 @@ def solve_routes(problem: Problem, seconds: float, alternatives: int, packing: P
         # Guided local search keeps improving until its time is up; finishing early means it stopped by itself.
         limit_reached = limit_reached or (time.perf_counter() - attempt_started) >= share * 0.95
         if solution is not None:
-            found = _routes(problem, manager, routing, solution)
+            found = _routes(problem, manager, routing, solution, owner)
+            placed = sum(len(sequence) for sequence in found.values())
+            # Somebody left out although everybody must be placed: not a solution (see the penalty in _model).
+            if not problem.allow_unallocated and placed < len(problem.groups):
+                continue
             if found not in results:
                 results.append(found)
     elapsed = round((time.perf_counter() - started) * 1000)

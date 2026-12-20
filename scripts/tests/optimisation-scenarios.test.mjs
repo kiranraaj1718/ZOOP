@@ -90,6 +90,33 @@ describe('evaluation scenarios', () => {
     assert.equal(request.matrix.trafficFactor, registered.rules.trafficFactor);
   });
 
+  it('cut a matrix with directions to the nodes of the locations used, renumbered, in schema 1.2', () => {
+    // Stops S-1..S-4: S-1 and S-2 two directions each, S-3 one, S-4 two: nodes 1-2, 3-4, 5, 6-7.
+    const nodesOf = [[1, 2], [3, 4], [5], [6, 7]];
+    const size = 8;
+    const value = (i, j) => (i === j ? 0 : i * 10 + j);
+    const cityMatrix = {
+      headed: true,
+      nodesOf,
+      distanceMeters: Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_, j) => value(i, j))),
+      durationSeconds: Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_, j) => value(i, j))),
+    };
+    const scenario = { direction: 'evening', students: 'all', buses: { count: 3 } };
+    const city = { demoSchool: { location: [76.95, 11.0] } };
+    const request = scenarioRequest({ scenario, rules: registered.rules, city, data, cityMatrix, requestId: 'r' });
+    assert.equal(request.schemaVersion, '1.2');
+    assert.deepEqual(
+      request.stops.map((s) => [s.stopId, s.nodeIndexes, s.nodeIndex]),
+      [
+        ['S-1', [1, 2], undefined],
+        ['S-2', [3, 4], undefined],
+        ['S-4', [5, 6], undefined],
+      ],
+    );
+    assert.deepEqual(request.matrix.distanceMeters[0], [0, 1, 2, 3, 4, 6, 7]);
+    assert.deepEqual(request.matrix.distanceMeters[5], [60, 61, 62, 63, 64, 0, 67]);
+  });
+
   it('judge acceptance only when every repetition is lower in total and every comparison fair', () => {
     const rules = { ...registered, data: { cities: ['a'] }, acceptance: { scenarios: ['x'] }, rules: { repetitions: 2 } };
     const row = (repetition, ours, theirs, fair = true) => ({

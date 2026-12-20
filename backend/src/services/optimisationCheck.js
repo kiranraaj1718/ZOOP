@@ -8,32 +8,67 @@
 const limitOf = (request, vehicle) =>
   Math.min(request.constraints.maxRouteDurationSeconds, vehicle.maxRouteDurationSeconds ?? Infinity);
 
+/** The matrix nodes of a stop: one per direction in which a bus can pass it (schema 1.2), else its only node. */
+export const nodesOf = (stop) => stop.nodeIndexes ?? [stop.nodeIndex];
+
 /**
  * Distance and time of one route, measured again from the matrix: morning stops then school, evening school
- * then stops; driving time times the traffic factor plus the time at each stop, plus the time-only school leg.
+ * then stops; driving time times the vehicle's traffic factor plus the time at each stop, plus the time-only
+ * school leg. A bus does not turn round at a stop, so a stop with two nodes is passed in one direction: the
+ * directions that make the route quickest (ties: shortest), which is what the road calculation for publishing
+ * chooses too. The time-only school leg takes part in that choice.
  */
 export function measureRoute(request, vehicle, stopIds) {
-  const node = new Map(request.stops.map((stop) => [stop.stopId, stop]));
-  const { distanceMeters, durationSeconds, trafficFactor } = request.matrix;
-  const indexes = stopIds.map((stopId) => node.get(stopId).nodeIndex);
-  const path = request.direction === 'morning' ? [...indexes, 0] : [0, ...indexes];
-  let distance = 0;
-  let duration = 0;
-  for (let k = 1; k < path.length; k += 1) {
-    const [a, b] = [path[k - 1], path[k]];
-    if (a === b) continue;
-    const meters = distanceMeters[a][b];
-    const seconds = durationSeconds[a][b];
-    if (meters === null || seconds === null) return { distance: Infinity, duration: Infinity, reachable: false };
-    distance += meters;
-    duration += seconds * trafficFactor;
+  const byId = new Map(request.stops.map((stop) => [stop.stopId, stop]));
+  const { distanceMeters, durationSeconds } = request.matrix;
+  const traffic = vehicle.trafficFactor ?? request.matrix.trafficFactor;
+  const morning = request.direction === 'morning';
+  const withLeg = Boolean(vehicle.schoolLegCountsInTime);
+  const unreachable = { distance: Infinity, duration: Infinity, reachable: false, nodes: [] };
+  if (stopIds.length === 0) return { distance: 0, duration: 0, reachable: true, nodes: [] };
+  const leg = (a, b) => {
+    if (a === b) return [0, 0];
+    const [meters, seconds] = [distanceMeters[a][b], durationSeconds[a][b]];
+    return meters === null || seconds === null ? null : [meters, seconds * traffic];
+  };
+  const better = (x, y) => x.time < y.time || (x.time === y.time && x.distance < y.distance);
+  // The best way to arrive at each node of the current stop.
+  let states = new Map();
+  for (const n of nodesOf(byId.get(stopIds[0]))) {
+    const fromSchool = leg(0, n);
+    if (morning && !withLeg) states.set(n, { time: 0, distance: 0, extra: 0, nodes: [n] });
+    else if (fromSchool && morning) states.set(n, { time: fromSchool[1], distance: 0, extra: fromSchool[1], nodes: [n] });
+    else if (fromSchool) states.set(n, { time: fromSchool[1], distance: fromSchool[0], extra: 0, nodes: [n] });
   }
-  for (const stopId of stopIds) duration += node.get(stopId).serviceSeconds;
-  if (vehicle.schoolLegCountsInTime && indexes.length > 0) {
-    const leg = request.direction === 'morning' ? durationSeconds[0][indexes[0]] : durationSeconds[indexes.at(-1)][0];
-    duration += leg === null ? Infinity : leg * trafficFactor;
+  for (const stopId of stopIds.slice(1)) {
+    const following = new Map();
+    for (const n of nodesOf(byId.get(stopId)))
+      for (const [m, state] of states) {
+        const step = leg(m, n);
+        if (!step) continue;
+        const candidate = {
+          time: state.time + step[1],
+          distance: state.distance + step[0],
+          extra: state.extra,
+          nodes: [...state.nodes, n],
+        };
+        if (!following.has(n) || better(candidate, following.get(n))) following.set(n, candidate);
+      }
+    states = following;
   }
-  return { distance, duration, reachable: Number.isFinite(duration) };
+  const finals = [];
+  for (const [m, state] of states) {
+    const toSchool = leg(m, 0);
+    if (morning) {
+      if (toSchool) finals.push({ ...state, time: state.time + toSchool[1], distance: state.distance + toSchool[0] });
+    } else if (withLeg) {
+      if (toSchool) finals.push({ ...state, time: state.time + toSchool[1], extra: toSchool[1] });
+    } else finals.push(state);
+  }
+  if (finals.length === 0) return unreachable;
+  const best = finals.reduce((a, b) => (better(b, a) ? b : a));
+  const service = stopIds.reduce((sum, stopId) => sum + byId.get(stopId).serviceSeconds, 0);
+  return { distance: best.distance, duration: best.time + service, reachable: true, nodes: best.nodes };
 }
 
 /**

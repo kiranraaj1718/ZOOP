@@ -53,7 +53,9 @@ export async function prepareTrip(request, info) {
       }),
     );
   const route = await api('POST', '/routes', { schoolId: school.id, name: `E2E ${id}`, direction: 'morning' });
-  const schoolTime = Math.min(Math.max(secondsNow() + 25 * 60, 3 * 3600), 86_400 - 600);
+  // No earliest time: the route starts in about 20 minutes, never before midnight. A floor of 03:00 (until Phase 8.1)
+  // made the trip too early to get ready when the tests ran between midnight and about 02:00.
+  const schoolTime = Math.min(secondsNow() + 25 * 60, 86_400 - 600);
   const draft = await api('PUT', `/routes/${route.id}/draft`, {
     ...{ version: route.draft.version, busId: bus.id, driverId: created.driver.id, schoolTime: Math.round(schoolTime / 60) * 60 },
     ...{ bufferPercent: 25, operatingDays: EVERY_DAY, effectiveFrom: inDays(0), effectiveTo: null, reason: '' },

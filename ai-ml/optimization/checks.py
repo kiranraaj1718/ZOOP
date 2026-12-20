@@ -47,7 +47,7 @@ def exclude(problem: Problem, impossible: list[tuple[Group, Reason]]) -> None:
         for student in group.student_ids
     )
     kept = [group for group in problem.groups if group.index not in drop]
-    problem.groups = [Group(i, g.stop_id, g.node, g.student_ids, g.service_seconds, g.piece) for i, g in enumerate(kept)]
+    problem.groups = [Group(i, g.stop_id, g.nodes, g.student_ids, g.service_seconds, g.piece) for i, g in enumerate(kept)]
 
 
 def seat_proofs(problem: Problem) -> list[Reason]:

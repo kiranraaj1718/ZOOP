@@ -253,7 +253,7 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
     const indexOf = new Map(stops.map((stop, index) => [String(stop._id), index + 1]));
     const points = [school.location.coordinates, ...stops.map((stop) => stop.location.coordinates)];
     const request = {
-      ...{ schemaVersion: '1.1', requestId, direction },
+      ...{ schemaVersion: '1.2', requestId, direction },
       school: { nodeIndex: 0, location: points[0] },
       vehicles: chosen.map((vehicle) => ({
         ...{ vehicleId: vehicle.vehicleId, capacity: vehicle.capacity, available: true, garageNodeIndex: null },
@@ -261,9 +261,12 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
           maxRouteDurationSeconds: Math.max(60, Math.min(general, vehicle.limitSeconds)),
         }),
         ...{ schoolLegCountsInTime: Boolean(vehicle.schoolLegCountsInTime), schoolTime: vehicle.schoolTime },
+        // The buffer that publishing will apply: the route's own, or the default for a bus without a route.
+        trafficFactor: 1 + vehicle.bufferPercent / 100,
       })),
       stops: stops.map((stop, index) => ({
-        ...{ stopId: String(stop._id), nodeIndex: index + 1, location: points[index + 1] },
+        // The nodes of each stop (one per direction a bus can pass it in) come with the road matrix.
+        ...{ stopId: String(stop._id), nodeIndexes: null, location: points[index + 1] },
         studentIds: byStop.get(String(stop._id)).map((item) => String(item.student._id)),
         ...{ serviceSeconds: settings.defaultDwellSeconds, timeWindow: null },
       })),
@@ -367,6 +370,7 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
       const roads = await matrix(built.points);
       timings.matrixMs = roads.elapsedMs;
       timings.matrixReused = roads.reused;
+      built.request.stops = built.request.stops.map((stop, index) => ({ ...stop, nodeIndexes: roads.nodesOf[index] }));
       built.request.matrix = {
         source: 'osrm',
         distanceMeters: roads.distanceMeters,
@@ -462,9 +466,10 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
 
   /** Road shapes for the maps, from OSRM. A route OSRM cannot draw is shown as straight lines and says so. */
   /**
-   * Each proposed route timed as publishing will time it: OSRM route (which does not turn round at a stop),
-   * the route's own buffer and the stop time. The matrix allows turning at any stop, so a route can be longer
-   * here. A route over the limit of the settings could not be published, so the proposal cannot be approved.
+   * Each proposed route calculated as publishing will calculate it: the whole road shape from OSRM route (which
+   * does not turn round at a stop), the route's own buffer and the stop time. The optimiser measures with the
+   * same rule (a node for each direction of a stop), so the two should agree; the difference is kept for each
+   * route. A route over the limit of the settings could not be published, so the proposal cannot be approved.
    * ok is null when OSRM did not answer: approval calculates again anyway.
    */
   async function publishingCheck(models, request, plan, chosen) {
@@ -483,25 +488,39 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
           request.direction === 'morning' ? [...points, request.school.location] : [request.school.location, ...points];
         const road = await osrmClient.route(path, { timeout: 10_000 });
         const legs = road.legs.map((leg) => ({ distanceMeters: leg.distanceMeters, drivingSeconds: leg.durationSeconds }));
-        const { totalSeconds } = timetable({
+        const { totalSeconds, distanceMeters } = timetable({
           ...{ direction: request.direction, stops, legs },
           ...{ schoolTime: vehicle.schoolTime, bufferPercent: vehicle.bufferPercent },
         });
-        routes.push({ vehicleId: route.vehicleId, totalSeconds, over: totalSeconds > limit * 60 });
+        // A bus making a second trip has the drive from or to the school in its measured time: not comparable.
+        const comparable = !vehicle.schoolLegCountsInTime;
+        routes.push({
+          ...{ vehicleId: route.vehicleId, totalSeconds, distanceMeters, over: totalSeconds > limit * 60 },
+          differenceSeconds: comparable ? Math.round(totalSeconds - route.durationSeconds) : null,
+          differenceMeters: comparable ? Math.round(distanceMeters - route.distanceMeters) : null,
+          drawn: Boolean(road.geometry?.coordinates?.length),
+        });
       }
     } catch {
       return { ok: null, limitMinutes: limit, routes: [], problems: ['The road calculation for publishing could not be made'] };
     }
     const over = routes.filter((route) => route.over);
+    const undrawn = routes.filter((route) => !route.drawn);
     const name = (id) => chosen.find((item) => item.vehicleId === id)?.busName ?? id;
+    const differences = routes.map((route) => route.differenceSeconds).filter((value) => value !== null);
     return {
-      ok: over.length === 0,
+      ok: over.length === 0 && undrawn.length === 0,
       limitMinutes: limit,
       routes,
-      problems: over.map(
-        (route) =>
-          `${name(route.vehicleId)}: ${Math.ceil(route.totalSeconds / 60)} minutes by the road calculation used for publishing, which does not turn round at stops. The limit is ${limit}`,
-      ),
+      // The largest difference between the optimiser's measure and the calculation for publishing, in seconds.
+      largestDifferenceSeconds: differences.length ? Math.max(...differences.map(Math.abs)) : null,
+      problems: [
+        ...over.map(
+          (route) =>
+            `${name(route.vehicleId)}: ${Math.ceil(route.totalSeconds / 60)} minutes by the road calculation used for publishing. The limit is ${limit}`,
+        ),
+        ...undrawn.map((route) => `${name(route.vehicleId)}: OSRM gave no road shape for the route`),
+      ],
     };
   }
 

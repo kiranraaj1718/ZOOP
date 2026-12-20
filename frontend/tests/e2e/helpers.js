@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
+import { crc32, deflateSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base } from '@playwright/test';
 import { loadEnv } from '../../../scripts/lib/env.mjs';
@@ -26,7 +27,45 @@ export const PEOPLE = {
 };
 
 /** Every test fails if the page reports an error. Refused requests and simulated outages are expected in some tests. */
+/**
+ * A plain light-grey tile, a 256 x 256 PNG made here. The maps take their background from
+ * tile.openstreetmap.org; in the tests every such request is answered with this image, so that a slow or
+ * missing internet connection cannot fail a test. Set E2E_MAP_TILES=online to load the real tiles.
+ */
+function blankTile(size = 256, grey = 0xee) {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header.set([8, 0, 0, 0, 0], 8); // 8 bits, greyscale, no interlace
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(size, grey)]);
+  const pixels = deflateSync(Buffer.concat(Array.from({ length: size }, () => row)));
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return Buffer.concat([signature, chunk('IHDR', header), chunk('IDAT', pixels), chunk('IEND', Buffer.alloc(0))]);
+}
+export const BLANK_TILE = blankTile();
+export const TILE_REQUESTS = 'https://tile.openstreetmap.org/**';
+
 export const test = base.extend({
+  offlineTiles: [
+    async ({ context }, use) => {
+      const served = { count: 0 };
+      if (process.env.E2E_MAP_TILES !== 'online')
+        await context.route(TILE_REQUESTS, (route) => {
+          served.count += 1;
+          return route.fulfill({ status: 200, contentType: 'image/png', body: BLANK_TILE });
+        });
+      await use(served);
+    },
+    { auto: true },
+  ],
   problems: [
     async ({ page }, use) => {
       const problems = [];

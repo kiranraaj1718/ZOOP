@@ -29,7 +29,7 @@ class _Routes:
         self.known: dict[tuple, tuple[list[Group], float, float]] = {}
 
     def of(self, vehicle: Vehicle, groups: list[Group]) -> tuple[list[Group], float, float]:
-        key = (vehicle.limit_seconds, vehicle.school_leg_in_time, tuple(sorted(group.index for group in groups)))
+        key = (vehicle.limit_seconds, vehicle.school_leg_in_time, vehicle.traffic, tuple(sorted(group.index for group in groups)))
         found = self.known.get(key)
         if found is None:
             order = nearest_order(self.problem, groups)

@@ -1,0 +1,562 @@
+{
+ "city": "chennai",
+ "ranOn": "2026-12-20T07:08:02.909Z",
+ "results": [
+  {
+   "scenario": "five-buses-morning",
+   "method": "original",
+   "requestId": "diag-chennai-five-buses-morning-original",
+   "schemaVersion": "1.1",
+   "direction": "morning",
+   "capacity": {
+    "students": 150,
+    "seats": 280,
+    "buses": 5,
+    "limitMinutes": 180,
+    "packing": "FITS"
+   },
+   "geography": {
+    "stops": 150,
+    "groups": 150,
+    "schoolMinutes": {
+     "min": 3.7,
+     "median": 15.5,
+     "max": 33.4
+    },
+    "nearestStopMinutes": {
+     "median": 3.4,
+     "max": 10.1
+    },
+    "largestEmptySectorDegrees": 21,
+    "serviceMinutesPerStop": 0.8
+   },
+   "lowerBound": [
+    {
+     "vehicles": 5,
+     "drivingMinutes": 644.4,
+     "serviceMinutes": 112.5,
+     "boundMinutes": 756.9,
+     "availableMinutes": 900,
+     "share": 0.841,
+     "proves": "NOTHING"
+    }
+   ],
+   "baseline": {
+    "status": "NOT_FOUND",
+    "method": "packing",
+    "reasons": [
+     "The grouping by seats gives routes that break a rule: BUS-01: takes 394.4 minutes, the limit is 180; BUS-02: takes 434.2 minutes, the limit is 180; BUS-03: takes 519.2 minutes, the limit is 180"
+    ]
+   },
+   "sweeps": {
+    "sweeps": 300,
+    "fewestBuses": 6,
+    "sweepsWithFive": 0,
+    "busesNeeded": {
+     "6": 257,
+     "7": 43
+    },
+    "fewestSweep": {
+     "start": 0,
+     "clockwise": true,
+     "routes": [
+      {
+       "stops": 26,
+       "students": 26,
+       "seats": 60,
+       "minutes": 172.4,
+       "km": 77.6
+      },
+      {
+       "stops": 28,
+       "students": 28,
+       "seats": 60,
+       "minutes": 172.8,
+       "km": 73.5
+      },
+      {
+       "stops": 22,
+       "students": 22,
+       "seats": 60,
+       "minutes": 172.7,
+       "km": 79.6
+      },
+      {
+       "stops": 24,
+       "students": 24,
+       "seats": 50,
+       "minutes": 174.5,
+       "km": 74.3
+      },
+      {
+       "stops": 27,
+       "students": 27,
+       "seats": 50,
+       "minutes": 170.4,
+       "km": 82.4
+      },
+      {
+       "stops": 23,
+       "students": 23,
+       "seats": 60,
+       "minutes": 157.7,
+       "km": 77.8
+      }
+     ]
+    }
+   },
+   "solver": []
+  },
+  {
+   "scenario": "five-buses-evening",
+   "method": "original",
+   "requestId": "diag-chennai-five-buses-evening-original",
+   "schemaVersion": "1.1",
+   "direction": "evening",
+   "capacity": {
+    "students": 150,
+    "seats": 280,
+    "buses": 5,
+    "limitMinutes": 180,
+    "packing": "FITS"
+   },
+   "geography": {
+    "stops": 150,
+    "groups": 150,
+    "schoolMinutes": {
+     "min": 2.2,
+     "median": 15.5,
+     "max": 35.8
+    },
+    "nearestStopMinutes": {
+     "median": 3.4,
+     "max": 10.1
+    },
+    "largestEmptySectorDegrees": 21,
+    "serviceMinutesPerStop": 0.8
+   },
+   "lowerBound": [
+    {
+     "vehicles": 5,
+     "drivingMinutes": 636.2,
+     "serviceMinutes": 112.5,
+     "boundMinutes": 748.7,
+     "availableMinutes": 900,
+     "share": 0.832,
+     "proves": "NOTHING"
+    }
+   ],
+   "baseline": {
+    "status": "NOT_FOUND",
+    "method": "packing",
+    "reasons": [
+     "The grouping by seats gives routes that break a rule: BUS-01: takes 376.5 minutes, the limit is 180; BUS-02: takes 439.0 minutes, the limit is 180; BUS-03: takes 501.6 minutes, the limit is 180"
+    ]
+   },
+   "sweeps": {
+    "sweeps": 300,
+    "fewestBuses": 6,
+    "sweepsWithFive": 0,
+    "busesNeeded": {
+     "6": 300
+    },
+    "fewestSweep": {
+     "start": 0,
+     "clockwise": true,
+     "routes": [
+      {
+       "stops": 28,
+       "students": 28,
+       "seats": 60,
+       "minutes": 179.7,
+       "km": 77.9
+      },
+      {
+       "stops": 29,
+       "students": 29,
+       "seats": 60,
+       "minutes": 179.2,
+       "km": 74.7
+      },
+      {
+       "stops": 27,
+       "students": 27,
+       "seats": 60,
+       "minutes": 167.6,
+       "km": 64.1
+      },
+      {
+       "stops": 22,
+       "students": 22,
+       "seats": 50,
+       "minutes": 178.7,
+       "km": 86.2
+      },
+      {
+       "stops": 29,
+       "students": 29,
+       "seats": 50,
+       "minutes": 168.3,
+       "km": 73.9
+      },
+      {
+       "stops": 15,
+       "students": 15,
+       "seats": 60,
+       "minutes": 88.3,
+       "km": 39.3
+      }
+     ]
+    }
+   },
+   "solver": []
+  },
+  {
+   "scenario": "five-buses-morning",
+   "method": "aligned",
+   "requestId": "diag-chennai-five-buses-morning-aligned",
+   "schemaVersion": "1.2",
+   "direction": "morning",
+   "capacity": {
+    "students": 150,
+    "seats": 280,
+    "buses": 5,
+    "limitMinutes": 180,
+    "packing": "FITS"
+   },
+   "geography": {
+    "stops": 150,
+    "groups": 150,
+    "schoolMinutes": {
+     "min": 3.7,
+     "median": 15.5,
+     "max": 33.4
+    },
+    "nearestStopMinutes": {
+     "median": 3.4,
+     "max": 10.1
+    },
+    "largestEmptySectorDegrees": 21,
+    "serviceMinutesPerStop": 0.8
+   },
+   "lowerBound": [
+    {
+     "vehicles": 5,
+     "drivingMinutes": 644,
+     "serviceMinutes": 112.5,
+     "boundMinutes": 756.5,
+     "availableMinutes": 900,
+     "share": 0.841,
+     "proves": "NOTHING"
+    }
+   ],
+   "baseline": {
+    "status": "NOT_FOUND",
+    "method": "packing",
+    "reasons": [
+     "The grouping by seats gives routes that break a rule: BUS-01: takes 375.0 minutes, the limit is 180; BUS-02: takes 456.0 minutes, the limit is 180; BUS-03: takes 518.7 minutes, the limit is 180"
+    ]
+   },
+   "sweeps": {
+    "sweeps": 300,
+    "fewestBuses": 6,
+    "sweepsWithFive": 0,
+    "busesNeeded": {
+     "6": 59,
+     "7": 241
+    },
+    "fewestSweep": {
+     "start": 0,
+     "clockwise": true,
+     "routes": [
+      {
+       "stops": 25,
+       "students": 25,
+       "seats": 60,
+       "minutes": 170.3,
+       "km": 75.7
+      },
+      {
+       "stops": 27,
+       "students": 27,
+       "seats": 60,
+       "minutes": 168.9,
+       "km": 64.8
+      },
+      {
+       "stops": 23,
+       "students": 23,
+       "seats": 60,
+       "minutes": 140.6,
+       "km": 49.7
+      },
+      {
+       "stops": 24,
+       "students": 24,
+       "seats": 50,
+       "minutes": 179.4,
+       "km": 74.6
+      },
+      {
+       "stops": 26,
+       "students": 26,
+       "seats": 50,
+       "minutes": 176.5,
+       "km": 84.1
+      },
+      {
+       "stops": 25,
+       "students": 25,
+       "seats": 60,
+       "minutes": 179.7,
+       "km": 86.2
+      }
+     ]
+    }
+   },
+   "solver": [
+    {
+     "seconds": 30,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": false,
+     "soft": false,
+     "found": false,
+     "elapsed": 30
+    },
+    {
+     "seconds": 120,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": false,
+     "soft": false,
+     "found": false,
+     "leftOut": 8,
+     "elapsed": 120
+    },
+    {
+     "seconds": 300,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": false,
+     "soft": false,
+     "found": false,
+     "leftOut": 7,
+     "elapsed": 300
+    },
+    {
+     "seconds": 120,
+     "strategy": "SAVINGS",
+     "cost": "distance",
+     "fromPacking": false,
+     "soft": false,
+     "found": false,
+     "elapsed": 9.9
+    },
+    {
+     "seconds": 120,
+     "strategy": "PARALLEL_CHEAPEST_INSERTION",
+     "cost": "distance",
+     "fromPacking": false,
+     "soft": false,
+     "found": false,
+     "leftOut": 7,
+     "elapsed": 120
+    },
+    {
+     "seconds": 120,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "time",
+     "fromPacking": false,
+     "soft": false,
+     "found": false,
+     "leftOut": 4,
+     "elapsed": 120
+    },
+    {
+     "seconds": 120,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": true,
+     "soft": false,
+     "found": false,
+     "elapsed": 0
+    }
+   ]
+  },
+  {
+   "scenario": "five-buses-evening",
+   "method": "aligned",
+   "requestId": "diag-chennai-five-buses-evening-aligned",
+   "schemaVersion": "1.2",
+   "direction": "evening",
+   "capacity": {
+    "students": 150,
+    "seats": 280,
+    "buses": 5,
+    "limitMinutes": 180,
+    "packing": "FITS"
+   },
+   "geography": {
+    "stops": 150,
+    "groups": 150,
+    "schoolMinutes": {
+     "min": 2.2,
+     "median": 15.5,
+     "max": 34.8
+    },
+    "nearestStopMinutes": {
+     "median": 3.4,
+     "max": 10.1
+    },
+    "largestEmptySectorDegrees": 21,
+    "serviceMinutesPerStop": 0.8
+   },
+   "lowerBound": [
+    {
+     "vehicles": 5,
+     "drivingMinutes": 635.8,
+     "serviceMinutes": 112.5,
+     "boundMinutes": 748.3,
+     "availableMinutes": 900,
+     "share": 0.831,
+     "proves": "NOTHING"
+    }
+   ],
+   "baseline": {
+    "status": "NOT_FOUND",
+    "method": "packing",
+    "reasons": [
+     "The grouping by seats gives routes that break a rule: BUS-01: takes 391.2 minutes, the limit is 180; BUS-02: takes 457.5 minutes, the limit is 180; BUS-03: takes 504.1 minutes, the limit is 180"
+    ]
+   },
+   "sweeps": {
+    "sweeps": 300,
+    "fewestBuses": 6,
+    "sweepsWithFive": 0,
+    "busesNeeded": {
+     "6": 278,
+     "7": 22
+    },
+    "fewestSweep": {
+     "start": 0,
+     "clockwise": true,
+     "routes": [
+      {
+       "stops": 25,
+       "students": 25,
+       "seats": 60,
+       "minutes": 171.2,
+       "km": 75.5
+      },
+      {
+       "stops": 29,
+       "students": 29,
+       "seats": 60,
+       "minutes": 178.3,
+       "km": 68.7
+      },
+      {
+       "stops": 22,
+       "students": 22,
+       "seats": 60,
+       "minutes": 165.8,
+       "km": 59
+      },
+      {
+       "stops": 24,
+       "students": 24,
+       "seats": 50,
+       "minutes": 175.4,
+       "km": 70.9
+      },
+      {
+       "stops": 26,
+       "students": 26,
+       "seats": 50,
+       "minutes": 172.8,
+       "km": 76.9
+      },
+      {
+       "stops": 24,
+       "students": 24,
+       "seats": 60,
+       "minutes": 163.7,
+       "km": 72.2
+      }
+     ]
+    }
+   },
+   "solver": [
+    {
+     "seconds": 30,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": false,
+     "soft": false,
+     "found": false,
+     "leftOut": 6,
+     "elapsed": 30
+    },
+    {
+     "seconds": 120,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": false,
+     "soft": false,
+     "found": false,
+     "leftOut": 4,
+     "elapsed": 120
+    },
+    {
+     "seconds": 300,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": false,
+     "soft": false,
+     "found": false,
+     "leftOut": 3,
+     "elapsed": 300
+    },
+    {
+     "seconds": 120,
+     "strategy": "SAVINGS",
+     "cost": "distance",
+     "fromPacking": false,
+     "soft": false,
+     "found": false,
+     "elapsed": 9.7
+    },
+    {
+     "seconds": 120,
+     "strategy": "PARALLEL_CHEAPEST_INSERTION",
+     "cost": "distance",
+     "fromPacking": false,
+     "soft": false,
+     "found": false,
+     "leftOut": 6,
+     "elapsed": 120
+    },
+    {
+     "seconds": 120,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "time",
+     "fromPacking": false,
+     "soft": false,
+     "found": false,
+     "leftOut": 5,
+     "elapsed": 120
+    },
+    {
+     "seconds": 120,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": true,
+     "soft": false,
+     "found": false,
+     "elapsed": 0
+    }
+   ]
+  }
+ ]
+}
