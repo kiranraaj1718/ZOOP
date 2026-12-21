@@ -11,12 +11,17 @@ const share = (part, whole) => (whole > 0 ? round((part / whole) * 100) : null);
  * except fuel, which is the optimiser's own figure (distance divided by its stated km per litre). A figure
  * with no data is null, never 0.
  */
-export function createAnalyticsService({ etaModels = null }) {
+export function createAnalyticsService({ etaModels = null, city = null }) {
   async function overview(actor, { from, to, schoolId }) {
     const { models } = actor;
     const days = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
     if (!(days >= 1 && days <= MOST_DAYS)) throw new AppError(400, 'BAD_RANGE', 'Choose a period of 1 to 93 days.');
-    const school = r.ofSchool(schoolId);
+    // Without a chosen school: the schools of the city this platform runs for (other cities' data stays out).
+    const school = schoolId
+      ? r.ofSchool(schoolId)
+      : city
+        ? { schoolId: r.ids((await models.School.find({ city: city.key }).select({ _id: 1 }).lean()).map((one) => one._id)) }
+        : {};
     const range = { serviceDate: { ...r.atLeast(r.toDate(from)), ...r.atMost(r.toDate(to)) } };
     const trips = await models.Trip.find({ ...school, ...range })
       .select({ serviceDate: 1, status: 1, busId: 1, plannedEnd: 1, actualEnd: 1, studentIds: 1, direction: 1, routeName: 1 })

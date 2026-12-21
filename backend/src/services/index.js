@@ -64,6 +64,6 @@ export function createServices({ config, city, database, osrmClient, aiClient, l
     notifications,
     attendance: createAttendanceService({ notifications }),
     privacy: createPrivacyService({ family, notifications }),
-    analytics: createAnalyticsService({ etaModels }),
+    analytics: createAnalyticsService({ etaModels, city }),
   };
 }

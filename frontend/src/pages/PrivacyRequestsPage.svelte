@@ -88,8 +88,9 @@
               <p class="text-sm">Asked {formatDateTime(item.requestedAt)}{item.reason ? `: ${item.reason}` : ''}</p>
               {#if item.decidedAt}
                 <p class="text-sm text-muted">
-                  {item.status === 'rejected' ? 'Rejected' : 'Approved'} by {item.decidedBy}, {formatDateTime(item.decidedAt)}
-                  {item.decisionNote ? `: ${item.decisionNote}` : ''}
+                  {item.status === 'rejected' ? 'Rejected' : 'Approved'} by {item.decidedBy}, {formatDateTime(
+                    item.decidedAt,
+                  )}{item.decisionNote ? `: ${item.decisionNote}` : ''}
                 </p>
               {/if}
               {#if item.removed}

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { forgetTracks } from '../../src/services/routeTrack.js';
 import { startTestSystem } from '../helpers/accounts.js';
 import { fakeRoads } from '../helpers/roads.js';
-import { createTripWorld, gps } from '../helpers/trips.js';
+import { createTripWorld, eventually, gps, openSocket } from '../helpers/trips.js';
 
 const roads = fakeRoads();
 let system;
@@ -107,6 +107,44 @@ describe('Attendance: confirmed by the driver of the trip, with rules, and told 
     const after = await a.parent.send('get', `/parent/children/${a.child}/live`);
     expect(leg(after.body)).toMatchObject({ tracking: false, trackingReason: 'dropped_off', status: 'dropped_off' });
     expect(leg(after.body).position ?? null).toBeNull();
+  });
+
+  it('after the drop-off an open live connection stops receiving the bus, and asking again gives no position', async () => {
+    const main = await world.route(admin, { schoolId: school, stops });
+    const a = await family(main, 1);
+    const b = await family(main, 1, 'Same stop');
+    const { trip, driver } = await world.running(admin, main);
+    const send = (north) => driver.send('post', `/trips/${trip.id}/positions`, { points: [gps(places[0], { north })] });
+    const positions = (screen) => screen.received.filter((item) => item.event === 'child:position' && item.payload.position);
+    const screen = await openSocket(system, a.parent);
+    const other = await openSocket(system, b.parent);
+    try {
+      expect(await screen.ask('child:subscribe', { childId: a.child })).toMatchObject({ ok: true });
+      expect(await other.ask('child:subscribe', { childId: b.child })).toMatchObject({ ok: true });
+      await send(300);
+      await eventually(() => positions(screen).length > 0 && positions(other).length > 0);
+
+      await mark(driver, trip, a.child, 'boarded');
+      await mark(driver, trip, a.child, 'dropped_off');
+      await eventually(() =>
+        screen.received.find(
+          (item) => item.event === 'child:changed' && item.payload.directions[0].leg?.trackingReason === 'dropped_off',
+        ),
+      );
+      screen.received.length = 0;
+      other.received.length = 0;
+      await send(330);
+      // The child at the same stop who is still on the bus is still told; the child who got off is not.
+      await eventually(() => positions(other).length > 0);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(positions(screen)).toEqual([]);
+      const again = await screen.ask('child:subscribe', { childId: a.child });
+      expect(again.directions[0].leg).toMatchObject({ tracking: false, trackingReason: 'dropped_off' });
+      expect(again.directions[0].leg.position ?? null).toBeNull();
+    } finally {
+      screen.socket.close();
+      other.socket.close();
+    }
   });
 });
 

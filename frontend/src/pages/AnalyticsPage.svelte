@@ -54,24 +54,28 @@
       </ul>
 
       {#if data.daily.length}
-        <BarChart
-          title="Trips per day"
-          rowTitle="Day"
-          labels={data.daily.map((row) => formatDate(row.date))}
-          series={[
-            { label: 'On time', data: data.daily.map((row) => row.completed - row.delayed) },
-            { label: 'Delayed', data: data.daily.map((row) => row.delayed) },
-          ]}
-        />
+        <Card title="Trips per day">
+          <BarChart
+            title="Trips per day"
+            rowTitle="Day"
+            labels={data.daily.map((row) => formatDate(row.date))}
+            series={[
+              { label: 'On time', data: data.daily.map((row) => row.completed - row.delayed) },
+              { label: 'Delayed', data: data.daily.map((row) => row.delayed) },
+            ]}
+          />
+        </Card>
       {/if}
       {#if data.occupancy.byRoute.length}
-        <BarChart
-          title="Average seat occupancy by route (%)"
-          rowTitle="Route"
-          horizontal
-          labels={data.occupancy.byRoute.map((row) => row.route)}
-          series={[{ label: 'Occupancy %', data: data.occupancy.byRoute.map((row) => row.averagePercent) }]}
-        />
+        <Card title="Average seat occupancy by route (%)">
+          <BarChart
+            title="Average seat occupancy by route (%)"
+            rowTitle="Route"
+            horizontal
+            labels={data.occupancy.byRoute.map((row) => row.route)}
+            series={[{ label: 'Occupancy %', data: data.occupancy.byRoute.map((row) => row.averagePercent) }]}
+          />
+        </Card>
       {/if}
 
       <div class="grid gap-6 lg:grid-cols-2">

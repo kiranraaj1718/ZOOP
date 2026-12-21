@@ -52,7 +52,8 @@
 </script>
 
 <figure>
-  <div class="relative h-60 w-full">
+  <!-- A horizontal chart grows with its rows, so every name stays readable however many there are. -->
+  <div class="relative w-full" style:height="{horizontal ? Math.max(240, labels.length * 22 + 48) : 240}px">
     <canvas bind:this={canvas} role="img" aria-label="{title}. The table below has the same numbers."></canvas>
   </div>
   <details class="mt-3 text-sm">

@@ -2,7 +2,9 @@
 
 Manages school buses, students, routes and trips, with live tracking and predicted arrival times for parents.
 
-**Status:** Phase 8.1 is complete and waiting for review: route optimisation now follows the rule that a bus does not turn round at a stop, in the baseline, the optimiser, the checks and publishing alike. See the [Phase 8.1 report](docs/phase-8.1-report.md) and the [Phase 8 report](docs/phase-8-report.md).
+**Status:** Phases 1–13 are built; Phase 14 (integration testing) and Phase 15 (documentation) results are in the [final report](docs/final-report.md). The only demonstration city is Coimbatore. Redis is a requirement whose validation is **pending**: the local Redis program has not been confirmed safe by a virus scan, so it is not started and the platform runs with `REDIS_ENABLED=false`.
+
+What it does: buses, stops, students and seats; routes planned and optimised by OR-Tools and approved by the office; trips run from the driver's phone with GPS every 10 seconds; parents follow their own child's bus with arrival times from a LightGBM model (baseline fallback); delays over 5 minutes, arrival and attendance notifications in the app; attendance; analytics; and parents' requests to delete a child's data.
 
 ## Start and stop
 
@@ -55,6 +57,7 @@ The scripts only stop programs they started themselves. Everything they install 
 
 - [Review package](docs/00-review-package.md) · [Requirements](docs/01-requirements.md) · [Architecture](docs/02-architecture.md) · [Database](docs/03-database.md)
 - [AI integration contract](docs/04-ai-integration-contract.md) · [Roadmap, tests and risks](docs/05-roadmap-tests-risks.md) · [Decisions](docs/06-decisions.md)
+- [Delays, notifications, attendance, analytics and privacy](docs/15-operations-and-privacy.md) · [Demonstration guide](docs/demonstration-guide.md) · [Final report](docs/final-report.md)
 - [Tool review](docs/07-tool-review.md) · [Login, users and permissions](docs/09-authentication.md) · [Administration](docs/10-administration.md) · [Seats and routes](docs/11-seats-and-routes.md) · [Trips and tracking](docs/12-trips-and-tracking.md) · [Parent portal](docs/13-parent-portal.md) · [Simulator and datasets](docs/14-simulator-and-datasets.md) · [Test plan](docs/test-plan.md) · [Installation guide](docs/installation-guide.md)
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database Licence.
