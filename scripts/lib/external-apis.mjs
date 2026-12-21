@@ -8,10 +8,16 @@
  * All requests carry explicit timeouts, polite User-Agent headers, and rate-limit spacing.
  * External calls are used only during explicit import/refresh runs; the web app reads from MongoDB.
  */
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { DATA, programs } from './paths.mjs';
 
-const USER_AGENT = 'BellSchoolTransportPlatform/0.7 (synthetic-demo-import; https://openstreetmap.org/copyright)';
+const execFileAsync = promisify(execFile);
+const USER_AGENT = 'BellSchoolTransportPlatform/0.7 (+https://github.com/public-apis/public-apis; local-demo-import)';
 const DEFAULT_TIMEOUT_MS = 20_000;
+const NOMINATIM_DELAY_MS = 1150;
 
 async function fetchJson(url, options = {}) {
   const response = await fetch(url, {
@@ -80,12 +86,45 @@ export async function fetchNhtsaBusSpecs({ preferredMakes = TARGET_BUS_MAKES } =
 
 const OVERPASS_MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 
-const NOMINATIM_STOP_QUERIES = ['bus stop', 'bus stand', 'junction', 'nagar', 'colony', 'puram'];
+const NOMINATIM_STOP_QUERIES = ['bus stop', 'bus stand'];
+
+const isMappedBusStop = (entry) =>
+  (entry.category === 'highway' && entry.type === 'bus_stop') ||
+  (entry.category === 'amenity' && entry.type === 'bus_station') ||
+  /\bbus\s*(stop|stand|station|terminus)\b/i.test(entry.name ?? '');
+
+async function extractPbfBusStops(cityKey) {
+  const pbf = `${DATA}/maps/${cityKey}/map.osm.pbf`.replaceAll('\\', '/');
+  if (!existsSync(pbf) || !existsSync(programs.python)) return [];
+  const code = `
+import json, osmium
+out = []
+for obj in osmium.FileProcessor(${JSON.stringify(pbf)}).with_locations():
+    if obj.is_node() and obj.tags.get('highway') == 'bus_stop':
+        name = obj.tags.get('name:en') or obj.tags.get('name')
+        if name and obj.location.valid():
+            out.append({
+                'osmId': f'node/{obj.id}',
+                'name': name,
+                'address': ', '.join(x for x in [obj.tags.get('addr:street'), obj.tags.get('addr:suburb')] if x),
+                'location': [round(obj.location.lon, 6), round(obj.location.lat, 6)],
+                'mapped': True,
+                'provider': 'OpenStreetMap PBF (highway=bus_stop)',
+            })
+print(json.dumps(out, ensure_ascii=False))
+`;
+  try {
+    const { stdout } = await execFileAsync(programs.python, ['-c', code], { windowsHide: true, timeout: 15_000 });
+    return JSON.parse(stdout);
+  } catch {
+    return [];
+  }
+}
 
 /**
- * Fetches real schools and bus stops within `city.serviceArea` from OpenStreetMap.
- * Tries Overpass API mirrors first; if overloaded/unavailable, falls back cleanly to Nominatim search
- * (throttled to <= 1 req/sec per Nominatim usage policy).
+ * Fetches real schools and actual mapped bus stops within `city.serviceArea` from OpenStreetMap.
+ * Tries Overpass API mirrors first; if overloaded/unavailable, combines local Geofabrik OSM PBF
+ * `highway=bus_stop` nodes with a low-volume, rate-limited (<= 1 req/s) Nominatim fallback.
  */
 export async function fetchOsmCityPlaces(city, { getJson = fetchJson, wait = sleep } = {}) {
   const [west, south, east, north] = city.serviceArea;
@@ -112,7 +151,8 @@ export async function fetchOsmCityPlaces(city, { getJson = fetchJson, wait = sle
           name: el.tags['name:en'] || el.tags.name,
           address: [el.tags['addr:street'], el.tags['addr:suburb'], city.name].filter(Boolean).join(', '),
           location: [Number(el.lon.toFixed(6)), Number(el.lat.toFixed(6))],
-          provider: 'Overpass API (OpenStreetMap)',
+          mapped: true,
+          provider: 'Overpass API (OpenStreetMap highway=bus_stop)',
         }));
       const schools = (schoolsBody?.elements ?? [])
         .filter((el) => el.tags?.name && (Number.isFinite(el.lon) || Number.isFinite(el.center?.lon)))
@@ -132,17 +172,18 @@ export async function fetchOsmCityPlaces(city, { getJson = fetchJson, wait = sle
         };
       }
     } catch {
-      // Try next Overpass mirror or Nominatim fallback.
+      // Try next Overpass mirror or local PBF + Nominatim fallback.
     }
   }
 
-  // Nominatim fallback (strict 1.1s pause between requests per policy).
+  // Local clipped OSM PBF + strictly rate-limited (<= 1 req/s, max 3 queries) Nominatim fallback.
   const searchNominatim = async (query, limit = 50) => {
     const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=jsonv2&countrycodes=in&viewbox=${viewbox}&bounded=1&limit=${limit}&addressdetails=1`;
     const list = await getJson(url);
     return Array.isArray(list) ? list : [];
   };
 
+  const pbfStops = await extractPbfBusStops(city.key);
   const rawSchools = await searchNominatim('school', 30);
   const schools = rawSchools
     .filter((entry) => entry.name)
@@ -154,27 +195,28 @@ export async function fetchOsmCityPlaces(city, { getJson = fetchJson, wait = sle
       provider: 'Nominatim (OpenStreetMap)',
     }));
 
-  const seenStopIds = new Set();
-  const stops = [];
+  const seenStopIds = new Set(pbfStops.map((stop) => stop.osmId));
+  const stops = [...pbfStops];
   for (const query of NOMINATIM_STOP_QUERIES) {
-    await wait(1100);
+    await wait(NOMINATIM_DELAY_MS);
     const batch = await searchNominatim(query, 50);
     for (const entry of batch) {
       const osmId = `${entry.osm_type}/${entry.osm_id}`;
-      if (!entry.name || seenStopIds.has(osmId)) continue;
+      if (!entry.name || seenStopIds.has(osmId) || !isMappedBusStop(entry)) continue;
       seenStopIds.add(osmId);
       stops.push({
         osmId,
         name: entry.name,
         address: entry.display_name,
         location: [Number(Number(entry.lon).toFixed(6)), Number(Number(entry.lat).toFixed(6))],
-        provider: 'Nominatim (OpenStreetMap)',
+        mapped: true,
+        provider: 'Nominatim (OpenStreetMap highway=bus_stop)',
       });
     }
   }
 
   return {
-    source: 'OpenStreetMap (Nominatim fallback)',
+    source: 'OpenStreetMap (PBF + Nominatim fallback, <=1 req/s cached)',
     endpoint: 'https://nominatim.openstreetmap.org/search',
     attribution: '© OpenStreetMap contributors (ODbL)',
     items: { schools, stops },

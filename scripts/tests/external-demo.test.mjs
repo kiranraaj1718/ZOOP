@@ -44,7 +44,7 @@ describe('external data adapters & schema validation', () => {
     assert.equal(school.email, 'office@coimbatore.example.com');
     assert.equal(school.phone, '+91 00000 00000');
 
-    const { stops } = await adaptStops({
+    const { stops, stats } = await adaptStops({
       osmStops: [
         { name: 'Gandhipuram Bus Stand', address: 'Gandhipuram', location: [76.967, 11.018], provider: 'Nominatim' },
         { name: 'Peelamedu Bus Stop', address: 'Peelamedu', location: [77.008, 11.029], provider: 'Nominatim' },
@@ -60,7 +60,12 @@ describe('external data adapters & schema validation', () => {
       targetCount: 4,
     });
     assert.equal(stops.length, 4);
-    assert.ok(stops.every((s) => s.synthetic === true && s.notes.startsWith('Synthetic stop')));
+    assert.equal(stats.mappedOsmBusStops, 2);
+    assert.equal(stats.generatedPickupPoints, 2);
+    assert.equal(stops[0].stopOrigin, 'mapped_osm_bus_stop');
+    assert.match(stops[0].notes, /^Mapped OpenStreetMap bus stop/);
+    assert.equal(stops[2].stopOrigin, 'generated_pickup_point');
+    assert.match(stops[2].notes, /^Generated pickup point near/);
 
     const profiles = normaliseExternalProfiles(
       [
@@ -75,7 +80,8 @@ describe('external data adapters & schema validation', () => {
     const drivers = adaptDrivers({ profiles, cityKey: 'coimbatore', random, count: 3 });
     const buses = adaptBuses({
       nhtsaSpecs: [
-        { manufacturer: 'BYD', model: 'K9M' },
+        { manufacturer: 'BYD', model: 'Electric Bus Chassis' },
+        { manufacturer: 'BYD', model: 'Type-C Electric School Bus' },
         { manufacturer: 'VOLVO', model: 'B12R' },
       ],
       random,
@@ -85,6 +91,7 @@ describe('external data adapters & schema validation', () => {
     assert.ok(parents.every((p) => p.email.endsWith('@coimbatore.example.com') && p.phone.startsWith('+91 00000 ')));
     assert.ok(drivers.every((d) => d.email.endsWith('@coimbatore.example.com') && d.licenceNumber.startsWith('DEMO-LICENCE-')));
     assert.equal(buses[0].manufacturer, 'BYD');
+    assert.equal(buses[0].model, 'Type-C Electric School Bus');
     assert.equal(buses[0].vehicleType, 'bus');
     assert.equal(buses[0].fuelType, 'electric');
     assert.equal(buses[1].manufacturer, 'VOLVO');

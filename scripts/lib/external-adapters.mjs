@@ -94,7 +94,7 @@ export async function adaptStops({
   const names = new Map();
   let fromOsmStops = 0;
 
-  const tryPlaceStop = async (candidate, label, address, sourceTag) => {
+  const tryPlaceStop = async (candidate, label, address, { stopOrigin, noteText }) => {
     const road = await osrm.nearest(candidate);
     const location = roundCoords(road.location);
     if (road.distanceMeters > maxSnapMeters || !isInside(location, city.serviceArea)) return false;
@@ -116,7 +116,8 @@ export async function adaptStops({
       name: (count === 1 ? cleanLabel : `${cleanLabel} (${count})`).slice(0, 120),
       address: String(address || '').slice(0, 300),
       location,
-      notes: `Synthetic stop (${sourceTag})`,
+      stopOrigin,
+      notes: noteText,
       simulated: true,
       synthetic: true,
     });
@@ -126,7 +127,10 @@ export async function adaptStops({
   for (const osmStop of osmStops) {
     if (stops.length >= targetCount) break;
     if (!isInside(osmStop.location, city.serviceArea)) continue;
-    const added = await tryPlaceStop(osmStop.location, osmStop.name, osmStop.address, osmStop.provider);
+    const added = await tryPlaceStop(osmStop.location, osmStop.name, osmStop.address, {
+      stopOrigin: 'mapped_osm_bus_stop',
+      noteText: `Mapped OpenStreetMap bus stop (${osmStop.provider ?? 'OSM highway=bus_stop'}, ODbL)`,
+    });
     if (added) fromOsmStops += 1;
   }
 
@@ -140,10 +144,20 @@ export async function adaptStops({
     const candidate = offset(place.location, random.between(0, 900), random.between(0, 2 * Math.PI));
     const road = await osrm.nearest(candidate);
     const base = road.road && road.road !== place.name ? `${road.road}, ${place.name}` : place.name;
-    await tryPlaceStop(candidate, base, `${place.name}, ${city.name}`, 'OpenStreetMap PBF + OSRM');
+    await tryPlaceStop(candidate, base, `${place.name}, ${city.name}`, {
+      stopOrigin: 'generated_pickup_point',
+      noteText: `Generated pickup point near ${place.name} (OSM places + OSRM)`,
+    });
   }
 
-  return { stops, stats: { total: stops.length, fromOsmStops, fromLocalityFallback: stops.length - fromOsmStops } };
+  return {
+    stops,
+    stats: {
+      total: stops.length,
+      mappedOsmBusStops: fromOsmStops,
+      generatedPickupPoints: stops.length - fromOsmStops,
+    },
+  };
 }
 
 /**
@@ -225,34 +239,54 @@ export function adaptDrivers({ profiles, cityKey, random, count = 24 }) {
   });
 }
 
+const UNSUITABLE_MODEL = /CHASSIS|INCOMPLETE|SHELL|WANDERLODGE|STREETCAR|E6\b|SPRINTER|METRIS|MINI/i;
+const SCHOOL_PRIORITY =
+  /SCHOOL BUS|ALL AMERICAN|SAF-T-LINER|COMMERCIAL TYPE|RE300|TYPE-[CD] ELECTRIC|TC2000|HDX2|EFX2|B12R|B8R|B7R|XCELSIOR|TOURRIDER/i;
+
+/**
+ * Selects suitable full-size school/passenger bus models from NHTSA vPIC round-robin across
+ * manufacturers, excluding chassis-only, incomplete, motorhomes, streetcars and light vans.
+ */
+export function selectSuitableBusModels(nhtsaSpecs = []) {
+  const fallback = [
+    { manufacturer: 'BLUE BIRD', model: 'All American' },
+    { manufacturer: 'THOMAS BUILT', model: 'SAF-T-LINER ER' },
+    { manufacturer: 'BYD', model: 'Type-C Electric School Bus' },
+    { manufacturer: 'VOLVO', model: 'B8R' },
+    { manufacturer: 'GILLIG', model: 'School Bus' },
+    { manufacturer: 'MERCEDES-BENZ', model: 'Tourrider Business' },
+  ];
+  const suitable = nhtsaSpecs.filter((spec) => spec.model && !UNSUITABLE_MODEL.test(spec.model));
+  const pool = suitable.length > 0 ? suitable : fallback;
+
+  // Group by manufacturer, putting dedicated school/full-size passenger models first, then round-robin.
+  const queues = [...Map.groupBy(pool, (spec) => spec.manufacturer).values()].map((list) =>
+    [...list].sort((a, b) => Number(SCHOOL_PRIORITY.test(b.model)) - Number(SCHOOL_PRIORITY.test(a.model))),
+  );
+  const ordered = [];
+  for (let round = 0; queues.some((q) => q.length > round); round += 1) {
+    for (const q of queues) if (q[round]) ordered.push(q[round]);
+  }
+  return ordered;
+}
+
 /** Adapts NHTSA vPIC bus makes & models into synthetic school Bus records with local compliance dates. */
 export function adaptBuses({ nhtsaSpecs = [], random, count = 20 }) {
-  const fallback = [
-    { manufacturer: 'MERCEDES-BENZ', model: 'Tourrider Business' },
-    { manufacturer: 'VOLVO', model: 'B12R' },
-    { manufacturer: 'BLUE BIRD', model: 'All American' },
-  ];
-  const fullSize = nhtsaSpecs.filter((spec) => !/SPRINTER|METRIS|MINI/i.test(spec.model));
-  const specs = fullSize.length > 0 ? fullSize : nhtsaSpecs.length > 0 ? nhtsaSpecs : fallback;
+  const specs = selectSuitableBusModels(nhtsaSpecs);
   return Array.from({ length: count }, (_, index) => {
     const spec = specs[index % specs.length];
-    const upperModel = spec.model.toUpperCase();
-    const vehicleType = /SPRINTER|METRIS|MINI/.test(upperModel) ? 'minibus' : 'bus';
-    const fuelType = /ELECTRIC|EV|BYD/.test(`${spec.manufacturer} ${upperModel}`.toUpperCase())
-      ? 'electric'
-      : index % 6 === 5
-        ? 'cng'
-        : 'diesel';
+    const upper = `${spec.manufacturer} ${spec.model}`.toUpperCase();
+    const fuelType = /ELECTRIC|\bEV\b|BYD|PB11E|PC11E|PC51E/.test(upper) ? 'electric' : index % 6 === 5 ? 'cng' : 'diesel';
     return {
       code: numbered('BUS', index + 1, 2),
       registrationNumber: numbered('TN-00-DEMO', index + 1, 2),
       manufacturer: String(spec.manufacturer).slice(0, 60),
       model: String(spec.model).slice(0, 60),
       year: 2016 + (index % 9),
-      vehicleType,
+      vehicleType: 'bus',
       fuelType,
-      capacity: vehicleType === 'minibus' ? 30 : index % 2 === 0 ? 60 : 50,
-      kmPerLitre: Number(random.between(4.5, 6.5).toFixed(1)),
+      capacity: index % 2 === 0 ? 60 : 50,
+      kmPerLitre: fuelType === 'electric' ? 1.8 : Number(random.between(4.5, 6.5).toFixed(1)),
       insuranceExpiry: isoDate(random, 2027, 2028),
       fitnessExpiry: isoDate(random, 2027, 2028),
       registrationExpiry: isoDate(random, 2027, 2028),

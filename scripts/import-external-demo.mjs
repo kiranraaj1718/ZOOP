@@ -47,6 +47,8 @@ function readExistingDemo(cityKey) {
 
 function buildPreviewMarkdown({ city, caches, existing, bundle, stopStats, routes, validation }) {
   const countOf = (arr) => (Array.isArray(arr) ? arr.length : 0);
+  const mappedSample = bundle.stops.find((s) => s.stopOrigin === 'mapped_osm_bus_stop') ?? bundle.stops[0];
+  const generatedSample = bundle.stops.find((s) => s.stopOrigin === 'generated_pickup_point') ?? bundle.stops.at(-1);
   const lines = [
     `# External Demonstration Data Preview (${city.name})`,
     '',
@@ -71,14 +73,24 @@ function buildPreviewMarkdown({ city, caches, existing, bundle, stopStats, route
     '| Entity | Current Local Dummy | Preview (External + Adapted) | Primary Source |',
     '| --- | ---: | ---: | --- |',
     `| Schools | 1 (\`${city.demoSchool.name}\`) | 1 (\`${bundle.school.name}\`) | ${bundle.school.source} + local timings |`,
-    `| Bus Stops | ${countOf(existing.stops)} | ${bundle.stops.length} (${stopStats.fromOsmStops} direct OSM stops, ${stopStats.fromLocalityFallback} OSM locality + OSRM) | OpenStreetMap + OSRM |`,
+    `| Bus Stops (Total) | ${countOf(existing.stops)} | ${bundle.stops.length} | Split below: mapped OSM stops vs generated pickup points |`,
+    `| ↳ Mapped OSM Bus Stops | 0 | ${stopStats.mappedOsmBusStops} | Actual OpenStreetMap \`highway=bus_stop\` / \`bus_station\` nodes |`,
+    `| ↳ Generated Pickup Points | ${countOf(existing.stops)} | ${stopStats.generatedPickupPoints} | OSRM-snapped points near real OSM Coimbatore localities |`,
     `| Students | ${countOf(existing.students)} | ${bundle.students.length} | FakerAPI v2 (\`en_IN\`) / DummyJSON + local codes |`,
     `| Parents | ${countOf(existing.parents)} | ${bundle.parents.length} | FakerAPI v2 / DummyJSON + \`example.com\` synthetic emails |`,
     `| Drivers | ${countOf(existing.drivers)} | ${bundle.drivers.length} | DummyJSON / FakerAPI (adults >= 23) + local licences |`,
-    `| Buses | ${countOf(existing.buses)} | ${bundle.buses.length} | NHTSA vPIC bus makes & models + synthetic plates |`,
+    `| Buses | ${countOf(existing.buses)} | ${bundle.buses.length} | NHTSA vPIC full-size bus makes & models + synthetic plates |`,
     `| Routes (OSRM) | ${countOf(existing.routes)} | ${routes.length} | Local OSRM road network (must remain local) |`,
     '',
-    '## 3. Schema & Relationship Validation',
+    '## 3. Fleet Suitability Summary (20 Buses)',
+    '',
+    '| Code | Manufacturer | Model | Year | Type | Fuel | Capacity |',
+    '| --- | --- | --- | ---: | --- | --- | ---: |',
+    ...bundle.buses.map(
+      (b) => `| \`${b.code}\` | ${b.manufacturer} | ${b.model} | ${b.year} | ${b.vehicleType} | ${b.fuelType} | ${b.capacity} |`,
+    ),
+    '',
+    '## 4. Schema & Relationship Validation',
     '',
     `- Mongoose schema validation & foreign-key checks: **${validation.ok ? 'PASSED (0 errors)' : `FAILED (${validation.errors.length} errors)`}**`,
   );
@@ -90,10 +102,11 @@ function buildPreviewMarkdown({ city, caches, existing, bundle, stopStats, route
 
   lines.push(
     '',
-    '## 4. Sample Adapted Records (Synthetic Labelled)',
+    '## 5. Sample Adapted Records (Synthetic Labelled)',
     '',
     ...sample('School', bundle.school),
-    ...sample('Bus Stop (first)', bundle.stops[0]),
+    ...sample('Mapped OpenStreetMap Bus Stop', mappedSample),
+    ...sample('Generated School Pickup Point', generatedSample),
     ...sample('Bus (first)', bundle.buses[0]),
     ...sample('Driver (first)', bundle.drivers[0]),
     ...sample('Student (first)', bundle.students[0]),
@@ -101,13 +114,57 @@ function buildPreviewMarkdown({ city, caches, existing, bundle, stopStats, route
   );
 
   lines.push(
-    '## 5. Applying This Preview (When Approved)',
+    '## 6. Applying This Preview (Requires Approval)',
     '',
-    `Run \`node scripts/import-external-demo.mjs --apply --confirm ${city.key}\` to write \`data/demo/${city.key}/*.json\` and update \`bell_sim\` (the live database is never touched).`,
+    `Run \`node scripts/import-external-demo.mjs --apply --confirm ${city.key}\` to replace ONLY \`${city.name}\` records in \`bell_sim\` (preserving \`Role\`, \`Staff\`, office accounts, \`.env.demo\` credentials, \`externalDataCache\`, and the \`bell\` live database).`,
     '',
   );
 
   return lines.join('\n');
+}
+
+async function clearCitySimulation(environment, cityKey) {
+  if (environment.name !== 'simulation') throw new Error('Refusing to clear non-simulation database.');
+  const { models } = environment;
+  const schools = await models.School.find({ city: cityKey }, { _id: 1 }).lean();
+  const schoolIds = schools.map((s) => s._id);
+  const routeIds = await models.Route.distinct('_id', { schoolId: { $in: schoolIds } });
+  const tripIds = await models.Trip.distinct('_id', { schoolId: { $in: schoolIds } });
+  const busIds = await models.Bus.distinct('_id', { schoolId: { $in: schoolIds } });
+  const studentIds = await models.Student.distinct('_id', { schoolId: { $in: schoolIds } });
+  const cityUsers = await models.User.distinct('_id', {
+    email: new RegExp(`@${cityKey}\\.example\\.com$`, 'i'),
+  });
+
+  await Promise.all([
+    models.GpsPoint.deleteMany({ tripId: { $in: tripIds } }),
+    models.LatestPosition.deleteMany({ _id: { $in: tripIds } }),
+    models.EtaPrediction.deleteMany({ tripId: { $in: tripIds } }),
+    models.TripIncident.deleteMany({ tripId: { $in: tripIds } }),
+    models.LocationAccess.deleteMany({ tripId: { $in: tripIds } }),
+    models.Attendance.deleteMany({ $or: [{ tripId: { $in: tripIds } }, { studentId: { $in: studentIds } }] }),
+    models.Notification.deleteMany({ $or: [{ userId: { $in: cityUsers } }, { tripId: { $in: tripIds } }] }),
+    models.Concern.deleteMany({ $or: [{ studentId: { $in: studentIds } }, { parentUserId: { $in: cityUsers } }] }),
+    models.DeletionRequest.deleteMany({ studentId: { $in: studentIds } }),
+    models.SimulationRun.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.OptimisationRun.deleteMany({ schoolId: { $in: schoolIds } }),
+  ]);
+  await Promise.all([
+    models.Trip.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.SeatAllocation.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.Waiting.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.RouteVersion.deleteMany({ routeId: { $in: routeIds } }),
+    models.Route.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.Maintenance.deleteMany({ busId: { $in: busIds } }),
+    models.Bus.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.Student.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.Stop.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.School.deleteMany({ _id: { $in: schoolIds } }),
+    models.Parent.deleteMany({ userId: { $in: cityUsers } }),
+    models.Driver.deleteMany({ userId: { $in: cityUsers } }),
+    models.Session.deleteMany({ userId: { $in: cityUsers } }),
+    models.User.deleteMany({ _id: { $in: cityUsers } }),
+  ]);
 }
 
 async function main() {
@@ -214,7 +271,7 @@ async function main() {
     console.log(`  Report: ${values.out}`);
     console.log(`  Staged JSON: data/demo/${city.key}/preview/`);
     console.log(
-      `  Stops: ${stops.length} (${stopStats.fromOsmStops} direct OSM, ${stopStats.fromLocalityFallback} locality+OSRM)`,
+      `  Stops: ${stops.length} (${stopStats.mappedOsmBusStops} mapped OSM bus stops, ${stopStats.generatedPickupPoints} generated locality pickup points)`,
     );
     console.log(
       `  Students: ${students.length}, Parents: ${parents.length}, Drivers: ${drivers.length}, Buses: ${buses.length}, Routes: ${routes.length}`,
@@ -240,6 +297,7 @@ async function main() {
     const { parseEnv } = await import('node:util');
     const { DEMO_PASSWORD } = parseEnv(await readFile(passwordFile, 'utf8'));
     const hash = await accounts.auth.passwords.hash(DEMO_PASSWORD);
+    await clearCitySimulation(database.environments.simulation, city.key);
     const built = buildRecords(city.key, { school, stops, students, parents, drivers, buses, routes });
     const added = await seed(database.environments.simulation, built, hash, { osrmClient: osrm });
     console.log('Applied to simulation database:', added);
