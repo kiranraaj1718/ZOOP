@@ -1,0 +1,121 @@
+# 18 Deployment plan (prepared 21 December 2026)
+
+This is a plan only. Nothing has been deployed, no cloud resources have been created, and no credentials are stored in this document. The demonstration city is **Coimbatore only**. MongoDB Atlas remains the database target; the local MongoDB stays as the rollback copy.
+
+## 1. Current state
+
+| Part | State |
+|---|---|
+| Frontend | Svelte 5 single-page app built by Vite (`npm run build -w frontend`), hash routing, calls `/api/v1` and `/socket.io` on the same origin |
+| Backend | Node.js 24.2+ (CI uses Node 26), Express, Socket.IO, background workers; one process is enough for this scale |
+| AI service | Python 3.13, FastAPI/uvicorn, OR-Tools + LightGBM; internal key only; no database access |
+| OSRM | Self-hosted `osrm-routed` MLD map for Coimbatore (about 74 MB of built map files; built from a pinned OpenStreetMap extract) |
+| Redis | Optional 15 s cache. Local Windows uses Memurai Developer Edition 8.2.3, which is **not licensed for production** and stops after 10 days |
+| MongoDB | Existing Atlas cluster is the intended target; credentials are not yet in `.env`; local MongoDB is the rollback |
+| Deployment files | No Dockerfiles or Compose file exist yet; the Windows `npm start` scripts are for local development only |
+| Untracked runtime data | `ai-ml/artifacts/` (ETA model files) and `ai-ml/datasets/` are ignored by Git and must be copied to a server separately; `ai-ml/artifacts/eta-lgbm-1.0.0` is needed for the registered model and the registered dataset is needed for ETA-5 retraining |
+
+## 2. Hosting options reviewed
+
+| Option | Fit | Cost and trade-offs |
+|---|---|---|
+| **Single Linux VPS (recommended)** with Caddy, Node, Python AI, OSRM, official Redis 8, and the existing Atlas cluster | Best fit: same-origin frontend/API/WebSockets, long-running backend workers, local OSRM map, AI memory available, simple private networking | Roughly USD 6-15 per month for 2 vCPU / 4 GB RAM (verify current provider pricing); one machine to secure, patch and back up. 2 GB may work for a small demo but is tight during OR-Tools runs |
+| Separate PaaS services (Render, Railway, Fly.io and similar) plus managed Redis and a static host | Workable for the Node backend, but multiple services, cross-service networking and limits on long-running workers/WebSockets/OSRM map storage make it more complex | Usually higher total cost; frontend on a separate domain needs proxy rewrites because the app uses relative `/api` and `/socket.io` paths |
+| Static host/CDN only (Cloudflare Pages, Netlify, Vercel) for the frontend | Good for static delivery, not sufficient alone | Needs a reverse proxy/rewrite to the backend; adds CORS/cookie/WebSocket configuration for little benefit at this scale |
+| Managed container/serverless platforms (ECS, App Runner, Azure Container Apps, Cloud Run) | Capable, but overkill for one school demo | More setup and cost; request-scoped runtimes are awkward for Socket.IO and background workers |
+| Public OSRM demo server | **Not acceptable** | It would receive children's home/stop locations and has usage limits; OSRM must remain self-hosted |
+| Managed Redis (Upstash/Redis Cloud) | Possible alternative to a local Redis container | Adds another account/network dependency; the platform works without Redis, so not required |
+
+### Recommended architecture
+
+```mermaid
+flowchart TB
+  U[Users' browsers / driver phones] -->|HTTPS 443| C[Caddy: TLS + static frontend + reverse proxy]
+  C -->|/api/v1 and /socket.io| B[Node.js backend :4100]
+  B -->|TLS mongodb+srv| A[(Existing MongoDB Atlas: bell and bell_sim)]
+  B -.->|optional cache| R[(Official Redis 8 :6379)]
+  B -->|internal key| P[Python FastAPI AI :8000]
+  B -->|internal| O[OSRM Coimbatore :5001]
+  B -.->|HTTPS, optional| X[Open-Meteo / Nominatim / TomTom]
+```
+
+- **One small Linux VPS** (2 vCPU / 4 GB RAM recommended; Ubuntu LTS or Debian) in a region reasonably close to India and the existing Atlas cluster.
+- **Caddy** on ports 80/443 provides automatic HTTPS, serves the built `frontend/dist` files, and proxies `/api` and `/socket.io` (including WebSocket upgrade) to the backend. Keeping the frontend and API on one HTTPS origin avoids CORS/cookie changes and matches the app's relative URLs.
+- **Node backend** as a single systemd service (or one container), bound to loopback/private network, never exposed directly to the internet.
+- **Python AI service** as a separate internal uvicorn process, one worker, with `AI_INTERNAL_KEY` shared only with the backend.
+- **OSRM** as a separate internal process with the built Coimbatore MLD map on persistent disk. Rebuild the map on Linux with OSRM 26.10.0 (or verify compatibility) using the pinned extract; do not commit generated map files to Git.
+- **Official Redis 8 on Linux** (container or package) bound to loopback/private network with a password, `maxmemory 128mb`, `allkeys-lru`, persistence disabled. Do **not** use the local Memurai Developer Edition in production. Redis is optional; `REDIS_ENABLED=false` is a valid fallback.
+- **Existing MongoDB Atlas cluster**, same database names `bell` and `bell_sim`. Keep the local MongoDB untouched as the rollback.
+
+Approximate running cost: one VPS around USD 6-15 per month plus a domain (about USD 10-15 per year); Atlas Free tier USD 0; Let's Encrypt TLS USD 0. An always-free cloud VM may be possible depending on provider eligibility, but availability and terms are not guaranteed.
+
+## 3. Required environment variables
+
+Production values differ from local development. Never commit `.env` or print secret values.
+
+| Variable | Production/demo value | Notes |
+|---|---|---|
+| `NODE_ENV` | `production` | Enables secure cookies and production database preparation rules |
+| `LOG_LEVEL` | `info` | Structured logs; avoid `debug` in production |
+| `CITY` | `coimbatore` | Only supported demonstration city |
+| `BACKEND_HOST` | `127.0.0.1` (Caddy on same host) or container network address | Never publish the backend port publicly |
+| `BACKEND_PORT` | `4100` | Internal port |
+| `CORS_ORIGINS` | `https://<public-domain>` | Exact HTTPS origin(s), comma-separated; must match the Host/Origin checks |
+| `JWT_SECRET` | Random, at least 32 characters | Changing it ends all sessions |
+| `ACCESS_TOKEN_MINUTES` | `15` (default) | Optional tuning |
+| `SESSION_IDLE_HOURS`, `SESSION_MAX_HOURS` | `12`, `168` (defaults) | Optional tuning |
+| `BCRYPT_COST` | `12` or higher | Production refuses values below 12 |
+| `RATE_LIMIT_PER_MINUTE` | `600` (default) | Tune for expected users |
+| `MONGODB_URI` | Local MongoDB URI (for rollback/tests) | Still required by settings validation; backend uses it only when `MONGODB_TARGET=local` |
+| `MONGODB_TARGET` | `atlas` | Keep `local` until checks, dry run, migration and approval are complete |
+| `MONGODB_ATLAS_URI` | Atlas connection string with password | Secret; never commit or paste into logs/chat |
+| `MONGODB_DB_LIVE` | `bell` | Real data |
+| `MONGODB_DB_SIMULATION` | `bell_sim` | Simulated/demo data; must differ from live |
+| `SIMULATION_ENABLED` | `false` for real production; `true` for a demo environment | Production defaults to off; simulated login needs `true` |
+| `REDIS_ENABLED` | `true` (or `false` to disable cache) | Optional cache |
+| `REDIS_URL` | `redis://:<password>@<internal-host>:6379/0` | Required when Redis is enabled; use `rediss://` if TLS is used |
+| `AI_SERVICE_URL` | `http://127.0.0.1:8000` or internal container URL | Backend-to-AI only |
+| `AI_INTERNAL_KEY` | Random, at least 32 characters | Same value in backend and AI service; secret |
+| `OSRM_URL` | `http://127.0.0.1:5001` or internal container URL | Backend-to-OSRM only |
+| `WEATHER_ENABLED` | `true` | Optional public service; no key needed |
+| `GEOCODING_ENABLED` | `true` | Optional public service; no key needed |
+| `TOMTOM_API_KEY` | Optional | Leave unset to keep traffic off |
+
+The AI service itself needs `AI_INTERNAL_KEY` and `LOG_LEVEL`. The frontend is a static build and needs no runtime environment variables when served on the same origin through Caddy.
+
+## 4. Infrastructure and configuration requirements
+
+- **DNS and TLS:** a domain/subdomain pointing to the VPS; ports 80 and 443 open; Caddy obtains and renews certificates. HTTPS is required for the `Secure` refresh cookie, PWA service worker and phone GPS.
+- **Reverse proxy details:** preserve the original `Host` header and forward `X-Forwarded-For`/`X-Forwarded-Proto`; enable WebSocket proxying for `/socket.io`. The backend's `ownClientsOnly` check rejects unknown Host/Origin values, so `CORS_ORIGINS` and DNS must match exactly. The backend currently trusts forwarded addresses only from loopback (`trust proxy: loopback`); if a container proxy on a bridge network is used, either keep Caddy/backend on loopback or make trusted proxy addresses configurable before relying on per-client rate limits.
+- **Firewall:** only SSH (restricted to admin IPs), HTTP and HTTPS exposed. MongoDB Atlas is reached outbound over TLS; Redis, AI, OSRM and backend ports stay internal.
+- **Node.js:** Node 24.2+ (CI uses 26), `npm ci`, build frontend with `npm run build -w frontend`. Keep production dependencies only after the build.
+- **Python:** Python 3.13 and `uv`; install from `ai-ml/uv.lock` with `uv sync --frozen --no-group maps` for runtime. Provide the model artifacts under `ai-ml/artifacts/` and, if ETA-5 retraining is wanted, the registered dataset under `ai-ml/datasets/` (both are gitignored and must be deployed as release assets or a persistent volume). Run one uvicorn worker with `--host 127.0.0.1 --port 8000 --no-access-log --no-server-header`.
+- **OSRM:** build the Coimbatore map from the pinned extract (`config/cities.json`) on the deployment host, or copy a verified map built with the same OSRM version; run `osrm-routed --algorithm mld --ip 127.0.0.1 --port 5001 --max-table-size 400 map.osrm`. Keep the map directory persistent.
+- **Redis:** official Redis 8.x, password-protected, no persistence, 128 MB LRU limit. Not the local Memurai Developer Edition.
+- **Atlas:**
+  - Use the existing cluster; do not create another one.
+  - Database user needs read/write on `bell` and `bell_sim` (plus `bell_connection_check` only while running the preflight check); least privilege is preferred for production.
+  - Network Access must allow the VPS public IP (and the admin IP only during setup). The developer machine IP can be removed after migration if no longer needed.
+  - Check capacity: current data is about 69 MB of the 512 MB Free tier. Real 90-day GPS history will exceed the Free tier; use a paid tier or reduce `gpsRetentionDays` before real operation.
+- **Database preparation:** in `NODE_ENV=production`, the backend refuses to start if collections, validators, indexes or standard roles are missing. Run `npm run prepare-database` (dry check) and then `npm run prepare-database -- --apply` against the intended target after a backup. The Atlas transfer script already creates collections/indexes/roles during migration; re-check after code upgrades.
+- **Backups and rollback:** `npm run backup` is local-only. With Atlas, use Atlas backup/export or `mongodump` with the Atlas connection string, store backups off the VPS, and test restore. Keep the local `bell` and `bell_sim` databases untouched; rollback is `MONGODB_TARGET=local` and `npm restart` on the local machine (or a local MongoDB accessible from the server).
+- **Secrets and logs:** keep `.env` at mode `600` owned by the service user; do not commit it; keep credentials out of process arguments and logs. The application logs redact cookies/authorization and scripts print only the Atlas hostname.
+
+## 5. Deployment sequence (plan only, no action taken)
+
+1. **Atlas preflight (developer machine):** put `MONGODB_ATLAS_URI` in `.env` while keeping `MONGODB_TARGET=local`; run `npm run check-atlas`; run `node scripts/transfer-to-atlas.mjs` dry run. Verify TLS, transactions, change streams, existing Atlas contents, conflicts, indexes and available storage.
+2. **Migration approval and copy:** after explicit approval, run `node scripts/transfer-to-atlas.mjs --apply --confirm bell,bell_sim`; verify counts, `_id` hashes, indexes and 21 relations. Keep local data unchanged.
+3. **Cloud database verification (local app first):** set `MONGODB_TARGET=atlas`, restart, and verify admin, driver and parent workflows, GPS tracking, route optimisation, ETA, Redis cache and database fallback using Coimbatore simulation data. Confirm local rollback works by switching back to `local`.
+4. **Provision server (requires separate approval and credentials):** create the VPS, non-root user, SSH key login, firewall, domain DNS and TLS; install Node 24+, Python 3.13/uv, OSRM 26.10, official Redis 8 and Caddy; create service accounts and directories.
+5. **Build and configure:** build the frontend; install backend production dependencies; copy AI artifacts/dataset; build the Coimbatore OSRM map; write production `.env` (secrets generated on the server, not committed); configure systemd/containers and Caddy.
+6. **Database and network cutover:** allow the VPS IP in Atlas, run `npm run prepare-database` against Atlas, start services, check `/api/v1/health/ready` and AI `/health`, and repeat the admin/driver/parent, GPS, optimisation, ETA, Redis and fallback checks against the deployed URL.
+7. **Operate:** enable monitoring/log rotation, scheduled Atlas backups and restore test; document incident and rollback steps; only then open access to real users.
+
+## 6. Remaining blockers and decisions
+
+- Atlas credentials are not yet in `.env`; `npm run check-atlas` and the real transfer dry run cannot run until the user adds the existing cluster's connection string and allows this machine's IP in Atlas.
+- Migration requires explicit user approval after the real dry-run results are reviewed.
+- Deployment requires approval, a server/domain (or other hosting choice), production secrets, and a decision on real vs demo mode (`SIMULATION_ENABLED`).
+- Containerisation files are not present; Docker is not installed locally. Either add/test them in CI or use systemd services on the VPS.
+- The local Memurai Developer Edition must be replaced by official Redis 8 on Linux (or Redis disabled) in production.
+- ETA-4 remains statistically uncertain on real roads; the registered model is used with baseline fallback. Optional features (TomTom key, email/phone delivery, real-device tests, browser push) stay deferred.

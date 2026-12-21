@@ -41,7 +41,7 @@ Reads only `bell` and `bell_sim`. It writes only into the scratch database `bell
 - a change stream (live tracking depends on it);
 - the size of `bell` and `bell_sim` on Atlas, and of the local data against the Free tier.
 
-**Status:** not run yet. Atlas credentials have not been put in `.env`. Transactions and change streams on the cluster are therefore unconfirmed: the Atlas limits page lists neither as unsupported, but does not state support either. Local preflight analysis is recorded in [Atlas migration preflight](test-results/atlas-preflight.md).
+**Status:** not run yet. Atlas credentials have not been put in `.env`. Transactions and change streams on the cluster are therefore unconfirmed: the Atlas limits page lists neither as unsupported, but does not state support either. On 21 December 2026 the cluster SRV record resolved to three shards and TCP port 27017 answered on all three from this computer; this checks only the network path, not the database user or IP allowlist. Local preflight analysis is recorded in [Atlas migration preflight](test-results/atlas-preflight.md). The deployment architecture and production checklist are in [18 Deployment plan](18-deployment-plan.md).
 
 ### Capacity
 

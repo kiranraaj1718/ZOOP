@@ -62,7 +62,7 @@ The scripts only stop programs they started themselves. Everything they install 
 
 - [Review package](docs/00-review-package.md) · [Requirements](docs/01-requirements.md) · [Architecture](docs/02-architecture.md) · [Database](docs/03-database.md)
 - [AI integration contract](docs/04-ai-integration-contract.md) · [Roadmap, tests and risks](docs/05-roadmap-tests-risks.md) · [Decisions](docs/06-decisions.md)
-- [Delays, notifications, attendance, analytics and privacy](docs/15-operations-and-privacy.md) · [MongoDB Atlas and public APIs](docs/16-atlas-and-public-apis.md) · [Installable app and offline](docs/17-pwa-and-offline.md) · [Demonstration guide](docs/demonstration-guide.md) · [Final report](docs/final-report.md)
+- [Delays, notifications, attendance, analytics and privacy](docs/15-operations-and-privacy.md) · [MongoDB Atlas and public APIs](docs/16-atlas-and-public-apis.md) · [Installable app and offline](docs/17-pwa-and-offline.md) ? [Deployment plan](docs/18-deployment-plan.md) · [Demonstration guide](docs/demonstration-guide.md) · [Final report](docs/final-report.md)
 - [Tool review](docs/07-tool-review.md) · [Login, users and permissions](docs/09-authentication.md) · [Administration](docs/10-administration.md) · [Seats and routes](docs/11-seats-and-routes.md) · [Trips and tracking](docs/12-trips-and-tracking.md) · [Parent portal](docs/13-parent-portal.md) · [Simulator and datasets](docs/14-simulator-and-datasets.md) · [Test plan](docs/test-plan.md) · [Installation guide](docs/installation-guide.md)
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database Licence.

@@ -151,7 +151,11 @@ Governed by the "Final Integration, MongoDB Atlas & Public API Enhancement" prom
 - **Local preflight (21 December 2026, read-only):** 33 collections (32 models plus the leftover empty `notificationOutbox`) and 140 indexes in each database. `bell`: 210 documents, 0.92 MB with indexes. `bell_sim`: 104,094 documents, 68.14 MB with indexes. Total **69.06 MB** of the 512 MB Free tier limit. No unique-index conflicts; existing `bell_sim` orphans (28 `trips.driverId`, 6 `attendance.tripId`, 6 `attendance.studentId`, 27 `notifications.userId`) are preserved. Details: [Atlas migration preflight](test-results/atlas-preflight.md).
 - **Dry run and transfer:** `node scripts/transfer-to-atlas.mjs` (or `npm run transfer-to-atlas`) shows a plan only. **Blocked on credentials:** it exits with `MONGODB_ATLAS_URI is empty in .env.` A local rehearsal against a temporary empty MongoDB copied 210 + 92,048 documents (skipping sessions and rate limits), including the empty `notificationOutbox` after a fix, and matched all counts, `_id` hashes and 21 relations; the temporary server was removed. The real Atlas dry run, existing-data check and copy have not run and wait for credentials and your approval.
 - **Copy rules:** `--apply --confirm bell,bell_sim` refuses Atlas databases that are not empty, keeps original IDs, skips sessions and rate limits, and compares counts, ID checksums and 21 relations afterwards. Nothing on Atlas is overwritten or deleted.
-- Details: [16 Atlas and public APIs](16-atlas-and-public-apis.md).
+- Details: [16 Atlas and public APIs](16-atlas-and-public-apis.md). Deployment architecture, environment variables and the production checklist: [18 Deployment plan](18-deployment-plan.md). Nothing has been deployed.
+
+### Deployment preparation (21 December 2026)
+
+A deployment plan was prepared without creating resources or deploying anything: [18 Deployment plan](18-deployment-plan.md). Recommended option: one small Linux VPS (2 vCPU / 4 GB RAM, roughly USD 6-15 per month) running Caddy for HTTPS and the static Svelte build, one Node.js backend, the Python AI service, self-hosted OSRM for Coimbatore and official Redis 8, using the existing Atlas cluster and keeping local MongoDB as rollback. The plan covers hosting alternatives, required environment variables, AI artifact/dataset and OSRM map provisioning, reverse-proxy/WebSocket/cookie requirements, production database preparation, backups and rollback. Blockers: Atlas credentials, explicit migration/deployment approval, server/domain and production secrets, and container files if Docker is chosen; the local Memurai Developer Edition is not for production.
 
 ### Redis cache with signed Memurai (local/demo)
 
@@ -267,6 +271,6 @@ The 48 mandatory requirements of [01 Requirements §1](01-requirements.md), chec
 | OPS-1 | Done (this round) | Health checks, structured logs, timeouts; **backup and a real restore**: `npm run backup`, then `npm run restore-check` restored all 33 collections of both databases (199 and 94,373 documents) into scratch databases, with matching counts, ID checksums and indexes, and removed them again |
 | OPS-2 | Done | Redis (Memurai Developer Edition 8.2.3) caches latest positions and ETA for 15 s with environment-labelled keys; `cache.test.js` and `redis-fallback.test.js` verify cached reads, stopping Redis mid-trip, MongoDB fallback and recovery, plus a manual service stop/restart during a live test trip |
 | UIX-1 | Done | Automated accessibility checks on three screen sizes in every browser test |
-| DOC-1 | Done | Documents 00–17, reports and guides, updated in this round |
+| DOC-1 | Done | Documents 00-18, reports and guides, updated in this round |
 
 **Summary of the 48:** 47 done, one met with statistical uncertainty (ETA-4), and none pending. DLY-2 still lacks one-click simulator scenarios per event; its four events are covered by unit and integration tests using simulated GPS positions.
