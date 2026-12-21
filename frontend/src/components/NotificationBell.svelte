@@ -60,7 +60,9 @@
     {:else if items.length === 0}
       <p class="px-3 pb-2 text-sm text-muted">There are no notifications.</p>
     {:else}
-      <ul class="max-h-80 space-y-1 overflow-y-auto" aria-label="Newest notifications">
+      <!-- Focusable, so the list can be scrolled with the keyboard. -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <ul class="max-h-80 space-y-1 overflow-y-auto" aria-label="Newest notifications" tabindex="0">
         {#each items as notice (notice.id)}
           <li class="rounded-lg px-3 py-2 text-sm {notice.read ? '' : 'bg-brand-50'}">
             <p class={notice.read ? '' : 'font-semibold'}>{notice.title}</p>

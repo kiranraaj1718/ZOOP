@@ -14,7 +14,9 @@ export default async function cleanup() {
   // Trips of those routes and everything recorded about them.
   const { Trip, GpsPoint, LatestPosition, EtaPrediction, TripIncident, School } = planning;
   const trips = await Trip.collection.distinct('_id', { routeId: { $in: routes } });
-  for (const model of [GpsPoint, EtaPrediction, TripIncident]) await model.collection.deleteMany({ tripId: { $in: trips } });
+  const { Attendance, Notification, DeletionRequest } = planning;
+  for (const model of [GpsPoint, EtaPrediction, TripIncident, Attendance, Notification])
+    await model.collection.deleteMany({ tripId: { $in: trips } });
   await LatestPosition.collection.deleteMany({ _id: { $in: trips } });
   await Trip.collection.deleteMany({ _id: { $in: trips } });
   await planning.SimulationRun.collection.deleteMany({ tripIds: { $in: trips } });
@@ -25,6 +27,9 @@ export default async function cleanup() {
   const students = await Student.collection.distinct('_id', { admissionNumber: /^E2E-/ });
   await Parent.collection.updateMany({}, { $pull: { children: { studentId: { $in: students } } } });
   for (const model of [SeatAllocation, Waiting]) await model.collection.deleteMany({ studentId: { $in: students } });
+  await DeletionRequest.collection.deleteMany({ studentId: { $in: students } });
+  await Attendance.collection.deleteMany({ studentId: { $in: students } });
+  await Notification.collection.deleteMany({ studentIds: { $in: students } });
   await Student.collection.deleteMany({ _id: { $in: students } });
   await Stop.collection.deleteMany({ name: /^E2E / });
   const schools = await School.collection.distinct('_id', { name: /^E2E / });
@@ -33,7 +38,7 @@ export default async function cleanup() {
   // Only the browser tests import files into the simulated data as this person.
   const importer = await User.collection.findOne({ email: 'admin2@example.com' });
   await Import.collection.deleteMany({ createdBy: importer?._id });
-  for (const model of [Parent, Driver, Staff, Session, planning.LocationAccess])
+  for (const model of [Parent, Driver, Staff, Session, planning.LocationAccess, Notification])
     await model.collection.deleteMany({ userId: { $in: ids } });
   await Role.collection.deleteMany({ key: /^e2e_/ });
   await close();

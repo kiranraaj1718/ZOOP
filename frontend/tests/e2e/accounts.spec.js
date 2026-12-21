@@ -4,8 +4,9 @@ const OFFICE_MENU = [
   ...['Dashboard', 'School Management', 'Fleet Management', 'Driver Management', 'Student Management', 'Parent Management'],
   ...['Pickup & Drop-off Locations', 'Maintenance', 'Seat Allocation', 'Waiting List', 'Route Management', 'Route Builder'],
   'AI Route Optimisation',
-  ...['Transport Schedules', 'Route Version History', 'Live Tracking', 'Trips', 'Simulator'],
-  ...['User Management', 'Roles & Permissions', 'Audit Logs', 'Settings', 'System Status', 'My Account'],
+  ...['Transport Schedules', 'Route Version History', 'Live Tracking', 'Trips', 'Simulator', 'Attendance', 'Analytics'],
+  ...['User Management', 'Roles & Permissions', 'Audit Logs', 'Settings', 'Deletion Requests', 'AI Performance'],
+  ...['System Status', 'My Account'],
 ];
 const openMenu = async (page) => {
   const button = page.getByRole('button', { name: 'Open menu' });
@@ -38,7 +39,10 @@ for (const [role, menu, text] of [
   ['driver', ['Home', 'My Account'], 'Driving licence'],
   [
     'parent',
-    ['Home', 'Live Tracking', 'My Children', 'Transport Schedule', 'Transport History', 'Profile', 'Settings'],
+    [
+      ...['Home', 'Live Tracking', 'My Children', 'Transport Schedule', 'Transport History'],
+      ...['Records and Privacy', 'Profile', 'Settings'],
+    ],
     'Your children',
   ],
 ])
@@ -137,8 +141,8 @@ test('an administrator registers a driver, who activates the account and is late
   await expectGoodLayout(page);
   await dialog.getByRole('button', { name: 'Deactivate' }).click();
   await expect(page.getByText('The account is inactive and all its sessions have ended.')).toBeVisible();
-  await driver.getByRole('button', { name: /^Account menu/ }).click();
-  await driver.getByRole('link', { name: 'My account' }).last().click();
+  // The open app keeps a real-time connection for notifications (Phase 10). The server closes it when the
+  // account is deactivated, so the driver is sent to the login page at once, without doing anything.
   await expect(driver.getByText('Your session has ended. Please log in again.')).toBeVisible();
   await other.close();
 });

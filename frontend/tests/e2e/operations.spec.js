@@ -20,9 +20,10 @@ test('the driver records boarding and drop-off; the parent is told and stops see
 
   await login(page, email, { path: `/drive/${trip.id}` });
   const students = page.getByRole('list', { name: 'Students of this trip' });
-  await expect(students.getByText(child.name)).toBeVisible();
+  const row = students.getByRole('listitem').filter({ hasText: child.name });
+  await expect(row).toBeVisible();
   await page.getByRole('button', { name: `Boarded: ${child.name}` }).click();
-  await expect(students.getByText('On the bus')).toBeVisible();
+  await expect(row.getByText('On the bus')).toBeVisible();
   await expectGoodLayout(page);
 
   const parentContext = await browser.newContext();
@@ -38,12 +39,12 @@ test('the driver records boarding and drop-off; the parent is told and stops see
   await expectGoodLayout(parent);
 
   await page.getByRole('button', { name: `Got off: ${child.name}` }).click();
-  await expect(students.getByText('Got off', { exact: true })).toBeVisible();
+  await expect(row.getByText('Got off', { exact: true })).toBeVisible();
   await parent.goto('/#/track');
   await expect(parent.getByText('Got off the bus').first()).toBeVisible();
   await parent.goto('/#/notifications');
   await expectHeading(parent, 'Notifications');
-  await expect(parent.getByText(`${child.name} got off`)).toBeVisible();
+  await expect(parent.getByText(`${child.name} got off`, { exact: true })).toBeVisible();
   await expectGoodLayout(parent);
   await parentContext.close();
 });

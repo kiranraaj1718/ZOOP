@@ -84,18 +84,27 @@
             <StatusBadge tone={STATE[student.state].tone} label={STATE[student.state].label} />
             {#if data.mayRecord}
               {#if student.state === 'not_recorded'}
-                <Button busy={busy === `${student.studentId}:boarded`} onclick={() => record(student.studentId, 'boarded')}>
-                  Boarded<span class="sr-only">: {student.name}</span>
+                <Button
+                  aria-label={`Boarded: ${student.name}`}
+                  busy={busy === `${student.studentId}:boarded`}
+                  onclick={() => record(student.studentId, 'boarded')}
+                >
+                  Boarded
                 </Button>
-                <Button busy={busy === `${student.studentId}:absent`} onclick={() => record(student.studentId, 'absent')}>
-                  Absent<span class="sr-only">: {student.name}</span>
+                <Button
+                  aria-label={`Absent: ${student.name}`}
+                  busy={busy === `${student.studentId}:absent`}
+                  onclick={() => record(student.studentId, 'absent')}
+                >
+                  Absent
                 </Button>
               {:else if student.state === 'boarded'}
                 <Button
+                  aria-label={`Got off: ${student.name}`}
                   busy={busy === `${student.studentId}:dropped_off`}
                   onclick={() => record(student.studentId, 'dropped_off')}
                 >
-                  Got off<span class="sr-only">: {student.name}</span>
+                  Got off
                 </Button>
               {/if}
             {/if}

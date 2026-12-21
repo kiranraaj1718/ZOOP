@@ -54,10 +54,23 @@ async function reload() {
   }
 }
 
+/**
+ * A check of the child can have been read just before a newer position arrived: it brings the new state of the
+ * trip, but never takes the bus back to the older position (Phase 14: a late position never replaces a newer one).
+ */
+const merged = (item, directions) => ({
+  ...item,
+  directions: directions.map((entry, index) => {
+    const shown = item.directions[index]?.leg;
+    const late = entry.leg?.tracking && shown?.key === entry.leg.key && shown.position && isOlder(entry.leg, shown);
+    return late ? { ...entry, leg: { ...entry.leg, position: shown.position, freshness: shown.freshness } } : entry;
+  }),
+});
+
 function onLive(event, payload) {
   if (event === 'answer' && payload.event === 'child:subscribe')
-    change(payload.answer.childId, (item) => ({ ...item, directions: payload.answer.directions }));
-  else if (event === 'child:changed') change(payload.childId, (item) => ({ ...item, directions: payload.directions }));
+    change(payload.answer.childId, (item) => merged(item, payload.answer.directions));
+  else if (event === 'child:changed') change(payload.childId, (item) => merged(item, payload.directions));
   else if (event === 'child:position')
     items =
       items?.map((item) => ({

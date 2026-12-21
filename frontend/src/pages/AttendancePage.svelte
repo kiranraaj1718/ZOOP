@@ -52,7 +52,8 @@
               <tr>
                 <td class="px-4 py-2">{row.name}</td>
                 <td class="px-4 py-2">
-                  {#if row.tripId}<a class="text-brand-700 underline" href={`#/trips/${row.tripId}`}>{row.route}</a>{/if}
+                  {#if row.route}<a class="text-brand-700 underline" href={`#/trips/${row.tripId}`}>{row.route}</a>
+                  {:else}<span class="text-muted">Trip removed</span>{/if}
                   {DIRECTION[row.direction] ?? row.direction}
                 </td>
                 <td class="px-4 py-2">
