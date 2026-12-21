@@ -100,10 +100,12 @@
       {/if}
 
       <p>
-        {formatDate(data.from)} ? {formatDate(
-          data.to,
-        )}{#each Object.entries(data.filters).filter(([, id]) => id) as [key, id] (key)}
-          ? {labels[key]} {data.choices[key].find((x) => x.value === id)?.label ?? id}{/each}
+        {formatDate(data.from)} to {formatDate(data.to)}
+        {#if data.schoolName}
+          / School {data.schoolName}{/if}
+        {#each Object.entries(data.filters).filter(([, id]) => id) as [key, id] (key)}
+          / {labels[key]} {data.choices[key].find((x) => x.value === id)?.label ?? id}
+        {/each}
       </p>
       <div class="print:hidden"><Button onclick={() => window.print()}>Print reports</Button></div>
       {#each analyticsTables(data) as table (table.title)}
@@ -113,7 +115,7 @@
             </div>{/snippet}
           {#if table.note}<p class="mb-2 text-sm text-muted">{table.note}</p>{/if}
           {#if table.rows.length}
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto print:overflow-visible" tabindex="0" role="region" aria-label={table.title + ' figures'}>
               <table class="w-full text-left text-sm" aria-label={table.title}>
                 <thead>
                   <tr>

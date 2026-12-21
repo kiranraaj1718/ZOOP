@@ -159,6 +159,24 @@ test('the office pages for attendance, analytics and notifications open with rea
   const figures = await (await answer).json();
   await expectHeading(page, 'Analytics');
   await expect(page.getByText(`${figures.trips.completed} of ${figures.trips.planned}`).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Export CSV' })).toHaveCount(16);
+  if (figures.choices.busId.length) {
+    const bus = figures.choices.busId[0];
+    const filtered = page.waitForResponse(
+      (response) => new URL(response.url()).searchParams.get('busId') === bus.value && response.ok(),
+    );
+    await page.getByRole('combobox', { name: 'Bus', exact: true }).selectOption(bus.value);
+    const result = await (await filtered).json();
+    expect(result.filters.busId).toBe(bus.value);
+    await expect(page.getByText(`${result.trips.completed} of ${result.trips.planned}`, { exact: true }).first()).toBeVisible();
+  }
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).first().click();
+  expect((await download).suggestedFilename()).toContain('Fleet utilisation');
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('button', { name: 'Print reports' })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'GPS connectivity' })).toBeVisible();
+  await page.emulateMedia({ media: 'screen' });
   await expectGoodLayout(page);
   await page.goto('/#/attendance');
   await expectHeading(page, 'Attendance');

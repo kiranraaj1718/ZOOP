@@ -74,10 +74,10 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
     for (const trip of ran) {
       const value = occupancyOf(trip);
       if (value === null) continue;
-      const row = byRoute.get(trip.routeName) ?? { route: trip.routeName, trips: 0, total: 0 };
+      const row = byRoute.get(String(trip.routeId)) ?? { route: trip.routeName, trips: 0, total: 0 };
       row.trips += 1;
       row.total += value;
-      byRoute.set(trip.routeName, row);
+      byRoute.set(String(trip.routeId), row);
     }
 
     // Attendance
@@ -123,9 +123,10 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
     const names = await namesFor(models, choices);
     const options = (pairs) =>
       [...new Map(pairs)].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
-    const more = await furtherReports(models, trips, completed, late, tripIds);
+    const more = await furtherReports(models, trips, completed, late, tripIds, names.driver);
     return {
       ...{ from, to, days, schoolId: schoolId ?? null },
+      schoolName: schoolId ? ((await models.School.findById(schoolId).select({ name: 1 }).lean())?.name ?? schoolId) : null,
       trips: {
         planned: trips.length,
         completed: completed.length,
@@ -174,7 +175,7 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
    * The reports of specification §17 beyond the ones above (REP-1): travel time, distance, route efficiency,
    * waiting at the stops (an estimate, decision G7), driver activity, GPS connectivity and notification delivery.
    */
-  async function furtherReports(models, trips, completed, late, tripIds) {
+  async function furtherReports(models, trips, completed, late, tripIds, drivers) {
     const minutesOf = (trip) =>
       trip.actualStart && trip.actualEnd ? (new Date(trip.actualEnd) - new Date(trip.actualStart)) / 60_000 : null;
     const kmOf = (trip) => (trip.points ?? []).reduce((sum, point) => sum + (point.segmentMeters ?? 0), 0) / 1000;
@@ -198,12 +199,12 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
     // Route efficiency: per route, how far and how long the bus runs for each student it carries.
     const byRoute = new Map();
     for (const trip of completed) {
-      const row = byRoute.get(trip.routeName) ?? { route: trip.routeName, trips: 0, students: 0, km: 0, minutes: [] };
+      const row = byRoute.get(String(trip.routeId)) ?? { route: trip.routeName, trips: 0, students: 0, km: 0, minutes: [] };
       row.trips += 1;
       row.students += trip.studentIds.length;
       row.km += kmOf(trip);
       row.minutes.push(minutesOf(trip));
-      byRoute.set(trip.routeName, row);
+      byRoute.set(String(trip.routeId), row);
     }
     const routeEfficiency = [...byRoute.values()]
       .map((row) => ({
@@ -225,26 +226,15 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
     const waiting = {
       pickups: waits.length,
       averageMinutes: round(average(waits)),
-      note: 'Estimate: minutes the bus reached a morning pickup after its planned time (decision G7).',
+      note: 'Estimate of waiting based on how many minutes late the bus reached each morning pickup.',
     };
 
     // Driver activity.
-    const drivers = await models.Driver.find({ _id: r.ids([...new Set(trips.map((trip) => String(trip.driverId)))].map(r.toId)) })
-      .select({ userId: 1 })
-      .lean();
-    const users = new Map(
-      (
-        await models.User.find({ _id: r.ids(drivers.map((one) => one.userId)) })
-          .select({ name: 1 })
-          .lean()
-      ).map((u) => [String(u._id), u.name]),
-    );
-    const nameOf = new Map(drivers.map((one) => [String(one._id), users.get(String(one.userId)) ?? 'Removed driver']));
     const byDriver = new Map();
     for (const trip of trips) {
       const key = String(trip.driverId);
       const row = byDriver.get(key) ?? {
-        driver: nameOf.get(key) ?? 'Removed driver',
+        driver: drivers.get(key)?.name || 'Removed driver',
         trips: 0,
         completed: 0,
         delayed: 0,
@@ -265,7 +255,7 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
     // GPS connectivity of the trips that ran: positions received against those expected every 10 seconds.
     const ranIds = completed.filter((trip) => trip.actualStart).map((trip) => trip._id);
     const positions = await models.LatestPosition.find({ _id: r.ids(ranIds) })
-      .select({ counts: 1, gpsState: 1 })
+      .select({ counts: 1 })
       .lean();
     const counts = { accepted: 0, late: 0, duplicate: 0, rejected: 0 };
     for (const position of positions) for (const key of Object.keys(counts)) counts[key] += position.counts?.[key] ?? 0;
@@ -288,23 +278,20 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
           _id: '$delivery.state',
           count: { $sum: 1 },
           read: { $sum: { $cond: [{ $ne: ['$readAt', null] }, 1, 0] } },
-          attempts: { $sum: '$delivery.attempts' },
         },
       },
     ]);
     const states = Object.fromEntries(sent.map((row) => [row._id, row.count]));
     const total = sent.reduce((sum, row) => sum + row.count, 0);
+    const read = sent.reduce((sum, row) => sum + row.read, 0);
     const delivery = {
       total,
       delivered: states.delivered ?? 0,
       pending: states.pending ?? 0,
       notConnected: states.not_connected ?? 0,
-      read: sent.reduce((sum, row) => sum + row.read, 0),
+      read,
       deliveredPercent: share(states.delivered ?? 0, total),
-      readPercent: share(
-        sent.reduce((sum, row) => sum + row.read, 0),
-        total,
-      ),
+      readPercent: share(read, total),
       note: '"Not connected": the person had no open app; the notification stays in their history.',
     };
 

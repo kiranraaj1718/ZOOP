@@ -67,7 +67,7 @@
         </tr>
       </thead>
       <tbody class="divide-y divide-line">
-        {#each labels as label, index (label)}
+        {#each labels as label, index (index)}
           <tr>
             <th scope="row" class="py-1.5 font-normal">{label}</th>
             {#each series as item (item.label)}<td class="py-1.5 text-right tabular-nums">{item.data[index]}</td>{/each}

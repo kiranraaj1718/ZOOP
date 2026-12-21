@@ -58,6 +58,8 @@ Errors: `NOT_ON_TRIP`, `NOT_BOARDED`, `ALREADY_BOARDED`, `MARKED_ABSENT`, `WRONG
 | Estimated fuel savings | **Estimated** by the optimiser from road distance and the bus's km per litre; not measured |
 | ETA accuracy | The live comparison of the model and the baseline from `etaPredictions` (Phase 9) |
 
+The analytics page provides sixteen report tables. Each table has a CSV download and the print view includes the selected period. Bus, driver and route filters apply to trip-based figures, including ETA accuracy. Fuel and optimisation comparisons use school approvals. Model performance uses each version's held-out simulation results. Distance uses the planned road segments of completed trips. Waiting time uses lateness at observed morning pickups because the system does not record when a student reached the stop.
+
 ## 5. Driver and parent on a phone (Phase 12)
 
 Built earlier (Phase 5) and checked again in Phase 12:
