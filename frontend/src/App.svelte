@@ -1,6 +1,7 @@
 <script>
   import Router, { push, router } from 'svelte-spa-router';
   import Message from './components/Message.svelte';
+  import OfflineNotice from './components/OfflineNotice.svelte';
   import PageFailed from './components/PageFailed.svelte';
   import AppLayout from './layouts/AppLayout.svelte';
   import LoginPage from './pages/LoginPage.svelte';
@@ -28,8 +29,8 @@
     <h1 class="sr-only">School Transport</h1>
     <Message
       tone="bad"
-      title="The server cannot be reached"
-      text="You are still logged in. Try again in a moment."
+      title={globalThis.navigator?.onLine === false ? 'You are offline' : 'The server cannot be reached'}
+      text="You are still logged in. Try again when the connection is back."
       action={{ label: 'Try again', run: session.start }}
     />
   </main>
@@ -49,3 +50,4 @@
     </AppLayout>
   {/key}
 {/if}
+<OfflineNotice />
