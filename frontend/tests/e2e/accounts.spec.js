@@ -93,6 +93,18 @@ test('nested links keep their module active and quick actions follow the role', 
   await expectGoodLayout(page);
 });
 
+test('parent mobile quick menu highlights only the active tab', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'Quick menu is shown on mobile');
+  await login(page, PEOPLE.parent, { path: '/schedule' });
+  await expectHeading(page, 'Transport schedule');
+  const quick = page.getByRole('navigation', { name: 'Quick menu' });
+  await expect(quick.getByRole('link', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page');
+  await expect(quick.getByRole('link', { name: 'Children' })).not.toHaveAttribute('aria-current', 'page');
+  await page.goto('/#/records');
+  await expectHeading(page, 'Records and privacy');
+  await expect(quick.getByRole('link', { name: 'Children' })).toHaveAttribute('aria-current', 'page');
+});
+
 test('a typed address does not open a page that the role may not see', async ({ page }) => {
   await login(page, PEOPLE.parent, { path: '/users' });
   await expectHeading(page, 'No access');

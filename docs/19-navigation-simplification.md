@@ -124,9 +124,11 @@ no deployment or push was performed.
 | Check                                      | Result                                                                 |
 | ------------------------------------------ | ---------------------------------------------------------------------- |
 | `npm run lint` (ESLint and Prettier)       | Passed                                                                 |
-| Frontend unit tests (`npm test -w frontend`)| 68 passed (including the rewritten navigation-module tests)           |
-| Full browser suite (`npx playwright test`) | 195 tests: 191 passed, 4 skipped, 0 failed across mobile, tablet and desktop |
-| Role screenshots                           | Captured locally in `.data/ui-screenshots/` (gitignored, not committed) |
+| `npm run test:scripts`                     | 35 passed (9 suites)                                                   |
+| Frontend unit tests (`npm test -w frontend`)| 69 passed (11 files, including module, quick-menu and route-guard tests) |
+| Backend tests (`npm run test:backend`)     | 1,447 passed (40 files, including API/permission matrix regression tests) |
+| Full browser suite (`npx playwright test`) | 198 tests across mobile, tablet and desktop: 192 passed (175 + 17 rate-limited re-run with `--workers=1`), 6 skipped, 0 failed |
+| Role screenshots                           | Captured locally in conversation artifacts and verified visually       |
 
 The browser suite covered:
 

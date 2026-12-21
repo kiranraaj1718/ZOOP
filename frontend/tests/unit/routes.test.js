@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { menuFor, quickFor, sectionFor } from '../../src/routes.js';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('svelte-spa-router/wrap', () => ({ wrap: (options) => options }));
+import { menuFor, quickFor, routesFor, sectionFor } from '../../src/routes.js';
 
 const ALL_ADMIN = [
   ...['students.read', 'students.manage', 'drivers.read', 'fleet.manage', 'allocations.manage', 'trips.manage'],
@@ -141,5 +143,22 @@ describe('navigation modules', () => {
       module: { id: 'trips' },
       activeTab: '/',
     });
+    expect(sectionFor(user(['own.children'], 'parent'), '/records')).toMatchObject({
+      module: { id: 'children' },
+      activeTab: '/records',
+    });
+    expect(sectionFor(who, '/notifications')).toBeNull();
+  });
+
+  it('guards routes by permission so restricted pages resolve to access denied', async () => {
+    const parentRoutes = routesFor(user(['own.children'], 'parent'));
+    expect(parentRoutes['/users'].asyncComponent).toBe(parentRoutes['/buses'].asyncComponent);
+    expect(parentRoutes['/track'].asyncComponent).not.toBe(parentRoutes['/users'].asyncComponent);
+    expect(parentRoutes['/simulator'].asyncComponent).toBe(parentRoutes['/users'].asyncComponent);
+
+    const adminLive = routesFor(user(ALL_ADMIN, 'admin', { environment: 'live' }));
+    expect(adminLive['/simulator'].asyncComponent).toBe(adminLive['/drive/:id'].asyncComponent);
+    const adminSim = routesFor(user(ALL_ADMIN, 'admin', { environment: 'simulation' }));
+    expect(adminSim['/simulator'].asyncComponent).not.toBe(adminSim['/drive/:id'].asyncComponent);
   });
 });

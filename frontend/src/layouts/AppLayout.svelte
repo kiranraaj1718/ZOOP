@@ -25,7 +25,7 @@
   let menuOpen = $state(false);
   let main = $state();
 
-  const isQuickCurrent = (path) => section?.activeTab === path || (path === '/children' && section?.module.id === 'children');
+  const isQuickCurrent = (path) => section?.activeTab === path || (path === '/children' && section?.activeTab === '/records');
   const logout = createAction(async () => {
     await session.logout();
     push('/'); // The next person starts at the beginning, not on this page.
