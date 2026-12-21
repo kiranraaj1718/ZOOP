@@ -4,7 +4,8 @@ const OFFICE_MENU = [
   ...['Dashboard', 'School Management', 'Fleet Management', 'Driver Management', 'Student Management', 'Parent Management'],
   ...['Pickup & Drop-off Locations', 'Maintenance', 'Seat Allocation', 'Waiting List', 'Route Management', 'Route Builder'],
   'AI Route Optimisation',
-  ...['Transport Schedules', 'Route Version History', 'Live Tracking', 'Trips', 'Simulator', 'Attendance', 'Analytics'],
+  ...['Transport Schedules', 'Route Version History', 'Live Tracking', 'Trips', 'Simulator', 'Attendance', 'Parent Concerns'],
+  'Analytics',
   ...['User Management', 'Roles & Permissions', 'Audit Logs', 'Settings', 'Deletion Requests', 'AI Performance'],
   ...['System Status', 'My Account'],
 ];
@@ -41,7 +42,7 @@ for (const [role, menu, text] of [
     'parent',
     [
       ...['Home', 'Live Tracking', 'My Children', 'Transport Schedule', 'Transport History'],
-      ...['Records and Privacy', 'Profile', 'Settings'],
+      ...['Records and Privacy', 'Concerns', 'Profile', 'Settings'],
     ],
     'Your children',
   ],

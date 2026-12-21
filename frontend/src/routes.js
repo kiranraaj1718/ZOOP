@@ -4,6 +4,7 @@ import Activity from '@lucide/svelte/icons/activity';
 import ChartColumn from '@lucide/svelte/icons/chart-column';
 import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
 import FileLock from '@lucide/svelte/icons/file-lock';
+import MessageCircleWarning from '@lucide/svelte/icons/message-circle-warning';
 import UserX from '@lucide/svelte/icons/user-x';
 import BrainCircuit from '@lucide/svelte/icons/brain-circuit';
 import Armchair from '@lucide/svelte/icons/armchair';
@@ -219,6 +220,14 @@ const PAGES = [
     needs: ['students.read'],
   },
   {
+    path: '/concerns',
+    page: () => import('./pages/ConcernsOfficePage.svelte'),
+    label: 'Parent Concerns',
+    icon: MessageCircleWarning,
+    group: TRIPS,
+    needs: ['students.read'],
+  },
+  {
     path: '/analytics',
     page: () => import('./pages/AnalyticsPage.svelte'),
     label: 'Analytics',
@@ -298,6 +307,10 @@ const PAGES = [
     {
       ...{ path: '/records', page: () => import('./pages/ChildRecordsPage.svelte') },
       ...{ label: 'Records and Privacy', icon: FileLock },
+    },
+    {
+      ...{ path: '/my-concerns', page: () => import('./pages/ConcernsPage.svelte') },
+      ...{ label: 'Concerns', icon: MessageCircleWarning },
     },
   ].map((entry) => ({ ...entry, group: MY_TRANSPORT, needs: ['own.children'] })),
   // Everybody's own notifications (Phase 10). Reached from the bell, so not in the menu.

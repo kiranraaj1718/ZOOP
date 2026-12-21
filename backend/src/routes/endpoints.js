@@ -10,6 +10,7 @@ import { createNotificationEndpoints } from './notificationEndpoints.js';
 import { createOperationEndpoints } from './operationEndpoints.js';
 import { createSimulationEndpoints } from './simulationEndpoints.js';
 import { createExternalEndpoints } from './externalEndpoints.js';
+import { createConcernEndpoints } from './concernEndpoints.js';
 import { activityFilter, listAudit } from '../services/auditService.js';
 import mongoose from 'mongoose';
 
@@ -282,6 +283,7 @@ export function createEndpoints({ config, city, auth, users, roles, ...transport
     ...createNotificationEndpoints(transport),
     ...createOperationEndpoints(transport),
     ...createExternalEndpoints(transport),
+    ...createConcernEndpoints(transport),
 
     {
       ...{ method: 'get', path: '/city', access: 'authenticated', tag: 'Setup', summary: 'Configured city' },

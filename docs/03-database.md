@@ -6,7 +6,7 @@ MongoDB 9.0 as a single-node replica set, accessed through Mongoose 9. A single 
 
 The specification lists 29 collections and asks for a review. The result was also 29. Phase 2 added `staff`, `roles` and `rateLimits`, which makes 32. Phase 3 added `importHistory`, which makes 33. Phase 4 added `waitingList`, which makes 34.
 
-**What exists in the code (checked against `backend/src/models` on 21 December 2026): 31 collections.** The diagram and tables below show these. Planned collections that were merged or not built:
+**What exists in the code (checked against `backend/src/models` on 21 December 2026): 32 collections.** The diagram and tables below show these. Planned collections that were merged or not built:
 
 | Planned | What was built | Why |
 |---|---|---|
@@ -14,7 +14,7 @@ The specification lists 29 collections and asks for a review. The result was als
 | `notificationOutbox` | merged into `notifications`, field `delivery` (Phase 10) | One document per event and person is both the outbox and the history; the unique `_id` makes repeats impossible |
 | `transportAttendance` | `attendance` (Phase 11) | Renamed; boarding, drop-off and absence are separate confirmed marks |
 | `delayEvents` | `latestBusPositions.delays` and notifications of kind `delayed`/`delay_recovered` (Phase 10) | The open delay of each point and its episode are stored with the position they were judged from, so a late request cannot repeat or reopen one |
-| `concerns` | Not built | Not in Phases 1–15 as delivered; listed under known limitations |
+| `concerns` | `concerns` (built after Phase 15, 21 December 2026) | A parent's concern about an own child with the replies of the office in `messages` |
 
 | Change | Reason |
 |---|---|
@@ -70,6 +70,9 @@ erDiagram
   students }o--o{ notifications : "studentIds[]"
   students ||--o{ deletionRequests : "subject of"
   parents ||--o{ deletionRequests : "requestedBy"
+  students ||--o{ concerns : "about"
+  users ||--o{ concerns : "raised by (parentUserId)"
+  schools ||--o{ concerns : "of"
   users ||--o{ locationAccessLogs : "looked at"
   users ||--o{ auditLogs : "acted"
   modelVersions ||--o{ etaPredictions : "modelVersion"
@@ -127,6 +130,7 @@ Every record has `createdAt` and `updatedAt`. Records that people edit also have
 |---|---|---|
 | `notifications` (Phase 10, also the outbox) | _id = "eventId:userId", eventId, userId, kind, title, text, tripId, studentIds[], occurredAt, readAt, delivery{state (pending, delivered, not_connected), attempts, nextAttemptAt, deliveredAt, lastError}, expireAt | Unique _id (one per event and person); userId + occurredAt; userId + readAt; delivery.state + delivery.nextAttemptAt; studentIds; automatic expiry |
 | `deletionRequests` (Phase 13) | studentId, schoolId, requestedBy, reason, status (pending, rejected, completed, failed), studentLabel (cleared after deletion), decidedBy, decidedByName, decidedAt, decisionNote, removed{counts}, kept{counts}, verification{at, passed, remaining} | Unique studentId while pending; status + createdAt; requestedBy + createdAt |
+| `concerns` (after Phase 15) | parentUserId, parentName, studentId, schoolId, category (delay, safety, driver, route, stop, attendance, other), subject, status (open, in_progress, resolved), messages[{at, byId, byName, side (parent, office), text}], resolvedAt, resolvedByName, createdAt, updatedAt | status + updatedAt; parentUserId + updatedAt; studentId; schoolId + status |
 | `auditLogs` | at, action, outcome, actorId, actorName, targetType, targetId, targetName, changes, reason, network, requestId, expireAt | at; actorId + at; targetId + at; action + at; automatic deletion |
 | `locationAccessLogs` | userId, userName, role, channel (live, trip, history, parent), tripId, studentId, method, outcome, reason, startedAt, endedAt, expireAt | userId + startedAt; tripId + startedAt; studentId + startedAt; automatic expiry |
 | `simulationRuns` | type (live, dataset), status, active, config{direction, buses, speed, seed, scenario, weather, cities, days, firstDate}, clock, tripIds[], counters, events[] (last 300), dataset{name, path, hash, counts, coverage, validation, split, files}, startedBy, endedAt, error | type + createdAt; unique type while active (one live run) |
@@ -184,4 +188,4 @@ A parent asks; an administrator with `privacy.decide` approves or rejects with a
 | Audit logs | Kept; the target name becomes "removed" and details naming the child are cleared |
 | Shared bus GPS history, positions and other children on the same trips | Kept and counted in the completion record (`kept`) |
 
-After the commit a verification searches the collections above for the child's ID and stores the result in `verification`; if anything is left the request becomes `failed` rather than `completed`. Backups are not edited. Redis is not in use (pending, see the final report), so there is nothing to clear there. A database is never changed by a migration script without approval.
+After the commit a verification searches the collections above for the child's ID and stores the result in `verification`; if anything is left the request becomes `failed` rather than `completed`. Backups are not edited. Concerns about the child are deleted with it. Redis is not in use (pending, see the final report), so there is nothing to clear there. A database is never changed by a migration script without approval.

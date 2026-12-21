@@ -78,6 +78,41 @@ test('a parent asks to delete a child’s data; the office rejects it with a rea
   await parentContext.close();
 });
 
+test('a parent raises a concern; the office replies and resolves it; the parent sees the reply', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  test.setTimeout(120_000);
+  const { own, parentEmail } = await prepareFamily(request, info);
+  const subject = `E2E bus late ${info.workerIndex}-${Date.now()}`;
+  const parentContext = await browser.newContext();
+  const parent = await parentContext.newPage();
+  await login(parent, parentEmail, { path: '/my-concerns' });
+  await expectHeading(parent, 'Concerns');
+  await parent.getByLabel('About').selectOption('delay');
+  await parent.getByLabel('Subject').fill(subject);
+  await parent.getByLabel('What happened').fill('The bus came twenty minutes late this morning.');
+  await parent.getByRole('button', { name: 'Send to the office' }).click();
+  const mine = parent.getByRole('list', { name: 'Your concerns' }).locator('li').filter({ hasText: subject }).first();
+  await expect(mine.getByText('Waiting for the office')).toBeVisible();
+  await expectGoodLayout(parent);
+
+  await login(page, PEOPLE.admin, { path: '/concerns' });
+  await expectHeading(page, 'Parent concerns');
+  const card = page.locator('section').filter({ hasText: subject });
+  await expect(card.getByText(own[0].name, { exact: false })).toBeVisible();
+  await card.getByLabel('Reply to the parent').fill('Pickup time is now ten minutes earlier.');
+  await card.getByRole('button', { name: 'Reply and resolve' }).click();
+  await expect(card.getByText('Resolved', { exact: true })).toBeVisible();
+  await expectGoodLayout(page);
+
+  await parent.reload();
+  await expect(mine.getByText('Resolved', { exact: true })).toBeVisible();
+  await expect(mine.getByText('Pickup time is now ten minutes earlier.')).toBeVisible();
+  await parentContext.close();
+});
+
 test('the office pages for attendance, analytics and notifications open with real figures', async ({ page }) => {
   const answer = page.waitForResponse((response) => /\/api\/v1\/analytics\?/.test(response.url()) && response.ok());
   await login(page, PEOPLE.admin, { path: '/analytics' });

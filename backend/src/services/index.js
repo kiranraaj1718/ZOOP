@@ -24,6 +24,7 @@ import { createTrafficService } from './trafficService.js';
 import { createAttendanceService } from './attendanceService.js';
 import { createNotificationService } from './notificationService.js';
 import { createPrivacyService } from './privacyService.js';
+import { createConcernService } from './concernService.js';
 import { createTrackService } from './trackService.js';
 import { createTripService } from './tripService.js';
 import { createUserService } from './userService.js';
@@ -77,6 +78,7 @@ export function createServices({
     notifications,
     attendance: createAttendanceService({ notifications }),
     privacy: createPrivacyService({ family, notifications }),
+    concerns: createConcernService({ family, notifications }),
     analytics: createAnalyticsService({ etaModels, city }),
     weather: createWeatherService({ city, enabled: config.WEATHER_ENABLED, cache, logger }),
     geocoding: createGeocodingService({ city, enabled: config.GEOCODING_ENABLED, logger }),

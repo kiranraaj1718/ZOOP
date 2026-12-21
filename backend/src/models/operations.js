@@ -16,6 +16,7 @@ export const NOTIFICATION_KINDS = [
   'dropped_off',
   'absent',
   'deletion_decided',
+  'concern_answered',
 ];
 
 /**
@@ -106,3 +107,36 @@ export const deletionRequestSchema = new Schema(
 deletionRequestSchema.index({ studentId: 1 }, { unique: true, partialFilterExpression: { status: 'pending' } });
 deletionRequestSchema.index({ status: 1, createdAt: -1 });
 deletionRequestSchema.index({ requestedBy: 1, createdAt: -1 });
+
+/**
+ * A parent's concern about a child's transport, and the conversation with the office about it. Only the parent who
+ * raised it and the office see it. Deleted with the child's data (Phase 13).
+ */
+export const CONCERN_CATEGORIES = ['delay', 'safety', 'driver', 'route', 'stop', 'attendance', 'other'];
+export const CONCERN_STATUSES = ['open', 'in_progress', 'resolved'];
+const concernMessage = sub({
+  at: { type: Date, required: true },
+  byId: { type: ObjectId, required: true },
+  byName: { type: String, required: true },
+  side: { type: String, enum: ['parent', 'office'], required: true },
+  text: { type: String, required: true, maxlength: 2000 },
+});
+export const concernSchema = new Schema(
+  {
+    parentUserId: { type: ObjectId, required: true },
+    parentName: { type: String, required: true },
+    studentId: { type: ObjectId, required: true },
+    schoolId: { type: ObjectId, required: true },
+    category: { type: String, enum: CONCERN_CATEGORIES, required: true },
+    subject: { type: String, required: true, maxlength: 120 },
+    status: { type: String, enum: CONCERN_STATUSES, default: 'open' },
+    messages: { type: [concernMessage], default: [] },
+    resolvedAt: { type: Date, default: null },
+    resolvedByName: { type: String, default: '' },
+  },
+  { strict: 'throw', timestamps: true },
+);
+concernSchema.index({ status: 1, updatedAt: -1 });
+concernSchema.index({ parentUserId: 1, updatedAt: -1 });
+concernSchema.index({ studentId: 1 });
+concernSchema.index({ schoolId: 1, status: 1 });

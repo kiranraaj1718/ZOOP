@@ -29,6 +29,7 @@
     seats: 'seats',
     waitingList: 'waiting-list entries',
     attendance: 'attendance records',
+    concerns: 'concerns',
     notifications: 'notifications',
     notificationLinks: 'links in shared notifications',
     tripLists: 'trip passenger lists',

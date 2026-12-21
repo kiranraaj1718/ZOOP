@@ -28,6 +28,7 @@ export default async function cleanup() {
   await Parent.collection.updateMany({}, { $pull: { children: { studentId: { $in: students } } } });
   for (const model of [SeatAllocation, Waiting]) await model.collection.deleteMany({ studentId: { $in: students } });
   await DeletionRequest.collection.deleteMany({ studentId: { $in: students } });
+  await planning.Concern.collection.deleteMany({ $or: [{ studentId: { $in: students } }, { parentUserId: { $in: ids } }] });
   await Attendance.collection.deleteMany({ studentId: { $in: students } });
   await Notification.collection.deleteMany({ studentIds: { $in: students } });
   await Student.collection.deleteMany({ _id: { $in: students } });
