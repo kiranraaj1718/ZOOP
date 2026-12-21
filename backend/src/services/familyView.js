@@ -44,6 +44,7 @@ function statusOf(trip, { allowed, reason }, target, freshness, { estimated, del
   if (['completed', 'cancelled', 'interrupted'].includes(trip.status)) return trip.status;
   if (trip.status !== 'in_progress') return 'scheduled';
   if (reason === 'stop_completed') return 'stop_completed';
+  if (reason === 'dropped_off') return 'dropped_off';
   if (!allowed) return 'on_the_way';
   if (target.state === 'arrived') return 'arrived';
   if (DONE.includes(target.state)) return 'stop_missed';
@@ -55,8 +56,10 @@ function statusOf(trip, { allowed, reason }, target, freshness, { estimated, del
 }
 
 /** One child's view of one trip. "location" adds the position, and only where the bus may be followed. */
-export function legOf(trip, latest, index, { location = false, toleranceMinutes, now = tripNow(trip) }) {
-  const decision = followable(trip, index);
+export function legOf(trip, latest, index, { location = false, studentId = null, toleranceMinutes, now = tripNow(trip) }) {
+  // Once the driver recorded that the child got off, the parent no longer sees the bus (Phase 11).
+  const droppedOff = studentId && (trip.trackingEndedFor ?? []).some((other) => same(other, studentId));
+  const decision = droppedOff ? { allowed: false, reason: 'dropped_off' } : followable(trip, index);
   const { summary, estimates } = trackingOf(trip, latest, { location: location && decision.allowed, now });
   const morning = trip.direction === 'morning';
   const own = trip.points[index] ?? null;

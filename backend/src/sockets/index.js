@@ -1,5 +1,6 @@
 import { Server } from 'socket.io';
 import { ownClient } from '../middleware/access.js';
+import { startDispatcher } from '../services/notificationService.js';
 import { handleSubscriptions, watchChanges } from './live.js';
 
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
@@ -50,6 +51,12 @@ export function createSocketServer(httpServer, { config, auth, tracking, family,
   auth.events.on('access-ended', onAccessEnded);
   // Live tracking: changes in the database reach the rooms that may hear them.
   const watcher = tracking && environments.length > 0 ? watchChanges(io, environments, logger, family) : null;
-  io.stopWatching = async () => watcher?.close();
+  // Notifications from the outbox reach the person's open apps (Phase 10).
+  const dispatcher = environments.length > 0 ? startDispatcher(io, environments, logger) : null;
+  io.dispatchNotifications = () => dispatcher?.round();
+  io.stopWatching = async () => {
+    dispatcher?.stop();
+    await watcher?.close();
+  };
   return io;
 }

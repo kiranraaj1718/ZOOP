@@ -1,0 +1,205 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { forgetTracks } from '../../src/services/routeTrack.js';
+import { startTestSystem } from '../helpers/accounts.js';
+import { fakeRoads } from '../helpers/roads.js';
+import { createTripWorld, gps } from '../helpers/trips.js';
+
+const roads = fakeRoads();
+let system;
+let world;
+let admin;
+let school;
+let stops;
+let places;
+beforeAll(async () => {
+  system = await startTestSystem({ osrmClient: roads.client });
+  world = createTripWorld(system);
+});
+afterAll(() => system?.stop());
+beforeEach(async () => {
+  forgetTracks();
+  await system.clear();
+  system.accounts.trips.forgetPlans();
+  school = await world.school();
+  stops = await world.plan.stops(school, 3);
+  places = await Promise.all(stops.map(async (id) => (await system.models.Stop.findById(id).lean()).location.coordinates));
+  admin = await system.loginAs(await system.addUser('transport_admin'));
+});
+
+const seat = async (studentId, main) => {
+  const answer = await world.plan.seat(admin, { studentId, direction: main.direction, routeId: main.id });
+  if (answer.status !== 201) throw new Error(JSON.stringify(answer.body));
+};
+async function family(main, at, name = 'Child') {
+  const child = await world.plan.student(school, stops[at], { name });
+  await seat(child, main);
+  const account = await system.addUser('parent', {}, { children: [child] });
+  return { child, account, parent: await system.loginAs(account) };
+}
+const mark = (browser, trip, studentId, event) => browser.send('post', `/trips/${trip.id}/attendance`, { studentId, event });
+const code = (response) => response.body.error?.code;
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: system.city.timeZone });
+
+describe('Attendance: confirmed by the driver of the trip, with rules, and told to the parents', () => {
+  it('records boarding and drop-off in order, refuses what makes no sense, and tells the parent once', async () => {
+    const main = await world.route(admin, { schoolId: school, stops });
+    const a = await family(main, 1, 'Anu');
+    const b = await family(main, 2, 'Bala');
+    const { trip, driver } = await world.running(admin, main);
+
+    const list = await driver.send('get', `/trips/${trip.id}/attendance`);
+    expect(list.status).toBe(200);
+    expect(list.body.items.map((item) => [item.name, item.state])).toEqual([
+      ['Anu', 'not_recorded'],
+      ['Bala', 'not_recorded'],
+    ]);
+    expect(list.body.mayRecord).toBe(true);
+
+    expect(code(await mark(driver, trip, a.child, 'dropped_off'))).toBe('NOT_BOARDED');
+    const boarded = await mark(driver, trip, a.child, 'boarded');
+    expect(boarded.status).toBe(200);
+    expect(boarded.body.items[0]).toMatchObject({ state: 'boarded', boarded: { source: 'driver' } });
+    expect((await mark(driver, trip, a.child, 'boarded')).status).toBe(200); // the same again changes nothing
+    expect(code(await mark(driver, trip, a.child, 'absent'))).toBe('ALREADY_BOARDED');
+    expect((await mark(driver, trip, b.child, 'absent')).status).toBe(200);
+    expect(code(await mark(driver, trip, b.child, 'boarded'))).toBe('MARKED_ABSENT');
+    const outsider = await world.plan.student(school, stops[0]);
+    expect(code(await mark(driver, trip, outsider, 'boarded'))).toBe('NOT_ON_TRIP');
+
+    const told = await system.models.Notification.find({ userId: a.account.id, kind: 'boarded' }).lean();
+    expect(told).toHaveLength(1);
+    expect(told[0].title).toBe('Anu boarded');
+    expect(await system.models.Notification.countDocuments({ userId: b.account.id, kind: 'absent' })).toBe(1);
+    expect(await system.models.Notification.countDocuments({ userId: b.account.id, kind: 'boarded' })).toBe(0);
+    expect(await system.models.AuditLog.countDocuments({ action: /^attendance\./ })).toBe(2);
+
+    // The parent sees the own child's record, and not the other child's.
+    const own = await a.parent.send('get', `/parent/children/${a.child}/attendance`);
+    expect(own.body.items).toEqual([expect.objectContaining({ state: 'boarded', direction: 'morning' })]);
+    expect((await a.parent.send('get', `/parent/children/${b.child}/attendance`)).status).toBe(404);
+    // The office sees the day.
+    const day = await admin.send('get', `/attendance?date=${today()}`);
+    expect(day.body.totals).toEqual({ boarded: 1, droppedOff: 0, absent: 1 });
+  });
+
+  it('only the driver of the trip or the office may record; parents and other drivers may not', async () => {
+    const main = await world.route(admin, { schoolId: school, stops });
+    const a = await family(main, 1);
+    const { trip } = await world.running(admin, main);
+    const otherDriver = await system.loginAs((await world.driver()).user);
+    expect((await mark(otherDriver, trip, a.child, 'boarded')).status).toBe(404);
+    expect((await a.parent.send('get', `/trips/${trip.id}/attendance`)).status).toBe(404);
+    expect((await mark(a.parent, trip, a.child, 'boarded')).status).toBe(404);
+    const office = await mark(admin, trip, a.child, 'boarded');
+    expect(office.body.items[0].boarded.source).toBe('office');
+  });
+
+  it('after the drop-off the parent no longer sees the bus of that child', async () => {
+    const main = await world.route(admin, { schoolId: school, stops });
+    const a = await family(main, 1);
+    const { trip, driver } = await world.running(admin, main);
+    await driver.send('post', `/trips/${trip.id}/positions`, { points: [gps(places[0], { north: 300 })] });
+    const before = await a.parent.send('get', `/parent/children/${a.child}/live`);
+    const leg = (body) => body.directions.find((item) => item.direction === 'morning').leg;
+    expect(leg(before.body).tracking).toBe(true);
+    await mark(driver, trip, a.child, 'boarded');
+    await mark(driver, trip, a.child, 'dropped_off');
+    const after = await a.parent.send('get', `/parent/children/${a.child}/live`);
+    expect(leg(after.body)).toMatchObject({ tracking: false, trackingReason: 'dropped_off', status: 'dropped_off' });
+    expect(leg(after.body).position ?? null).toBeNull();
+  });
+});
+
+describe('Deletion requests: asked by the parent, decided by the office, scoped and verified', () => {
+  it('removes only this child, keeps shared trips and bus positions, and proves nothing is left', async () => {
+    const main = await world.route(admin, { schoolId: school, stops });
+    const a = await family(main, 1, 'Leaving Child');
+    const b = await family(main, 2, 'Staying Child');
+    const { trip, driver } = await world.running(admin, main);
+    await driver.send('post', `/trips/${trip.id}/positions`, { points: [gps(places[0], { north: 300 })] });
+    await mark(driver, trip, a.child, 'boarded');
+    await mark(driver, trip, b.child, 'boarded');
+    await a.parent.send('get', `/parent/children/${a.child}/live`);
+
+    // Only for an own child, and only once while waiting.
+    expect((await a.parent.send('post', `/parent/children/${b.child}/deletion-request`, {})).status).toBe(404);
+    const asked = await a.parent.send('post', `/parent/children/${a.child}/deletion-request`, { reason: 'Moving away' });
+    expect(asked.status).toBe(201);
+    expect(asked.body).toMatchObject({ status: 'pending', student: 'Leaving Child, 5 A' });
+    expect(code(await a.parent.send('post', `/parent/children/${a.child}/deletion-request`, {}))).toBe('ALREADY_REQUESTED');
+
+    // Parents and drivers cannot decide; the office sees the request.
+    expect((await a.parent.send('get', '/privacy/requests')).status).toBe(403);
+    expect((await driver.send('post', `/privacy/requests/${asked.body.id}/decision`, { approve: true })).status).toBe(403);
+    expect((await admin.send('get', '/privacy/requests?status=pending')).body.items.map((item) => item.id)).toEqual([
+      asked.body.id,
+    ]);
+    const positions = await system.models.GpsPoint.countDocuments({ tripId: trip.id });
+
+    const done = await admin.send('post', `/privacy/requests/${asked.body.id}/decision`, { approve: true });
+    expect(done.status).toBe(200);
+    expect(done.body.status).toBe('completed');
+    expect(done.body.student).toBe('Removed student');
+    expect(done.body.verification.passed).toBe(true);
+    expect(Object.values(done.body.verification.remaining).every((count) => count === 0)).toBe(true);
+    expect(done.body.removed).toMatchObject({ students: 1, parentLinks: 1, seats: 1, attendance: 1, tripLists: 1 });
+    expect(done.body.kept).toMatchObject({ trips: 1, otherStudentsOnThoseTrips: 1, busPositionsOfThoseTrips: positions });
+
+    // Nothing of the child is left; everything of the other child and of the bus is.
+    expect(await system.models.Student.findById(a.child)).toBeNull();
+    expect(await system.models.Student.findById(b.child)).not.toBeNull();
+    expect(await system.models.Attendance.countDocuments({ studentId: b.child })).toBe(1);
+    expect(await system.models.GpsPoint.countDocuments({ tripId: trip.id })).toBe(positions);
+    const stored = await system.models.Trip.findById(trip.id).lean();
+    expect(stored.studentIds.map(String)).toEqual([b.child]);
+    expect(await system.models.LocationAccess.countDocuments({ studentId: a.child })).toBe(0);
+    expect(await system.models.LocationAccess.countDocuments({ userId: a.account.id })).toBeGreaterThan(0);
+    expect(await system.models.AuditLog.countDocuments({ targetName: 'Leaving Child' })).toBe(0);
+    // The parent account stays, without the child, and is told.
+    expect((await system.models.Parent.findOne({ userId: a.account.id }).lean()).children).toEqual([]);
+    const inbox = (await a.parent.send('get', '/notifications')).body.items;
+    expect(inbox.map((item) => item.kind)).toEqual(['deletion_decided']);
+    expect((await a.parent.send('get', '/parent/deletion-requests')).body.items[0].status).toBe('completed');
+    expect(code(await admin.send('post', `/privacy/requests/${asked.body.id}/decision`, { approve: false, note: 'x' }))).toBe(
+      'NOT_PENDING',
+    );
+  });
+
+  it('a rejection needs a reason and changes nothing', async () => {
+    const main = await world.route(admin, { schoolId: school, stops });
+    const a = await family(main, 1);
+    const asked = await a.parent.send('post', `/parent/children/${a.child}/deletion-request`, {});
+    expect(code(await admin.send('post', `/privacy/requests/${asked.body.id}/decision`, { approve: false }))).toBe(
+      'REASON_REQUIRED',
+    );
+    const rejected = await admin.send('post', `/privacy/requests/${asked.body.id}/decision`, {
+      ...{ approve: false, note: 'Fees outstanding' },
+    });
+    expect(rejected.body).toMatchObject({ status: 'rejected', decisionNote: 'Fees outstanding', removed: null });
+    expect(await system.models.Student.findById(a.child)).not.toBeNull();
+  });
+});
+
+describe('Analytics', () => {
+  it('counts what is stored, and says null where there is nothing to count', async () => {
+    const empty = await admin.send('get', `/analytics?from=${today()}&to=${today()}`);
+    expect(empty.status).toBe(200);
+    expect(empty.body.trips).toMatchObject({ planned: 0, completed: 0, onTimePercent: null });
+    expect(empty.body.occupancy.averagePercent).toBeNull();
+
+    const main = await world.route(admin, { schoolId: school, stops, capacity: 10 });
+    const a = await family(main, 1);
+    await family(main, 2);
+    const { trip, driver } = await world.running(admin, main);
+    await mark(driver, trip, a.child, 'boarded');
+    await driver.send('post', `/trips/${trip.id}/complete`);
+    const { body } = await admin.send('get', `/analytics?from=${today()}&to=${today()}`);
+    expect(body.trips).toMatchObject({ planned: 1, completed: 1, delayed: 0, onTimePercent: 100 });
+    expect(body.occupancy.averagePercent).toBe(20);
+    expect(body.attendance).toMatchObject({ records: 1, boarded: 1 });
+    expect(body.daily).toEqual([expect.objectContaining({ date: today(), planned: 1, completed: 1, busesUsed: 1 })]);
+    expect((await admin.send('get', `/analytics?from=2026-01-01&to=2026-12-31`)).status).toBe(400);
+    const parent = (await family(main, 0)).parent;
+    expect((await parent.send('get', `/analytics?from=${today()}&to=${today()}`)).status).toBe(403);
+  });
+});

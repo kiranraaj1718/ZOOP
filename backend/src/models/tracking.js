@@ -93,6 +93,8 @@ export const tripSchema = new Schema(
     points: [tripPoint],
     /** Students with a seat on this day, when the trip was planned or started. Names stay with the students. */
     studentIds: [ObjectId],
+    /** Students the driver recorded as dropped off: their parents no longer see the bus (Phase 11). */
+    trackingEndedFor: [ObjectId],
     /** Delay the driver reported, as a condition of the trip, not a status. */
     reportedDelay: { type: sub({ minutes: Number, reason: String, at: Date }), default: null },
     reason: optionalText(300),
@@ -188,6 +190,13 @@ export const latestPositionSchema = new Schema(
     inside: { type: sub({ index: Number, since: Date }), default: null },
     /** Points that were refused as a jump. Three that agree with each other replace the reference. */
     suspects: [sub({ location: [Number], recordedAt: Date, accuracy: Number })],
+    /**
+     * Predicted delay of each upcoming point (Phase 10). "episode" counts how often the point became late;
+     * with the trip and the stop it gives the stable delay event ID of the contract.
+     */
+    delays: [sub({ index: Number, episode: Number, delayed: Boolean, seconds: Number })],
+    /** Points whose families were told the bus is close. */
+    approached: [Number],
     counts: {
       accepted: { type: Number, default: 0 },
       late: { type: Number, default: 0 },

@@ -38,7 +38,10 @@
       <div class="grid gap-2 sm:grid-cols-3">
         {#each Object.entries(CHANNELS) as [key, label] (key)}<CheckboxField {label} bind:checked={chosen[key]} />{/each}
       </div>
-      <p class="mt-2 text-sm text-muted">Messages are not sent yet. Your choice is kept for when they are.</p>
+      <p class="mt-2 text-sm text-muted">
+        Messages in this application are sent now. Email and phone messages are not sent yet; your choice is kept for when they
+        are.
+      </p>
     </fieldset>
     {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
     {#if saved}<Notice tone="good">Your choices are saved.</Notice>{/if}

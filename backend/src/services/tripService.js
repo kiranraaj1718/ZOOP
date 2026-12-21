@@ -71,7 +71,7 @@ export async function namesFor(models, trips) {
   };
 }
 
-export function createTripService({ city, osrmClient }) {
+export function createTripService({ city, osrmClient, notifications = null }) {
   const today = () => r.today(city.timeZone);
   const plannedAt = new Map();
 
@@ -298,6 +298,8 @@ export function createTripService({ city, osrmClient }) {
       saved = trip;
       return { audit: { action: `trip.${action}`, target: target(trip), changes: { status: { from: before, to } }, reason } };
     });
+    // After the commit, so a notification never tells about a change that was rolled back.
+    await notifications?.afterStatus(actor.models, saved.toObject(), action, { at: tripDate(saved), reason });
     return saved;
   }
 
@@ -412,7 +414,11 @@ export function createTripService({ city, osrmClient }) {
         { _id: trip._id, __v: trip.__v },
         { $set: { points }, $inc: { __v: 1 } },
       );
-      if (matchedCount === 1) return { trip: { ...trip, points, __v: trip.__v + 1 }, changed: true };
+      if (matchedCount === 1) {
+        const changed = { ...trip, points, __v: trip.__v + 1 };
+        await notifications?.afterPoints(models, trip, changed);
+        return { trip: changed, changed: true };
+      }
     }
     throw new AppError(409, 'CONFLICT', 'The trip changed at the same moment. Please try again.');
   }

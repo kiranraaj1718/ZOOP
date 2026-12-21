@@ -1,5 +1,4 @@
 <script>
-  import Bell from '@lucide/svelte/icons/bell';
   import BusFront from '@lucide/svelte/icons/bus-front';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import CircleUserRound from '@lucide/svelte/icons/circle-user-round';
@@ -9,6 +8,7 @@
   import X from '@lucide/svelte/icons/x';
   import { push, router } from 'svelte-spa-router';
   import Notice from '../components/Notice.svelte';
+  import NotificationBell from '../components/NotificationBell.svelte';
   import Popover from '../components/Popover.svelte';
   import { menuFor } from '../routes.js';
   import { createAction } from '../stores/action.svelte.js';
@@ -98,18 +98,7 @@
         <p class="rounded-full bg-warn-50 px-3 py-1 text-sm font-medium text-warn-700">Simulated data</p>
       {:else}<span></span>{/if}
       <div class="flex items-center gap-1">
-        <Popover label="Notifications">
-          {#snippet button()}<Bell size={20} aria-hidden="true" />{/snippet}
-          <p class="px-3 py-2 text-sm font-semibold">Notifications</p>
-          {#if user.portal === 'parent'}
-            <p class="px-3 pb-2 text-sm text-muted">
-              Messages about the bus are not sent yet. Live Tracking shows how it is doing.
-            </p>
-            <a href="#/preferences" class={item}>What you will be told</a>
-          {:else}
-            <p class="px-3 pb-2 text-sm text-muted">There are no notifications.</p>
-          {/if}
-        </Popover>
+        <NotificationBell />
         <Popover>
           {#snippet button()}
             <CircleUserRound size={22} class="text-brand-700" aria-hidden="true" />

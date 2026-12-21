@@ -1,6 +1,10 @@
 import Baby from '@lucide/svelte/icons/baby';
 import FlaskConical from '@lucide/svelte/icons/flask-conical';
 import Activity from '@lucide/svelte/icons/activity';
+import ChartColumn from '@lucide/svelte/icons/chart-column';
+import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
+import FileLock from '@lucide/svelte/icons/file-lock';
+import UserX from '@lucide/svelte/icons/user-x';
 import BrainCircuit from '@lucide/svelte/icons/brain-circuit';
 import Armchair from '@lucide/svelte/icons/armchair';
 import BusFront from '@lucide/svelte/icons/bus-front';
@@ -241,6 +245,30 @@ const PAGES = [
     needs: ['system.read'],
   },
   {
+    path: '/attendance',
+    page: () => import('./pages/AttendancePage.svelte'),
+    label: 'Attendance',
+    icon: ClipboardCheck,
+    group: TRIPS,
+    needs: ['students.read'],
+  },
+  {
+    path: '/analytics',
+    page: () => import('./pages/AnalyticsPage.svelte'),
+    label: 'Analytics',
+    icon: ChartColumn,
+    group: TRIPS,
+    needs: ['reports.read'],
+  },
+  {
+    path: '/privacy-requests',
+    page: () => import('./pages/PrivacyRequestsPage.svelte'),
+    label: 'Deletion Requests',
+    icon: UserX,
+    group: ADMINISTRATION,
+    needs: ['privacy.decide'],
+  },
+  {
     path: '/ai-performance',
     page: () => import('./pages/AiPerformancePage.svelte'),
     label: 'AI Performance',
@@ -267,7 +295,13 @@ const PAGES = [
       ...{ path: '/history', page: () => import('./pages/ChildHistoryPage.svelte') },
       ...{ label: 'Transport History', short: 'History', icon: History },
     },
+    {
+      ...{ path: '/records', page: () => import('./pages/ChildRecordsPage.svelte') },
+      ...{ label: 'Records and Privacy', icon: FileLock },
+    },
   ].map((entry) => ({ ...entry, group: MY_TRANSPORT, needs: ['own.children'] })),
+  // Everybody's own notifications (Phase 10). Reached from the bell, so not in the menu.
+  { path: '/notifications', page: () => import('./pages/NotificationsPage.svelte') },
   {
     path: '/account',
     page: () => import('./pages/AccountPage.svelte'),

@@ -17,6 +17,10 @@ import { createSettingsService } from './settingsService.js';
 import { createStopService } from './stopService.js';
 import { createStudentService } from './studentService.js';
 import { createSuggestionService } from './suggestionService.js';
+import { createAnalyticsService } from './analyticsService.js';
+import { createAttendanceService } from './attendanceService.js';
+import { createNotificationService } from './notificationService.js';
+import { createPrivacyService } from './privacyService.js';
 import { createTrackService } from './trackService.js';
 import { createTripService } from './tripService.js';
 import { createUserService } from './userService.js';
@@ -26,11 +30,13 @@ import { createWaitingListService } from './waitingListService.js';
 export function createServices({ config, city, database, osrmClient, aiClient, logger, importHooks, simulatorOptions }) {
   const auth = createAuthService({ config, environments: database.environments });
   const users = createUserService({ auth, city });
-  const trips = createTripService({ city, osrmClient });
+  const notifications = createNotificationService({ logger });
+  const trips = createTripService({ city, osrmClient, notifications });
   // A published or withdrawn route changes the trips of today and the next days.
   const etaModels = createEtaModelService({ aiClient, logger });
-  const tracking = createTrackService({ osrmClient, trips, etaModels, city });
+  const tracking = createTrackService({ osrmClient, trips, etaModels, city, notifications });
   const routes = createRouteService({ city, osrmClient, onChange: () => trips.forgetPlans() });
+  const family = createFamilyService({ city, trips });
   return {
     auth,
     users,
@@ -52,8 +58,12 @@ export function createServices({ config, city, database, osrmClient, aiClient, l
     trips,
     tracking,
     simulator: createSimulationService({ city, trips, tracking, logger, ...simulatorOptions }),
-    family: createFamilyService({ city, trips }),
+    family,
     optimisation: createOptimisationService({ city, routes, osrmClient, aiClient, logger }),
     etaModels,
+    notifications,
+    attendance: createAttendanceService({ notifications }),
+    privacy: createPrivacyService({ family, notifications }),
+    analytics: createAnalyticsService({ etaModels }),
   };
 }

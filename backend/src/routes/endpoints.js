@@ -6,6 +6,8 @@ import { createTripEndpoints } from './tripEndpoints.js';
 import { createFamilyEndpoints } from './familyEndpoints.js';
 import { createOptimisationEndpoints } from './optimisationEndpoints.js';
 import { createModelEndpoints } from './modelEndpoints.js';
+import { createNotificationEndpoints } from './notificationEndpoints.js';
+import { createOperationEndpoints } from './operationEndpoints.js';
 import { createSimulationEndpoints } from './simulationEndpoints.js';
 import { activityFilter, listAudit } from '../services/auditService.js';
 import mongoose from 'mongoose';
@@ -276,6 +278,8 @@ export function createEndpoints({ config, city, auth, users, roles, ...transport
     ...createSimulationEndpoints(transport),
     ...createOptimisationEndpoints(transport),
     ...createModelEndpoints(transport),
+    ...createNotificationEndpoints(transport),
+    ...createOperationEndpoints(transport),
 
     {
       ...{ method: 'get', path: '/city', access: 'authenticated', tag: 'Setup', summary: 'Configured city' },

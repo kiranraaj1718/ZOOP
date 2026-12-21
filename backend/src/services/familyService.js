@@ -148,7 +148,9 @@ export function createFamilyService({ city, trips }) {
         const index = trip ? ownIndex(trip, seat.stopId) : -1;
         const leg =
           trip &&
-          legOf(trip, latestOf.get(String(trip._id)), index, { location, toleranceMinutes: settings.scheduleToleranceMinutes });
+          legOf(trip, latestOf.get(String(trip._id)), index, {
+            ...{ location, studentId: id, toleranceMinutes: settings.scheduleToleranceMinutes },
+          });
         const driverName = trip && users.get(String(driverMap.get(String(trip.driverId))?.userId))?.name;
         return {
           ...{ direction, transport, waitingList: queued, from: seat && r.day(seat.startDate) },
@@ -293,6 +295,7 @@ export function createFamilyService({ city, trips }) {
     history,
     log,
     closeLog,
+    ownChild: (actor, childId) => ownChild(actor, childId, 'request'),
     toleranceOf: async (models) => (await readSettings(models)).scheduleToleranceMinutes,
   };
 }

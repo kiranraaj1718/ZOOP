@@ -1,0 +1,94 @@
+import { expect, expectGoodLayout, expectHeading, login, PEOPLE, test } from './helpers.js';
+import { prepareFamily } from './trip.js';
+
+/**
+ * Phases 10, 11 and 13 in the browser: attendance by the driver, the parent told in the bell, records and the
+ * end of live tracking after the drop-off; the office's pages; a deletion request that is rejected (approving
+ * would delete simulated records other tests use, which the API tests cover on their own database).
+ */
+test('the driver records boarding and drop-off; the parent is told and stops seeing the bus', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  test.setTimeout(120_000);
+  const world = await prepareFamily(request, info);
+  const { email, trip, own, parentEmail, start, send } = world;
+  const child = own[0];
+  await start();
+  await send();
+
+  await login(page, email, { path: `/drive/${trip.id}` });
+  const students = page.getByRole('list', { name: 'Students of this trip' });
+  await expect(students.getByText(child.name)).toBeVisible();
+  await page.getByRole('button', { name: `Boarded: ${child.name}` }).click();
+  await expect(students.getByText('On the bus')).toBeVisible();
+  await expectGoodLayout(page);
+
+  const parentContext = await browser.newContext();
+  const parent = await parentContext.newPage();
+  await login(parent, parentEmail, { path: '/records' });
+  await expectHeading(parent, 'Records and privacy');
+  await expect(parent.getByRole('list', { name: 'Attendance' }).getByText('Boarded, not yet off')).toBeVisible();
+  const bell = parent.getByRole('button', { name: /^Notifications, \d+ not read/ });
+  await bell.click();
+  await expect(parent.getByRole('list', { name: 'Newest notifications' }).getByText(`${child.name} boarded`)).toBeVisible();
+  await parent.getByRole('button', { name: 'Mark all read' }).click();
+  await expect(parent.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+  await expectGoodLayout(parent);
+
+  await page.getByRole('button', { name: `Got off: ${child.name}` }).click();
+  await expect(students.getByText('Got off', { exact: true })).toBeVisible();
+  await parent.goto('/#/track');
+  await expect(parent.getByText('Got off the bus').first()).toBeVisible();
+  await parent.goto('/#/notifications');
+  await expectHeading(parent, 'Notifications');
+  await expect(parent.getByText(`${child.name} got off`)).toBeVisible();
+  await expectGoodLayout(parent);
+  await parentContext.close();
+});
+
+test('a parent asks to delete a child’s data; the office rejects it with a reason and the parent sees it', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  test.setTimeout(120_000);
+  const { own, parentEmail } = await prepareFamily(request, info);
+  const parentContext = await browser.newContext();
+  const parent = await parentContext.newPage();
+  await login(parent, parentEmail, { path: '/records' });
+  await parent.getByRole('button', { name: `Ask to delete the data of ${own[0].name}` }).click();
+  await parent.getByLabel('Reason (optional)').fill('Moving to another city');
+  await parent.getByRole('button', { name: 'Send the request' }).click();
+  await expect(parent.getByRole('list', { name: 'Deletion requests' }).getByText('Waiting for the office')).toBeVisible();
+
+  await login(page, PEOPLE.admin, { path: '/privacy-requests' });
+  await expectHeading(page, 'Deletion requests');
+  const card = page.locator('section').filter({ hasText: own[0].name }).filter({ hasText: 'Moving to another city' });
+  await card.getByRole('button', { name: 'Reject' }).click();
+  await page.getByLabel('Reason, shown to the parent').fill('Please ask the school office first');
+  await page.getByRole('dialog').getByRole('button', { name: 'Reject' }).click();
+  await expect(card.getByText('Rejected', { exact: true })).toBeVisible();
+  await expectGoodLayout(page);
+
+  await parent.reload();
+  await expect(parent.getByRole('list', { name: 'Deletion requests' }).getByText('Rejected')).toBeVisible();
+  await parentContext.close();
+});
+
+test('the office pages for attendance, analytics and notifications open with real figures', async ({ page }) => {
+  const answer = page.waitForResponse((response) => /\/api\/v1\/analytics\?/.test(response.url()) && response.ok());
+  await login(page, PEOPLE.admin, { path: '/analytics' });
+  const figures = await (await answer).json();
+  await expectHeading(page, 'Analytics');
+  await expect(page.getByText(`${figures.trips.completed} of ${figures.trips.planned}`).first()).toBeVisible({ timeout: 15_000 });
+  await expectGoodLayout(page);
+  await page.goto('/#/attendance');
+  await expectHeading(page, 'Attendance');
+  await expect(page.getByText('Loading', { exact: true })).toHaveCount(0);
+  await expectGoodLayout(page);
+  await page.goto('/#/notifications');
+  await expectHeading(page, 'Notifications');
+  await expectGoodLayout(page);
+});

@@ -4,6 +4,7 @@ import { ACTIVE_STATUSES } from '../models/tracking.js';
 import { AppError, notFound } from '../utils/errors.js';
 import { forbidden } from './accessService.js';
 import { BASELINE, estimate } from './etaBaseline.js';
+import { approachesOf, delaysOf } from './notificationService.js';
 import * as r from './records.js';
 import { progressOn, shareAhead, trackOf } from './routeTrack.js';
 import { readSettings } from './settingsService.js';
@@ -58,7 +59,7 @@ export function plausible(a, b, settings) {
  * one conditional database operation, so a late point can never move the bus backwards, also with two servers.
  * The estimate is written together with the position it was made from.
  */
-export function createTrackService({ osrmClient, trips, etaModels = null, city = null }) {
+export function createTrackService({ osrmClient, trips, etaModels = null, city = null, notifications = null }) {
   async function trackFor(models, trip) {
     const known = trackOf(trip.versionId, null, trip.points);
     if (known) return known;
@@ -247,10 +248,17 @@ export function createTrackService({ osrmClient, trips, etaModels = null, city =
         settings.offRouteMeters + Math.min(newest.accuracy ?? 0, settings.maxAccuracyMeters)
       : false;
     const eta = await estimateFor(models, current, track, newest, progress, offRoute);
+    // Delays and "the bus is close" (Phase 10), from a trusted estimate of a trip on the road only.
+    const judged = eta.quality !== 'unavailable' && current.status === 'in_progress';
+    const delayed = judged ? delaysOf(current, latest?.delays ?? [], eta) : { delays: latest?.delays ?? [], events: [] };
+    const close = judged
+      ? approachesOf(current, latest?.approached ?? [], eta)
+      : { approached: latest?.approached ?? [], events: [] };
     const fields = {
       ...{ location: r.toPoint(newest.location), accuracy: newest.accuracy, speed: newest.speed, heading: newest.heading },
       ...{ recordedAt: new Date(newest.recordedAt), receivedAt: new Date(), inside, eta },
       progress: progress === null ? null : { meters: Math.round(progress), offRoute },
+      ...{ delays: delayed.delays, approached: close.approached },
     };
     const updated = await models.LatestPosition.findOneAndUpdate(
       { _id: trip._id, $or: [{ recordedAt: null }, { recordedAt: trusted({ $lt: fields.recordedAt }) }] },
@@ -265,6 +273,9 @@ export function createTrackService({ osrmClient, trips, etaModels = null, city =
       );
       return null;
     }
+    // Only the request that wrote the newer position tells about it, so a late request cannot repeat an event.
+    const events = [...delayed.events, ...close.events];
+    if (events.length) await notifications?.afterEstimate(models, current, events, fields.recordedAt);
     if (eta.quality !== 'unavailable')
       await models.EtaPrediction.create({
         ...{

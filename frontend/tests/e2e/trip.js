@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { apiOf, city, DEMO_PASSWORD, expect, inDays, PEOPLE, unique } from './helpers.js';
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
@@ -65,4 +66,60 @@ export async function prepareTrip(request, info) {
   await api('POST', `/routes/${draft.id}/draft/publish`, { version: check.version, fingerprint: check.fingerprint });
   const trip = (await api('GET', `/trips?schoolId=${school.id}`)).items[0];
   return { id, api, email, trip, stops, school, name: `E2E ${id}` };
+}
+
+/** A running trip with one or two children of one parent on it, and a stranger's child at another stop. */
+export async function prepareFamily(request, info, { children = 1 } = {}) {
+  const world = await prepareTrip(request, info);
+  const { api, id, school, stops, trip } = world;
+  const own = [];
+  for (let number = 1; number <= children; number += 1)
+    own.push(
+      await api('POST', '/students', {
+        ...{
+          admissionNumber: `E2E-${id}-${number}`,
+          name: `E2E ${id} Child ${number}`,
+          class: '5',
+          section: 'A',
+          schoolId: school.id,
+        },
+        morning: { enabled: true, stopId: stops[1].id },
+      }),
+    );
+  const neighbour = await api('POST', '/students', {
+    ...{ admissionNumber: `E2E-${id}-9`, name: `E2E ${id} Neighbour`, class: '5', section: 'A', schoolId: school.id },
+    morning: { enabled: true, stopId: stops[0].id },
+  });
+  await api('POST', '/allocations', {
+    items: [...own, neighbour].map((child) => ({ studentId: child.id, direction: 'morning', routeId: trip.route.id })),
+    from: inDays(0),
+  });
+  const superAdmin = await apiOf(request, PEOPLE.superAdmin);
+  const parentEmail = `e2e-p-${id}@example.com`.toLowerCase();
+  const created = await superAdmin('POST', '/users', {
+    ...{ email: parentEmail, name: `E2E ${id} Parent`, phone: null, role: 'parent' },
+    profile: { type: 'parent', children: own.map((child) => ({ studentId: child.id, relationship: 'mother' })) },
+  });
+  await request.post('/api/v1/auth/set-password', {
+    headers: { 'X-Requested-With': 'bell' },
+    data: { token: created.link.token, password: DEMO_PASSWORD },
+  });
+  const driver = await apiOf(request, world.email);
+  let north = -60;
+  const send = (meters = (north += 27)) =>
+    driver('POST', `/trips/${trip.id}/positions`, {
+      points: [
+        {
+          eventId: randomUUID(),
+          location: shifted(stops[0].location, meters),
+          recordedAt: new Date().toISOString(),
+          accuracy: 8,
+        },
+      ],
+    });
+  const start = async () => {
+    await driver('POST', `/trips/${trip.id}/ready`);
+    await driver('POST', `/trips/${trip.id}/start`);
+  };
+  return { ...world, own, neighbour, parentEmail, parentId: created.user.id, driver, send, start };
 }

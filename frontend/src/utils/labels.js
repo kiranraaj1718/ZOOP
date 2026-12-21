@@ -200,6 +200,11 @@ export const CHILD_STATUS = {
   delayed: { tone: 'warn', label: 'Estimated delay', text: 'The bus is expected later than planned.' },
   arrived: { tone: 'good', label: 'Arrived at stop', text: 'The bus has reached the stop.' },
   stop_completed: { tone: 'neutral', label: 'Stop completed', text: 'The bus has finished this stop, so it is no longer shown.' },
+  dropped_off: {
+    tone: 'good',
+    label: 'Got off the bus',
+    text: 'The driver recorded that your child got off, so the bus is no longer shown.',
+  },
   stop_missed: {
     tone: 'warn',
     label: 'No stop recorded',
@@ -224,11 +229,12 @@ export const CHILD_TRANSPORT = {
 /** What parents will be told from Phase 10 on. Nothing is sent yet. */
 export const NOTICE_KINDS = [
   { key: 'trip_started', label: 'Trip started', text: 'The bus of your child has started.' },
-  { key: 'approaching', label: 'Bus approaching', text: 'The bus is a few minutes away from your stop.' },
-  { key: 'arrived', label: 'Bus at your stop', text: 'The bus has reached your stop.' },
-  { key: 'delay', label: 'Expected delay', text: 'The bus is expected clearly later than planned.' },
+  { key: 'approaching', label: 'Bus close', text: 'The bus is expected at your point in 5 minutes or less.' },
+  { key: 'arrived', label: 'Bus arrived', text: 'The bus reached your stop, or the school in the morning.' },
+  { key: 'delayed', label: 'Running late', text: 'The bus is predicted more than 5 minutes late at your point.' },
+  { key: 'delay_recovered', label: 'Back on time', text: 'A predicted delay has gone down to 4 minutes or less.' },
+  { key: 'boarded', label: 'Boarded and got off', text: 'The driver recorded your child getting on or off, or absent.' },
   { key: 'cancelled', label: 'Trip cancelled', text: 'A trip of your child does not take place.' },
-  { key: 'bus_changed', label: 'Other bus', text: 'Your child travels with another bus.' },
   { key: 'completed', label: 'Trip completed', text: 'The bus has ended its trip.' },
 ];
 const TRIP_EVENTS = {

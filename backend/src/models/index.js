@@ -10,6 +10,7 @@ import {
   tripSchema,
 } from './tracking.js';
 import { modelVersionSchema } from './ml.js';
+import { attendanceSchema, deletionRequestSchema, notificationSchema } from './operations.js';
 import { optimisationRunSchema } from './optimisation.js';
 import { routeSchema, routeVersionSchema, seatAllocationSchema, waitingSchema } from './transport.js';
 
@@ -379,6 +380,9 @@ const SCHEMAS = {
   SimulationRun: [simulationRunSchema, 'simulationRuns'],
   OptimisationRun: [optimisationRunSchema, 'optimisationRuns'],
   ModelVersion: [modelVersionSchema, 'modelVersions'],
+  Notification: [notificationSchema, 'notifications'],
+  Attendance: [attendanceSchema, 'attendance'],
+  DeletionRequest: [deletionRequestSchema, 'deletionRequests'],
   Import: [importSchema, 'importHistory'],
   Setting: [settingSchema, 'systemSettings'],
   Student: [studentSchema, 'students'],

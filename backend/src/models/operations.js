@@ -1,0 +1,108 @@
+import mongoose from 'mongoose';
+
+const { Schema } = mongoose;
+const { ObjectId } = Schema.Types;
+const sub = (fields) => new Schema(fields, { _id: false });
+
+export const NOTIFICATION_KINDS = [
+  'trip_started',
+  'trip_completed',
+  'trip_cancelled',
+  'approaching',
+  'arrived',
+  'delayed',
+  'delay_recovered',
+  'boarded',
+  'dropped_off',
+  'absent',
+  'deletion_decided',
+];
+
+/**
+ * In-app notifications and their outbox in one document (Phase 10). The _id is "<event id>:<recipient>", so one
+ * event gives one notification per person however often it is processed. Delivery to an open app is attempted
+ * by the dispatcher with retries; the notification is in the person's history in any case.
+ */
+export const notificationSchema = new Schema(
+  {
+    _id: String,
+    eventId: { type: String, required: true },
+    userId: { type: ObjectId, required: true },
+    kind: { type: String, enum: NOTIFICATION_KINDS, required: true },
+    title: { type: String, required: true, maxlength: 120 },
+    text: { type: String, default: '', maxlength: 400 },
+    tripId: { type: ObjectId, default: null },
+    /** The person's own children the event is about. Parents see a notification only while still linked to them. */
+    studentIds: [ObjectId],
+    /** When it happened, on the trip's clock (the simulated clock for simulated trips). */
+    occurredAt: { type: Date, required: true },
+    readAt: { type: Date, default: null },
+    delivery: {
+      type: sub({
+        state: { type: String, enum: ['pending', 'delivered', 'not_connected'], default: 'pending' },
+        attempts: { type: Number, default: 0 },
+        nextAttemptAt: { type: Date, default: Date.now },
+        deliveredAt: { type: Date, default: null },
+        lastError: { type: String, default: null },
+      }),
+      default: () => ({}),
+    },
+    expireAt: { type: Date, required: true },
+  },
+  { strict: 'throw', versionKey: false, timestamps: true },
+);
+notificationSchema.index({ userId: 1, occurredAt: -1 });
+notificationSchema.index({ userId: 1, readAt: 1 });
+notificationSchema.index({ 'delivery.state': 1, 'delivery.nextAttemptAt': 1 });
+notificationSchema.index({ studentIds: 1 });
+notificationSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
+/**
+ * Attendance of one student on one trip (Phase 11), confirmed by the driver (or the office). A geofence never
+ * confirms boarding: only a person does.
+ */
+const mark = sub({ at: { type: Date, required: true }, byId: ObjectId, byName: String, source: String });
+export const attendanceSchema = new Schema(
+  {
+    tripId: { type: ObjectId, required: true },
+    studentId: { type: ObjectId, required: true },
+    schoolId: { type: ObjectId, required: true },
+    serviceDate: { type: Date, required: true },
+    direction: { type: String, enum: ['morning', 'evening'], required: true },
+    boarded: { type: mark, default: null },
+    droppedOff: { type: mark, default: null },
+    absent: { type: mark, default: null },
+  },
+  { strict: 'throw', versionKey: false, timestamps: true },
+);
+attendanceSchema.index({ tripId: 1, studentId: 1 }, { unique: true });
+attendanceSchema.index({ studentId: 1, serviceDate: -1 });
+attendanceSchema.index({ schoolId: 1, serviceDate: -1 });
+
+/**
+ * A parent's request to delete a child's data (Phase 13). The record stays after the deletion as proof, with
+ * the counts of what was removed and the check that nothing is left; it holds no personal data of the child.
+ */
+export const deletionRequestSchema = new Schema(
+  {
+    studentId: { type: ObjectId, required: true },
+    schoolId: { type: ObjectId, required: true },
+    requestedBy: { type: ObjectId, required: true },
+    reason: { type: String, default: '', maxlength: 300 },
+    status: { type: String, enum: ['pending', 'rejected', 'completed', 'failed'], default: 'pending' },
+    /** Shown to the office while pending; removed once the deletion is done. */
+    studentLabel: { type: String, default: '' },
+    decidedBy: { type: ObjectId, default: null },
+    decidedByName: { type: String, default: '' },
+    decidedAt: { type: Date, default: null },
+    decisionNote: { type: String, default: '', maxlength: 300 },
+    removed: { type: Schema.Types.Mixed, default: null },
+    kept: { type: Schema.Types.Mixed, default: null },
+    verification: { type: sub({ at: Date, passed: Boolean, remaining: Schema.Types.Mixed }), default: null },
+  },
+  { strict: 'throw', versionKey: false, timestamps: true },
+);
+// One waiting request per student. Default index name, so an earlier index with these keys is the same index.
+deletionRequestSchema.index({ studentId: 1 }, { unique: true, partialFilterExpression: { status: 'pending' } });
+deletionRequestSchema.index({ status: 1, createdAt: -1 });
+deletionRequestSchema.index({ requestedBy: 1, createdAt: -1 });

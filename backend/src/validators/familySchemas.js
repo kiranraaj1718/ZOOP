@@ -16,6 +16,7 @@ const visit = z
 
 export const LEG_STATUSES = [
   ...['scheduled', 'on_the_way', 'on_time', 'approaching', 'delayed', 'arrived', 'stop_completed', 'stop_missed'],
+  'dropped_off',
   ...['gps_lost', 'offline', 'interrupted', 'completed', 'cancelled'],
 ];
 const leg = z

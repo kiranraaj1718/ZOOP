@@ -1,4 +1,5 @@
 <script>
+  import Attendance from '../components/Attendance.svelte';
   import { onDestroy } from 'svelte';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
@@ -229,6 +230,8 @@
           {/if}
         </Card>
       {/if}
+
+      <Attendance tripId={data.id} />
 
       <Card title="Stops">
         {#snippet action()}

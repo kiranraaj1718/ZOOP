@@ -1,4 +1,5 @@
 <script>
+  import Attendance from '../components/Attendance.svelte';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import CirclePause from '@lucide/svelte/icons/circle-pause';
   import CirclePlay from '@lucide/svelte/icons/circle-play';
@@ -208,6 +209,10 @@
             {/if}
           </div>
         </section>
+      {/if}
+
+      {#if data.status === 'in_progress' && !moving}
+        <Attendance tripId={data.id} title="Students" />
       {/if}
 
       {#if data.status === 'interrupted'}

@@ -1,0 +1,121 @@
+import { z } from 'zod';
+import { ATTENDANCE_EVENTS } from '../services/attendanceService.js';
+import { idParams } from '../validators/accountSchemas.js';
+import { get, post } from './transportEndpoints.js';
+
+const objectId = z.string().regex(/^[0-9a-f]{24}$/, 'Not a valid ID');
+const day = z.iso.date();
+const anything = z.record(z.string(), z.unknown());
+const mark = z.object({ at: z.string(), byName: z.string(), source: z.string().nullable() }).nullable();
+const attendanceRow = z.object({
+  studentId: z.string(),
+  name: z.string(),
+  class: z.string(),
+  stop: z.string().nullable(),
+  order: z.number().int(),
+  state: z.enum(['not_recorded', 'boarded', 'dropped_off', 'absent']),
+  boarded: mark,
+  droppedOff: mark,
+  absent: mark,
+});
+const tripAttendance = z
+  .object({
+    tripId: z.string(),
+    status: z.string(),
+    mayRecord: z.boolean(),
+    totals: z.object({ students: z.number(), boarded: z.number(), droppedOff: z.number(), absent: z.number() }),
+    items: z.array(attendanceRow),
+  })
+  .openapi('TripAttendance');
+const recordBody = z.strictObject({ studentId: objectId, event: z.enum(ATTENDANCE_EVENTS) });
+const dayQuery = z.strictObject({ date: day, schoolId: objectId.optional() });
+const childHistory = z
+  .object({
+    items: z.array(
+      z.object({
+        date: z.string(),
+        direction: z.string(),
+        route: z.string().nullable(),
+        state: z.string(),
+        boarded: mark,
+        droppedOff: mark,
+        absent: mark,
+      }),
+    ),
+  })
+  .openapi('ChildAttendance');
+const deletionRequest = z
+  .object({
+    id: z.string(),
+    studentId: z.string(),
+    student: z.string(),
+    status: z.enum(['pending', 'rejected', 'completed', 'failed']),
+    reason: z.string(),
+    requestedAt: z.string(),
+    decidedAt: z.string().nullable(),
+    decidedBy: z.string().nullable(),
+    decisionNote: z.string(),
+    removed: anything.nullable(),
+    kept: anything.nullable(),
+    verification: z.object({ at: z.string(), passed: z.boolean(), remaining: anything }).nullable(),
+  })
+  .openapi('DeletionRequest');
+const deletionList = z.object({ items: z.array(deletionRequest) }).openapi('DeletionRequests');
+const requestBody = z.strictObject({ reason: z.string().trim().max(300).default('') });
+const decisionBody = z.strictObject({ approve: z.boolean(), note: z.string().trim().max(300).default('') });
+const statusQuery = z.strictObject({ status: z.enum(['pending', 'rejected', 'completed', 'failed']).optional() });
+const analyticsQuery = z.strictObject({ from: day, to: day, schoolId: objectId.optional() });
+
+/**
+ * Attendance and analytics (Phase 11), deletion requests (Phase 13). Each service checks again who may see or
+ * change the record: a driver only the own trip, a parent only an own child.
+ */
+export function createOperationEndpoints({ attendance, privacy, analytics, family }) {
+  return [
+    get('/trips/:id/attendance', 'authenticated', 'Attendance', 'Students of the trip and what the driver recorded', {
+      ...{ params: idParams, response: tripAttendance },
+      handler: ({ actor, params }) => attendance.list(actor, params.id),
+    }),
+    post('/trips/:id/attendance', 'authenticated', 'Attendance', 'Record boarding, drop-off or absence. The parents are told', {
+      ...{ params: idParams, body: recordBody, response: tripAttendance },
+      handler: ({ actor, params, body, req }) => attendance.record(actor, params.id, body, req),
+    }),
+    get('/attendance', 'students.read', 'Attendance', 'Attendance of one day, for the office', {
+      ...{ query: dayQuery, response: anything.openapi('DayAttendance') },
+      handler: ({ actor, query }) => attendance.ofDay(actor, query),
+    }),
+    get('/parent/children/:id/attendance', 'own.children', 'Parents', "An own child's attendance on the bus", {
+      ...{ params: idParams, response: childHistory },
+      handler: async ({ actor, params }) => {
+        await family.ownChild(actor, params.id);
+        return { items: await attendance.ofStudent(actor.models, params.id) };
+      },
+    }),
+    post('/parent/children/:id/deletion-request', 'own.children', 'Privacy', "Ask for an own child's data to be deleted", {
+      ...{ params: idParams, body: requestBody, response: deletionRequest, status: 201 },
+      handler: ({ actor, params, body, req }) => privacy.request(actor, params.id, body, req),
+    }),
+    get('/parent/deletion-requests', 'own.children', 'Privacy', 'Own deletion requests and their outcome', {
+      response: deletionList,
+      handler: ({ actor }) => privacy.own(actor),
+    }),
+    get('/privacy/requests', 'privacy.decide', 'Privacy', 'Deletion requests, waiting ones first', {
+      ...{ query: statusQuery, response: deletionList },
+      handler: ({ actor, query }) => privacy.list(actor, query),
+    }),
+    post('/privacy/requests/:id/decision', 'privacy.decide', 'Privacy', 'Approve (delete and verify) or reject with a reason', {
+      ...{ params: idParams, body: decisionBody, response: deletionRequest },
+      handler: ({ actor, params, body, req }) => privacy.decide(actor, params.id, body, req),
+    }),
+    get(
+      '/analytics',
+      'reports.read',
+      'Reports',
+      'Trips, fleet use, occupancy, attendance, savings and ETA accuracy of a period',
+      {
+        ...{ query: analyticsQuery, response: anything.openapi('Analytics') },
+        handler: ({ actor, query }) => analytics.overview(actor, query),
+      },
+    ),
+  ];
+}

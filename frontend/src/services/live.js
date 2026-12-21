@@ -78,6 +78,8 @@ function connect() {
     }
     if (socket === refused) refused.connect();
   });
+  // A notification is acknowledged, so the server knows it reached an open app (Phase 10).
+  socket.on('notification', (_payload, ack) => ack?.(true));
   socket.onAny((event, payload) => tell(event, payload));
 }
 
@@ -90,7 +92,18 @@ export function subscribe(event, payload = {}) {
   return () => {
     subscriptions.delete(key);
     socket?.emit(event.replace('subscribe', 'unsubscribe'), payload);
-    if (subscriptions.size === 0) disconnect();
+    if (subscriptions.size === 0 && keepers === 0) disconnect();
+  };
+}
+
+let keepers = 0;
+/** Keeps the connection while logged in, for notifications, even when no page follows anything. */
+export function stayConnected() {
+  keepers += 1;
+  connect();
+  return () => {
+    keepers -= 1;
+    if (keepers === 0 && subscriptions.size === 0) disconnect();
   };
 }
 

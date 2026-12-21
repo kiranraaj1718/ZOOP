@@ -194,12 +194,12 @@ test('the audit log can be filtered', async ({ page }) => {
 
 test('the notification panel and account menu work with the keyboard', async ({ page }) => {
   await login(page, PEOPLE.parent);
-  const button = page.getByRole('button', { name: 'Notifications' });
+  const button = page.getByRole('button', { name: /^Notifications/ });
   await button.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText(/Messages about the bus are not sent yet/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'All notifications' })).toBeVisible();
   await expectGoodLayout(page);
   await page.keyboard.press('Escape');
-  await expect(page.getByText('There are no notifications.')).toBeHidden();
+  await expect(page.getByRole('link', { name: 'All notifications' })).toBeHidden();
   await expect(button).toBeFocused();
 });

@@ -123,7 +123,7 @@ export async function startTestSystem({ osrmClient, aiClient, importHooks, simul
     await database.close();
   };
   return {
-    ...{ config, lines, database, server, models: live.models, simulation, accounts },
+    ...{ config, lines, database, server, io, models: live.models, simulation, accounts },
     ...{ clear, addUser, addStudent, addSchool, addStop, addBus, client, loginAs, stop, city },
   };
 }

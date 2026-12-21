@@ -44,7 +44,7 @@ test('every management page opens and fits the screen', async ({ page }) => {
   }
 });
 
-test('the dashboard shows real figures, charts with tables, and what does not exist yet', async ({ page }) => {
+test('the dashboard shows real figures and charts with tables', async ({ page }) => {
   // The figure the page itself received: other tests and scripts (the Phase 8.1 approval demonstration) add and
   // remove students in the same simulated data, so a fixed number would depend on what else ran before.
   const answer = page.waitForResponse((response) => /\/api\/v1\/dashboard(\?|$)/.test(response.url()) && response.ok());
@@ -57,7 +57,6 @@ test('the dashboard shows real figures, charts with tables, and what does not ex
   await expect(page.locator('canvas')).toHaveCount(2);
   await page.getByText('Show as a table').first().click();
   await expect(page.getByRole('columnheader', { name: 'With transport' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Not available yet' })).toBeVisible();
   await expect(page.getByText('Road routing')).toBeVisible();
   await expectGoodLayout(page);
 });

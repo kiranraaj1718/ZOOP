@@ -14,7 +14,6 @@
   } from '../utils/labels.js';
   import BarChart from './BarChart.svelte';
   import Card from './Card.svelte';
-  import ComingLater from './ComingLater.svelte';
   import Loadable from './Loadable.svelte';
   import SchoolFilter from './SchoolFilter.svelte';
   import StatCard from './StatCard.svelte';
@@ -211,7 +210,6 @@
         </Card>
         <div class="space-y-6">
           <SystemSummary />
-          <ComingLater />
         </div>
       </div>
 
