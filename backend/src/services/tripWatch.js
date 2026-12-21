@@ -38,7 +38,8 @@ export function watchOf(trip, previous, { location, recordedAt, offRoute }) {
       const seconds = Math.round((new Date(point.plannedArrival) - new Date(point.arrivedAt)) / 1000);
       // Judged once, at the arrival: later positions cannot make an arrival early.
       early.add(index);
-      if (seconds > EARLY_SECONDS) events.push({ kind: 'early_arrival', index, seconds, eventId: `early_arrival:${id}:${index}` });
+      if (seconds > EARLY_SECONDS)
+        events.push({ kind: 'early_arrival', index, seconds, eventId: `early_arrival:${id}:${index}` });
     }
   });
 
