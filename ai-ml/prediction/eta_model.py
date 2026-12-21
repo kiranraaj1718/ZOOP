@@ -27,13 +27,16 @@ def _sha256(path):
 
 
 def available(root=None):
-    """Metadata of every model on disk, newest first."""
+    """Metadata of every model on disk that this code can serve, newest first. Experiments trained on other
+    features (for example eta-lgbm-weather 1.0.0, which needs the rain level) stay on disk but are not offered."""
     found = []
     for meta in sorted(Path(root or ARTIFACTS).glob("*/metadata.json")):
         try:
-            found.append(json.loads(meta.read_text("utf-8")))
+            data = json.loads(meta.read_text("utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
+        if data.get("features") == FEATURES:
+            found.append(data)
     return sorted(found, key=lambda m: m.get("trainedAt", ""), reverse=True)
 
 

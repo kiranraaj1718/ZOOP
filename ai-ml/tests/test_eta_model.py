@@ -131,6 +131,13 @@ class TestModelFiles:
         with pytest.raises(eta_model.ModelError, match="features"):
             eta_model.load("eta-test 0.0.1")
 
+    def test_only_models_on_the_current_features_are_offered(self, artifacts):
+        write_model(artifacts / "eta-test-0.0.1")
+        other = write_model(artifacts / "eta-weather-0.0.1", features=[*FEATURES, "rain_level"])
+        other["version"] = "eta-weather 0.0.1"
+        (artifacts / "eta-weather-0.0.1" / "metadata.json").write_text(json.dumps(other), "utf-8")
+        assert [meta["version"] for meta in eta_model.available()] == ["eta-test 0.0.1"]
+
 
 class TestEndpoints:
     @pytest.fixture

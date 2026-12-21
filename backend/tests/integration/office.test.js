@@ -152,6 +152,18 @@ describe('dashboard', () => {
   });
 });
 
+describe('dashboard of the configured city', () => {
+  it("leaves another city's schools out unless that school is chosen", async () => {
+    const here = await system.addSchool();
+    const elsewhere = await system.addSchool({ city: 'Elsewhere' });
+    await system.addStudent('Here', undefined, { schoolId: here });
+    await system.addStudent('Away', undefined, { schoolId: elsewhere });
+    await system.addStudent('No school yet');
+    expect((await boss.send('get', '/dashboard')).body.students.registered).toBe(2);
+    expect((await boss.send('get', `/dashboard?schoolId=${elsewhere}`)).body.students.registered).toBe(1);
+  });
+});
+
 describe('simulated and real data', () => {
   it('never mix, also when an ID of the other side is known', async () => {
     const { models } = system.simulation;

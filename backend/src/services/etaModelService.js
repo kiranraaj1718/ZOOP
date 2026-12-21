@@ -32,9 +32,11 @@ export function localClock(ms, timeZone) {
 /** The code of a point as the training data names it: the school, or "<city>:<stop code>". */
 export const pointCode = (point, city) => (point.kind === 'school' ? 'SCHOOL' : `${city}:${point.code ?? ''}`);
 
-const toModel = (record) => ({
+const toModel = (record, offered) => ({
   version: record.version,
   status: record.status,
+  // Whether the AI service can serve it now (null when the AI service could not be asked).
+  offered: offered ? offered.has(record.version) : null,
   simulated: record.simulated,
   criterionMet: record.criterionMet,
   trainedAt: record.trainedAt?.toISOString() ?? null,
@@ -60,14 +62,17 @@ export function createEtaModelService({ aiClient, logger }) {
   /** Recent progress along the route of each trip, for the recent speed (kept in memory, last 3 minutes). */
   const recent = new Map();
 
-  /** Records every model the AI service has on disk that is not recorded yet. Existing records stay as they are. */
+  /**
+   * Records every model the AI service can serve that is not recorded yet. Existing records stay as they are.
+   * Returns the versions it offers now, or null when it could not be asked.
+   */
   async function sync(models) {
     let found;
     try {
       found = await aiClient.models();
     } catch (error) {
       logger?.warn({ reason: error.message }, 'The AI service did not list its models');
-      return false;
+      return null;
     }
     for (const meta of found) {
       if (!meta?.version || !meta.modelSha256) continue;
@@ -89,16 +94,21 @@ export function createEtaModelService({ aiClient, logger }) {
         { upsert: true },
       );
     }
-    return true;
+    return new Set(found.map((meta) => meta?.version).filter(Boolean));
   }
 
   async function list(actor) {
-    const reachable = await sync(actor.models);
+    const offered = await sync(actor.models);
     const records = await actor.models.ModelVersion.find({}).sort({ trainedAt: -1 }).lean();
-    return { aiServiceReachable: reachable, models: records.map(toModel) };
+    return { aiServiceReachable: offered !== null, models: records.map((record) => toModel(record, offered)) };
   }
 
   async function activate(actor, version, request) {
+    // A recorded model that the AI service no longer offers (for example an experiment on other features)
+    // would only fail live and leave the baseline answering: refuse it. Without an answer, the old rule holds.
+    const offered = await sync(actor.models);
+    if (offered && !offered.has(version) && (await actor.models.ModelVersion.exists({ version })))
+      throw new AppError(409, 'NOT_OFFERED', 'The AI service cannot use this model, so it cannot be activated.');
     await transact(actor, request, async (session, models) => {
       const record = await models.ModelVersion.findOne({ version }).session(session);
       if (!record) throw new AppError(404, 'NOT_FOUND', 'This model was not found.');

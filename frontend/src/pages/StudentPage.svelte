@@ -169,7 +169,12 @@
 
         <Card title="Transport">
           {#snippet action()}
-            {#if session.can('students.read')}<Button href="#/seats/{id}">Seats on buses</Button>{/if}
+            {#if session.can('students.read')}
+              <div class="flex flex-wrap gap-2">
+                <Button href="#/students/{id}/card">Transport card</Button>
+                <Button href="#/seats/{id}">Seats on buses</Button>
+              </div>
+            {/if}
           {/snippet}
           <ul class="divide-y divide-line text-sm">
             {#each [['Morning pickup', s.morning], ['Evening drop-off', s.evening]] as [label, direction] (label)}

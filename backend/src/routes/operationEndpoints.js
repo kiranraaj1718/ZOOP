@@ -27,6 +27,13 @@ const tripAttendance = z
     items: z.array(attendanceRow),
   })
   .openapi('TripAttendance');
+const scanBody = z.strictObject({ code: z.string().trim().min(1).max(80) });
+const scanned = tripAttendance
+  .extend({ scanned: z.object({ studentId: z.string(), event: z.enum(['boarded', 'dropped_off']) }) })
+  .openapi('ScannedCard');
+const studentCard = z
+  .object({ studentId: z.string(), name: z.string(), class: z.string(), school: z.string().nullable(), code: z.string() })
+  .openapi('StudentCard');
 const recordBody = z.strictObject({ studentId: objectId, event: z.enum(ATTENDANCE_EVENTS) });
 const dayQuery = z.strictObject({ date: day, schoolId: objectId.optional() });
 const childHistory = z
@@ -79,6 +86,14 @@ export function createOperationEndpoints({ attendance, privacy, analytics, famil
     post('/trips/:id/attendance', 'authenticated', 'Attendance', 'Record boarding, drop-off or absence. The parents are told', {
       ...{ params: idParams, body: recordBody, response: tripAttendance },
       handler: ({ actor, params, body, req }) => attendance.record(actor, params.id, body, req),
+    }),
+    post('/trips/:id/attendance/scan', 'authenticated', 'Attendance', "A scanned transport card: the student's next step", {
+      ...{ params: idParams, body: scanBody, response: scanned },
+      handler: ({ actor, params, body, req }) => attendance.scan(actor, params.id, body, req),
+    }),
+    get('/students/:id/card', 'students.read', 'Attendance', "The code for a student's transport card (QR)", {
+      ...{ params: idParams, response: studentCard },
+      handler: ({ actor, params }) => attendance.card(actor, params.id),
     }),
     get('/attendance', 'students.read', 'Attendance', 'Attendance of one day, for the office', {
       ...{ query: dayQuery, response: anything.openapi('DayAttendance') },

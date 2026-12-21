@@ -76,7 +76,7 @@ export function createServices({
     optimisation: createOptimisationService({ city, routes, osrmClient, aiClient, logger }),
     etaModels,
     notifications,
-    attendance: createAttendanceService({ notifications }),
+    attendance: createAttendanceService({ notifications, cardSecret: config.JWT_SECRET }),
     privacy: createPrivacyService({ family, notifications }),
     concerns: createConcernService({ family, notifications }),
     analytics: createAnalyticsService({ etaModels, city }),

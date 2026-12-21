@@ -17,8 +17,8 @@ flowchart TB
     IO[Socket.IO]
     W[Workers: outbox, ETA, retention]
   end
-  M[(MongoDB replica set)]
-  R[(Redis cache)]
+  M[(MongoDB: local replica set or Atlas, MONGODB_TARGET)]
+  R[(Redis cache, pending, off)]
   subgraph Py["Python FastAPI"]
     OPT[OR-Tools optimiser]
     ETA[LightGBM ETA]
@@ -36,7 +36,17 @@ flowchart TB
   API -->|internal key| OPT
   W -->|internal key| ETA
   API --> OSRM
+  subgraph Public["Public services (optional, cached, no personal data)"]
+    OM[Open-Meteo weather]
+    NOM[Nominatim place search]
+    TT[TomTom traffic, only with a key]
+  end
+  API -.->|cached 15 min| OM
+  API -.->|1 per second at most, office only| NOM
+  API -.->|cached 10 min| TT
 ```
+
+Added on 21 December 2026: the database can be local or MongoDB Atlas (chosen in `.env`, see [16 Atlas and public APIs](16-atlas-and-public-apis.md)); the three public services are optional and the platform works without them. The browser app is installable and opens offline ([17](17-pwa-and-offline.md)). Redis is drawn as planned; it is not running (validation pending).
 
 | Component | Owns | Must not do |
 |---|---|---|
@@ -45,6 +55,7 @@ flowchart TB
 | Redis | Latest position and latest ETA, with expiry | Hold anything that is not already in MongoDB |
 | Simulator | Generating movement and faults | Bypass the driver API when running live |
 | OSRM | Distances, durations and road shapes | Receive names or student IDs |
+| Open-Meteo, Nominatim, TomTom | Weather, place names and addresses, traffic speed | Receive names, emails, phone numbers or student IDs; be needed for any core function |
 
 OSRM runs locally. The public OSRM demo server would receive children's home locations, so it is not used.
 

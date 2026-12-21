@@ -1,3 +1,4 @@
+import { cardCode, readCardCode } from './studentCard.js';
 import { AppError, notFound } from '../utils/errors.js';
 import { forbidden } from './accessService.js';
 import * as r from './records.js';
@@ -25,7 +26,7 @@ export const stateOf = (row) =>
  * keep it consistent: absent only if not boarded, dropped off only after boarding. Recording the same thing
  * twice changes nothing and tells nobody twice. The child's parents are told.
  */
-export function createAttendanceService({ notifications = null }) {
+export function createAttendanceService({ notifications = null, cardSecret = null }) {
   async function load(actor, id) {
     const trip = await actor.models.Trip.findById(r.toId(id)).lean();
     if (!trip) throw notFound('This trip was not found.');
@@ -76,7 +77,7 @@ export function createAttendanceService({ notifications = null }) {
     };
   }
 
-  async function record(actor, id, { studentId, event }, request) {
+  async function record(actor, id, { studentId, event }, request, via = null) {
     const { trip, own, mayRecord } = await load(actor, id);
     if (!mayRecord) throw forbidden('Only the driver of this trip or the office can record attendance.');
     if (trip.status !== 'in_progress')
@@ -96,7 +97,7 @@ export function createAttendanceService({ notifications = null }) {
       if (event === 'boarded' && row.absent) throw new AppError(409, 'MARKED_ABSENT', 'This student was marked absent.');
       if (event === 'dropped_off' && !row.boarded)
         throw new AppError(409, 'NOT_BOARDED', 'A student can get off only after boarding.');
-      const mark = { at, byId: r.toId(actor.id), byName: actor.name, source: own ? 'driver' : 'office' };
+      const mark = { at, byId: r.toId(actor.id), byName: actor.name, source: via ?? (own ? 'driver' : 'office') };
       await models.Attendance.updateOne(
         { tripId: trip._id, studentId: r.toId(studentId) },
         {
@@ -167,5 +168,36 @@ export function createAttendanceService({ notifications = null }) {
     return { date, totals: { boarded: count('boarded'), droppedOff: count('dropped_off'), absent: count('absent') }, items };
   }
 
-  return { list, record, ofStudent, ofDay };
+  /** The code to print on a student's card. Only for the office (checked by the endpoint). */
+  async function card(actor, studentId) {
+    if (!cardSecret) throw new AppError(503, 'CARDS_UNAVAILABLE', 'Transport cards are not set up.');
+    const student = await actor.models.Student.findById(r.toId(studentId), { name: 1, class: 1, section: 1, schoolId: 1 }).lean();
+    if (!student) throw notFound('This student was not found.');
+    const school = await actor.models.School.findById(student.schoolId, { name: 1 }).lean();
+    return {
+      studentId: String(student._id),
+      name: student.name,
+      class: [student.class, student.section].filter(Boolean).join(' '),
+      school: school?.name ?? null,
+      code: cardCode(cardSecret, actor.environment.name, student._id),
+    };
+  }
+
+  /**
+   * A scanned card: the next step of that student on this trip. Not boarded yet → boarded; boarded → got off.
+   * The same rules as recording by hand apply, and the mark says it came from a card.
+   */
+  async function scan(actor, id, { code }, request) {
+    const studentId = cardSecret && readCardCode(cardSecret, actor.environment.name, code);
+    if (!studentId) throw new AppError(400, 'UNKNOWN_CARD', 'This is not a valid transport card.');
+    const { trip } = await load(actor, id);
+    const row = await actor.models.Attendance.findOne({ tripId: trip._id, studentId: r.toId(studentId) }).lean();
+    if (row?.droppedOff) throw new AppError(409, 'ALREADY_DONE', 'This student already got off on this trip.');
+    if (row?.absent) throw new AppError(409, 'MARKED_ABSENT', 'This student was marked absent.');
+    const event = row?.boarded ? 'dropped_off' : 'boarded';
+    const result = await record(actor, id, { studentId, event }, request, 'qr');
+    return { ...result, scanned: { studentId, event } };
+  }
+
+  return { list, record, ofStudent, ofDay, card, scan };
 }

@@ -132,11 +132,15 @@ export function createDashboardService({ city }) {
   }
 
   return {
-    /** Drivers and parents belong to no single school, so their figures are always complete. */
+    /** Drivers and parents belong to no single school, so their figures are always complete (all cities). */
     async get(actor, { schoolId } = {}) {
       const { models, permissions } = actor;
       const settings = await readSettings(models);
-      const ofSchool = r.ofSchool(schoolId);
+      // Without a chosen school: the schools of the city this platform runs for, as in analytics, and students
+      // not yet given a school (null). Other cities' data in the same database (kept, not used) stays out.
+      const ofSchool = schoolId
+        ? r.ofSchool(schoolId)
+        : { schoolId: r.ids([...(await models.School.distinct('_id', { city: city.key })), null]) };
       const only = (permission, read) => (permissions.has(permission) ? read() : null);
       const everyone = permissions.has('audit.read');
       const [students, fleet, parents, activity] = await Promise.all([

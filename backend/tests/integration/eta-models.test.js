@@ -91,6 +91,22 @@ describe('ETA models: recorded, activated by an administrator, and used live wit
     expect(off.body.models.every((m) => m.status !== 'active')).toBe(true);
   });
 
+  it('a recorded model that the AI service no longer offers is shown as such and cannot be activated', async () => {
+    await admin.send('get', '/ai/models');
+    const offeredBefore = ai.client.models;
+    ai.client.models = async () => (await offeredBefore()).filter((m) => m.version === 'eta-bad 1.0.0');
+    try {
+      const listed = await admin.send('get', '/ai/models');
+      expect(listed.body.models.find((m) => m.version === 'eta-good 1.0.0').offered).toBe(false);
+      expect(listed.body.models.find((m) => m.version === 'eta-bad 1.0.0').offered).toBe(true);
+      const refused = await superAdmin.send('post', `/ai/models/${encodeURIComponent('eta-good 1.0.0')}/activate`);
+      expect(refused.body.error.code).toBe('NOT_OFFERED');
+      expect(await system.models.ModelVersion.countDocuments({ status: 'active' })).toBe(0);
+    } finally {
+      ai.client.models = offeredBefore;
+    }
+  });
+
   it('without an active model the baseline answers and the model is not asked', async () => {
     const { trip, driver } = await world.running(admin, await world.route(admin, { schoolId: school, stops }));
     await send(driver, trip.id, gps(stopPlaces[0], { north: 200, secondsAgo: 2 }));

@@ -148,6 +148,42 @@ describe('Attendance: confirmed by the driver of the trip, with rules, and told 
   });
 });
 
+describe('QR transport cards: the driver scans, the next step is recorded', () => {
+  it('boards, then drops off, from the same card; refuses invented, altered and other-environment codes', async () => {
+    const main = await world.route(admin, { schoolId: school, stops });
+    const a = await family(main, 1, 'Anu');
+    const { trip, driver } = await world.running(admin, main);
+
+    expect((await a.parent.send('get', `/students/${a.child}/card`)).status).toBe(403);
+    const card = await admin.send('get', `/students/${a.child}/card`);
+    expect(card.status).toBe(200);
+    expect(card.body).toMatchObject({ studentId: a.child, name: 'Anu' });
+    expect(card.body.code).toMatch(/^BELL1\.[0-9a-f]{24}\.[\w-]{16}$/);
+    expect(card.body.code).not.toContain('Anu');
+
+    const scan = (code) => driver.send('post', `/trips/${trip.id}/attendance/scan`, { code });
+    const altered = card.body.code.replace(/.$/, (last) => (last === 'A' ? 'B' : 'A'));
+    expect(code(await scan(altered))).toBe('UNKNOWN_CARD');
+    expect(code(await scan(`BELL1.${a.child}`))).toBe('UNKNOWN_CARD');
+    expect(code(await scan('hello'))).toBe('UNKNOWN_CARD');
+
+    const first = await scan(card.body.code);
+    expect(first.status).toBe(200);
+    expect(first.body.scanned).toEqual({ studentId: a.child, event: 'boarded' });
+    expect(first.body.items[0]).toMatchObject({ state: 'boarded', boarded: { source: 'qr' } });
+    const second = await scan(card.body.code);
+    expect(second.body.scanned.event).toBe('dropped_off');
+    expect(second.body.items[0]).toMatchObject({ state: 'dropped_off', droppedOff: { source: 'qr' } });
+    expect(code(await scan(card.body.code))).toBe('ALREADY_DONE');
+    expect(await system.models.Notification.countDocuments({ userId: a.account.id, kind: 'boarded' })).toBe(1);
+
+    // A student who is not on this trip: a valid card, refused.
+    const outsider = await world.plan.student(school, stops[0]);
+    const other = await admin.send('get', `/students/${outsider}/card`);
+    expect(code(await scan(other.body.code))).toBe('NOT_ON_TRIP');
+  });
+});
+
 describe('Deletion requests: asked by the parent, decided by the office, scoped and verified', () => {
   it('removes only this child, keeps shared trips and bus positions, and proves nothing is left', async () => {
     const main = await world.route(admin, { schoolId: school, stops });

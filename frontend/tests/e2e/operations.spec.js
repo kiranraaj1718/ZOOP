@@ -49,6 +49,46 @@ test('the driver records boarding and drop-off; the parent is told and stops see
   await parentContext.close();
 });
 
+test('the office prints a transport card; the driver records boarding and getting off from its code', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  test.setTimeout(120_000);
+  const { email, trip, own, start, send } = await prepareFamily(request, info);
+  const child = own[0];
+  await start();
+  await send();
+
+  await login(page, PEOPLE.admin, { path: `/students/${child.id}/card` });
+  await expectHeading(page, 'Transport card');
+  const card = page.getByRole('article', { name: 'Transport card' });
+  await expect(card.getByRole('heading', { name: child.name })).toBeVisible();
+  await expect(card.getByRole('img', { name: 'QR code of the card' }).locator('svg')).toBeVisible();
+  const code = (await page.getByTestId('card-code').innerText()).trim();
+  expect(code).toMatch(/^BELL1\./);
+  await expectGoodLayout(page);
+
+  const driverContext = await browser.newContext();
+  const driver = await driverContext.newPage();
+  await login(driver, email, { path: `/drive/${trip.id}` });
+  await driver.getByRole('button', { name: 'Scan a transport card' }).click();
+  await driver.getByLabel('Card code').fill(`${code.slice(0, -1)}${code.endsWith('A') ? 'B' : 'A'}`);
+  await driver.getByRole('button', { name: 'Record', exact: true }).click();
+  await expect(driver.getByText('This is not a valid transport card.')).toBeVisible();
+  const row = driver.getByRole('list', { name: 'Students of this trip' }).getByRole('listitem').filter({ hasText: child.name });
+  await driver.getByLabel('Card code').fill(code);
+  await driver.getByRole('button', { name: 'Record', exact: true }).click();
+  await expect(driver.getByText(`${child.name} boarded.`)).toBeVisible();
+  await expect(row.getByText('On the bus')).toBeVisible();
+  await driver.getByLabel('Card code').fill(code);
+  await driver.getByRole('button', { name: 'Record', exact: true }).click();
+  await expect(driver.getByText(`${child.name} got off.`)).toBeVisible();
+  await expect(row.getByText('Got off', { exact: true })).toBeVisible();
+  await expectGoodLayout(driver);
+  await driverContext.close();
+});
+
 test('a parent asks to delete a child’s data; the office rejects it with a reason and the parent sees it', async ({
   page,
   browser,

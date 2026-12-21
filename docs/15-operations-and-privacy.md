@@ -94,3 +94,11 @@ Not built: PWA installation, background GPS when the screen is off, and push not
 | GET `/analytics` | `reports.read` | Figures for a period and school |
 
 Socket.IO: `notification` (server → app, acknowledged by the app). The tracking events are unchanged ([12](12-trips-and-tracking.md), [13](13-parent-portal.md)).
+
+## QR transport cards (added 21 December 2026)
+
+- **Card.** The office opens a student and chooses **Transport card** (`/students/:id/card`, permission `students.read`) and prints it. The card shows the school, the student's name and class, a QR code and the same code as text.
+- **Code.** `BELL1.<student ID>.<signature>` (`backend/src/services/studentCard.js`). It holds no name, class or school. The signature is an HMAC of the environment and the student ID with a key derived from `JWT_SECRET`, cut to 16 characters. So a typed or altered code, or a card made for the simulated data used on real data, is refused (`UNKNOWN_CARD`). Changing `JWT_SECRET` makes every printed card invalid.
+- **Scanning.** On the driver's trip page, **Scan a transport card** opens the camera where the browser can read QR codes (`BarcodeDetector`, for example Chrome on Android), and always offers a field to type the code. `POST /trips/:id/attendance/scan` records the student's next step: not boarded → boarded; boarded → got off; afterwards `ALREADY_DONE`. It uses the same rules, audit and parent notifications as recording by hand, and the mark's source is `qr`. A card of a student who is not on the trip gives `NOT_ON_TRIP`.
+- **QR drawing.** `qrcode-generator` 2.0.4 (MIT, no dependencies), added to the frontend on 21 December 2026.
+- **Checked.** Unit test of the code (valid, altered, other environment, other key, malformed), an integration test (board, drop off, `ALREADY_DONE`, refusals, the parent told once, parents cannot get a card), and a browser test (print page, then the driver types the code: an altered code is refused, then boarded, then got off) on desktop, tablet and mobile. **Not checked:** scanning with a real phone camera (real-device testing is pending).

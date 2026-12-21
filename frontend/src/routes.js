@@ -91,6 +91,7 @@ const PAGES = [
   },
   { path: '/students/new', page: () => import('./pages/NewStudentPage.svelte'), needs: ['students.read', 'students.manage'] },
   { path: '/students/import', page: () => import('./pages/ImportPage.svelte'), needs: ['students.manage'] },
+  { path: '/students/:id/card', page: () => import('./pages/StudentCardPage.svelte'), needs: ['students.read'] },
   { path: '/students/:id', page: () => import('./pages/StudentPage.svelte'), needs: ['students.read'] },
   {
     path: '/parents',

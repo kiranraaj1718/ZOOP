@@ -1,5 +1,5 @@
 <script>
-  /** A button that opens a small panel. "label" is needed when the button shows only an icon. It closes with Escape, with a click elsewhere, or after a choice. */
+  /** A button that opens a small panel. "label" is needed when the button shows only an icon. It closes with Escape, with a click elsewhere, after a choice, or when the page changes. */
   let { label, button, children } = $props();
 
   const id = $props.id();
@@ -15,7 +15,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} onpointerdown={(event) => open && !box.contains(event.target) && close()} />
+<svelte:window {onkeydown} onhashchange={close} onpointerdown={(event) => open && !box.contains(event.target) && close()} />
 
 <div
   bind:this={box}

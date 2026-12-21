@@ -3,9 +3,18 @@
 
   /** Says when the device has no connection: figures on the page may be old, and changes cannot be saved. */
   let online = $state(globalThis.navigator?.onLine ?? true);
+  // Plain listeners: with a <svelte:window> here the notification panel stayed open in a browser test (cause not found).
+  $effect(() => {
+    const update = () => (online = navigator.onLine);
+    addEventListener('online', update);
+    addEventListener('offline', update);
+    return () => {
+      removeEventListener('online', update);
+      removeEventListener('offline', update);
+    };
+  });
 </script>
 
-<svelte:window onoffline={() => (online = false)} ononline={() => (online = true)} />
 {#if !online}
   <div
     role="status"

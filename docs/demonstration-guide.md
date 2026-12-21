@@ -36,6 +36,11 @@ Redis is not used (validation pending); nothing below needs it.
 | 11. Complete | Driver | trip page | "Complete"; parents told |
 | 12. Reports | Office | Analytics, Attendance, Trips, AI Performance | Trips, delays, occupancy, utilisation, attendance, optimisation savings, estimated fuel, ETA accuracy, all from the records |
 | 13. Privacy | Parent → Office | Records and Privacy → Deletion Requests | The parent asks; the office approves or rejects with a reason; the completion record shows what was removed, what was kept (shared bus history) and the verification |
+| 14. Weather and traffic | Office | Dashboard | Coimbatore weather from Open-Meteo with its time and source; traffic on 5 main roads once a TomTom key is set (otherwise the setup steps) |
+| 15. Place search | Office | Pickup & Drop-off Locations → new location | Search "Gandhipuram bus stand", choose "Use this place"; the map and the position follow |
+| 16. Transport card | Office → Driver | Student → Transport card; trip page → Scan a transport card | Print the card; the driver scans it (or types its code): first scan boarded, second got off |
+| 17. Concerns | Parent → Office | Concerns → Parent Concerns | The parent raises one; the office replies and resolves it; the parent sees the reply and a notification |
+| 18. Installable app | Anyone | production build (`docs/17-pwa-and-offline.md`) | Install from the address bar; with the network off the app still opens and says it is offline |
 
 ## Simulation instead of a phone
 

@@ -54,10 +54,16 @@
         <Card title={`Model ${model.version}`}>
           {#snippet action()}
             {#if model.status === 'active'}<StatusBadge tone="good" label="In use for live estimates" />
+            {:else if model.offered === false}<StatusBadge tone="neutral" label="Experiment, not usable here" />
             {:else if model.criterionMet}<StatusBadge tone="neutral" label="Not in use" />
             {:else}<StatusBadge tone="warn" label="Not better than the baseline" />{/if}
           {/snippet}
-          {#if test}
+          {#if model.offered === false}
+            <p class="text-sm text-muted">
+              The AI service does not offer this model: it was trained on other inputs than the live estimates provide (for
+              example the rain level). Its test results are in <code>ai-ml/evaluation/results</code> and the final report.
+            </p>
+          {:else if test?.uncertainty}
             <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Held-out test days">
               <StatCard
                 label="Baseline error (MAE)"
@@ -105,7 +111,7 @@
             <div class="mt-4 flex gap-3">
               {#if model.status === 'active'}
                 <Button busy={busy === model.version} onclick={() => change(model, false)}>Stop using it</Button>
-              {:else if model.criterionMet}
+              {:else if model.criterionMet && model.offered !== false}
                 <Button kind="primary" busy={busy === model.version} onclick={() => change(model, true)}>
                   Use for live estimates
                 </Button>

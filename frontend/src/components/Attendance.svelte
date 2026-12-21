@@ -1,6 +1,7 @@
 <script>
   import Button from './Button.svelte';
   import Card from './Card.svelte';
+  import CardScanner from './CardScanner.svelte';
   import Notice from './Notice.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import { api } from '../services/api.js';
@@ -68,6 +69,7 @@
         {data.status === 'in_progress' ? 'Recorded by the driver.' : 'Attendance is recorded while the trip is in progress.'}
       </p>
     {/if}
+    {#if data.mayRecord}<CardScanner {tripId} onrecorded={(answer) => (data = answer)} />{/if}
     <ul class="divide-y divide-line" aria-label="Students of this trip">
       {#each data.items as student (student.studentId)}
         <li class="flex flex-wrap items-center justify-between gap-3 py-3">

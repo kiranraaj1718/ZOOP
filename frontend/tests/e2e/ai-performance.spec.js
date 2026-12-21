@@ -14,6 +14,12 @@ test('the AI performance page compares the baseline and the model with the measu
   }
   for (const model of models) {
     const card = page.locator('section').filter({ hasText: `Model ${model.version}` });
+    if (model.offered === false) {
+      // An experiment on other inputs (for example the weather model): explained, and it cannot be switched on.
+      await expect(card.getByText('Experiment, not usable here')).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Use for live estimates' })).toHaveCount(0);
+      continue;
+    }
     await expect(card.getByText(`${Math.round(model.test.baseline.maeSeconds)} s`, { exact: true })).toBeVisible();
     await expect(card.getByText(`${Math.round(model.test.model.maeSeconds)} s`, { exact: true })).toBeVisible();
     await expect(card.getByText(`${model.test.improvementPercent.toFixed(1)} %`, { exact: true })).toBeVisible();
