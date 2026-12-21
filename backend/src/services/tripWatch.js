@@ -76,3 +76,16 @@ export function watchOf(trip, previous, { location, recordedAt, offRoute }) {
     events,
   };
 }
+
+/** Possible contributors only when a trip is late. Driver accounts stay in the incident history. */
+export function inferredDelayCauses(trip, watch, delaySeconds) {
+  const finishedLate = trip.actualEnd && trip.actualEnd - trip.plannedEnd > 300_000;
+  const delayed = trip.actualEnd ? finishedLate : trip.active && (delaySeconds > 300 || trip.reportedDelay?.minutes > 5);
+  if (!delayed) return [];
+  const causes = [];
+  if (trip.actualStart && trip.actualStart - trip.plannedStart > 300_000)
+    causes.push('The bus started more than five minutes after its scheduled departure.');
+  if (watch?.offRoute?.episode > 0) causes.push('GPS recorded a departure from the planned route.');
+  if (watch?.still?.count > 0) causes.push('GPS recorded an extended stop away from the planned stops.');
+  return causes;
+}

@@ -8,6 +8,7 @@ import { tripDate, tripNow } from './simClock.js';
 import { periodOn } from './seatRules.js';
 import { readSettings } from './settingsService.js';
 import { PLAN_AHEAD_DAYS, planDay, travellersOn } from './tripPlanner.js';
+import { inferredDelayCauses } from './tripWatch.js';
 import { trackingOf } from './tripView.js';
 
 const { trusted } = mongoose;
@@ -129,6 +130,11 @@ export function createTripService({ city, osrmClient, notifications = null }) {
         })),
         tracking: tracking.summary,
         ...(detail && {
+          inferredDelayCauses: inferredDelayCauses(
+            trip,
+            latestOf.get(String(trip._id))?.watch,
+            tracking.summary.eta?.delaySeconds,
+          ),
           history: trip.history.map(({ at, action, from, to, byName, note }) => ({ at, action, from, to, byName, note })),
           corrections: trip.corrections.map(({ at, byName, field, from, to, reason }) => ({
             ...{ at, byName, field, reason },

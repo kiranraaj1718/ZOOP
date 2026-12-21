@@ -194,6 +194,7 @@ export const tripResponse = z
         }),
       )
       .optional(),
+    inferredDelayCauses: z.array(z.string()).optional(),
     incidents: z.array(incident).optional(),
   })
   .openapi('Trip');

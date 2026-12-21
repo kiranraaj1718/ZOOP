@@ -244,8 +244,18 @@
         <TripPoints trip={data} />
       </Card>
 
+      {#if data.inferredDelayCauses?.length}
+        <Card title="Possible contributors to delay">
+          <p class="mb-2 text-sm text-muted">
+            Inferred from trip times and GPS observations. A driver can confirm the cause in a report.
+          </p>
+          <ul class="list-disc pl-5 text-sm">
+            {#each data.inferredDelayCauses as cause (cause)}<li>{cause}</li>{/each}
+          </ul>
+        </Card>
+      {/if}
       {#if data.incidents.length > 0}
-        <Card title="Reports">
+        <Card title="Driver reports">
           <ul class="divide-y divide-line text-sm">
             {#each data.incidents as incident (incident.id)}
               <li class="flex flex-wrap items-start justify-between gap-3 py-3">

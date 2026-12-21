@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { watchOf } from '../../src/services/tripWatch.js';
+import { inferredDelayCauses, watchOf } from '../../src/services/tripWatch.js';
 
 const T0 = Date.parse('2026-12-21T02:00:00Z');
 const at = (seconds) => new Date(T0 + seconds * 1000);
@@ -75,4 +75,13 @@ describe('watching a trip for missed stops, early arrivals, deviations and unexp
     const t = trip([{ ...point(0, { arrivedAt: at(0) }), kind: 'school' }, point(1)], 'evening');
     expect(kinds(watchOf(t, null, { location: away, recordedAt: at(0), offRoute: false }))).toEqual([]);
   });
+});
+
+it('infers possible causes only for delayed trips and only from observed evidence', () => {
+  const run = { active: true, plannedStart: at(0), actualStart: at(301), plannedEnd: at(1000) };
+  const watch = { offRoute: { episode: 1 }, still: { count: 1 } };
+  expect(inferredDelayCauses(run, watch, 300)).toEqual([]);
+  expect(inferredDelayCauses(run, watch, 301)).toHaveLength(3);
+  expect(inferredDelayCauses({ ...run, actualEnd: at(1000) }, watch, 301)).toEqual([]);
+  expect(inferredDelayCauses({ ...run, actualStart: at(300) }, null, 301)).toEqual([]);
 });
