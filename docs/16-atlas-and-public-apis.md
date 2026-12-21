@@ -97,7 +97,7 @@ No service receives anything about a person: weather and traffic get fixed point
 ### Weather (Open-Meteo)
 
 - `GET /api/v1/weather` (permission `system.read`): current temperature, rain and condition for the city centre, and the next 6 hours.
-- The answer is kept for 15 minutes, Open-Meteo's own update interval, in memory and also in Redis once Redis is on. Many screens at once make one request.
+- The answer is kept for 15 minutes, Open-Meteo's own update interval, in memory and also in the Redis cache when Redis is enabled. Many screens at once make one request.
 - If Open-Meteo does not answer, the last reading is shown marked as old, or "not available". It waits 2 minutes before asking again. Nothing else in the platform waits for the weather.
 - On the dashboard: the "Weather in Coimbatore" card, with source, licence, observation time and update time.
 - Switch off with `WEATHER_ENABLED=false`. The automated tests always switch it off and never call the internet.

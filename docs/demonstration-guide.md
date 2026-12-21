@@ -17,7 +17,7 @@ Open <http://127.0.0.1:5273>, choose **Use simulated data**. All accounts share 
 | Driver | the driver assigned to the trip you pick, e.g. `driver1@coimbatore.example.com` |
 | Parent | a parent whose child is on that trip (Student Management → the child → guardians) |
 
-Redis is not used (validation pending); nothing below needs it.
+Redis caching is enabled for local use with Memurai Developer Edition (15 s cache for latest positions and ETA, with MongoDB fallback); nothing below depends on it being available.
 
 ## The flow
 

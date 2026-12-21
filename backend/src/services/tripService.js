@@ -72,7 +72,7 @@ export async function namesFor(models, trips) {
   };
 }
 
-export function createTripService({ city, osrmClient, notifications = null }) {
+export function createTripService({ city, osrmClient, notifications = null, latestPositions = null }) {
   const today = () => r.today(city.timeZone);
   const plannedAt = new Map();
 
@@ -106,7 +106,10 @@ export function createTripService({ city, osrmClient, notifications = null }) {
 
   async function toResponse(actor, trips, { detail = false } = {}) {
     const names = await namesFor(actor.models, trips);
-    const latest = await actor.models.LatestPosition.find({ _id: r.ids(trips.map((trip) => trip._id)) }, { suspects: 0 }).lean();
+    const tripIds = trips.map((trip) => trip._id);
+    const latest = latestPositions
+      ? await latestPositions.find(actor.models, actor.environment.name, tripIds, { suspects: 0 })
+      : await actor.models.LatestPosition.find({ _id: r.ids(tripIds) }, { suspects: 0 }).lean();
     const latestOf = new Map(latest.map((item) => [String(item._id), item]));
     const driver = isStaff(actor) ? null : await driverOf(actor);
     return trips.map((trip) => {
@@ -233,7 +236,10 @@ export function createTripService({ city, osrmClient, notifications = null }) {
       { serviceDate: r.toDate(date), ...r.ofSchool(schoolId) },
       { history: 0, corrections: 0, studentIds: 0 },
     ).lean();
-    const latest = await LatestPosition.find({ _id: r.ids(found.filter((trip) => trip.active).map((trip) => trip._id)) }).lean();
+    const activeTripIds = found.filter((trip) => trip.active).map((trip) => trip._id);
+    const latest = latestPositions
+      ? await latestPositions.find(actor.models, actor.environment.name, activeTripIds)
+      : await LatestPosition.find({ _id: r.ids(activeTripIds) }).lean();
     const latestOf = new Map(latest.map((item) => [String(item._id), item]));
     const statuses = Object.fromEntries(Object.keys(LABEL).map((status) => [status, 0]));
     let [notStartedLate, sharingGps, stale, behind] = [0, 0, 0, 0];
@@ -306,6 +312,8 @@ export function createTripService({ city, osrmClient, notifications = null }) {
     });
     // After the commit, so a notification never tells about a change that was rolled back.
     await notifications?.afterStatus(actor.models, saved.toObject(), action, { at: tripDate(saved), reason });
+    // The cached position may belong to the state before this change.
+    await latestPositions?.forget(actor.environment.name, saved._id);
     return saved;
   }
 
@@ -595,6 +603,7 @@ export function createTripService({ city, osrmClient, notifications = null }) {
         );
       return { audit: { action: 'trip.reassigned', target: target(trip), changes, reason } };
     });
+    await latestPositions?.forget(actor.environment.name, id);
     return get(actor, id);
   }
 

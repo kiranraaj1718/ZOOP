@@ -22,10 +22,10 @@ Date: 21 December 2026. Demonstration city: **Coimbatore** only (Chennai data an
 | 13 | Parents only their children, drivers only their trips; live location only in the running trip and until the child got off; access log; deletion requests decided by the office, scoped and verified; REST and Socket.IO permission tests | **Done** |
 | 14 | Integration testing on Coimbatore against the requirement table | **Done**, see section 4 |
 | 15 | README, installation, architecture, database (ER diagram checked against the schemas), API, AI/ML, results, demonstration guide, limitations | **Done** |
-| – | **Redis** | **Pending.** Mandatory, but the local Redis program has not been confirmed safe by a virus scan, so it was never started. The platform runs with `REDIS_ENABLED=false` |
+| – | **Redis** | **Done (local/demo).** Signed Memurai Developer Edition 8.2.3 (Redis-compatible 8.2.13) is extracted into `.tools/redis/8.2.3` and enabled with `REDIS_ENABLED=true`. Latest position and ETA are cached for 15 s under environment-labelled keys, with MongoDB fallback. Verified by `cache.test.js`, `redis-fallback.test.js` and a manual stop/restart of Memurai during a live test trip. Developer licence: automatic shutdown after 10 days and no production use |
 | – | Integration round (section 12) | **Done:** MongoDB Atlas support (not connected: no credentials yet), weather, place search, traffic (needs a key), weather ML experiment, parent concerns, installable app and offline, QR attendance, dashboard limited to Coimbatore |
-| – | **Pending** | Redis (above); Docker (Docker is not installed and no global install is allowed); browser push and email (need VAPID keys or an email account, and your decision); real-device testing; cloud deployment (needs approval) |
-| – | **Mandatory, partial or not built** (section 13) | DLY-3 inferred causes (not built); ETA-5 retraining from the app; GEO-1 dwell time as a setting; REP-1 sixteen reports with CSV and printing (analytics and list exports exist) |
+| – | **Pending** | Docker (Docker is not installed and no global install is allowed); browser push and email (need VAPID keys or an email account, and your decision); real-device testing; cloud deployment (needs approval). Atlas credentials are still not in `.env` |
+| Follow-up | Mandatory features completed | Configurable arrival dwell, sixteen printable and downloadable reports, inferred delay contributors, and candidate ETA retraining from the dashboard. See section 13. |
 
 ## 3. AI results
 
@@ -65,12 +65,12 @@ Criterion (MAE below the baseline) **met by 3.2 %, but not statistically certain
 | Suite | Result |
 |---|---|
 | Lint (ESLint, Prettier) | Clean |
-| Scripts | 22 passed, 1 skipped (demonstration data folder check) |
-| Backend (Vitest, MongoDB) | 1,338 passed, 1 skipped (33 files), including the new Socket.IO drop-off test |
-| Frontend unit | 61 passed |
+| Scripts | 35 passed |
+| Backend (Vitest, MongoDB, Redis enabled) | 1,446 passed (40 files), including cache and fallback tests |
+| Frontend unit | 64 passed |
 | Browser, after the analytics and Socket.IO changes | Operations and management: 36 passed |
-| Python (pytest) | 65 passed, 2 skipped (data files present only in the main folder; 67 passed there) |
-| Browser (Playwright, desktop, tablet, mobile) | Full run: 170 passed, 3 failed, 4 skipped. Two failures were `ERR_NETWORK_IO_SUSPENDED` (the computer suspended its network); one was a planning page that did not open in time. The three, rerun on all screen sizes: 27 passed |
+| Python (pytest) | 70 passed |
+| Browser (Playwright, desktop, tablet, mobile) | Full run on 21 December after the Redis changes: 182 passed, 4 skipped, 0 failed (7.3 min). The 4 skips are by design (optimisation and a live simulation run on desktop only) |
 
 An earlier full browser run was cut short when the computer shut down; it is not counted.
 
@@ -88,11 +88,11 @@ While it ran, the earlier parallel draft may have created its own collections in
 
 ## 7. Technology
 
-Node.js 24, Express, Mongoose 9, Socket.IO; MongoDB 9 single-node replica set (port 27018); Svelte 5, Tailwind, Leaflet, Chart.js; Python 3.13, FastAPI, OR-Tools, LightGBM; OSRM (Coimbatore). No TypeScript; no other persistent database.
+Node.js 24, Express, Mongoose 9, Socket.IO; MongoDB 9 single-node replica set (port 27018); Redis-compatible cache via Memurai Developer Edition 8.2.3 (local/demo only); Svelte 5, Tailwind, Leaflet, Chart.js; Python 3.13, FastAPI, OR-Tools, LightGBM; OSRM (Coimbatore). No TypeScript; no other persistent database.
 
 ## 8. Known limitations
 
-- Redis validation pending (section 2).
+- Redis uses Memurai Developer Edition, which is for local development and demonstrations only: its licence stops it automatically after 10 days and forbids production use. Use official Redis on Linux or a licensed Memurai in production; the platform also works without Redis.
 - Notifications are in-app only: no email, SMS or push. A parent without the app open sees them at the next visit.
 - Browser GPS stops when the driver's phone locks the screen or switches app; the installable app has no background mode.
 - Offline, the app opens but shows no data; only the driver's GPS positions are queued. Attendance and other changes need a connection.
@@ -120,7 +120,11 @@ All are in the simulation database. None was corrected, because corrections in t
 
 ## 10. Commits (local, not pushed)
 
-`main`, all local: Phase 9 `59fd019`; Phases 10–15 `78084cc`, `d85786c`, `557c8db`; integration round `ffbcb1d` (weather experiment registered before training), `0afc59d` (Atlas, dry run, weather, places, traffic, weather ML), `dcb448f` (parent concerns), `d3a690e` (installable app), `19cf599` (QR attendance, dashboard for the city, experiments kept out of live use, panel fix), and the commit with this report. Nothing was pushed.
+`main`, all local: Phase 9 `59fd019`; Phases 10–15 `78084cc`, `d85786c`, `557c8db`; integration round `ffbcb1d` (weather experiment registered before training), `0afc59d` (Atlas, dry run, weather, places, traffic, weather ML), `dcb448f` (parent concerns), `d3a690e` (installable app), `19cf599` (QR attendance, dashboard for the city, experiments kept out of live use, panel fix), and `ba9260c` (deviation events and backup verification).
+
+Local follow-up commits include `8fce415` and `2223376` for arrival dwell and formatting, `c7391dd` and `197297a` for the reports, `46a5179` for inferred delay causes, `b0d6a4b` for dashboard retraining, and `5563f80` for regression coverage.
+
+The Redis/Memurai integration and this documentation update are in the final local commit of this round (not pushed).
 
 ## 11. Start and demonstrate
 
@@ -144,6 +148,14 @@ Governed by the "Final Integration, MongoDB Atlas & Public API Enhancement" prom
 - **Size:** local data is 62.2 MB (`bell` 0.8 MB, `bell_sim` 61.3 MB); the Atlas free tier allows 512 MB.
 - **Transfer:** `npm run transfer-to-atlas` shows a plan only. Copying needs `--apply --confirm bell,bell_sim`, refuses Atlas databases that are not empty, keeps the original IDs, skips sessions and rate limits, and afterwards compares the counts and ID checksums of every collection and 21 relations. **Not run: it waits for your approval.**
 - Details: [16 Atlas and public APIs](16-atlas-and-public-apis.md).
+
+### Redis cache with signed Memurai (local/demo)
+
+- **Installed:** the official Memurai download-link API returned `Memurai-for-Redis-v8.2.3.msi` (14,639,104 bytes, SHA-256 `52fac211f47c74c16d2ef026ab7a91ae54bba02bde9aa92de959271fae85ee55`). Authenticode is valid for `memurai.exe`, `memurai-cli.exe`, `memurai-check-aof.exe` and `memurai-check-rdb.exe` (signer `CN="Janea Systems, Inc."`, issuer `GlobalSign GCC R45 EV CodeSigning CA 2020`, valid to 18-09-2027). It was extracted with `msiexec /a` into `.tools/redis/8.2.3/Memurai`; nothing was installed system-wide. The old community 8.12.2 build remains in `.tools/redis/8.12.2` but is not used.
+- **Integrated:** `config/tools.json` pins Memurai 8.2.3 and its checksum; `scripts/setup-tools.mjs` supports the vendor download link and administrative MSI extraction; `scripts/lib/paths.mjs` and `scripts/lib/service-list.mjs` start and stop `memurai.exe`/`memurai-cli.exe`; `.env` has `REDIS_ENABLED=true`. The server reports `memurai_version:8.2.3`, `redis_version:8.2.13`, listens only on 127.0.0.1:6379 with a password, and writes nothing to disk.
+- **Application cache:** `backend/src/services/latestPositionCache.js` caches the `LatestPosition` document (position and ETA) for 15 seconds under `latest-position:<environment>:<tripId>`. `trackService.js` refreshes it after GPS writes and acknowledgements; `tripService.js` invalidates it on status changes and reassignments; `tripService.js`, `familyService.js` and dashboard summaries read through it. MongoDB remains the source of truth; reads fall back to MongoDB when Redis is unavailable.
+- **Verification:** `backend/tests/integration/cache.test.js` and `redis-fallback.test.js` passed against real Redis (cached read, Redis unavailable mid-trip, MongoDB fallback, cache refilled after recovery). A manual check stopped the running Memurai service during a live test trip: the next GPS point was accepted (HTTP 200), the trip read came from MongoDB (`live`, `ok`, moved position), and after restarting Memurai the cache filled again. The running backend logged `Redis unavailable; continuing without the cache` and later `Redis connected`.
+- **Licence limit:** the included Developer Edition log states production use is not allowed and the licence enforces automatic shutdown after 10 days. This is a local development/demo installation only; production needs official Redis on Linux or a licensed Memurai.
 
 ### Public services
 
@@ -181,10 +193,10 @@ All on the isolated test databases (`bell_test`, `bell_test_sim`) unless stated;
 |---|---|
 | Lint (ESLint, Prettier) | Clean |
 | Scripts (`node --test`) | 35 passed |
-| Backend (Vitest with MongoDB) | 1,428 passed, 1 skipped (39 files) |
+| Backend (Vitest with MongoDB, Redis enabled) | 1,446 passed (40 files), 0 skipped |
 | Frontend unit | 64 passed |
-| Python (pytest) | 68 passed |
-| Browser (Playwright, desktop, tablet, mobile, simulation database) | **179 passed, 4 skipped, 0 failed** (6.4 min), after the deviation detection. The 4 skips are by design: optimisation and a live simulation run on desktop only. An earlier full run on `19cf599` gave the same result |
+| Python (pytest) | 70 passed |
+| Browser (Playwright, desktop, tablet, mobile, simulation database) | **182 passed, 4 skipped, 0 failed** (7.3 min), after the Redis changes. The 4 skips are by design: optimisation and a live simulation run on desktop only |
 
 **Live checks** (running app, simulation data, Coimbatore):
 - **Weather against the real network:** a real Open-Meteo reading (29.4 °C, clear sky); a second request within 15 minutes came from the cache. With the network cut and the clock moved 16 minutes on, the last reading stayed, marked old, with "Open-Meteo did not answer", and no new request was made for 2 minutes. Without any earlier reading the answer was "not available", with the reason, and no error.
@@ -201,13 +213,20 @@ All on the isolated test databases (`bell_test`, `bell_test_sim`) unless stated;
 - The offline bar, written with `<svelte:window>` handlers, made that same browser test fail every time. The cause was not found; plain listeners removed the failure.
 - The dashboard counted the simulation data's Chennai schools; it now counts the configured city's schools only. Students without a school are still counted.
 
+### Follow-up verification on 21 December 2026
+
+A simulated administrator started ETA training from the dashboard. Candidate `eta-lgbm 71c4f09da4374dea8b1fedf0f215ea54` appeared for review after evaluation. On the same 111 held-out simulated trips as the registered experiment, it reproduced the model MAE of 79.0 s and baseline MAE of 81.6 s. Activation remains a separate administrator action.
+
+Mobile Chrome displayed all sixteen reports with repeated route names in the data, applied a bus filter, passed the automated accessibility check and generated a PDF. The browser regression tests also cover CSV downloads, print layout, and a GPS-inferred contributor shown separately from a driver's account.
+
 ### Needs your answer
 
 1. Delete the test records listed by the dry run (section 9)?
 2. Put the Atlas credentials in `.env` (`MONGODB_ATLAS_URI`, and `MONGODB_TARGET=atlas` when you want to use it). Then approve the transfer after `npm run check-atlas` passes?
 3. Optional: a free TomTom key in `TOMTOM_API_KEY` to show live traffic.
-4. Confirm a virus scan of the Redis program in `.tools/redis`, so it can be started and verified?
-5. Change the 4 simulated trips of 18 December that are still `in_progress`?
+4. Change the 4 simulated trips of 18 December that are still `in_progress`?
+
+For deployment, choose official Redis on Linux or a licensed Memurai; the current Developer Edition is local/demo only.
 
 ## 13. Mandatory requirements against the specification (checked 21 December 2026)
 
@@ -228,22 +247,22 @@ The 48 mandatory requirements of [01 Requirements §1](01-requirements.md), chec
 | SIM-1–2 | Done | Seeded simulator; dataset of 152 locations, 20 buses, 740 trips |
 | ETA-1–3 | Done | One baseline in both languages; fallback; trained and tested on whole held-out days |
 | ETA-4 | Met, not statistically certain | 79.0 s against 81.6 s (section 3) |
-| ETA-5 | **Partial** | AI dashboard and model versions with controlled activation are done. **Retraining from the app is not built**: training runs from `ai-ml/training` with a method registered beforehand |
+| ETA-5 | Done | Settings managers can start and monitor candidate training from AI performance. Each version uses the registered simulation dataset and requires a separate activation decision. |
 | DLY-1 | Done | Predicted delay above 5:00, stable event IDs (boundary tests) |
 | DLY-2 | Done (this round) | Delay and recovery earlier; now also early arrival (over 5 min), route deviation, unexpected stop (3 min still away from the stops) and missed stop, told to the office and to the family of a missed stop (unit boundary tests and an integration test). Not yet tested in a simulator scenario each |
-| DLY-3 | **Not built** | Causes reported by the driver (trip incidents) are confirmed causes; the platform does not infer causes (for example weather or traffic), so there is nothing to show separately |
-| GEO-1 | **Partial** | Radius per point, widened by the position's accuracy; arrival needs two positions in a row inside. **Dwell time is not a setting** |
+| DLY-3 | Done | Trip details show evidence of a late start, an off-route episode or an extended stop as possible contributors when a trip is delayed. Driver reports appear separately. |
+| GEO-1 | Done | Arrival requires consecutive positions inside the accuracy-adjusted geofence and the configured minimum dwell time. |
 | GEO-2 | Done | Only the driver (by hand or by card) records boarding |
 | NTF-1 | Done in the app | History, read state, channel choice saved; email and phone channels are not sent (pending) |
 | NTF-2 | Done | One document per event and person, retries, delivery state |
 | ATT-1 | Done | Driver-confirmed boarding, drop-off and absence with times; also by QR card (this round) |
-| REP-1 | **Partial** | Analytics (trips, delays, fleet use, occupancy, attendance, savings, fuel estimate, ETA accuracy) with period and school filters, and CSV export on 10 list pages. **Not 16 separate reports, and the analytics page has no CSV export or print layout** |
+| REP-1 | Done | Sixteen tables, each with CSV export, plus a print view. Period, school, bus, driver and route filters narrow trip reports. School approvals and model evaluations are labelled with their own scope. |
 | PWA-1 | Done (this round) | Installable, offline shell, GPS queue sent when back online; not tried on a real phone |
 | PRV-1–2 | Done | Deletion with verification; location access log; retention settings |
 | SEC-1 | Done | Validation, rate limits, Helmet, CORS, injection protection, internal key for the AI service |
 | OPS-1 | Done (this round) | Health checks, structured logs, timeouts; **backup and a real restore**: `npm run backup`, then `npm run restore-check` restored all 33 collections of both databases (199 and 94,373 documents) into scratch databases, with matching counts, ID checksums and indexes, and removed them again |
-| OPS-2 | **Pending** | The fallback (no Redis: MongoDB answers) is built and is how the platform runs; it cannot be shown "during a trip" until Redis itself runs (virus scan pending) |
+| OPS-2 | Done | Redis (Memurai Developer Edition 8.2.3) caches latest positions and ETA for 15 s with environment-labelled keys; `cache.test.js` and `redis-fallback.test.js` verify cached reads, stopping Redis mid-trip, MongoDB fallback and recovery, plus a manual service stop/restart during a live test trip |
 | UIX-1 | Done | Automated accessibility checks on three screen sizes in every browser test |
 | DOC-1 | Done | Documents 00–17, reports and guides, updated in this round |
 
-**Summary of the 48:** 42 done (DLY-2 still without one simulator scenario per event), 1 met but not statistically certain (ETA-4), 3 partial (ETA-5, GEO-1, REP-1), 1 not built (DLY-3), 1 pending (OPS-2, waiting for Redis).
+**Summary of the 48:** 47 done, one met with statistical uncertainty (ETA-4), and none pending. DLY-2 still lacks one simulator scenario per event.

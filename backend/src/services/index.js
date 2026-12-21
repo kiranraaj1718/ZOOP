@@ -3,6 +3,7 @@ import { createAuthService } from './authService.js';
 import { createEtaModelService } from './etaModelService.js';
 import { createDashboardService } from './dashboardService.js';
 import { createDriverService } from './driverService.js';
+import { createLatestPositionCache } from './latestPositionCache.js';
 import { createFamilyService } from './familyService.js';
 import { createSimulationService } from '../simulation/runner.js';
 import { createFleetService } from './fleetService.js';
@@ -45,12 +46,13 @@ export function createServices({
   const auth = createAuthService({ config, environments: database.environments });
   const users = createUserService({ auth, city });
   const notifications = createNotificationService({ logger });
-  const trips = createTripService({ city, osrmClient, notifications });
+  const latestPositions = createLatestPositionCache(cache);
+  const trips = createTripService({ city, osrmClient, notifications, latestPositions });
   // A published or withdrawn route changes the trips of today and the next days.
   const etaModels = createEtaModelService({ aiClient, logger });
-  const tracking = createTrackService({ osrmClient, trips, etaModels, city, notifications });
+  const tracking = createTrackService({ osrmClient, trips, etaModels, city, notifications, latestPositions });
   const routes = createRouteService({ city, osrmClient, onChange: () => trips.forgetPlans() });
-  const family = createFamilyService({ city, trips });
+  const family = createFamilyService({ city, trips, latestPositions });
   return {
     auth,
     users,

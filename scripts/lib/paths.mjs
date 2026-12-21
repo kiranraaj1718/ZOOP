@@ -18,7 +18,7 @@ export const toolDir = (name) => path.join(TOOLS, name, toolConfig.tools[name].v
 export const programs = {
   uv: path.join(toolDir('uv'), 'uv.exe'),
   k6: path.join(toolDir('k6'), `k6-v${toolConfig.tools.k6.version}-windows-amd64`, 'k6.exe'),
-  redisDir: path.join(toolDir('redis'), `Redis-${toolConfig.tools.redis.version}-Windows-x64-msys2`),
+  redisDir: path.join(toolDir('redis'), 'Memurai'),
   osrmDir: path.join(toolDir('osrm'), 'binding_napi_v8'),
   osrmProfile: path.join(toolDir('osrm-profiles'), 'package', 'profiles', 'car.lua'),
   python: fromRoot('ai-ml', '.venv', 'Scripts', 'python.exe'),

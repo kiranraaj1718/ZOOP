@@ -21,7 +21,7 @@ const busOf = (bus) => (bus ? { name: bus.name, registrationNumber: bus.registra
  * Transport of a parent's own children. The link between parent and child is read from the database for every
  * request and every subscription, and the child's present seat decides which bus belongs to it.
  */
-export function createFamilyService({ city, trips }) {
+export function createFamilyService({ city, trips, latestPositions = null }) {
   const today = () => r.today(city.timeZone);
 
   /** Who looked at a child's bus, or tried to. Holds references only, no positions. */
@@ -114,8 +114,11 @@ export function createFamilyService({ city, trips }) {
       { history: 0, corrections: 0, studentIds: 0, warnings: 0 },
     ).lean();
     const tripOf = new Map(todays.map((trip) => [String(trip.routeId), trip]));
+    const activeTripIds = todays.filter((trip) => trip.active).map((trip) => trip._id);
     const [latest, tripBuses, tripDrivers] = await Promise.all([
-      models.LatestPosition.find({ _id: r.ids(todays.filter((trip) => trip.active).map((trip) => trip._id)) }).lean(),
+      latestPositions
+        ? latestPositions.find(models, actor.environment.name, activeTripIds)
+        : models.LatestPosition.find({ _id: r.ids(activeTripIds) }).lean(),
       models.Bus.find({ _id: r.ids(todays.map((trip) => trip.busId)) }, { name: 1, registrationNumber: 1 }).lean(),
       models.Driver.find({ _id: r.ids(todays.map((trip) => trip.driverId)) }, { userId: 1 }).lean(),
     ]);

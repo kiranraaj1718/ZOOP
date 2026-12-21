@@ -17,7 +17,7 @@ const httpOk = async (url, headers) => {
 
 function redisCli(env, ...args) {
   const { port, password } = new URL(env.REDIS_URL);
-  return execFileAsync(path.join(programs.redisDir, 'redis-cli.exe'), ['-h', '127.0.0.1', '-p', port, ...args], {
+  return execFileAsync(path.join(programs.redisDir, 'memurai-cli.exe'), ['-h', '127.0.0.1', '-p', port, ...args], {
     // The password is passed through the environment so it does not show in the process list.
     env: { ...process.env, REDISCLI_AUTH: decodeURIComponent(password) },
     windowsHide: true,
@@ -30,7 +30,7 @@ async function writeRedisConfig(env) {
   await mkdir(dir, { recursive: true });
   // Cache only: nothing is saved to disk, and old entries are dropped when the memory limit is reached.
   await writeFile(
-    path.join(dir, 'redis.conf'),
+    path.join(dir, 'memurai.conf'),
     `bind 127.0.0.1
 protected-mode yes
 port ${port}
@@ -94,12 +94,14 @@ export function serviceList(env) {
     {
       name: 'redis',
       enabled: redisEnabled(env),
-      label: 'Redis',
+      label: 'Redis (Memurai)',
       writesOwnLog: true,
       port: portOf(env.REDIS_URL),
+      missing: () =>
+        !existsSync(path.join(programs.redisDir, 'memurai.exe')) && 'The Redis-compatible Memurai program is not installed',
       prepare: async () => ({
-        command: path.join(programs.redisDir, 'redis-server.exe'),
-        args: ['redis.conf'],
+        command: path.join(programs.redisDir, 'memurai.exe'),
+        args: ['memurai.conf'],
         cwd: await writeRedisConfig(env),
       }),
       ready: async () => (await redisCli(env, 'ping')).stdout.trim() === 'PONG',

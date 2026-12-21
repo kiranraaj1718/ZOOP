@@ -60,7 +60,14 @@ export function plausible(a, b, settings) {
  * one conditional database operation, so a late point can never move the bus backwards, also with two servers.
  * The estimate is written together with the position it was made from.
  */
-export function createTrackService({ osrmClient, trips, etaModels = null, city = null, notifications = null }) {
+export function createTrackService({
+  osrmClient,
+  trips,
+  etaModels = null,
+  city = null,
+  notifications = null,
+  latestPositions = null,
+}) {
   async function trackFor(models, trip) {
     const known = trackOf(trip.versionId, null, trip.points);
     if (known) return known;
@@ -221,6 +228,7 @@ export function createTrackService({ osrmClient, trips, etaModels = null, city =
         { ...contact, $setOnInsert: { busId: trip.busId, driverId: trip.driverId, schoolId: trip.schoolId } },
         { upsert: true, returnDocument: 'after', lean: true },
       ));
+    await latestPositions?.remember(actor.environment.name, latest);
     return { results, tracking: trackingOf(trip, latest, { location: true }).summary };
   }
 
@@ -408,6 +416,7 @@ export function createTrackService({ osrmClient, trips, etaModels = null, city =
       },
       { upsert: true, returnDocument: 'after', lean: true },
     );
+    await latestPositions?.remember(actor.environment.name, latest);
     return { tracking: trackingOf(trip, latest, { location: true }).summary };
   }
 

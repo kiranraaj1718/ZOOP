@@ -18,7 +18,7 @@ flowchart TB
     W[Workers: outbox, ETA, retention]
   end
   M[(MongoDB: local replica set or Atlas, MONGODB_TARGET)]
-  R[(Redis cache, pending, off)]
+  R[(Redis cache: Memurai, local/demo)]
   subgraph Py["Python FastAPI"]
     OPT[OR-Tools optimiser]
     ETA[LightGBM ETA]
@@ -46,7 +46,7 @@ flowchart TB
   API -.->|cached 10 min| TT
 ```
 
-Added on 21 December 2026: the database can be local or MongoDB Atlas (chosen in `.env`, see [16 Atlas and public APIs](16-atlas-and-public-apis.md)); the three public services are optional and the platform works without them. The browser app is installable and opens offline ([17](17-pwa-and-offline.md)). Redis is drawn as planned; it is not running (validation pending).
+Added on 21 December 2026: the database can be local or MongoDB Atlas (chosen in `.env`, see [16 Atlas and public APIs](16-atlas-and-public-apis.md)); the three public services are optional and the platform works without them. The browser app is installable and opens offline ([17](17-pwa-and-offline.md)). Redis is a short-lived cache for the latest position and ETA (15 s expiry) with environment-labelled keys; MongoDB remains the source of truth and answers whenever Redis is unavailable. The local Windows cache is signed Memurai Developer Edition 8.2.3, for development and demonstrations only ([07](07-tool-review.md#redis-review)).
 
 | Component | Owns | Must not do |
 |---|---|---|
@@ -109,7 +109,7 @@ sequenceDiagram
 
 The position is sent to parents before the ETA is requested, so a slow AI service cannot delay live tracking.
 
-**As built in Phase 5:** Redis is switched off, so the newest position is read from `latestBusPositions` in MongoDB. The estimate comes from the shared baseline inside Node.js; the model of Phase 9 will be asked in the same place. Positions reach listeners through MongoDB change streams, so several backend servers stay in step. Points are identified by an ID made on the phone. Parents follow in Phase 6. Details: [12 Trips and tracking](12-trips-and-tracking.md).
+**As built:** the newest position is written to `latestBusPositions` in MongoDB first and cached in Redis for at most 15 seconds when `REDIS_ENABLED=true`; reads use the cache and fall back to MongoDB when it is unavailable. The estimate is stored with the position; the shared baseline inside Node.js is the fallback when the Phase 9 model is not used. Positions reach listeners through MongoDB change streams, so several backend servers stay in step. Points are identified by an ID made on the phone. Details: [12 Trips and tracking](12-trips-and-tracking.md).
 
 ### Point validation
 
@@ -298,7 +298,7 @@ In live simulation, buses send GPS through the same API as a phone, so demonstra
 |---|---|
 | Python service down | Baseline ETA continues and is labelled as such. An optimisation ends as "service failure" (`AI_UNAVAILABLE`) or "timeout" (`AI_TIMEOUT`); routes in force are unchanged |
 | No trained model | Baseline ETA |
-| Redis down | Latest positions are read from MongoDB. Reconnection is automatic |
+| Redis down | Latest positions and estimates are read from MongoDB; cached copies expire after 15 s. Reconnection is automatic |
 | OSRM down | Saved route shapes and distances still serve trips. An optimisation ends as `ROADS_UNAVAILABLE` after three tries; straight lines are never used as road distances |
 | MongoDB down | Requests fail clearly. Driver phones keep queuing GPS points and send them later |
 | Phone offline | Points are queued on the phone and sent in order on reconnection |

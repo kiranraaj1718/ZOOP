@@ -59,10 +59,10 @@ These were made without asking, because the project needed an answer. All can be
 | Transport Staff see almost nothing until duties are granted | Same table: "if granted" |
 | Parent, driver and office accounts cannot be turned into each other | Keeps histories clean and prevents a parent from keeping old office rights, or the reverse |
 | A refused child or driver record looks like a missing one | Nobody can test which records exist |
-| Login attempts are counted in MongoDB, not Redis | Redis is switched off, and it is meant as a cache only |
+| Login attempts are counted in MongoDB, not Redis | Redis is a short-lived cache only; login limits must survive a cache restart |
 | Collections, indexes and the five standard roles are created when the backend starts | Only missing things are added, in the project's own database. Existing records are not changed, except that Super Admin always receives every permission |
 | Ports 4100 and 5273 | Another project on this computer uses 4000 and 5173 |
-| Redis is optional and off | It must not run before its virus scan |
+| Redis is an optional cache, enabled locally with signed Memurai Developer Edition | The platform works without it; the Developer licence is for local development and demonstrations only (10-day automatic shutdown, no production use) |
 
 Approved on 17 December with the start of Phase 3: the session times, the limits of Transport Admins, separate staff and parent accounts, automatic preparation of the development and simulation databases only, and the ports.
 

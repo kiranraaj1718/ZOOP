@@ -207,7 +207,13 @@ Every estimate is stored in `etaPredictions` with the time of the position it wa
 
 ## 8. Redis
 
-Redis stays switched off until you confirm the scan of the downloaded program. Phase 5 reads current positions from `latestBusPositions` in MongoDB. The cache layer and its rule stay as they are: nothing may be in Redis that is not also in MongoDB. When Redis is switched on, current positions and estimates can be cached with a short expiry. **The requirement for Redis is not complete**: it has not been configured or tested.
+Redis is an optional, short-lived cache for the latest position and ETA of each trip, enabled with `REDIS_ENABLED=true`. The local Windows installation is **Memurai Developer Edition 8.2.3** (Redis-compatible 8.2.13), extracted from a signed MSI into `.tools/redis/8.2.3`; see [07 Tool review](07-tool-review.md#redis-review). Its Developer licence is for local development and demonstrations only, stops automatically after 10 days and forbids production use.
+
+- MongoDB `latestBusPositions` remains the source of truth. The cache holds the same document for at most 15 seconds under `latest-position:<environment>:<tripId>`, so real and simulated data never share a key.
+- Driver GPS writes update MongoDB first and then refresh the cache. Trip status changes and reassignments invalidate the cached copy.
+- Office, driver and parent reads use the cached copy when present; on a miss they read MongoDB and fill the cache. If Redis is down or stopped during a trip, the same reads go straight to MongoDB, positions continue to be accepted and stored, and the cache fills again after Redis returns.
+- Nothing is kept only in Redis. Positions still reach live listeners through MongoDB change streams.
+- Verified on 21 December 2026 with `cache.test.js`, `redis-fallback.test.js` (cached read, Redis made unavailable mid-trip, MongoDB fallback, recovery) and a manual run that stopped the Memurai service during a live test trip and restarted it.
 
 ## 9. Keeping and deleting
 

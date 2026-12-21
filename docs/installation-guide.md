@@ -10,7 +10,7 @@
 | Google Chrome | For the browser tests only |
 | 4 GB of free disk space and an internet connection | For setup |
 
-You do not need to install Python, Redis, OSRM or k6. Setup downloads them into the project folder.
+You do not need to install Python, Redis, OSRM or k6. Setup downloads them into the project folder; Redis is the signed Memurai Developer Edition MSI, unpacked into `.tools/redis/` without a system install.
 
 ## 2. First-time setup
 
@@ -49,7 +49,7 @@ npm stop
 | Python AI service | 127.0.0.1:8000 (internal) |
 | Road routing | 127.0.0.1:5001 (internal) |
 | MongoDB | 127.0.0.1:27018 (internal) |
-| Redis | 127.0.0.1:6379 (internal). Off by default, see the [tool review](07-tool-review.md#redis-review) |
+| Redis | 127.0.0.1:6379 (internal). Local/demo cache using signed Memurai Developer Edition 8.2.3, enabled with `REDIS_ENABLED=true`; its licence stops it after 10 days and forbids production use, see the [tool review](07-tool-review.md#redis-review) |
 
 To start or stop one service, name it: `node scripts/services.mjs restart backend`. The names are `mongo`, `redis`, `osrm`, `ai`, `backend` and `frontend`.
 

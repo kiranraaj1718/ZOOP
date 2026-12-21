@@ -110,7 +110,7 @@ NoSQL injection is prevented by strict request validation and Mongoose's `saniti
 | R5 | The solver finds no answer when seats are nearly full | Medium | Medium | Exact packing check, better starting solution, clear status |
 | R6 | Large map files need more memory than this computer has free | Medium | Medium | Cut the city out first. The computer has 15 GB, with about 4 GB free when checked |
 | R7 | Load test results are affected by running everything on one laptop | High | Low | Record the machine and its load with the results |
-| R8 | The community Redis build has a fault or security problem | Low | Low | Local use only; the platform works without it; use official Redis on Linux when deployed |
+| R8 | Memurai Developer Edition licence stops the cache after 10 days and is not for production | Medium | Low | Local development/demo only; the platform works without Redis; use official Redis on Linux or a licensed Memurai in production |
 | R9 | OpenStreetMap's public map images are limited under heavy use | Low | Medium | Show attribution, no bulk downloads or offline copies, configurable source |
 | R10 | Accelerated simulation confuses time-based rules | Medium | Medium | Each simulation has its own clock, capped at 10× |
 | R11 | The scope is large and later phases get squeezed | Medium | High | Working software after each phase; optional features last |

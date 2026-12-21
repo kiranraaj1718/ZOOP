@@ -38,7 +38,7 @@ These checks ran in a temporary folder. Nothing was installed system-wide, and t
 | LightGBM 4.7, pandas, NumPy, scikit-learn on Python 3.13 | Installs; a toy model trains and predicts |
 | OSRM 26.10 on Windows without Docker | Works. Built a small map (Monaco) and answered distance and route requests locally |
 | Node.js 26.13.1 with the planned packages | All declared version requirements are met. bcrypt, Mongoose and OSRM were also run |
-| Redis and k6 | **Not tested.** Neither is installed. Windows downloads exist for both |
+| Redis and k6 | Redis is now tested with signed Memurai Developer Edition 8.2.3 ([tool review](07-tool-review.md#redis-review)); k6 remains not tested |
 
 The OR-Tools run used random points and straight-line distances. It shows that the solver works, not how much distance the project will save.
 
@@ -49,7 +49,7 @@ The OR-Tools run used random points and straight-line distances. It shows that t
 | A1 | Which city or area should the map cover? | Your school's city, about 25 × 25 km | Routes, stops and the simulator all depend on it. New Delhi is the easiest alternative: a ready-made 38 MB extract exists. Other Indian cities must be cut from a larger regional file, which is 562 MB for the southern zone |
 | A2 | Download tools into the project folder only | Python 3.13, Redis and k6 in `.tools/`, which Git ignores | No installers, services or PATH changes. Deleting the folder removes them |
 | A3 | Run a second MongoDB on port 27018 | Yes, started by a project script, with its data in `.data/` | Leaves the existing service on port 27017 alone. The alternative is to reconfigure that service, which affects every database on it |
-| A4 | Use the community Redis build for Windows | Yes, for local development only | Redis publishes no official Windows build. The platform also has to work without Redis, so the exposure is low |
+| A4 | Use the community Redis build for Windows | Superseded: signed Memurai Developer Edition 8.2.3 is used for local development/demo only | Redis publishes no official Windows build. The platform also has to work without Redis, and the Developer licence is not for production |
 | A5 | Create a local Git repository | Yes, with no commits or pushes unless you ask | The folder is not a repository yet |
 
 ## 4. Decisions for the mentor

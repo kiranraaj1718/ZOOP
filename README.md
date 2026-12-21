@@ -2,7 +2,7 @@
 
 Manages school buses, students, routes and trips, with live tracking and predicted arrival times for parents.
 
-**Status:** Phases 1–15 and the integration round (MongoDB Atlas option, weather, place search, traffic, parent concerns, installable app, QR attendance) are built; results and what is pending are in the [final report](docs/final-report.md). The only demonstration city is Coimbatore. Redis is a requirement whose validation is **pending**: the local Redis program has not been confirmed safe by a virus scan, so it is not started and the platform runs with `REDIS_ENABLED=false`.
+**Status:** Phases 1–15 and the integration round (MongoDB Atlas option, weather, place search, traffic, parent concerns, installable app, QR attendance) are built; results and what is pending are in the [final report](docs/final-report.md). The only demonstration city is Coimbatore. Redis caching is implemented and verified with the signed Memurai Developer Edition 8.2.3 (Redis-compatible) for local development and demonstrations; its licence shuts it down automatically after 10 days and forbids production use, so production should use official Redis on Linux or a licensed Memurai.
 
 What it does: buses, stops, students and seats; routes planned and optimised by OR-Tools and approved by the office; trips run from the driver's phone with GPS every 10 seconds; parents follow their own child's bus with arrival times from a LightGBM model (baseline fallback); delays over 5 minutes, arrival and attendance notifications in the app; attendance; analytics; and parents' requests to delete a child's data.
 
