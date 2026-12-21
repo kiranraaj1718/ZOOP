@@ -164,7 +164,7 @@ export async function adaptStops({
  * Adapts external synthetic person profiles into linked Student & Parent records.
  * Guarantees unique codes, reserved `example.com` emails, invalid `+91 00000` phones, and valid stop refs.
  */
-export function adaptFamilies({ profiles, stops, cityKey, random, targetStudents = 1000 }) {
+export function adaptFamilies({ profiles, stops, random, targetStudents = 1000 }) {
   const students = [];
   const parents = [];
   let cursor = 0;
@@ -185,7 +185,7 @@ export function adaptFamilies({ profiles, stops, cityKey, random, targetStudents
         code: numbered('PARENT', number),
         name: profile.name,
         phone: syntheticPhone(number),
-        email: `parent${number}@${cityKey}.example.com`,
+        email: `parent${number}@example.com`,
         studentCodes: [],
         source: profile.source,
         simulated: true,
@@ -220,7 +220,7 @@ const isoDate = (random, firstYear, lastYear) =>
   `${random.int(firstYear, lastYear)}-${String(random.int(1, 12)).padStart(2, '0')}-${String(random.int(1, 28)).padStart(2, '0')}`;
 
 /** Adapts adult external profiles (>= 23 yrs) into synthetic Driver records. */
-export function adaptDrivers({ profiles, cityKey, random, count = 24 }) {
+export function adaptDrivers({ profiles, random, count = 24 }) {
   const adults = profiles.filter((p) => p.age === null || p.age >= 23);
   const pool = adults.length > 0 ? adults : profiles;
   return Array.from({ length: count }, (_, index) => {
@@ -229,7 +229,7 @@ export function adaptDrivers({ profiles, cityKey, random, count = 24 }) {
       code: numbered('DRIVER', index + 1, 2),
       name: profile.name,
       phone: syntheticPhone(90_000 + index + 1),
-      email: `driver${index + 1}@${cityKey}.example.com`,
+      email: `driver${index + 1}@example.com`,
       licenceNumber: numbered('DEMO-LICENCE', index + 1, 2),
       licenceExpiry: isoDate(random, 2027, 2033),
       notes: `Synthetic demo profile (${profile.source})`,

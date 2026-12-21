@@ -33,7 +33,7 @@ for (const [role, menu, heading, text] of [
   ['superAdmin', OFFICE_MENU, 'Dashboard', 'Recent activity'],
   ['admin', OFFICE_MENU, 'Dashboard', 'Recent activity'],
   ['driver', ['My trips'], 'Home', 'Driving licence'],
-  ['parent', ['Home', 'Live Tracking', 'My Children', 'Concerns', 'Settings'], 'Home', 'Your children'],
+  ['parent', ['Home', 'Live Tracking', 'My Children', 'Concerns', 'Settings'], 'Home', /^Your child(ren)?$/],
 ])
   test(`${role} sees the home page and menu of that role`, async ({ page }) => {
     await login(page, PEOPLE[role]);

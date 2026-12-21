@@ -126,44 +126,44 @@ function buildPreviewMarkdown({ city, caches, existing, bundle, stopStats, route
 async function clearCitySimulation(environment, cityKey) {
   if (environment.name !== 'simulation') throw new Error('Refusing to clear non-simulation database.');
   const { models } = environment;
-  const schools = await models.School.find({ city: cityKey }, { _id: 1 }).lean();
+  const schools = await models.School.collection.find({ city: cityKey }, { projection: { _id: 1 } }).toArray();
   const schoolIds = schools.map((s) => s._id);
-  const routeIds = await models.Route.distinct('_id', { schoolId: { $in: schoolIds } });
-  const tripIds = await models.Trip.distinct('_id', { schoolId: { $in: schoolIds } });
-  const busIds = await models.Bus.distinct('_id', { schoolId: { $in: schoolIds } });
-  const studentIds = await models.Student.distinct('_id', { schoolId: { $in: schoolIds } });
-  const cityUsers = await models.User.distinct('_id', {
+  const routeIds = schoolIds.length ? await models.Route.collection.distinct('_id', { schoolId: { $in: schoolIds } }) : [];
+  const tripIds = schoolIds.length ? await models.Trip.collection.distinct('_id', { schoolId: { $in: schoolIds } }) : [];
+  const busIds = schoolIds.length ? await models.Bus.collection.distinct('_id', { schoolId: { $in: schoolIds } }) : [];
+  const studentIds = schoolIds.length ? await models.Student.collection.distinct('_id', { schoolId: { $in: schoolIds } }) : [];
+  const cityUsers = await models.User.collection.distinct('_id', {
     email: new RegExp(`@${cityKey}\\.example\\.com$`, 'i'),
   });
 
   await Promise.all([
-    models.GpsPoint.deleteMany({ tripId: { $in: tripIds } }),
-    models.LatestPosition.deleteMany({ _id: { $in: tripIds } }),
-    models.EtaPrediction.deleteMany({ tripId: { $in: tripIds } }),
-    models.TripIncident.deleteMany({ tripId: { $in: tripIds } }),
-    models.LocationAccess.deleteMany({ tripId: { $in: tripIds } }),
-    models.Attendance.deleteMany({ $or: [{ tripId: { $in: tripIds } }, { studentId: { $in: studentIds } }] }),
-    models.Notification.deleteMany({ $or: [{ userId: { $in: cityUsers } }, { tripId: { $in: tripIds } }] }),
-    models.Concern.deleteMany({ $or: [{ studentId: { $in: studentIds } }, { parentUserId: { $in: cityUsers } }] }),
-    models.DeletionRequest.deleteMany({ studentId: { $in: studentIds } }),
-    models.SimulationRun.deleteMany({ schoolId: { $in: schoolIds } }),
-    models.OptimisationRun.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.GpsPoint.collection.deleteMany({ tripId: { $in: tripIds } }),
+    models.LatestPosition.collection.deleteMany({ _id: { $in: tripIds } }),
+    models.EtaPrediction.collection.deleteMany({ tripId: { $in: tripIds } }),
+    models.TripIncident.collection.deleteMany({ tripId: { $in: tripIds } }),
+    models.LocationAccess.collection.deleteMany({ tripId: { $in: tripIds } }),
+    models.Attendance.collection.deleteMany({ $or: [{ tripId: { $in: tripIds } }, { studentId: { $in: studentIds } }] }),
+    models.Notification.collection.deleteMany({ $or: [{ userId: { $in: cityUsers } }, { tripId: { $in: tripIds } }] }),
+    models.Concern.collection.deleteMany({ $or: [{ studentId: { $in: studentIds } }, { parentUserId: { $in: cityUsers } }] }),
+    models.DeletionRequest.collection.deleteMany({ studentId: { $in: studentIds } }),
+    models.SimulationRun.collection.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.OptimisationRun.collection.deleteMany({ schoolId: { $in: schoolIds } }),
   ]);
   await Promise.all([
-    models.Trip.deleteMany({ schoolId: { $in: schoolIds } }),
-    models.SeatAllocation.deleteMany({ schoolId: { $in: schoolIds } }),
-    models.Waiting.deleteMany({ schoolId: { $in: schoolIds } }),
-    models.RouteVersion.deleteMany({ routeId: { $in: routeIds } }),
-    models.Route.deleteMany({ schoolId: { $in: schoolIds } }),
-    models.Maintenance.deleteMany({ busId: { $in: busIds } }),
-    models.Bus.deleteMany({ schoolId: { $in: schoolIds } }),
-    models.Student.deleteMany({ schoolId: { $in: schoolIds } }),
-    models.Stop.deleteMany({ schoolId: { $in: schoolIds } }),
-    models.School.deleteMany({ _id: { $in: schoolIds } }),
-    models.Parent.deleteMany({ userId: { $in: cityUsers } }),
-    models.Driver.deleteMany({ userId: { $in: cityUsers } }),
-    models.Session.deleteMany({ userId: { $in: cityUsers } }),
-    models.User.deleteMany({ _id: { $in: cityUsers } }),
+    models.Trip.collection.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.SeatAllocation.collection.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.Waiting.collection.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.RouteVersion.collection.deleteMany({ routeId: { $in: routeIds } }),
+    models.Route.collection.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.Maintenance.collection.deleteMany({ busId: { $in: busIds } }),
+    models.Bus.collection.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.Student.collection.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.Stop.collection.deleteMany({ schoolId: { $in: schoolIds } }),
+    models.School.collection.deleteMany({ _id: { $in: schoolIds } }),
+    models.Parent.collection.deleteMany({ userId: { $in: cityUsers } }),
+    models.Driver.collection.deleteMany({ userId: { $in: cityUsers } }),
+    models.Session.collection.deleteMany({ userId: { $in: cityUsers } }),
+    models.User.collection.deleteMany({ _id: { $in: cityUsers } }),
   ]);
 }
 
@@ -231,8 +231,8 @@ async function main() {
       random,
     });
     const profiles = normaliseExternalProfiles(fakerCache.payload, dummyCache.payload);
-    const { students, parents } = adaptFamilies({ profiles, stops, cityKey: city.key, random });
-    const drivers = adaptDrivers({ profiles, cityKey: city.key, random });
+    const { students, parents } = adaptFamilies({ profiles, stops, random });
+    const drivers = adaptDrivers({ profiles, random });
     const buses = adaptBuses({ nhtsaSpecs: nhtsaCache.payload, random });
     const routes = await planDemoRoutes({
       osrm,

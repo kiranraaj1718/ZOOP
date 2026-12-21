@@ -76,8 +76,8 @@ describe('external data adapters & schema validation', () => {
       new Date('2026-12-21T00:00:00Z'),
     );
 
-    const { students, parents } = adaptFamilies({ profiles, stops, cityKey: 'coimbatore', random, targetStudents: 6 });
-    const drivers = adaptDrivers({ profiles, cityKey: 'coimbatore', random, count: 3 });
+    const { students, parents } = adaptFamilies({ profiles, stops, random, targetStudents: 6 });
+    const drivers = adaptDrivers({ profiles, random, count: 3 });
     const buses = adaptBuses({
       nhtsaSpecs: [
         { manufacturer: 'BYD', model: 'Electric Bus Chassis' },
@@ -88,8 +88,8 @@ describe('external data adapters & schema validation', () => {
       count: 3,
     });
 
-    assert.ok(parents.every((p) => p.email.endsWith('@coimbatore.example.com') && p.phone.startsWith('+91 00000 ')));
-    assert.ok(drivers.every((d) => d.email.endsWith('@coimbatore.example.com') && d.licenceNumber.startsWith('DEMO-LICENCE-')));
+    assert.ok(parents.every((p) => p.email.endsWith('@example.com') && p.phone.startsWith('+91 00000 ')));
+    assert.ok(drivers.every((d) => d.email.endsWith('@example.com') && d.licenceNumber.startsWith('DEMO-LICENCE-')));
     assert.equal(buses[0].manufacturer, 'BYD');
     assert.equal(buses[0].model, 'Type-C Electric School Bus');
     assert.equal(buses[0].vehicleType, 'bus');

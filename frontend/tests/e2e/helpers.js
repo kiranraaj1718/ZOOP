@@ -10,7 +10,11 @@ if (!existsSync(file)) throw new Error('There are no simulated accounts yet. Run
 export const { DEMO_PASSWORD } = parseEnv(readFileSync(file, 'utf8'));
 const { CITY } = loadEnv();
 const { cities } = JSON.parse(readFileSync(new URL('../../../config/cities.json', import.meta.url), 'utf8'));
-export const city = cities[CITY];
+const schoolFile = new URL(`../../../data/demo/${CITY}/school.json`, import.meta.url);
+const importedSchool = existsSync(schoolFile) ? JSON.parse(readFileSync(schoolFile, 'utf8')) : null;
+export const city = importedSchool
+  ? { ...cities[CITY], demoSchool: { name: importedSchool.name, location: importedSchool.location.coordinates } }
+  : cities[CITY];
 export const cityKey = CITY;
 // Short enough for codes of 20 characters with "E2E-" in front; two random characters part tests started in the same millisecond.
 export const unique = (info) =>

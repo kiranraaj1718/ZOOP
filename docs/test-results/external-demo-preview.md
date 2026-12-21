@@ -1,16 +1,16 @@
 # External Demonstration Data Preview (Coimbatore)
 
-Generated: 2026-12-21T16:22:47.260Z
+Generated: 2026-12-21T16:40:27.848Z
 Mode: **Preview only** (existing demonstration records in `bell_sim` and `bell` were not modified).
 
 ## 1. External API Sources & MongoDB Cache (`bell_sim.externalDataCache`)
 
 | Cache Key | Source | Records Cached | Cache Status | Fetched At |
 | --- | --- | ---: | --- | --- |
-| `coimbatore:fakerapi:persons` | FakerAPI v2 (persons) | 1000 | Fetched & cached | 2026-12-21T16:22:15.442Z |
-| `global:dummyjson:users` | DummyJSON (users) | 208 | Fetched & cached | 2026-12-21T16:22:15.455Z |
-| `global:nhtsa-vpic:bus-models` | NHTSA vPIC Vehicle API | 139 | Fetched & cached | 2026-12-21T16:22:15.456Z |
-| `coimbatore:osm:schools-and-stops` | OpenStreetMap (PBF + Nominatim fallback, <=1 req/s cached) | 158 | Fetched & cached | 2026-12-21T16:22:15.456Z |
+| `coimbatore:fakerapi:persons` | FakerAPI v2 (persons) | 1000 | Hit (MongoDB) | 2026-12-21T16:22:15.442Z |
+| `global:dummyjson:users` | DummyJSON (users) | 208 | Hit (MongoDB) | 2026-12-21T16:22:15.455Z |
+| `global:nhtsa-vpic:bus-models` | NHTSA vPIC Vehicle API | 139 | Hit (MongoDB) | 2026-12-21T16:22:15.456Z |
+| `coimbatore:osm:schools-and-stops` | OpenStreetMap (PBF + Nominatim fallback, <=1 req/s cached) | 158 | Hit (MongoDB) | 2026-12-21T16:22:15.456Z |
 
 ## 2. Before vs Preview Record Counts
 
@@ -21,7 +21,7 @@ Mode: **Preview only** (existing demonstration records in `bell_sim` and `bell` 
 | ↳ Mapped OSM Bus Stops | 0 | 79 | Actual OpenStreetMap `highway=bus_stop` / `bus_station` nodes |
 | ↳ Generated Pickup Points | 160 | 81 | OSRM-snapped points near real OSM Coimbatore localities |
 | Students | 1000 | 1000 | FakerAPI v2 (`en_IN`) / DummyJSON + local codes |
-| Parents | 1328 | 1318 | FakerAPI v2 / DummyJSON + `example.com` synthetic emails |
+| Parents | 1318 | 1318 | FakerAPI v2 / DummyJSON + `example.com` synthetic emails |
 | Drivers | 24 | 24 | DummyJSON / FakerAPI (adults >= 23) + local licences |
 | Buses | 20 | 20 | NHTSA vPIC full-size bus makes & models + synthetic plates |
 | Routes (OSRM) | 32 | 32 | Local OSRM road network (must remain local) |
@@ -186,7 +186,7 @@ Mode: **Preview only** (existing demonstration records in `bell_sim` and `bell` 
   "code": "DRIVER-01",
   "name": "Leela Radhakrishnan",
   "phone": "+91 00000 90001",
-  "email": "driver1@coimbatore.example.com",
+  "email": "driver1@example.com",
   "licenceNumber": "DEMO-LICENCE-01",
   "licenceExpiry": "2033-01-23",
   "notes": "Synthetic demo profile (FakerAPI)",
@@ -226,7 +226,7 @@ Mode: **Preview only** (existing demonstration records in `bell_sim` and `bell` 
   "code": "PARENT-0001",
   "name": "Pranab Naidu",
   "phone": "+91 00000 00001",
-  "email": "parent1@coimbatore.example.com",
+  "email": "parent1@example.com",
   "studentCodes": [
     "STU-0001"
   ],
