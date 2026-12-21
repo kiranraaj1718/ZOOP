@@ -200,6 +200,21 @@ describe('positions from the driver', () => {
     ({ body } = await driver.send('get', `/trips/${trip.id}`));
     expect(body.points[0].state).toBe('departed');
   });
+
+  it('with a stay set, counts arrival only after the bus stayed that long inside (GEO-1)', async () => {
+    await system.models.Setting.updateOne({ key: 'transport' }, { $set: { 'value.arrivalDwellSeconds': 60 } }, { upsert: true });
+    const { trip, driver } = await world.running(admin, await route());
+    const state = async () => (await driver.send('get', `/trips/${trip.id}`)).body.points[0];
+    const firstInside = gps(stopPlaces[0], { north: -20, secondsAgo: 100 });
+    await send(driver, trip.id, firstInside);
+    await send(driver, trip.id, gps(stopPlaces[0], { north: -10, secondsAgo: 90 }));
+    await send(driver, trip.id, gps(stopPlaces[0], { north: -5, secondsAgo: 41 })); // 59 s inside
+    expect((await state()).state).toBe('pending');
+    await send(driver, trip.id, gps(stopPlaces[0], { north: -5, secondsAgo: 40 })); // 60 s inside
+    const point = await state();
+    expect(point.state).toBe('arrived');
+    expect(new Date(point.arrivedAt).toISOString()).toBe(firstInside.recordedAt);
+  });
 });
 
 describe('stops passed', () => {

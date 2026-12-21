@@ -24,6 +24,13 @@
     ['maxSpeedKmh', 'Fastest believable speed (km/h)', 'Faster movements are treated as GPS errors', 30, 200],
     ['maxAccuracyMeters', 'Least precise position (metres)', 'Less precise ones are not shown', 10, 1000],
     ['offRouteMeters', 'Away from the route (metres)', 'Distance from the road of the route', 50, 2000],
+    [
+      'arrivalDwellSeconds',
+      'Stay before arrival (seconds)',
+      'Inside a location this long counts as arrived; 0: two positions in a row',
+      0,
+      300,
+    ],
     ['futureToleranceSeconds', 'Phone clock ahead (seconds)', 'Positions further in the future are refused', 0, 600],
     ['lateAfterEndMinutes', 'Late positions after a trip (minutes)', 'Taken during the trip, sent afterwards', 0, 1440],
     ['gpsRetentionDays', 'Keep positions (days)', 'Counts for new positions. Older ones keep their date', 1, 3650],

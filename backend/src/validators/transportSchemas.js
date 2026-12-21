@@ -372,6 +372,7 @@ const settingFields = {
   lateAfterEndMinutes: z.number().int().min(0).max(1440),
   gpsRetentionDays: z.number().int().min(1).max(3650),
   offRouteMeters: z.number().int().min(50).max(2000),
+  arrivalDwellSeconds: z.number().int().min(0).max(300),
   startBeforeMinutes: z.number().int().min(0).max(240),
   scheduleToleranceMinutes: z.number().int().min(1).max(60),
 };

@@ -240,7 +240,7 @@ export function createTrackService({ osrmClient, trips, etaModels = null, city =
       // Away from the route, the place along it says nothing about which stops were passed.
       const onRoute =
         found !== null && found.distance <= settings.offRouteMeters + Math.min(point.accuracy ?? 0, settings.maxAccuracyMeters);
-      const outcome = await detectStops(models, current, point, inside, onRoute ? track : null, progress);
+      const outcome = await detectStops(models, current, point, inside, onRoute ? track : null, progress, settings);
       current = outcome.trip;
       inside = outcome.inside;
     }
@@ -304,7 +304,7 @@ export function createTrackService({ osrmClient, trips, etaModels = null, city =
    * it, and "passed" when the bus is clearly beyond a point it never stopped at. The driver's buttons take
    * priority: they change the same points, and whichever comes first stays.
    */
-  async function detectStops(models, trip, point, inside, track, progress) {
+  async function detectStops(models, trip, point, inside, track, progress, settings) {
     const nextIndex = trip.points.findIndex((item) => !DONE.includes(item.state));
     if (nextIndex === -1) return { trip, inside: null };
     const next = trip.points[nextIndex];
@@ -318,11 +318,13 @@ export function createTrackService({ osrmClient, trips, etaModels = null, city =
         change = (points) =>
           Object.assign(points[nextIndex], { state: 'departed', departedAt: at, source: points[nextIndex].source ?? 'gps' });
     } else if (distance <= reach) {
-      if (inside?.index === nextIndex) {
+      // Arrived once two positions in a row are inside and the bus has stayed the set time (GEO-1).
+      const stayed = inside?.index === nextIndex && at - new Date(inside.since) >= (settings?.arrivalDwellSeconds ?? 0) * 1000;
+      if (stayed) {
         const since = inside.since;
         change = (points) => Object.assign(points[nextIndex], { state: 'arrived', arrivedAt: since, source: 'gps' });
         nextInside = null;
-      } else nextInside = { index: nextIndex, since: at };
+      } else if (inside?.index !== nextIndex) nextInside = { index: nextIndex, since: at };
     } else {
       nextInside = null;
       const beyond = track && progress !== null && progress > track.pointMeters[nextIndex] + Math.max(150, next.geofenceRadius);

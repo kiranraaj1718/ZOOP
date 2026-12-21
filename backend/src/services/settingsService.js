@@ -31,6 +31,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
   gpsRetentionDays: 90,
   /** Further than this from the road shape counts as away from the route. */
   offRouteMeters: 200,
+  /**
+   * How long the bus must stay inside a point's area before it counts as arrived (GEO-1). 0: two positions in a
+   * row inside are enough, which a passing bus seldom gives.
+   */
+  arrivalDwellSeconds: 0,
   /** A driver can get ready and start this long before the planned start. */
   startBeforeMinutes: 60,
   /** Up to this much later than planned still counts as on time for parents. */
