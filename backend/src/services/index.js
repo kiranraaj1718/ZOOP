@@ -18,6 +18,9 @@ import { createStopService } from './stopService.js';
 import { createStudentService } from './studentService.js';
 import { createSuggestionService } from './suggestionService.js';
 import { createAnalyticsService } from './analyticsService.js';
+import { createWeatherService } from './weatherService.js';
+import { createGeocodingService } from './geocodingService.js';
+import { createTrafficService } from './trafficService.js';
 import { createAttendanceService } from './attendanceService.js';
 import { createNotificationService } from './notificationService.js';
 import { createPrivacyService } from './privacyService.js';
@@ -27,7 +30,17 @@ import { createUserService } from './userService.js';
 import { createWaitingListService } from './waitingListService.js';
 
 /** Everything the routes work with: accounts and the records of the transport office. */
-export function createServices({ config, city, database, osrmClient, aiClient, logger, importHooks, simulatorOptions }) {
+export function createServices({
+  config,
+  city,
+  database,
+  osrmClient,
+  aiClient,
+  logger,
+  importHooks,
+  simulatorOptions,
+  cache = null,
+}) {
   const auth = createAuthService({ config, environments: database.environments });
   const users = createUserService({ auth, city });
   const notifications = createNotificationService({ logger });
@@ -65,5 +78,8 @@ export function createServices({ config, city, database, osrmClient, aiClient, l
     attendance: createAttendanceService({ notifications }),
     privacy: createPrivacyService({ family, notifications }),
     analytics: createAnalyticsService({ etaModels, city }),
+    weather: createWeatherService({ city, enabled: config.WEATHER_ENABLED, cache, logger }),
+    geocoding: createGeocodingService({ city, enabled: config.GEOCODING_ENABLED, logger }),
+    traffic: createTrafficService({ city, apiKey: config.TOMTOM_API_KEY ?? null, logger }),
   };
 }

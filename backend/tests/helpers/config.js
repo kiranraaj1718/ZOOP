@@ -12,6 +12,10 @@ export const unitEnv = {
   CORS_ORIGINS: 'http://127.0.0.1:5173',
   MONGODB_URI: 'mongodb://user:pass@127.0.0.1:27018/?replicaSet=test',
   REDIS_ENABLED: 'false',
+  // The automated tests never call public services on the internet.
+  WEATHER_ENABLED: 'false',
+  GEOCODING_ENABLED: 'false',
+  TOMTOM_API_KEY: '',
   REDIS_URL: 'redis://127.0.0.1:6379',
   JWT_SECRET: 'unit-test-jwt-0123456789-0123456789',
   // Fast password hashing: the strength of bcrypt itself is not under test.
@@ -27,5 +31,11 @@ export function integrationConfig() {
   const env = { ...unitEnv, ...file, ...process.env, NODE_ENV: 'test', LOG_LEVEL: 'silent', BCRYPT_COST: '4' };
   const redis = new URL(env.REDIS_URL);
   redis.pathname = '/15';
-  return loadConfig({ ...env, REDIS_URL: redis.href, MONGODB_DB_LIVE: 'bell_test', MONGODB_DB_SIMULATION: 'bell_test_sim' });
+  return loadConfig({
+    ...env,
+    REDIS_URL: redis.href,
+    MONGODB_TARGET: 'local',
+    MONGODB_DB_LIVE: 'bell_test',
+    MONGODB_DB_SIMULATION: 'bell_test_sim',
+  });
 }

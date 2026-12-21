@@ -6,6 +6,7 @@
   import Field from './Field.svelte';
   import Loadable from './Loadable.svelte';
   import MapPicker from './MapPicker.svelte';
+  import PlaceSearch from './PlaceSearch.svelte';
 
   /** Name, use, position and radius of a location. */
   let { form = $bindable(), action, children } = $props();
@@ -36,6 +37,17 @@
   </div>
 </Card>
 <Card title="Position">
+  <!-- A found place sets the position; the name and address are filled in only where they are still empty. -->
+  <PlaceSearch
+    latitude={form.latitude}
+    longitude={form.longitude}
+    onchoose={(place) => {
+      [form.latitude, form.longitude] = [place.latitude, place.longitude];
+      if (!form.name) form.name = place.name.slice(0, 120);
+      if (!form.address) form.address = place.address.slice(0, 300);
+    }}
+    onaddress={(address) => (form.address = address.slice(0, 300))}
+  />
   <Loadable resource={city}>
     {#snippet children({ serviceArea })}
       {#key kind}

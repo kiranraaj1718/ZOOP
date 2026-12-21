@@ -25,11 +25,16 @@ const VALIDATORS = {
  * Creates missing collections, indexes and the standard roles. Existing data is never changed:
  * a standard role that an administrator has adjusted keeps its adjustments.
  */
-export async function prepareDatabase(models) {
+/** Collections with their validators and indexes, and nothing else (used alone when copying a database). */
+export async function prepareCollections(models) {
   for (const [name, model] of Object.entries(models)) {
     await model.createCollection(VALIDATORS[name] && { validator: VALIDATORS[name] });
     await model.createIndexes();
   }
+}
+
+export async function prepareDatabase(models) {
+  await prepareCollections(models);
   for (const role of SYSTEM_ROLES) {
     await models.Role.updateOne({ key: role.key }, { $setOnInsert: { ...role, system: true } }, { upsert: true });
   }

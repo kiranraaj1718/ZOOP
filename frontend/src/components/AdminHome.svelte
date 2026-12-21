@@ -20,6 +20,8 @@
   import StatusBadge from './StatusBadge.svelte';
   import StopsMap from './StopsMap.svelte';
   import SystemSummary from './SystemSummary.svelte';
+  import TrafficCard from './TrafficCard.svelte';
+  import WeatherCard from './WeatherCard.svelte';
 
   let schoolId = $state('');
   const dashboard = createResource(() => api.dashboard({ schoolId }));
@@ -209,6 +211,8 @@
           </ul>
         </Card>
         <div class="space-y-6">
+          <WeatherCard />
+          <TrafficCard />
           <SystemSummary />
         </div>
       </div>

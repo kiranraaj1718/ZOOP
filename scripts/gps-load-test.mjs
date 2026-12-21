@@ -31,7 +31,8 @@ const { values } = parseArgs({
     out: { type: 'string' },
   },
 });
-const TEST = { MONGODB_DB_LIVE: 'bell_test', MONGODB_DB_SIMULATION: 'bell_test_sim' };
+// Always the local test databases, also when the platform uses Atlas.
+const TEST = { MONGODB_TARGET: 'local', MONGODB_DB_LIVE: 'bell_test', MONGODB_DB_SIMULATION: 'bell_test_sim' };
 const base = `http://127.0.0.1:${values.port}`;
 const env = { ...loadEnv(), ...TEST, BACKEND_PORT: values.port, LOG_LEVEL: 'warn', RATE_LIMIT_PER_MINUTE: '100000' };
 const { DEMO_PASSWORD } = parseEnv(readFileSync(fromRoot('.env.demo'), 'utf8'));

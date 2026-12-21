@@ -59,6 +59,8 @@ export function serviceList(env) {
   return [
     {
       name: 'mongo',
+      // With MONGODB_TARGET=atlas the platform uses MongoDB Atlas, and the local server is not started.
+      enabled: env.MONGODB_TARGET !== 'atlas',
       label: 'MongoDB',
       writesOwnLog: true,
       port: portOf(env.MONGODB_URI),

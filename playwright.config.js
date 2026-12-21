@@ -1,6 +1,12 @@
 import { defineConfig } from '@playwright/test';
 import { loadEnv } from './scripts/lib/env.mjs';
 
+const env = loadEnv();
+// The browser tests write E2E records into the simulated data of the running platform. On Atlas that is the
+// shared cloud copy, so they run there only when asked for: E2E_ON_ATLAS=true.
+if (env.MONGODB_TARGET === 'atlas' && process.env.E2E_ON_ATLAS !== 'true')
+  throw new Error('The platform uses MongoDB Atlas. Run the browser tests on the local database, or set E2E_ON_ATLAS=true.');
+
 /** Browser tests against the running platform. Start it first with "npm start". */
 export default defineConfig({
   testDir: 'frontend/tests/e2e',
@@ -13,7 +19,7 @@ export default defineConfig({
   // requests a minute at times, and refused requests broke tests. 3 stay below it without lifting the limit.
   workers: 3,
   use: {
-    baseURL: `http://127.0.0.1:${loadEnv().FRONTEND_PORT}`,
+    baseURL: `http://127.0.0.1:${env.FRONTEND_PORT}`,
     // The installed Chrome is used, so no browser is downloaded.
     channel: 'chrome',
     screenshot: 'only-on-failure',

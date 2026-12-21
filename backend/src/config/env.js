@@ -28,7 +28,20 @@ const schema = z
     SESSION_MAX_HOURS: z.coerce.number().positive().default(168),
     BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(600),
+    /** The project's own local MongoDB (port 27018). Always the database of the automated tests. */
     MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//, 'must be a MongoDB address'),
+    /** Which database the platform uses: the local one, or MongoDB Atlas (MONGODB_ATLAS_URI). */
+    MONGODB_TARGET: z.enum(['local', 'atlas']).default('local'),
+    MONGODB_ATLAS_URI: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .regex(
+          /^mongodb\+srv:\/\/[^@/]+@[^/?]+\.mongodb\.net(\/|$|\?)/,
+          'must be an Atlas address: mongodb+srv://user:password@….mongodb.net/',
+        )
+        .optional(),
+    ),
     MONGODB_DB_LIVE: z.string().min(1).default('bell'),
     MONGODB_DB_SIMULATION: z.string().min(1).default('bell_sim'),
     REDIS_ENABLED: z.stringbool().default(false),
@@ -41,6 +54,11 @@ const schema = z
     AI_SERVICE_URL: httpUrl,
     AI_INTERNAL_KEY: z.string().min(32, 'must have at least 32 characters'),
     OSRM_URL: httpUrl,
+    /** Public services (docs/16-atlas-and-public-apis.md). Weather and place search need no key. */
+    WEATHER_ENABLED: z.stringbool().default(true),
+    GEOCODING_ENABLED: z.stringbool().default(true),
+    /** TomTom traffic: off without a key (free tier, no card). */
+    TOMTOM_API_KEY: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(20).optional()),
   })
   .superRefine((env, context) => {
     if (env.NODE_ENV === 'production' && env.BCRYPT_COST < 12) {
@@ -48,6 +66,13 @@ const schema = z
     }
     if (env.REDIS_ENABLED && !env.REDIS_URL) {
       context.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'is needed when REDIS_ENABLED is true' });
+    }
+    if (env.MONGODB_TARGET === 'atlas' && !env.MONGODB_ATLAS_URI) {
+      context.addIssue({ code: 'custom', path: ['MONGODB_ATLAS_URI'], message: 'is needed when MONGODB_TARGET is atlas' });
+    }
+    // Atlas is reached over the internet: the connection must stay encrypted.
+    if (env.MONGODB_ATLAS_URI && /[?&](tls|ssl)=false/i.test(env.MONGODB_ATLAS_URI)) {
+      context.addIssue({ code: 'custom', path: ['MONGODB_ATLAS_URI'], message: 'must not turn off TLS' });
     }
     if (env.MONGODB_DB_LIVE === env.MONGODB_DB_SIMULATION) {
       context.addIssue({
@@ -74,5 +99,13 @@ export function loadConfig(source = process.env) {
     throw new Error(`Invalid settings. Check the .env file:\n${problems.join('\n')}`);
   }
   const isProduction = result.data.NODE_ENV === 'production';
-  return Object.freeze({ ...result.data, isProduction, SIMULATION_ENABLED: result.data.SIMULATION_ENABLED ?? !isProduction });
+  const atlas = result.data.MONGODB_TARGET === 'atlas';
+  return Object.freeze({
+    ...result.data,
+    // The address the platform connects to; the local one stays available to the tests and setup scripts.
+    MONGODB_LOCAL_URI: result.data.MONGODB_URI,
+    MONGODB_URI: atlas ? result.data.MONGODB_ATLAS_URI : result.data.MONGODB_URI,
+    isProduction,
+    SIMULATION_ENABLED: result.data.SIMULATION_ENABLED ?? !isProduction,
+  });
 }

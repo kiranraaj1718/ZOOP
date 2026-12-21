@@ -21,7 +21,30 @@
       "demoSchool": {
         "name": "Neem Grove Demo School",
         "location": [76.966105, 11.034405]
-      }
+      },
+      "trafficPoints": [
+        {
+          "name": "Avinashi Road",
+          "location": [76.9806178, 11.0096288]
+        },
+        {
+          "name": "Trichy Road",
+          "location": [77.0667504, 11.0050923]
+        },
+        {
+          "name": "Mettupalayam Road",
+          "location": [76.9550733, 11.0114292]
+        },
+        {
+          "name": "Pollachi Road",
+          "location": [76.9630392, 10.9738074]
+        },
+        {
+          "name": "Sathyamangalam Road",
+          "location": [76.9786124, 11.0366471]
+        }
+      ],
+      "trafficPointsSource": "OpenStreetMap via Nominatim, looked up once on 2026-12-21; [longitude, latitude]"
     },
     "chennai": {
       "name": "Chennai",
