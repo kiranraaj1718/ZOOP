@@ -80,16 +80,17 @@ export function buildRecords(cityKey, data, now = new Date()) {
   const stops = data.stops ?? [];
   const distinct = (field) => [...new Set(students.map((student) => student[field]))];
   const schoolId = idFor(`${cityKey}:school`);
+  const schoolDoc = data.school ?? {};
   records.School.push({
     ...{
       _id: schoolId,
-      code: `${prefix}-DEMO`,
-      name: city.demoSchool.name,
-      address: `1 School Road, ${city.name}`,
+      code: schoolDoc.code ?? `${prefix}-DEMO`,
+      name: schoolDoc.name ?? city.demoSchool.name,
+      address: schoolDoc.address ?? `1 School Road, ${city.name}`,
       city: cityKey,
     },
     ...{ phone: '+91 00000 00000', email: `office@${cityKey}.example.com`, timeZone: city.timeZone },
-    location: point(city.demoSchool.location),
+    location: schoolDoc.location ?? point(city.demoSchool.location),
     ...{ openingTime: '08:30', closingTime: '15:30', morningArrival: '08:15', eveningDeparture: '15:45' },
     operatingDays: [1, 2, 3, 4, 5],
     holidays: [
@@ -113,10 +114,16 @@ export function buildRecords(cityKey, data, now = new Date()) {
     records.Stop.push(stop);
     stopOf.set(code, stop);
   };
-  stops.forEach(({ code, name, location }, index) => {
+  stops.forEach(({ code, name, address, notes, location }, index) => {
     // A few places are used in one direction only.
     const only = ONE_WAY[index];
-    addStop(code, { name, location: point(location), ...(only && { morning: only === 'morning', evening: only === 'evening' }) });
+    addStop(code, {
+      name,
+      ...(address !== undefined && { address }),
+      ...(notes !== undefined && { notes }),
+      location: point(location),
+      ...(only && { morning: only === 'morning', evening: only === 'evening' }),
+    });
   });
   stops.slice(0, 2).forEach(({ name, location: [longitude, latitude] }, index) =>
     addStop(`STOP-OLD-${index + 1}`, {
@@ -127,7 +134,7 @@ export function buildRecords(cityKey, data, now = new Date()) {
 
   const studentId = (code) => idFor(`${cityKey}:${code}`);
   const HELP = ['Needs help with the steps', 'Uses a folding wheelchair', 'Please seat near the front'];
-  students.forEach(({ code, name, class: className, section, ...services }, index) => {
+  students.forEach(({ code, name, class: className, section, notes, ...services }, index) => {
     // Most students travel. Some do not, and for some the stop is still unknown.
     const service = (direction) => {
       const stop = stopOf.get(services[direction]?.stopCode);
@@ -137,7 +144,7 @@ export function buildRecords(cityKey, data, now = new Date()) {
     records.Student.push({
       ...{ _id: studentId(code), studentCode: `${prefix}-${code}`, admissionNumber: `${prefix}-${code.replace('STU', 'ADM')}` },
       ...{ name, class: className, section, schoolId, morning: service('morning'), evening: service('evening') },
-      ...{ assistance: index % 90 === 11 ? HELP[Math.floor(index / 90) % HELP.length] : '', notes: '' },
+      ...{ assistance: index % 90 === 11 ? HELP[Math.floor(index / 90) % HELP.length] : '', notes: notes ?? '' },
       status: index % 50 === 49 ? 'inactive' : 'active',
     });
   });
@@ -198,13 +205,22 @@ export function buildRecords(cityKey, data, now = new Date()) {
     records.Bus.push({
       ...{ _id: busId(number), code: `${prefix}-${bus.code}`, name: `Bus ${number}`, schoolId },
       registrationNumber: bus.registrationNumber.replace('DEMO', `${prefix}-DEMO`),
-      ...{ manufacturer: 'Demo Motors', model: MODELS[index % MODELS.length], year: 2015 + (index % 10), capacity: bus.capacity },
-      ...{ vehicleType: 'bus', fuelType: index % 6 === 5 ? 'cng' : 'diesel', kmPerUnit: bus.kmPerLitre },
+      ...{
+        manufacturer: bus.manufacturer ?? 'Demo Motors',
+        model: bus.model ?? MODELS[index % MODELS.length],
+        year: bus.year ?? 2015 + (index % 10),
+        capacity: bus.capacity,
+      },
+      ...{
+        vehicleType: bus.vehicleType ?? 'bus',
+        fuelType: bus.fuelType ?? (index % 6 === 5 ? 'cng' : 'diesel'),
+        kmPerUnit: bus.kmPerLitre,
+      },
       ...{ state: STATES[number] ?? 'available', driverId: number <= 14 ? (records.Driver[index]?._id ?? null) : null },
       insuranceExpiry: dateAt(dates.insuranceExpiry),
       fitnessExpiry: dateAt(dates.fitnessExpiry),
       registrationExpiry: dateAt(dates.registrationExpiry ?? dates.fitnessExpiry),
-      ...{ notes: '', occupied: { morning: 0, evening: 0 } },
+      ...{ notes: bus.notes ?? '', occupied: { morning: 0, evening: 0 } },
     });
   });
 
@@ -337,7 +353,7 @@ async function main() {
   const folder = fromRoot('data', 'demo', city.key);
   if (!existsSync(folder)) throw new Error('There is no demonstration data for this city yet. Run: npm run demo-data');
   const data = Object.fromEntries(
-    ['students', 'parents', 'drivers', 'stops', 'buses', 'routes']
+    ['school', 'students', 'parents', 'drivers', 'stops', 'buses', 'routes']
       .filter((name) => existsSync(`${folder}/${name}.json`))
       .map((name) => [name, JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8'))]),
   );

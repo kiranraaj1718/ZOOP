@@ -1,0 +1,256 @@
+/**
+ * Imports synthetic sample data from public APIs (FakerAPI, DummyJSON, NHTSA vPIC, OpenStreetMap),
+ * caches raw responses in MongoDB (bell_sim.externalDataCache only), adapts them to Bell's Mongoose
+ * schemas, validates all relationships, and writes a preview before replacing demonstration data.
+ *
+ * Usage:
+ *   node scripts/import-external-demo.mjs                          # Preview (default, safe, non-destructive)
+ *   node scripts/import-external-demo.mjs --refresh                # Refresh MongoDB external cache first
+ *   node scripts/import-external-demo.mjs --apply --confirm coimbatore  # Replace simulated demo files & DB
+ *
+ * Never touches the live database or exposes credentials.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { createOsrmClient } from '../backend/src/services/osrmClient.js';
+import { openAccounts } from './lib/accounts.mjs';
+import { planDemoRoutes } from './lib/demo-routes.mjs';
+import { loadEnv, selectedCity } from './lib/env.mjs';
+import {
+  adaptBuses,
+  adaptDrivers,
+  adaptFamilies,
+  adaptSchool,
+  adaptStops,
+  normaliseExternalProfiles,
+  validateAdaptedBundle,
+} from './lib/external-adapters.mjs';
+import { fetchDummyJsonUsers, fetchFakerPersons, fetchNhtsaBusSpecs, fetchOsmCityPlaces } from './lib/external-apis.mjs';
+import { getExternalCacheModel, readOrFetchCache } from './lib/external-cache.mjs';
+import { DATA, fromRoot } from './lib/paths.mjs';
+import { createRandom } from './lib/random.mjs';
+import { buildRecords, seed } from './seed-demo.mjs';
+
+const SEED = 20261216;
+
+function readExistingDemo(cityKey) {
+  const folder = fromRoot('data', 'demo', cityKey);
+  const files = ['schools', 'stops', 'students', 'parents', 'drivers', 'buses', 'routes'];
+  return Object.fromEntries(
+    files
+      .filter((name) => existsSync(path.join(folder, `${name}.json`)))
+      .map((name) => [name, JSON.parse(readFileSync(path.join(folder, `${name}.json`), 'utf8'))]),
+  );
+}
+
+function buildPreviewMarkdown({ city, caches, existing, bundle, stopStats, routes, validation }) {
+  const countOf = (arr) => (Array.isArray(arr) ? arr.length : 0);
+  const lines = [
+    `# External Demonstration Data Preview (${city.name})`,
+    '',
+    `Generated: ${new Date().toISOString()}`,
+    `Mode: **Preview only** (existing demonstration records in \`bell_sim\` and \`bell\` were not modified).`,
+    '',
+    '## 1. External API Sources & MongoDB Cache (`bell_sim.externalDataCache`)',
+    '',
+    '| Cache Key | Source | Records Cached | Cache Status | Fetched At |',
+    '| --- | --- | ---: | --- | --- |',
+  ];
+  for (const item of caches) {
+    lines.push(
+      `| \`${item.key}\` | ${item.source} | ${item.count} | ${item.fromCache ? 'Hit (MongoDB)' : 'Fetched & cached'} | ${new Date(item.fetchedAt).toISOString()} |`,
+    );
+  }
+
+  lines.push(
+    '',
+    '## 2. Before vs Preview Record Counts',
+    '',
+    '| Entity | Current Local Dummy | Preview (External + Adapted) | Primary Source |',
+    '| --- | ---: | ---: | --- |',
+    `| Schools | 1 (\`${city.demoSchool.name}\`) | 1 (\`${bundle.school.name}\`) | ${bundle.school.source} + local timings |`,
+    `| Bus Stops | ${countOf(existing.stops)} | ${bundle.stops.length} (${stopStats.fromOsmStops} direct OSM stops, ${stopStats.fromLocalityFallback} OSM locality + OSRM) | OpenStreetMap + OSRM |`,
+    `| Students | ${countOf(existing.students)} | ${bundle.students.length} | FakerAPI v2 (\`en_IN\`) / DummyJSON + local codes |`,
+    `| Parents | ${countOf(existing.parents)} | ${bundle.parents.length} | FakerAPI v2 / DummyJSON + \`example.com\` synthetic emails |`,
+    `| Drivers | ${countOf(existing.drivers)} | ${bundle.drivers.length} | DummyJSON / FakerAPI (adults >= 23) + local licences |`,
+    `| Buses | ${countOf(existing.buses)} | ${bundle.buses.length} | NHTSA vPIC bus makes & models + synthetic plates |`,
+    `| Routes (OSRM) | ${countOf(existing.routes)} | ${routes.length} | Local OSRM road network (must remain local) |`,
+    '',
+    '## 3. Schema & Relationship Validation',
+    '',
+    `- Mongoose schema validation & foreign-key checks: **${validation.ok ? 'PASSED (0 errors)' : `FAILED (${validation.errors.length} errors)`}**`,
+  );
+  if (!validation.ok) {
+    for (const err of validation.errors.slice(0, 10)) lines.push(`  - ${err}`);
+  }
+
+  const sample = (label, item) => [`### ${label}`, '```json', JSON.stringify(item, null, 2), '```', ''];
+
+  lines.push(
+    '',
+    '## 4. Sample Adapted Records (Synthetic Labelled)',
+    '',
+    ...sample('School', bundle.school),
+    ...sample('Bus Stop (first)', bundle.stops[0]),
+    ...sample('Bus (first)', bundle.buses[0]),
+    ...sample('Driver (first)', bundle.drivers[0]),
+    ...sample('Student (first)', bundle.students[0]),
+    ...sample('Parent (first)', bundle.parents[0]),
+  );
+
+  lines.push(
+    '## 5. Applying This Preview (When Approved)',
+    '',
+    `Run \`node scripts/import-external-demo.mjs --apply --confirm ${city.key}\` to write \`data/demo/${city.key}/*.json\` and update \`bell_sim\` (the live database is never touched).`,
+    '',
+  );
+
+  return lines.join('\n');
+}
+
+async function main() {
+  const { values } = parseArgs({
+    options: {
+      preview: { type: 'boolean', default: false },
+      refresh: { type: 'boolean', default: false },
+      apply: { type: 'boolean', default: false },
+      confirm: { type: 'string', default: '' },
+      out: { type: 'string', default: 'docs/test-results/external-demo-preview.md' },
+    },
+  });
+
+  const env = loadEnv();
+  const city = selectedCity(env);
+  if (values.apply && values.confirm !== city.key) {
+    throw new Error(`Refusing --apply without --confirm ${city.key}. Run without --apply to preview safely.`);
+  }
+
+  const { config, database, accounts, close } = await openAccounts(env);
+  try {
+    const CacheModel = await getExternalCacheModel(database.simulation);
+    const osrm = createOsrmClient({ baseUrl: config.OSRM_URL });
+    const placesData = JSON.parse(await readFile(path.join(DATA, 'maps', city.key, 'places.json'), 'utf8'));
+    const refresh = values.refresh;
+
+    const [fakerCache, dummyCache, nhtsaCache, osmCache] = await Promise.all([
+      readOrFetchCache(CacheModel, {
+        key: `${city.key}:fakerapi:persons`,
+        city: city.key,
+        refresh,
+        fetcher: () => fetchFakerPersons({ quantity: 1000, seed: SEED, locale: 'en_IN' }),
+      }),
+      readOrFetchCache(CacheModel, {
+        key: 'global:dummyjson:users',
+        city: city.key,
+        refresh,
+        fetcher: () => fetchDummyJsonUsers({ limit: 0 }),
+      }),
+      readOrFetchCache(CacheModel, {
+        key: 'global:nhtsa-vpic:bus-models',
+        city: city.key,
+        refresh,
+        fetcher: () => fetchNhtsaBusSpecs(),
+      }),
+      readOrFetchCache(CacheModel, {
+        key: `${city.key}:osm:schools-and-stops`,
+        city: city.key,
+        refresh,
+        fetcher: () => fetchOsmCityPlaces(city),
+      }),
+    ]);
+
+    const random = createRandom(SEED);
+    const osmSchools = osmCache.payload?.schools ?? [];
+    const osmStops = osmCache.payload?.stops ?? [];
+    const school = adaptSchool(osmSchools, city);
+    const { stops, stats: stopStats } = await adaptStops({
+      osmStops,
+      places: placesData.places ?? [],
+      osrm,
+      city,
+      schoolLocation: school.location.coordinates,
+      random,
+    });
+    const profiles = normaliseExternalProfiles(fakerCache.payload, dummyCache.payload);
+    const { students, parents } = adaptFamilies({ profiles, stops, cityKey: city.key, random });
+    const drivers = adaptDrivers({ profiles, cityKey: city.key, random });
+    const buses = adaptBuses({ nhtsaSpecs: nhtsaCache.payload, random });
+    const routes = await planDemoRoutes({
+      osrm,
+      school: school.location.coordinates,
+      stops,
+      students,
+      buses,
+    });
+
+    const bundle = { school, stops, students, parents, drivers, buses };
+    const validation = await validateAdaptedBundle(bundle, database.environments.simulation.models);
+    if (!validation.ok) throw new Error(`Validation failed:\n${validation.errors.slice(0, 5).join('\n')}`);
+
+    const existing = readExistingDemo(city.key);
+    const previewDir = fromRoot('data', 'demo', city.key, 'preview');
+    await mkdir(previewDir, { recursive: true });
+    const dataset = { ...bundle, routes };
+    for (const [name, content] of Object.entries(dataset)) {
+      await writeFile(path.join(previewDir, `${name}.json`), `${JSON.stringify(content, null, 2)}\n`);
+    }
+
+    const reportPath = fromRoot(values.out);
+    await mkdir(path.dirname(reportPath), { recursive: true });
+    const markdown = buildPreviewMarkdown({
+      city,
+      caches: [fakerCache, dummyCache, nhtsaCache, osmCache],
+      existing,
+      bundle,
+      stopStats,
+      routes,
+      validation,
+    });
+    await writeFile(reportPath, markdown);
+
+    console.log(`Preview ready for ${city.name}:`);
+    console.log(`  Report: ${values.out}`);
+    console.log(`  Staged JSON: data/demo/${city.key}/preview/`);
+    console.log(
+      `  Stops: ${stops.length} (${stopStats.fromOsmStops} direct OSM, ${stopStats.fromLocalityFallback} locality+OSRM)`,
+    );
+    console.log(
+      `  Students: ${students.length}, Parents: ${parents.length}, Drivers: ${drivers.length}, Buses: ${buses.length}, Routes: ${routes.length}`,
+    );
+    console.log(`  Schema & relationship validation: ${validation.ok ? 'PASSED' : 'FAILED'}`);
+
+    if (!values.apply) {
+      console.log('\nDry-run preview complete. Existing demonstration records were NOT replaced.');
+      return;
+    }
+
+    const demoDir = fromRoot('data', 'demo', city.key);
+    await mkdir(demoDir, { recursive: true });
+    for (const [name, records] of Object.entries({ stops, students, parents, drivers, buses, routes })) {
+      await writeFile(
+        path.join(demoDir, `${name}.json`),
+        `[\n${records.map((record) => JSON.stringify(record)).join(',\n')}\n]\n`,
+      );
+    }
+    await writeFile(path.join(demoDir, 'school.json'), `${JSON.stringify(school, null, 2)}\n`);
+
+    const passwordFile = fromRoot('.env.demo');
+    const { parseEnv } = await import('node:util');
+    const { DEMO_PASSWORD } = parseEnv(await readFile(passwordFile, 'utf8'));
+    const hash = await accounts.auth.passwords.hash(DEMO_PASSWORD);
+    const built = buildRecords(city.key, { school, stops, students, parents, drivers, buses, routes });
+    const added = await seed(database.environments.simulation, built, hash, { osrmClient: osrm });
+    console.log('Applied to simulation database:', added);
+  } finally {
+    await close();
+  }
+}
+
+if (import.meta.main) {
+  await main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}

@@ -18,6 +18,7 @@
     "restart": "node scripts/services.mjs restart",
     "status": "node scripts/services.mjs status",
     "demo-data": "node scripts/generate-demo-data.mjs",
+    "preview-external-demo": "node scripts/import-external-demo.mjs",
     "seed": "node scripts/seed-demo.mjs",
     "prepare-database": "node scripts/prepare-database.mjs",
     "create-admin": "node scripts/create-admin.mjs",
