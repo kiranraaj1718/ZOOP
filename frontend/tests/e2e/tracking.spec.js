@@ -102,3 +102,33 @@ test('parents and drivers cannot open the office pages of tracking', async ({ pa
   await page.goto('/#/trips');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('No access');
 });
+test('a delayed trip separates a GPS-inferred contributor from the driver report', async ({ page, request }, info) => {
+  const { email, trip, stops } = await prepareTrip(request, info);
+  const driver = await apiOf(request, email);
+  await driver('POST', `/trips/${trip.id}/ready`);
+  await driver('POST', `/trips/${trip.id}/start`);
+  try {
+    await driver('POST', `/trips/${trip.id}/positions`, {
+      points: [
+        {
+          eventId: randomUUID(),
+          location: shifted(stops[0].location, 3000),
+          recordedAt: new Date().toISOString(),
+          accuracy: 5,
+        },
+      ],
+    });
+    const detail = await driver('POST', `/trips/${trip.id}/delay`, { minutes: 15, reason: 'Bus waiting for a mechanic' });
+    expect(detail.inferredDelayCauses).toContain('GPS recorded a departure from the planned route.');
+    await login(page, PEOPLE.admin, { path: `/trips/${trip.id}` });
+    const possible = page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: 'Possible contributors to delay' }) });
+    await expect(possible).toContainText('GPS recorded a departure');
+    const reported = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Driver reports' }) });
+    await expect(reported).toContainText('Bus waiting for a mechanic');
+    await expect(reported).not.toContainText('GPS recorded');
+  } finally {
+    await driver('POST', `/trips/${trip.id}/complete`);
+  }
+});
