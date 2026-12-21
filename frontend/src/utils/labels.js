@@ -233,6 +233,7 @@ export const NOTICE_KINDS = [
   { key: 'arrived', label: 'Bus arrived', text: 'The bus reached your stop, or the school in the morning.' },
   { key: 'delayed', label: 'Running late', text: 'The bus is predicted more than 5 minutes late at your point.' },
   { key: 'delay_recovered', label: 'Back on time', text: 'A predicted delay has gone down to 4 minutes or less.' },
+  { key: 'stop_missed', label: 'Stop passed', text: 'The bus went past your stop without stopping; the school office is told too.' },
   { key: 'boarded', label: 'Boarded and got off', text: 'The driver recorded your child getting on or off, or absent.' },
   { key: 'cancelled', label: 'Trip cancelled', text: 'A trip of your child does not take place.' },
   { key: 'completed', label: 'Trip completed', text: 'The bus has ended its trip.' },

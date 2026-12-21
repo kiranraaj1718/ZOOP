@@ -102,3 +102,16 @@ Socket.IO: `notification` (server → app, acknowledged by the app). The trackin
 - **Scanning.** On the driver's trip page, **Scan a transport card** opens the camera where the browser can read QR codes (`BarcodeDetector`, for example Chrome on Android), and always offers a field to type the code. `POST /trips/:id/attendance/scan` records the student's next step: not boarded → boarded; boarded → got off; afterwards `ALREADY_DONE`. It uses the same rules, audit and parent notifications as recording by hand, and the mark's source is `qr`. A card of a student who is not on the trip gives `NOT_ON_TRIP`.
 - **QR drawing.** `qrcode-generator` 2.0.4 (MIT, no dependencies), added to the frontend on 21 December 2026.
 - **Checked.** Unit test of the code (valid, altered, other environment, other key, malformed), an integration test (board, drop off, `ALREADY_DONE`, refusals, the parent told once, parents cannot get a card), and a browser test (print page, then the driver types the code: an altered code is refused, then boarded, then got off) on desktop, tablet and mobile. **Not checked:** scanning with a real phone camera (real-device testing is pending).
+
+## Missed stops, early arrivals, route deviations and unexpected stops (added 21 December 2026)
+
+Requirement DLY-2, in `backend/src/services/tripWatch.js` (pure, with boundary tests) and called by the tracker for every new position of a running trip. What was told is kept in `latestBusPositions.watch`, and each event has a stable ID, so it is told once however often positions arrive.
+
+| Event | When | Who is told |
+|---|---|---|
+| `stop_missed` | The tracker marked a stop "passed": the bus is on the route clearly beyond a stop it never stopped at | The office, and the families of that stop |
+| `early_arrival` | Arrival (GPS or driver) more than 5 minutes (300 s) before the planned time; exactly 300 s is not early. Judged once, at the arrival | The office |
+| `route_deviation` | The position is further from the route than the off-route setting (plus its accuracy). Each time the bus leaves the route again is a new episode | The office |
+| `unexpected_stop` | Within 30 m for 3 minutes or more, not within a planned point's area plus 50 m | The office |
+
+"The office" is every active person who may track all buses (`tracking.view_all`, by role or by a personal grant). The school of an evening trip, where the trip starts, is left out. Not yet done: one simulator scenario per event.

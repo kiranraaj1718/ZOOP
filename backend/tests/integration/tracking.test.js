@@ -212,6 +212,42 @@ describe('stops passed', () => {
     ({ body } = await driver.send('get', `/trips/${trip.id}`));
     expect([body.points[0].state, body.points[0].source]).toEqual(['passed', 'gps']);
   });
+
+  it('tells the office of leaving the route, a missed stop and an unexpected stop, and the family of its missed stop', async () => {
+    const main = await route();
+    const child = await world.plan.student(school, stops[0], { name: 'Waiting Child' });
+    const seated = await world.plan.seat(admin, { studentId: child, direction: main.direction, routeId: main.id });
+    expect(seated.status).toBe(201);
+    const parent = await system.addUser('parent', {}, { children: [child] });
+    const other = await system.addUser('parent', {}, { children: [await world.plan.student(school, stops[1])] });
+    const driverOnly = await system.addUser('driver');
+    const { trip, driver } = await world.running(admin, main);
+    // The trip started ten minutes ago, so that positions over several minutes belong to it.
+    await system.models.Trip.updateOne({ _id: trip.id }, { $set: { actualStart: new Date(Date.now() - 600_000) } });
+    const kindsOf = async (userId) =>
+      (await system.models.Notification.find({ userId }).lean())
+        .map((item) => item.kind)
+        .filter((kind) => !kind.startsWith('trip_'));
+
+    // Off the route, 1.5 km east of it, standing still for more than 3 minutes; then on it, beyond stop 1.
+    const away = { north: 600, east: 1500 };
+    for (const secondsAgo of [400, 300, 210]) await send(driver, trip.id, gps(stopPlaces[0], { ...away, secondsAgo }));
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 300, secondsAgo: 100 }));
+
+    const adminId = (await system.models.User.findOne({ role: 'transport_admin' }).lean())._id;
+    expect((await kindsOf(adminId)).sort()).toEqual(['route_deviation', 'stop_missed', 'unexpected_stop']);
+    // The family of the missed stop is told (they may also have been told the bus was close before).
+    expect(await kindsOf(parent.id)).toContain('stop_missed');
+    expect(await kindsOf(other.id)).not.toContain('stop_missed');
+    expect(await kindsOf(driverOnly.id)).toEqual([]);
+    const missed = await system.models.Notification.findOne({ userId: parent.id, kind: 'stop_missed' }).lean();
+    expect(missed.title).toBe('The bus passed a stop');
+
+    // The same positions again tell nobody anything new.
+    const before = await system.models.Notification.countDocuments({});
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 300, secondsAgo: 0 }));
+    expect(await system.models.Notification.countDocuments({})).toBe(before);
+  });
 });
 
 describe('estimates', () => {

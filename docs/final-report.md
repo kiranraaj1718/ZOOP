@@ -1,4 +1,4 @@
-# Final report: Phases 9–15 (fast track)
+# Final report: Phases 9–15 and the integration round
 
 Date: 21 December 2026. Demonstration city: **Coimbatore** only (Chennai data and earlier results kept, not used). All figures below were measured on this computer; nothing is estimated unless it says so.
 
@@ -6,9 +6,9 @@ Date: 21 December 2026. Demonstration city: **Coimbatore** only (Chennai data an
 
 | Item | State |
 |---|---|
-| `main` | Phases 1–9, up to commit `59fd019` |
-| Branch `phase-10-13` | Phases 10–15 on top of `main` (local commits only, not pushed, not merged) |
-| Uncommitted files in the main working folder | An unfinished parallel draft of Phases 10–13 by an earlier session. **Not used and not changed.** A copy is kept in the local ref `refs/backup/other-session-draft`. It must be discarded or kept by you before the branch is merged |
+| `main` | Everything: Phases 1–15 (merged from `phase-10-13` by fast-forward on 21 December) and the integration round (section 12). Local commits only, not pushed |
+| Branch `draft/other-session-phases-10-13` | The unfinished parallel draft of Phases 10–13 by an earlier session, kept unchanged as a branch (also in `refs/backup/other-session-draft`). Not used. Delete it only if you decide to |
+| Branch `phase-10-13` and worktree `.claude/worktrees/p10` | Merged into `main`; kept until you decide to remove them |
 
 ## 2. Completed and pending
 
@@ -18,13 +18,14 @@ Date: 21 December 2026. Demonstration city: **Coimbatore** only (Chennai data an
 | 10 | Delays over 5 minutes with stable IDs; approaching, arrived, started, completed, cancelled, recovered; in-app notifications with history and read state; outbox with retries; one notification per event and person; parents only about their own children | **Done** (in-app only) |
 | 11 | Attendance (boarded, got off, absent, by the driver, with times, parent told, office history) | **Done** |
 | 11 | Analytics: utilisation, occupancy, optimisation savings, completed and delayed trips, attendance, ETA accuracy, estimated fuel, Chart.js | **Done**; fuel is the optimiser's estimate and labelled so |
-| 12 | Driver and parent on phones; offline GPS queue, connection loss, reconnection, retries, duplicates, old positions | **Done** (built in Phase 5, checked again); PWA and push **postponed** |
+| 12 | Driver and parent on phones; offline GPS queue, connection loss, reconnection, retries, duplicates, old positions | **Done** (built in Phase 5, checked again). Installable app and offline opening **done** in the integration round; push **pending** |
 | 13 | Parents only their children, drivers only their trips; live location only in the running trip and until the child got off; access log; deletion requests decided by the office, scoped and verified; REST and Socket.IO permission tests | **Done** |
 | 14 | Integration testing on Coimbatore against the requirement table | **Done**, see section 4 |
 | 15 | README, installation, architecture, database (ER diagram checked against the schemas), API, AI/ML, results, demonstration guide, limitations | **Done** |
 | – | **Redis** | **Pending.** Mandatory, but the local Redis program has not been confirmed safe by a virus scan, so it was never started. The platform runs with `REDIS_ENABLED=false` |
-| – | Postponed as the prompt allows | Docker, QR attendance, PWA and push, email and SMS, more cities, cloud deployment |
-| – | Not built | Parent concerns (the planned `concerns` collection) |
+| – | Integration round (section 12) | **Done:** MongoDB Atlas support (not connected: no credentials yet), weather, place search, traffic (needs a key), weather ML experiment, parent concerns, installable app and offline, QR attendance, dashboard limited to Coimbatore |
+| – | **Pending** | Redis (above); Docker (Docker is not installed and no global install is allowed); browser push and email (need VAPID keys or an email account, and your decision); real-device testing; cloud deployment (needs approval) |
+| – | **Mandatory, partial or not built** (section 13) | DLY-3 inferred causes (not built); ETA-5 retraining from the app; GEO-1 dwell time as a setting; REP-1 sixteen reports with CSV and printing (analytics and list exports exist) |
 
 ## 3. AI results
 
@@ -81,7 +82,7 @@ An earlier full browser run was cut short when the computer shut down; it is not
 
 ## 6. Database collections
 
-31 collections, checked against the code: [03 Database](03-database.md) (ER diagram and fields). New in Phases 9–13: `modelVersions`, `notifications` (also the outbox), `attendance`, `deletionRequests`. Not built as planned: `notificationOutbox` (merged into `notifications`), `transportAttendance` (now `attendance`), `delayEvents` (delay state with the latest position), `concerns`.
+32 collections, checked against the code: [03 Database](03-database.md) (ER diagram and fields). New in Phases 9–13: `modelVersions`, `notifications` (also the outbox), `attendance`, `deletionRequests`; in the integration round: `concerns`. Not built as planned: `notificationOutbox` (merged into `notifications`), `transportAttendance` (now `attendance`), `delayEvents` (delay state with the latest position).
 
 While it ran, the earlier parallel draft may have created its own collections in the databases (for example `notificationOutbox`). Nothing was deleted; list and remove them only if you decide to.
 
@@ -93,7 +94,11 @@ Node.js 24, Express, Mongoose 9, Socket.IO; MongoDB 9 single-node replica set (p
 
 - Redis validation pending (section 2).
 - Notifications are in-app only: no email, SMS or push. A parent without the app open sees them at the next visit.
-- Browser GPS stops when the driver's phone locks the screen or switches app; no PWA background mode.
+- Browser GPS stops when the driver's phone locks the screen or switches app; the installable app has no background mode.
+- Offline, the app opens but shows no data; only the driver's GPS positions are queued. Attendance and other changes need a connection.
+- QR scanning with the camera needs a browser with `BarcodeDetector` (for example Chrome on Android); elsewhere the code is typed. Not tried on a real phone.
+- The weather ETA model (`eta-lgbm-weather 1.0.0`) is better on simulated data only and is not used in the app.
+- Traffic needs a free TomTom key; without it the traffic card explains how to get one.
 - The ETA model's advantage is small and not statistically certain; it is worse beyond 15 minutes.
 - Fuel figures are estimates from road distance and the bus's stated consumption.
 - Single MongoDB node: transactions but no failover.
@@ -107,11 +112,15 @@ Node.js 24, Express, Mongoose 9, Socket.IO; MongoDB 9 single-node replica set (p
 - Demonstration runs added two E2E schools to `bell_sim`.
 - Browser tests on 21 December, run before the test cleanup covered the new collections, left 6 attendance records (and some E2E deletion requests and notifications) whose trips, students and schools were already removed. Analytics leaves them out, because it counts only the city's existing schools.
 
+- On 21 December at 12:26:54 (local time) every service, MongoDB included, ended during a browser test run. The Windows System log shows why: "The process Explorer.EXE has initiated the power off of computer … on behalf of user …" (event 1074, reason "Other (Unplanned)"), then a fresh start at 13:20. MongoDB recovered normally; both databases kept their 33 collections. That run is not counted.
+- The next full browser run (13:27 to 14:27) was interrupted twice by Windows Modern Standby (Kernel-Power 506/507: 13:29:11 to 14:14:24 and 14:14:24 to 14:22:46). The backend and MongoDB logs have gaps at exactly those times, and one login request took 494 s. The 6 tests that timed out in those windows passed when rerun; the other 5 failures were real faults, fixed (section 12).
+- A read-only dry run on 21 December listed what tests left behind ([test-records-dry-run.md](test-results/test-records-dry-run.md)): in `bell_sim`, 9 E2E deletion requests, 6 attendance records and 66 notifications whose students or trips no longer exist, 4 regular simulated trips of 18 December still `in_progress`, and the empty collection `notificationOutbox`. `bell` had none. **Nothing was deleted**: it waits for your approval.
+
 All are in the simulation database. None was corrected, because corrections in the database need your approval.
 
 ## 10. Commits (local, not pushed)
 
-`main`: Phase 9 `59fd019` and earlier. Branch `phase-10-13`: `78084cc` (Phases 10, 11, 13), `d85786c` (browser fixes, parent-tracking race, database document), and the Phase 14/15 commit with this report.
+`main`, all local: Phase 9 `59fd019`; Phases 10–15 `78084cc`, `d85786c`, `557c8db`; integration round `ffbcb1d` (weather experiment registered before training), `0afc59d` (Atlas, dry run, weather, places, traffic, weather ML), `dcb448f` (parent concerns), `d3a690e` (installable app), `19cf599` (QR attendance, dashboard for the city, experiments kept out of live use, panel fix), and the commit with this report. Nothing was pushed.
 
 ## 11. Start and demonstrate
 
@@ -122,3 +131,119 @@ npm stop
 ```
 
 Open <http://127.0.0.1:5273>, "Use simulated data", `admin1@example.com` with the password from `.env.demo`. The full flow: [demonstration guide](demonstration-guide.md).
+
+## 12. Integration round (21 December 2026)
+
+Governed by the "Final Integration, MongoDB Atlas & Public API Enhancement" prompt. Coimbatore only.
+
+### MongoDB Atlas: ready, not connected
+
+- **Where to configure:** in `.env` at the project root (never committed), set `MONGODB_TARGET=atlas` and `MONGODB_ATLAS_URI=mongodb+srv://<db_username>:<db_password>@bell.vjnyjwy.mongodb.net/`. Keep `MONGODB_URI` as the local database. `MONGODB_TARGET=local` (the default) goes back to local MongoDB.
+- The same database names are used on both: `bell` (real data) and `bell_sim` (simulation). With Atlas selected, `npm start` does not start local MongoDB. Tests always use the local `bell_test` databases, and the browser tests refuse to run against Atlas unless `E2E_ON_ATLAS=true`. Connections without TLS are refused.
+- **Check before use:** `npm run check-atlas` tests the connection, TLS, transactions (commit and rollback), change streams and the space used. It prints only the host name, never the password. **Not run yet:** there are no credentials in `.env`.
+- **Size:** local data is 62.2 MB (`bell` 0.8 MB, `bell_sim` 61.3 MB); the Atlas free tier allows 512 MB.
+- **Transfer:** `npm run transfer-to-atlas` shows a plan only. Copying needs `--apply --confirm bell,bell_sim`, refuses Atlas databases that are not empty, keeps the original IDs, skips sessions and rate limits, and afterwards compares the counts and ID checksums of every collection and 21 relations. **Not run: it waits for your approval.**
+- Details: [16 Atlas and public APIs](16-atlas-and-public-apis.md).
+
+### Public services
+
+| Service | Use | State |
+|---|---|---|
+| Open-Meteo | Coimbatore weather on the admin dashboard, with its source and time; historical weather for ML | **Working** (live check: 26.4 °C, clear). Free, non-commercial, no key, CC BY 4.0 |
+| Nominatim (OpenStreetMap) | Search places and addresses in Coimbatore when adding a stop, shown on the map | **Working**. At most 1 request per second, cached for 24 h; emails and phone numbers are refused; manual positions still work |
+| TomTom Traffic Flow | Speed and congestion on 5 main roads | **Built, needs a free key** (`TOMTOM_API_KEY`); without one the card explains the setup. Cached 10 min, never per GPS point |
+| FakerAPI, RandomUser, Mockaroo | Synthetic people | **Not used**: the existing synthetic data is enough, and RandomUser's photos show real people |
+
+### ETA with weather (simulated data only)
+
+Registered before training (commit `ffbcb1d`), trained and tested once. Trips weighted equally:
+
+| Model | MAE | RMSE |
+|---|---:|---:|
+| Baseline | 81.6 s | 126.6 s |
+| `eta-lgbm 1.0.0` | 79.0 s | 133.3 s |
+| `eta-lgbm-weather 1.0.0` | **56.9 s** | **95.1 s** |
+
+The registered criterion was met: 28.0 % better than 1.0.0, and the 95 % range of the improvement on the baseline is 13.8 to 31.3 s. **Caveats:** the weather and its effect on speed are simulated (factors 1, 0.88 and 0.72 for clear, rain and heavy rain); the validation and test days were all clear. This says nothing about real roads. The model is not used in the app, because live weather is not yet passed to the AI service. The existing model, baseline and results are unchanged.
+
+### New in the app
+
+- **Parent concerns:** a parent raises a concern about their own child; the office replies and resolves it. Only that parent is told; there are at most 5 open concerns per parent. Concerns are deleted with the child on an approved deletion request.
+- **Installable app and offline:** a manifest and a service worker that keeps only the application files, never server answers. [17](17-pwa-and-offline.md).
+- **QR attendance:** the office prints a transport card; the driver scans it (camera or typed code) to record boarding, then getting off. [15](15-operations-and-privacy.md#qr-transport-cards-added-21-december-2026).
+- **Dashboard:** without a chosen school it now counts only Coimbatore schools (and students without a school), as analytics already did. Before, the simulation data's Chennai schools were counted too.
+
+### Tests of this round
+
+All on the isolated test databases (`bell_test`, `bell_test_sim`) unless stated; measured on 21 December 2026.
+
+| Suite | Result |
+|---|---|
+| Lint (ESLint, Prettier) | Clean |
+| Scripts (`node --test`) | 35 passed |
+| Backend (Vitest with MongoDB) | 1,428 passed, 1 skipped (39 files) |
+| Frontend unit | 64 passed |
+| Python (pytest) | 68 passed |
+| Browser (Playwright, desktop, tablet, mobile, simulation database) | **179 passed, 4 skipped, 0 failed** (6.4 min), after the deviation detection. The 4 skips are by design: optimisation and a live simulation run on desktop only. An earlier full run on `19cf599` gave the same result |
+
+**Live checks** (running app, simulation data, Coimbatore):
+- **Weather against the real network:** a real Open-Meteo reading (29.4 °C, clear sky); a second request within 15 minutes came from the cache. With the network cut and the clock moved 16 minutes on, the last reading stayed, marked old, with "Open-Meteo did not answer", and no new request was made for 2 minutes. Without any earlier reading the answer was "not available", with the reason, and no error.
+- **Place search:** "Ukkadam bus stand" returned Ukkadam Bus Stand (10.9883, 76.9619); a search for an email address was refused (`PERSONAL_DATA`).
+- **Traffic:** "not available" with the setup explanation (no TomTom key).
+- **ETA models:** `eta-lgbm 1.0.0` active and offered; `eta-lgbm-weather 1.0.0` listed as not offered; activating it was refused (`NOT_OFFERED`).
+- **Deviation events in the browser run:** 9 early arrivals (test trips run ahead of their timetable), each told to the 5 office users; no route deviations, unexpected stops or missed stops were raised by the simulated trips.
+- **Backup and restore:** both databases backed up (`bell` 199 documents, `bell_sim` 94,373, 11.4 MB compressed) and restored completely into scratch databases (section 13, OPS-1).
+- **Atlas:** **not connected.** `MONGODB_TARGET=local` and `MONGODB_ATLAS_URI` is empty, so all data is in local MongoDB.
+
+**Faults found in this round and fixed:**
+- The weather experiment was registered automatically from the artifacts folder. Its results have another shape, so the AI performance page failed to render. It could also have been switched on, although live estimates do not provide its rain input. Now the AI service offers only models on its current features, the backend refuses to activate any other, and the page explains it.
+- The notification panel stayed open when the page changed without a click, so it repeated the page's content (one browser test failed by timing). It now closes on every page change.
+- The offline bar, written with `<svelte:window>` handlers, made that same browser test fail every time. The cause was not found; plain listeners removed the failure.
+- The dashboard counted the simulation data's Chennai schools; it now counts the configured city's schools only. Students without a school are still counted.
+
+### Needs your answer
+
+1. Delete the test records listed by the dry run (section 9)?
+2. Put the Atlas credentials in `.env` (`MONGODB_ATLAS_URI`, and `MONGODB_TARGET=atlas` when you want to use it). Then approve the transfer after `npm run check-atlas` passes?
+3. Optional: a free TomTom key in `TOMTOM_API_KEY` to show live traffic.
+4. Confirm a virus scan of the Redis program in `.tools/redis`, so it can be started and verified?
+5. Change the 4 simulated trips of 18 December that are still `in_progress`?
+
+## 13. Mandatory requirements against the specification (checked 21 December 2026)
+
+The 48 mandatory requirements of [01 Requirements §1](01-requirements.md), checked against the code and tests of `main`. **Partial** and **not built** are stated plainly; nothing is counted as done without a test or a measurement.
+
+| ID | State | Evidence or what is missing |
+|---|---|---|
+| AUT-1–3 | Done | Login, revocable sessions, five roles on every route, ownership over REST and Socket.IO (integration tests) |
+| FLT-1–2, DRV-1–2 | Done | Fleet and driver records, expiry, availability, no conflicting assignment (integration and browser tests) |
+| STU-1–2 | Done | Students, guardians, map positions; CSV import of 1,000 rows with row errors |
+| SEA-1–3 | Done | Allocation, waiting list, refusals; capacity never exceeded (concurrency test and database validator) |
+| RTE-1 | Done | Route editing, ordered stops, versions |
+| OPT-1–4 | Done; acceptance: revised method met, original criterion not met | Section 3 and the Phase 8.1 report |
+| TRP-1–2 | Done | Lifecycle with interrupted and cancelled; planned against actual |
+| GPS-1–4 | Done | 10 s from the phone, offline queue, invalid and late points (tests) |
+| TRK-1–2 | Done | Live map; parents updated within 5 s (load test: 12,000 of 12,000, max 166 ms) |
+| PAR-1 | Done | Children, bus, times, ETA, delays, history, **concerns** (this round), deletion requests |
+| SIM-1–2 | Done | Seeded simulator; dataset of 152 locations, 20 buses, 740 trips |
+| ETA-1–3 | Done | One baseline in both languages; fallback; trained and tested on whole held-out days |
+| ETA-4 | Met, not statistically certain | 79.0 s against 81.6 s (section 3) |
+| ETA-5 | **Partial** | AI dashboard and model versions with controlled activation are done. **Retraining from the app is not built**: training runs from `ai-ml/training` with a method registered beforehand |
+| DLY-1 | Done | Predicted delay above 5:00, stable event IDs (boundary tests) |
+| DLY-2 | Done (this round) | Delay and recovery earlier; now also early arrival (over 5 min), route deviation, unexpected stop (3 min still away from the stops) and missed stop, told to the office and to the family of a missed stop (unit boundary tests and an integration test). Not yet tested in a simulator scenario each |
+| DLY-3 | **Not built** | Causes reported by the driver (trip incidents) are confirmed causes; the platform does not infer causes (for example weather or traffic), so there is nothing to show separately |
+| GEO-1 | **Partial** | Radius per point, widened by the position's accuracy; arrival needs two positions in a row inside. **Dwell time is not a setting** |
+| GEO-2 | Done | Only the driver (by hand or by card) records boarding |
+| NTF-1 | Done in the app | History, read state, channel choice saved; email and phone channels are not sent (pending) |
+| NTF-2 | Done | One document per event and person, retries, delivery state |
+| ATT-1 | Done | Driver-confirmed boarding, drop-off and absence with times; also by QR card (this round) |
+| REP-1 | **Partial** | Analytics (trips, delays, fleet use, occupancy, attendance, savings, fuel estimate, ETA accuracy) with period and school filters, and CSV export on 10 list pages. **Not 16 separate reports, and the analytics page has no CSV export or print layout** |
+| PWA-1 | Done (this round) | Installable, offline shell, GPS queue sent when back online; not tried on a real phone |
+| PRV-1–2 | Done | Deletion with verification; location access log; retention settings |
+| SEC-1 | Done | Validation, rate limits, Helmet, CORS, injection protection, internal key for the AI service |
+| OPS-1 | Done (this round) | Health checks, structured logs, timeouts; **backup and a real restore**: `npm run backup`, then `npm run restore-check` restored all 33 collections of both databases (199 and 94,373 documents) into scratch databases, with matching counts, ID checksums and indexes, and removed them again |
+| OPS-2 | **Pending** | The fallback (no Redis: MongoDB answers) is built and is how the platform runs; it cannot be shown "during a trip" until Redis itself runs (virus scan pending) |
+| UIX-1 | Done | Automated accessibility checks on three screen sizes in every browser test |
+| DOC-1 | Done | Documents 00–17, reports and guides, updated in this round |
+
+**Summary of the 48:** 42 done (DLY-2 still without one simulator scenario per event), 1 met but not statistically certain (ETA-4), 3 partial (ETA-5, GEO-1, REP-1), 1 not built (DLY-3), 1 pending (OPS-2, waiting for Redis).

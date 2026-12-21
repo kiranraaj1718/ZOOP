@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
 import * as r from './records.js';
+import { effectivePermissions } from './accessService.js';
 import { travellersOn } from './tripPlanner.js';
 
 /** A stop is late when it is predicted more than 5 minutes (300 s) late; exactly 300 s is not late. */
@@ -103,6 +104,23 @@ function wordsFor(event, trip, point) {
       return {
         title: 'Back on time',
         text: `${tripName(trip)} is now expected at ${at} at ${clock(event.estimated, trip.timeZone)}.`,
+      };
+    case 'stop_missed':
+      return {
+        title: 'The bus passed a stop',
+        text: `${tripName(trip)} passed ${at} at ${clock(event.at, trip.timeZone)} without stopping. The school office has been told.`,
+      };
+    case 'early_arrival':
+      return {
+        title: 'The bus arrived early',
+        text: `${tripName(trip)} reached ${at} ${minutes(event.seconds)} min before the planned time, at ${clock(event.at, trip.timeZone)}.`,
+      };
+    case 'route_deviation':
+      return { title: 'Bus off its route', text: `${tripName(trip)} left its route at ${clock(event.at, trip.timeZone)}.` };
+    case 'unexpected_stop':
+      return {
+        title: 'Bus stopped away from its stops',
+        text: `${tripName(trip)} has not moved for ${minutes(event.seconds)} min away from its stops (since ${clock(new Date(new Date(event.at) - event.seconds * 1000), trip.timeZone)}).`,
       };
     default:
       return { title: event.title, text: event.text ?? '' };
@@ -217,6 +235,22 @@ export function createNotificationService({ logger = null } = {}) {
       });
     },
 
+    /**
+     * Missed stops, early arrivals, leaving the route and unexpected stops (DLY-2). The office (everyone who may
+     * track all buses) is told of each; the families of a missed stop are told too, as they are waiting there.
+     */
+    afterWatch(models, trip, events, at) {
+      return safely('watch', async () => {
+        const office = await officeWatchers(models);
+        for (const event of events) {
+          const point = event.index === undefined ? null : trip.points[event.index];
+          const words = wordsFor({ ...event, at }, trip, point);
+          await toUsers(models, office, { eventId: event.eventId, kind: event.kind, occurredAt: at, ...words });
+          if (event.family) await tripEvent(models, trip, { ...event, at });
+        }
+      });
+    },
+
     /** After a new estimate: delays, recoveries and "close" messages that it caused. */
     afterEstimate(models, trip, events, at) {
       return safely('estimate', async () => {
@@ -247,6 +281,15 @@ export function createNotificationService({ logger = null } = {}) {
       return { marked: modifiedCount, unread };
     },
   };
+
+  /** Active people who may track all buses: the office that has to act on a deviation. */
+  async function officeWatchers(models) {
+    const roles = new Map((await models.Role.find({}).lean()).map((role) => [role.key, role]));
+    const users = await models.User.find({ status: 'active', role: r.ids([...roles.keys()]) }, { role: 1, grants: 1 }).lean();
+    return users
+      .filter((user) => effectivePermissions(roles.get(user.role), user.grants ?? []).has('tracking.view_all'))
+      .map((user) => user._id);
+  }
 
   /** Own notifications; for a parent only those about children still linked to the account. */
   async function ownFilter(actor) {

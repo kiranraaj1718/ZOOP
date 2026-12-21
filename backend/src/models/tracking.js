@@ -197,6 +197,8 @@ export const latestPositionSchema = new Schema(
     delays: [sub({ index: Number, episode: Number, delayed: Boolean, seconds: Number })],
     /** Points whose families were told the bus is close. */
     approached: [Number],
+    /** What was already told about missed stops, early arrivals, leaving the route and unexpected stops (tripWatch.js). */
+    watch: { type: Schema.Types.Mixed, default: null },
     counts: {
       accepted: { type: Number, default: 0 },
       late: { type: Number, default: 0 },

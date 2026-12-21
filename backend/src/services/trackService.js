@@ -1,3 +1,4 @@
+import { watchOf } from './tripWatch.js';
 import mongoose from 'mongoose';
 import { loadCity } from '../config/city.js';
 import { ACTIVE_STATUSES } from '../models/tracking.js';
@@ -254,11 +255,16 @@ export function createTrackService({ osrmClient, trips, etaModels = null, city =
     const close = judged
       ? approachesOf(current, latest?.approached ?? [], eta)
       : { approached: latest?.approached ?? [], events: [] };
+    // Missed stops, early arrivals, leaving the route and unexpected stops (DLY-2), only while the trip runs.
+    const watched =
+      current.status === 'in_progress'
+        ? watchOf(current, latest?.watch, { location: newest.location, recordedAt: newest.recordedAt, offRoute })
+        : { watch: latest?.watch ?? null, events: [] };
     const fields = {
       ...{ location: r.toPoint(newest.location), accuracy: newest.accuracy, speed: newest.speed, heading: newest.heading },
       ...{ recordedAt: new Date(newest.recordedAt), receivedAt: new Date(), inside, eta },
       progress: progress === null ? null : { meters: Math.round(progress), offRoute },
-      ...{ delays: delayed.delays, approached: close.approached },
+      ...{ delays: delayed.delays, approached: close.approached, watch: watched.watch },
     };
     const updated = await models.LatestPosition.findOneAndUpdate(
       { _id: trip._id, $or: [{ recordedAt: null }, { recordedAt: trusted({ $lt: fields.recordedAt }) }] },
@@ -276,6 +282,7 @@ export function createTrackService({ osrmClient, trips, etaModels = null, city =
     // Only the request that wrote the newer position tells about it, so a late request cannot repeat an event.
     const events = [...delayed.events, ...close.events];
     if (events.length) await notifications?.afterEstimate(models, current, events, fields.recordedAt);
+    if (watched.events.length) await notifications?.afterWatch(models, current, watched.events, fields.recordedAt);
     if (eta.quality !== 'unavailable')
       await models.EtaPrediction.create({
         ...{
