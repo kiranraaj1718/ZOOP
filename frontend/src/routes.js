@@ -40,7 +40,7 @@ const MY_TRANSPORT = 'My transport';
 const OFFICE_TRIPS = ['trips.manage', 'tracking.view_all'];
 
 /**
- * Every page with the permissions it needs. Pages with a label appear in the menu, under their group.
+ * Every page with the permissions it needs. The module menu below groups the main pages under tabs.
  * A page is downloaded when it is opened, so parents do not wait for the maps and charts of the office.
  * Fixed addresses such as /students/new must come before /students/:id.
  */
@@ -338,15 +338,175 @@ const allowed = (user, { needs = [], needsAny, only = () => true }) =>
   needs.every((permission) => user.permissions.includes(permission)) &&
   (!needsAny || needsAny.some((permission) => user.permissions.includes(permission)));
 
+const pageAt = new Map(PAGES.map((entry) => [entry.path, entry]));
+
 /**
- * The menu and pages follow the user's permissions. This is for convenience only: the server checks
- * every request again, so a changed page in the browser gives no access to data.
+ * The sidebar shows modules, not every page. A module is one clear job, and its tabs are the related pages
+ * that already exist at their own addresses. Every tab is still checked against the permission of its page.
  */
-export const menuFor = (user) =>
-  PAGES.filter((entry) => entry.label && allowed(user, entry)).map((entry) => ({
-    ...entry,
-    label: typeof entry.label === 'function' ? entry.label(user) : entry.label,
-  }));
+const OFFICE_MODULES = [
+  { id: 'dashboard', label: 'Dashboard', icon: House, tabs: [{ path: '/', label: 'Dashboard' }] },
+  { id: 'schools', label: 'Schools', icon: School, tabs: [{ path: '/schools', label: 'Schools' }] },
+  {
+    id: 'fleet',
+    label: 'Fleet',
+    icon: BusFront,
+    tabs: [
+      { path: '/buses', label: 'Buses' },
+      { path: '/maintenance', label: 'Maintenance' },
+    ],
+  },
+  {
+    id: 'people',
+    label: 'People',
+    icon: Users,
+    tabs: [
+      { path: '/students', label: 'Students' },
+      { path: '/drivers', label: 'Drivers' },
+      { path: '/parents', label: 'Parents' },
+    ],
+  },
+  {
+    id: 'routes',
+    label: 'Routes & Stops',
+    icon: RouteIcon,
+    tabs: [
+      { path: '/routes', label: 'Routes' },
+      { path: '/stops', label: 'Stops' },
+      { path: '/route-builder', label: 'Route Builder' },
+      { path: '/optimisation', label: 'AI Optimisation' },
+      { path: '/route-versions', label: 'Versions' },
+    ],
+  },
+  {
+    id: 'seats',
+    label: 'Seat Management',
+    icon: Armchair,
+    tabs: [
+      { path: '/seats', label: 'Seat Allocation' },
+      { path: '/waiting-list', label: 'Waiting List' },
+    ],
+  },
+  {
+    id: 'trips',
+    label: 'Trips & Schedules',
+    icon: CalendarClock,
+    tabs: [
+      { path: '/trips', label: 'Trips' },
+      { path: '/schedules', label: 'Schedules' },
+      { path: '/attendance', label: 'Attendance' },
+      { path: '/simulator', label: 'Simulator' },
+    ],
+  },
+  { id: 'live', label: 'Live Tracking', icon: MapPinned, tabs: [{ path: '/live', label: 'Live Tracking' }] },
+  {
+    id: 'concerns',
+    label: 'Parent Concerns',
+    icon: MessageCircleWarning,
+    tabs: [{ path: '/concerns', label: 'Parent Concerns' }],
+  },
+  {
+    id: 'reports',
+    label: 'Reports & Analytics',
+    icon: ChartColumn,
+    tabs: [{ path: '/analytics', label: 'Analytics' }],
+  },
+  {
+    id: 'administration',
+    label: 'Administration',
+    icon: ShieldCheck,
+    tabs: [
+      { path: '/users', label: 'Users' },
+      { path: '/roles', label: 'Roles & Permissions' },
+      { path: '/audit', label: 'Audit Logs' },
+      { path: '/privacy-requests', label: 'Deletion Requests' },
+    ],
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    icon: Settings,
+    tabs: [
+      { path: '/settings', label: 'Settings' },
+      { path: '/status', label: 'System Status' },
+      { path: '/ai-performance', label: 'AI Performance' },
+    ],
+  },
+];
+
+const PARENT_MODULES = [
+  { id: 'home', label: 'Home', icon: House, tabs: [{ path: '/', label: 'Home' }] },
+  { id: 'live', label: 'Live Tracking', icon: MapPinned, tabs: [{ path: '/track', label: 'Live Tracking' }] },
+  {
+    id: 'children',
+    label: 'My Children',
+    icon: Baby,
+    tabs: [
+      { path: '/children', label: 'Children' },
+      { path: '/schedule', label: 'Schedule' },
+      { path: '/history', label: 'History' },
+      { path: '/records', label: 'Records & Privacy' },
+    ],
+  },
+  {
+    id: 'concerns',
+    label: 'Concerns',
+    icon: MessageCircleWarning,
+    tabs: [{ path: '/my-concerns', label: 'Concerns' }],
+  },
+  { id: 'settings', label: 'Settings', icon: Settings, tabs: [{ path: '/preferences', label: 'Settings' }] },
+];
+
+const DRIVER_MODULES = [
+  {
+    id: 'trips',
+    label: 'My trips',
+    icon: BusFront,
+    tabs: [{ path: '/', label: 'My trips', match: ['/drive'] }],
+  },
+];
+
+const PARENT_QUICK = [
+  { path: '/', label: 'Home', short: 'Home', icon: House },
+  { path: '/track', label: 'Live Tracking', short: 'Live', icon: MapPinned },
+  { path: '/children', label: 'My Children', short: 'Children', icon: Baby },
+  { path: '/schedule', label: 'Schedule', short: 'Schedule', icon: CalendarClock },
+  { path: '/history', label: 'History', short: 'History', icon: History },
+];
+
+/**
+ * The menu follows the user's permissions. This is for convenience only: the server checks every request
+ * again, so a changed page in the browser gives no access to data.
+ */
+export const menuFor = (user) => {
+  const source = user.portal === 'parent' ? PARENT_MODULES : user.portal === 'driver' ? DRIVER_MODULES : OFFICE_MODULES;
+  return source
+    .map((module) => {
+      const tabs = module.tabs.filter((tab) => allowed(user, pageAt.get(tab.path)));
+      return tabs.length > 0 ? { ...module, tabs, path: tabs[0].path } : null;
+    })
+    .filter(Boolean);
+};
+
+/** The module and tab that belong to an address, so nested pages keep their section highlighted. */
+export const sectionFor = (user, location = '/') => {
+  const path = (location || '/').split('?')[0].replace(/\/+$/, '') || '/';
+  let best = null;
+  for (const module of menuFor(user)) {
+    for (const tab of module.tabs) {
+      for (const prefix of [tab.path, ...(tab.match ?? [])]) {
+        const matches = prefix === '/' ? path === '/' : path === prefix || path.startsWith(`${prefix}/`);
+        if (matches && (!best || prefix.length > best.prefixLength)) best = { module, tab, prefixLength: prefix.length };
+      }
+    }
+  }
+  return best ? { module: best.module, activeTab: best.tab.path, tabs: best.module.tabs } : null;
+};
+
+/** On a phone, parents reach their most used pages with the thumb. The full menu stays at the top. */
+export const quickFor = (user) =>
+  user.portal === 'parent' ? PARENT_QUICK.filter((entry) => allowed(user, pageAt.get(entry.path))) : [];
+
 export const routesFor = (user) => ({
   ...Object.fromEntries(
     PAGES.map((entry) => [entry.path, wrap({ asyncComponent: allowed(user, entry) ? entry.page : accessDenied })]),

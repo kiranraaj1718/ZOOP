@@ -34,7 +34,7 @@ test('the menu works with the keyboard at every screen size', async ({ page }) =
     await open.focus();
     await page.keyboard.press('Enter');
   }
-  const link = page.getByRole('link', { name: 'School Management' });
+  const link = page.getByRole('link', { name: 'Schools' });
   await link.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Schools' })).toBeVisible();

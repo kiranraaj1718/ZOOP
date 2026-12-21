@@ -7,10 +7,11 @@
   import UserRound from '@lucide/svelte/icons/user-round';
   import X from '@lucide/svelte/icons/x';
   import { push, router } from 'svelte-spa-router';
+  import ModuleTabs from '../components/ModuleTabs.svelte';
   import Notice from '../components/Notice.svelte';
   import NotificationBell from '../components/NotificationBell.svelte';
   import Popover from '../components/Popover.svelte';
-  import { menuFor } from '../routes.js';
+  import { menuFor, quickFor, sectionFor } from '../routes.js';
   import { createAction } from '../stores/action.svelte.js';
   import { session } from '../stores/session.svelte.js';
 
@@ -18,21 +19,13 @@
 
   const { user } = $derived(session);
   const links = $derived(menuFor(user));
-  const groups = $derived.by(() => {
-    const grouped = [];
-    for (const link of links) {
-      const last = grouped.at(-1);
-      if (last && last.name === link.group) last.items.push(link);
-      else grouped.push({ name: link.group, items: [link] });
-    }
-    return grouped;
-  });
-  /** On a phone, parents reach their pages with the thumb. The full menu stays at the top. */
-  const quick = $derived(user.portal === 'parent' ? links.filter((link) => link.path === '/' || link.short) : []);
+  const section = $derived(sectionFor(user, router.location));
+  const quick = $derived(quickFor(user));
+  const activeModule = $derived(section?.module.id);
   let menuOpen = $state(false);
   let main = $state();
 
-  const isCurrent = (path) => router.location === path || (path !== '/' && router.location.startsWith(`${path}/`));
+  const isQuickCurrent = (path) => section?.activeTab === path || (path === '/children' && section?.module.id === 'children');
   const logout = createAction(async () => {
     await session.logout();
     push('/'); // The next person starts at the beginning, not on this page.
@@ -68,27 +61,24 @@
       </button>
     </div>
     <nav id="main-menu" aria-label="Main" class={['px-3 pb-3 md:block', !menuOpen && 'hidden']}>
-      {#each groups as { name, items } (name)}
-        {#if name}<p class="px-3 pt-4 pb-1 text-xs font-semibold tracking-wide text-white/65 uppercase">{name}</p>{/if}
-        <ul class="space-y-1">
-          {#each items as { path, label, icon: Icon } (path)}
-            <li>
-              <a
-                href="#{path}"
-                aria-current={isCurrent(path) ? 'page' : undefined}
-                class={[
-                  'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm',
-                  isCurrent(path) ? 'bg-white/15 font-semibold' : 'text-white/85 hover:bg-white/10',
-                ]}
-                onclick={() => (menuOpen = false)}
-              >
-                <Icon size={18} aria-hidden="true" />
-                {label}
-              </a>
-            </li>
-          {/each}
-        </ul>
-      {/each}
+      <ul class="space-y-1">
+        {#each links as { id, path, label, icon: Icon } (id)}
+          <li>
+            <a
+              href="#{path}"
+              aria-current={activeModule === id ? 'page' : undefined}
+              class={[
+                'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm',
+                activeModule === id ? 'bg-white/15 font-semibold' : 'text-white/85 hover:bg-white/10',
+              ]}
+              onclick={() => (menuOpen = false)}
+            >
+              <Icon size={18} aria-hidden="true" />
+              {label}
+            </a>
+          </li>
+        {/each}
+      </ul>
     </nav>
   </div>
 
@@ -122,7 +112,10 @@
     </header>
 
     <main bind:this={main} tabindex="-1" class={['px-4 py-6 outline-none md:px-8 md:py-8', quick.length > 0 && 'max-md:pb-28']}>
-      <div class="mx-auto max-w-6xl">{@render children()}</div>
+      <div class="mx-auto max-w-6xl">
+        {#if section}<ModuleTabs tabs={section.tabs} active={section.activeTab} label={section.module.label} />{/if}
+        {@render children()}
+      </div>
     </main>
   </div>
 </div>
@@ -137,10 +130,10 @@
         <li>
           <a
             href="#{path}"
-            aria-current={isCurrent(path) ? 'page' : undefined}
+            aria-current={isQuickCurrent(path) ? 'page' : undefined}
             class={[
               'flex min-h-16 flex-col items-center justify-center gap-1 text-xs',
-              isCurrent(path) ? 'font-semibold text-brand-700' : 'text-muted',
+              isQuickCurrent(path) ? 'font-semibold text-brand-700' : 'text-muted',
             ]}
             onclick={() => (menuOpen = false)}
           >

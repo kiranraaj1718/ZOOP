@@ -1,13 +1,8 @@
 import { expect, expectGoodLayout, expectHeading, login, PEOPLE, test, unique } from './helpers.js';
 
 const OFFICE_MENU = [
-  ...['Dashboard', 'School Management', 'Fleet Management', 'Driver Management', 'Student Management', 'Parent Management'],
-  ...['Pickup & Drop-off Locations', 'Maintenance', 'Seat Allocation', 'Waiting List', 'Route Management', 'Route Builder'],
-  'AI Route Optimisation',
-  ...['Transport Schedules', 'Route Version History', 'Live Tracking', 'Trips', 'Simulator', 'Attendance', 'Parent Concerns'],
-  'Analytics',
-  ...['User Management', 'Roles & Permissions', 'Audit Logs', 'Settings', 'Deletion Requests', 'AI Performance'],
-  ...['System Status', 'My Account'],
+  ...['Dashboard', 'Schools', 'Fleet', 'People', 'Routes & Stops', 'Seat Management'],
+  ...['Trips & Schedules', 'Live Tracking', 'Parent Concerns', 'Reports & Analytics', 'Administration', 'Settings'],
 ];
 const openMenu = async (page) => {
   const button = page.getByRole('button', { name: 'Open menu' });
@@ -34,27 +29,69 @@ test('simulated accounts cannot log in to real data', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('The email or password is wrong');
 });
 
-for (const [role, menu, text] of [
-  ['superAdmin', OFFICE_MENU, 'Recent activity'],
-  ['admin', OFFICE_MENU, 'Recent activity'],
-  ['driver', ['Home', 'My Account'], 'Driving licence'],
-  [
-    'parent',
-    [
-      ...['Home', 'Live Tracking', 'My Children', 'Transport Schedule', 'Transport History'],
-      ...['Records and Privacy', 'Concerns', 'Profile', 'Settings'],
-    ],
-    'Your children',
-  ],
+for (const [role, menu, heading, text] of [
+  ['superAdmin', OFFICE_MENU, 'Dashboard', 'Recent activity'],
+  ['admin', OFFICE_MENU, 'Dashboard', 'Recent activity'],
+  ['driver', ['My trips'], 'Home', 'Driving licence'],
+  ['parent', ['Home', 'Live Tracking', 'My Children', 'Concerns', 'Settings'], 'Home', 'Your children'],
 ])
   test(`${role} sees the home page and menu of that role`, async ({ page }) => {
     await login(page, PEOPLE[role]);
-    await expectHeading(page, menu[0]);
+    await expectHeading(page, heading);
     await expect(page.getByRole('heading', { name: text })).toBeVisible();
     await expect(page.getByText('Simulated data', { exact: true })).toBeVisible();
     await expectGoodLayout(page);
     expect((await menuItems(page)).map((item) => item.trim())).toEqual(menu);
   });
+
+test('Transport Staff see only the modules their duties allow', async ({ page }) => {
+  await login(page, PEOPLE.staff);
+  await expectHeading(page, 'Dashboard');
+  expect((await menuItems(page)).map((item) => item.trim())).toEqual([
+    ...['Dashboard', 'Schools', 'People', 'Routes & Stops', 'Seat Management'],
+    ...['Trips & Schedules', 'Parent Concerns', 'Administration', 'Settings'],
+  ]);
+  await expect(page.getByRole('link', { name: 'Add student', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Parent concerns', exact: true })).toBeVisible();
+  await page.goto('/#/students');
+  const tabs = page.getByRole('navigation', { name: 'People tabs', exact: true });
+  await expect(tabs.getByRole('link', { name: 'Students' })).toHaveAttribute('aria-current', 'page');
+  await expect(tabs.getByRole('link', { name: 'Parents' })).toBeVisible();
+  await expect(tabs.getByRole('link', { name: 'Drivers' })).toHaveCount(0);
+  await expectGoodLayout(page);
+});
+
+test('module tabs keep related pages together and My Account stays in the account menu', async ({ page }) => {
+  await login(page, PEOPLE.admin, { path: '/trips' });
+  await expectHeading(page, 'Trips');
+  const tabs = page.getByRole('navigation', { name: 'Trips & Schedules tabs', exact: true });
+  await expect(tabs.getByRole('link', { name: 'Trips' })).toHaveAttribute('aria-current', 'page');
+  await expect(tabs.getByRole('link', { name: 'Simulator' })).toBeVisible();
+  await tabs.getByRole('link', { name: 'Schedules' }).click();
+  await expectHeading(page, 'Transport schedules');
+  await page.goBack();
+  await expectHeading(page, 'Trips');
+  expect((await menuItems(page)).map((item) => item.trim())).not.toContain('My Account');
+  await page.getByRole('button', { name: /^Account menu/ }).click();
+  await expect(page.getByRole('link', { name: 'My account' })).toBeVisible();
+});
+
+test('nested links keep their module active and quick actions follow the role', async ({ page }) => {
+  await login(page, PEOPLE.admin, { path: '/students/new' });
+  await expectHeading(page, 'Add student');
+  const tabs = page.getByRole('navigation', { name: 'People tabs', exact: true });
+  await expect(tabs.getByRole('link', { name: 'Students' })).toHaveAttribute('aria-current', 'page');
+  await openMenu(page);
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'People' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await page.goto('/#/');
+  await expectHeading(page, 'Dashboard');
+  for (const name of ['Add student', 'Add bus', 'New route', 'Trips', 'Live map', 'Parent concerns'])
+    await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+  await expectGoodLayout(page);
+});
 
 test('a typed address does not open a page that the role may not see', async ({ page }) => {
   await login(page, PEOPLE.parent, { path: '/users' });

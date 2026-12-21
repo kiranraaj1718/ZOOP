@@ -45,7 +45,7 @@
           class="absolute -top-2 -right-2 min-w-5 rounded-full bg-bad-700 px-1 text-center text-xs font-semibold text-white"
           data-testid="unread"
         >
-          {unread > 99 ? '99+' : unread}
+          {unread}
         </span>
       {/if}
     </span>

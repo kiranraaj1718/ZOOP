@@ -1,5 +1,6 @@
 <script>
   import Attendance from '../components/Attendance.svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import CirclePause from '@lucide/svelte/icons/circle-pause';
   import CirclePlay from '@lucide/svelte/icons/circle-play';
@@ -133,6 +134,10 @@
   {#snippet children(data)}
     {@const next = data.points.find((point) => ['pending', 'arrived'].includes(point.state))}
     {@const eta = data.tracking.eta}
+    <a href="#/" class="mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-brand-700 underline">
+      <ArrowLeft size={16} aria-hidden="true" />
+      Back to my trips
+    </a>
     <PageHeading title={data.route.name} text="{DIRECTION[data.direction].long}, {formatDate(data.date)} · {data.bus.name}">
       <StatusBadge {...TRIP_STATUS[data.status]} />
     </PageHeading>

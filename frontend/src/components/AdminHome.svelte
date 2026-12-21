@@ -13,6 +13,7 @@
     MAINTENANCE_TYPES,
   } from '../utils/labels.js';
   import BarChart from './BarChart.svelte';
+  import Button from './Button.svelte';
   import Card from './Card.svelte';
   import Loadable from './Loadable.svelte';
   import SchoolFilter from './SchoolFilter.svelte';
@@ -37,7 +38,28 @@
   const number = (value) => value.toLocaleString('en-IN');
   const of = $derived(schoolId ? `&schoolId=${schoolId}` : '');
   const documentLink = ({ kind, id }) => (kind === 'licence' ? `#/drivers/${id}` : `#/buses/${id}`);
+  const actions = $derived(
+    [
+      session.can('students.read') && session.can('students.manage') && { href: '#/students/new', label: 'Add student' },
+      session.can('fleet.manage') && { href: '#/buses/new', label: 'Add bus' },
+      session.can('students.read') && session.can('allocations.manage') && { href: '#/route-builder', label: 'New route' },
+      (session.can('trips.manage') || session.can('tracking.view_all')) && { href: '#/trips', label: 'Trips' },
+      session.can('tracking.view_all') && { href: '#/live', label: 'Live map' },
+      session.can('students.read') && { href: '#/concerns', label: 'Parent concerns' },
+    ].filter(Boolean),
+  );
 </script>
+
+{#if actions.length > 0}
+  <section aria-labelledby="quick-actions" class="mb-5">
+    <h2 id="quick-actions" class="mb-2 text-sm font-semibold text-muted">Quick actions</h2>
+    <div class="flex flex-wrap gap-2">
+      {#each actions as { href, label } (href)}
+        <Button {href}>{label}</Button>
+      {/each}
+    </div>
+  </section>
+{/if}
 
 <div class="mb-5 max-w-sm empty:hidden"><SchoolFilter bind:value={schoolId} /></div>
 
