@@ -1,4 +1,8 @@
 <script>
+  import Button from '../components/Button.svelte';
+  import ExportButton from '../components/ExportButton.svelte';
+  import SchoolFilter from '../components/SchoolFilter.svelte';
+  import { analyticsTables, reportCsv } from '../utils/analyticsReports.js';
   import BarChart from '../components/BarChart.svelte';
   import Card from '../components/Card.svelte';
   import Field from '../components/Field.svelte';
@@ -13,18 +17,35 @@
   const back = (days) => new Date(Date.now() - days * 86_400_000).toLocaleDateString('sv-SE');
   let from = $state(back(13));
   let to = $state(todayIso());
-  const report = createResource(() => api.analytics({ from, to }));
+  let schoolId = $state('');
+  let filters = $state({ busId: '', driverId: '', routeId: '' });
+  const labels = { busId: 'Bus', driverId: 'Driver', routeId: 'Route' };
+  const report = createResource(() => api.analytics({ from, to, schoolId, ...filters }));
   $effect(() => {
-    void [from, to];
+    void [from, to, schoolId, ...Object.values(filters)];
     if (from && to && from <= to) report.reload();
   });
   const value = (number, unit = '') => (number === null || number === undefined ? 'No data' : `${number}${unit}`);
 </script>
 
 <PageHeading title="Analytics" text="Trips, fleet use, occupancy, attendance, optimisation savings and arrival-time accuracy." />
-<div class="mb-5 flex flex-wrap gap-4">
+<div class="mb-5 flex flex-wrap gap-4 print:hidden">
   <div class="w-44"><Field label="From" type="date" bind:value={from} max={to} /></div>
   <div class="w-44"><Field label="To" type="date" bind:value={to} min={from} /></div>
+  <SchoolFilter bind:value={schoolId} />
+  {#each Object.entries(labels) as [key, label] (key)}
+    <Field
+      {label}
+      options={[
+        { value: '', label: 'All' },
+        ...(report.data?.choices[key] ?? []),
+        ...(filters[key] && !report.data?.choices[key]?.some((x) => x.value === filters[key])
+          ? [{ value: filters[key], label: 'Outside selected period or school' }]
+          : []),
+      ]}
+      bind:value={filters[key]}
+    />
+  {/each}
 </div>
 
 <Loadable resource={report} rows={6}>
@@ -78,56 +99,37 @@
         </Card>
       {/if}
 
-      <div class="grid gap-6 lg:grid-cols-2">
-        <Card title="Attendance">
-          {#if data.attendance.records === 0}
-            <p class="text-sm text-muted">No attendance recorded in this period.</p>
-          {:else}
-            <p class="text-sm">
-              {data.attendance.boarded} boardings, {data.attendance.droppedOff} drop-offs and {data.attendance.absent} absences recorded
-              by drivers ({data.attendance.records} records).
-            </p>
-          {/if}
+      <p>
+        {formatDate(data.from)} ? {formatDate(
+          data.to,
+        )}{#each Object.entries(data.filters).filter(([, id]) => id) as [key, id] (key)}
+          ? {labels[key]} {data.choices[key].find((x) => x.value === id)?.label ?? id}{/each}
+      </p>
+      <div class="print:hidden"><Button onclick={() => window.print()}>Print reports</Button></div>
+      {#each analyticsTables(data) as table (table.title)}
+        <Card title={table.title}>
+          {#snippet action()}<div class="print:hidden">
+              <ExportButton run={() => reportCsv(table, data.from + ' to ' + data.to)} />
+            </div>{/snippet}
+          {#if table.note}<p class="mb-2 text-sm text-muted">{table.note}</p>{/if}
+          {#if table.rows.length}
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm" aria-label={table.title}>
+                <thead>
+                  <tr>
+                    {#each table.headings as heading (heading)}<th class="p-2">{heading}</th>{/each}
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each table.rows as row, index (index)}<tr>
+                      {#each row as cell, column (column)}<td class="border-t border-line p-2">{cell ?? 'No data'}</td>{/each}
+                    </tr>{/each}
+                </tbody>
+              </table>
+            </div>
+          {:else}<p class="text-sm text-muted">No data.</p>{/if}
         </Card>
-        <Card title="Arrival-time accuracy">
-          {#if !data.etaAccuracy || data.etaAccuracy.byMethod.length === 0}
-            <p class="text-sm text-muted">No completed trip with estimates in the last days.</p>
-          {:else}
-            <ul class="text-sm">
-              {#each data.etaAccuracy.byMethod as row (row.method)}
-                <li>
-                  {row.method === 'model' ? 'AI model' : 'Baseline'}: average error {Math.round(row.maeSeconds)} s over {row.trips}
-                  trips
-                </li>
-              {/each}
-            </ul>
-            <p class="mt-1 text-xs text-muted">Completed trips of the last {data.etaAccuracy.days} days.</p>
-          {/if}
-        </Card>
-      </div>
-
-      <Card title="Optimisation savings">
-        {#if data.optimisation.approved.length === 0}
-          <p class="text-sm text-muted">No optimised routes were approved in this period.</p>
-        {:else}
-          <ul class="divide-y divide-line text-sm" aria-label="Approved optimisations">
-            {#each data.optimisation.approved as run (run.id)}
-              <li class="py-2">
-                {formatDate(run.approvedAt.slice(0, 10))}, {run.direction}:
-                {#if run.fair}
-                  {value(run.distanceSavingPercent, ' %')} shorter than the baseline; about {value(
-                    run.fuelSavedLitresPerTrip,
-                    ' l',
-                  )} of fuel less per run of all routes.
-                {:else}
-                  not comparable with the baseline (the baseline had no valid plan for the same students).
-                {/if}
-              </li>
-            {/each}
-          </ul>
-          <p class="mt-2 text-xs text-muted">{data.optimisation.fuelNote}</p>
-        {/if}
-      </Card>
+      {/each}
     </div>
   {/snippet}
 </Loadable>

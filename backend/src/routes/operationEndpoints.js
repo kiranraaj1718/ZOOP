@@ -71,7 +71,10 @@ const deletionList = z.object({ items: z.array(deletionRequest) }).openapi('Dele
 const requestBody = z.strictObject({ reason: z.string().trim().max(300).default('') });
 const decisionBody = z.strictObject({ approve: z.boolean(), note: z.string().trim().max(300).default('') });
 const statusQuery = z.strictObject({ status: z.enum(['pending', 'rejected', 'completed', 'failed']).optional() });
-const analyticsQuery = z.strictObject({ from: day, to: day, schoolId: objectId.optional() });
+const analyticsQuery = z.strictObject({
+  ...{ from: day, to: day, schoolId: objectId.optional(), busId: objectId.optional() },
+  ...{ driverId: objectId.optional(), routeId: objectId.optional() },
+});
 
 /**
  * Attendance and analytics (Phase 11), deletion requests (Phase 13). Each service checks again who may see or

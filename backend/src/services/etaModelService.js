@@ -222,15 +222,15 @@ export function createEtaModelService({ aiClient, logger }) {
    * Accuracy of the estimates made live, by method, against the arrivals that happened: every stored estimate
    * of a completed trip of the last two weeks, for the points it estimated and that were then reached.
    */
-  async function performance(actor) {
+  async function performance(actor, filter, days = LIVE_WINDOW_DAYS) {
     const { models } = actor;
     const since = new Date(Date.now() - LIVE_WINDOW_DAYS * 86_400_000);
     const trips = await models.Trip.find(
-      { status: 'completed', serviceDate: trusted({ $gte: since }) },
+      { ...(filter ?? { serviceDate: trusted({ $gte: since }) }), status: 'completed' },
       { 'points.arrivedAt': 1, serviceDate: 1 },
     )
       .sort({ serviceDate: -1 })
-      .limit(200)
+      .limit(filter ? 0 : 200)
       .lean();
     const byMethod = {};
     for (const trip of trips) {
@@ -253,7 +253,7 @@ export function createEtaModelService({ aiClient, logger }) {
     return {
       models: recorded,
       live: {
-        days: LIVE_WINDOW_DAYS,
+        days,
         completedTrips: trips.length,
         byMethod: Object.entries(byMethod).map(([method, entry]) => ({
           method,

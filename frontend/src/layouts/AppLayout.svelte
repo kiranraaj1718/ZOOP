@@ -50,8 +50,8 @@
   Skip to content
 </button>
 
-<div class="min-h-screen md:grid md:grid-cols-[15rem_1fr]">
-  <div class="bg-brand-900 text-white md:sticky md:top-0 md:h-screen md:overflow-y-auto">
+<div class="min-h-screen print:block md:grid md:grid-cols-[15rem_1fr]">
+  <div class="bg-brand-900 text-white print:hidden md:sticky md:top-0 md:h-screen md:overflow-y-auto">
     <div class="flex items-center justify-between px-4 py-3 md:px-5 md:py-5">
       <span class="flex items-center gap-2.5 font-semibold">
         <BusFront size={22} aria-hidden="true" />
@@ -93,7 +93,7 @@
   </div>
 
   <div class="min-w-0">
-    <header class="flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-1.5 md:px-8">
+    <header class="print:hidden flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-1.5 md:px-8">
       {#if user.environment === 'simulation'}
         <p class="rounded-full bg-warn-50 px-3 py-1 text-sm font-medium text-warn-700">Simulated data</p>
       {:else}<span></span>{/if}
@@ -130,7 +130,7 @@
 {#if quick.length > 0}
   <nav
     aria-label="Quick menu"
-    class="fixed inset-x-0 bottom-0 z-[1100] border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+    class="print:hidden fixed inset-x-0 bottom-0 z-[1100] border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
   >
     <ul class="grid grid-cols-5">
       {#each quick as { path, label, short, icon: Icon } (path)}

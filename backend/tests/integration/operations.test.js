@@ -276,4 +276,39 @@ describe('Analytics', () => {
     const parent = (await family(main, 0)).parent;
     expect((await parent.send('get', `/analytics?from=${today()}&to=${today()}`)).status).toBe(403);
   });
+  it('reports travel, distance, routes, waiting, drivers, GPS and delivery, and filters by bus, driver and route (REP-1)', async () => {
+    const main = await world.route(admin, { schoolId: school, stops, capacity: 10 });
+    const a = await family(main, 1);
+    const { trip, driver } = await world.running(admin, main);
+    await mark(driver, trip, a.child, 'boarded');
+    await driver.send('post', `/trips/${trip.id}/complete`);
+    const stored = await system.models.Trip.findById(trip.id).lean();
+    const range = `from=${today()}&to=${today()}`;
+    const { body } = await admin.send('get', `/analytics?${range}`);
+    expect(body.travel.trips).toBe(1);
+    expect(body.travel.averageMinutes).toBeGreaterThanOrEqual(0);
+    const km = stored.points.reduce((sum, point) => sum + (point.segmentMeters ?? 0), 0) / 1000;
+    expect(body.distance.totalKm).toBeCloseTo(km, 1);
+    expect(body.routeEfficiency).toEqual([
+      expect.objectContaining({ route: stored.routeName, trips: 1, averageStudents: stored.studentIds.length }),
+    ]);
+    expect(body.waiting).toHaveProperty('pickups');
+    expect(body.driverActivity).toEqual([expect.objectContaining({ trips: 1, completed: 1, delayed: 0 })]);
+    expect(body.gps).toHaveProperty('tripsWithPositions');
+    expect(body.delivery.total).toBe(await system.models.Notification.countDocuments({ tripId: stored._id }));
+
+    for (const [name, value] of [
+      ['busId', stored.busId],
+      ['driverId', stored.driverId],
+      ['routeId', stored.routeId],
+    ]) {
+      const same = await admin.send('get', `/analytics?${range}&${name}=${value}`);
+      expect(same.body.trips.planned).toBe(1);
+      expect(same.body.attendance.records).toBe(1);
+      const other = await admin.send('get', `/analytics?${range}&${name}=${school}`);
+      expect(other.body.trips.planned).toBe(0);
+      expect(other.body.attendance.records).toBe(0);
+    }
+    expect((await admin.send('get', `/analytics?${range}&busId=nope`)).status).toBe(400);
+  });
 });
