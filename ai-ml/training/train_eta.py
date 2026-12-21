@@ -81,8 +81,7 @@ def day_resampling(frame, rng):
     return {"days": len(days), "resamples": RESAMPLES, "differenceSeconds95": [round(float(low), 1), round(float(high), 1)]}
 
 
-def main():
-    rows_file, dataset, artifacts, results = map(Path, sys.argv[1:5])
+def train(rows_file, dataset, artifacts, results, version=VERSION):
     started = time.perf_counter()
     rows = pd.read_csv(rows_file)
     rows["residual"] = rows["actual_seconds"] - rows["baseline_seconds"]
@@ -119,14 +118,14 @@ def main():
 
     manifest = json.loads((dataset / "manifest.json").read_text("utf-8"))
     dataset_hash = hashlib.sha256("".join(sorted(manifest["files"].values())).encode()).hexdigest()[:16]
-    folder = artifacts / VERSION.replace(" ", "-")
+    folder = artifacts / version.replace(" ", "-")
     folder.mkdir(parents=True, exist_ok=True)
     model.save_model(str(folder / "model.txt"), num_iteration=model.best_iteration)
     history_source = rows_file.parent / "history.json"
     (folder / "history.json").write_text(history_source.read_text("utf-8"), "utf-8")
     importance = dict(zip(FEATURES, model.feature_importance("gain").round(1).tolist()))
     metadata = {
-        "version": VERSION,
+        "version": version,
         "simulated": True,
         "notice": "Trained and tested on simulated trips only. Says nothing reliable about real roads.",
         "trainedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -154,8 +153,8 @@ def main():
     (folder / "metadata.json").write_text(json.dumps(metadata, indent=1), "utf-8")
     results.parent.mkdir(parents=True, exist_ok=True)
     results.write_text(json.dumps(metadata, indent=1), "utf-8")
-    print(json.dumps({"version": VERSION, "baseline": baseline, "model": learned, "improvementPercent": metadata["test"]["improvementPercent"], "met": metadata["test"]["met"], "uncertainty": metadata["test"]["uncertainty"]}))
+    print(json.dumps({"version": version, "baseline": baseline, "model": learned, "improvementPercent": metadata["test"]["improvementPercent"], "met": metadata["test"]["met"], "uncertainty": metadata["test"]["uncertainty"]}))
 
 
 if __name__ == "__main__":
-    main()
+    train(*map(Path, sys.argv[1:5]))

@@ -4,7 +4,16 @@ import { createEndpoints } from '../../src/routes/endpoints.js';
 import { startTestSystem } from '../helpers/accounts.js';
 
 let system;
-beforeAll(async () => (system = await startTestSystem()));
+beforeAll(async () => {
+  // The permission matrix exercises every endpoint. Keep training inside the test fixture.
+  system = await startTestSystem({
+    aiClient: {
+      models: async () => [],
+      training: async () => ({ state: 'idle', version: null }),
+      startTraining: async () => ({ state: 'running', version: 'access-test-candidate' }),
+    },
+  });
+});
 afterAll(() => system?.stop());
 
 const code = (response) => response.body.error?.code;

@@ -132,6 +132,19 @@ def create_app(settings: Settings) -> FastAPI:
             ),
         )
 
+    @app.get("/training")
+    def training_status():
+        from training.retraining import status
+        return status()
+
+    @app.post("/training")
+    def train_candidate():
+        from training.retraining import start
+        try:
+            return start()
+        except FileNotFoundError as error:
+            raise HTTPException(409, str(error)) from error
+
     @app.get("/models")
     def models() -> list[dict]:
         """Every ETA model on disk with its metadata (measures, dataset, checksums). Node.js records them."""

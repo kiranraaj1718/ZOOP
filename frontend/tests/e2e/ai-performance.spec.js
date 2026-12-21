@@ -6,6 +6,8 @@ test('the AI performance page compares the baseline and the model with the measu
   await login(page, PEOPLE.superAdmin, { path: '/ai-performance' });
   const { models, live } = await (await answer).json();
   await expectHeading(page, 'AI performance');
+  await expect(page.getByRole('button', { name: 'Train candidate' })).toBeVisible();
+  await expect(page.getByText(/Training status: (idle|running|completed|failed)/)).toBeVisible();
   await expect(page.getByText('Loading', { exact: true })).toHaveCount(0);
   await expectGoodLayout(page);
   if (models.length === 0) {

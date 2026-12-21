@@ -1,9 +1,16 @@
+import { recordAudit } from '../services/auditService.js';
 import { z } from 'zod';
 import { get, post } from './transportEndpoints.js';
 
 const versionParams = z.strictObject({ version: z.string().trim().min(3).max(60) });
 const anything = z.record(z.string(), z.unknown());
 const modelsResponse = z.object({ aiServiceReachable: z.boolean(), models: z.array(anything) }).openapi('EtaModels');
+const trainingResponse = z
+  .object({
+    state: z.enum(['idle', 'running', 'completed', 'failed']),
+    version: z.string().nullable(),
+  })
+  .openapi('EtaTraining');
 const performanceResponse = anything.openapi('AiPerformance');
 
 /**
@@ -15,6 +22,22 @@ export function createModelEndpoints({ etaModels }) {
   const MANAGE = 'settings.manage';
   const tag = 'AI models';
   return [
+    get('/ai/training', MANAGE, tag, 'Status of the current ETA training job', {
+      response: trainingResponse,
+      handler: () => etaModels.training(),
+    }),
+    post('/ai/training', MANAGE, tag, 'Train a candidate on the registered simulated dataset', {
+      response: trainingResponse,
+      handler: async ({ actor, req }) => {
+        const job = await etaModels.startTraining();
+        await recordAudit(actor.models, req, {
+          actor,
+          action: 'model.training_requested',
+          target: { type: 'model', id: job.version },
+        });
+        return job;
+      },
+    }),
     get('/ai/models', VIEW, tag, 'ETA models: their measures on held-out test days and which one is in use', {
       response: modelsResponse,
       handler: ({ actor }) => etaModels.list(actor),

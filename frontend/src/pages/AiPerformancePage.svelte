@@ -25,6 +25,31 @@
   const seconds = (value) => (value === null || value === undefined ? '–' : `${Math.round(value)} s`);
   const share = (value) => (value === null || value === undefined ? '–' : `${value.toFixed(1)} %`);
 
+  const training = createResource(api.training);
+  $effect(() => {
+    if (session.can('settings.manage')) training.reload();
+  });
+  $effect(() => {
+    if (training.data?.state !== 'running') return;
+    const timer = setInterval(async () => {
+      await training.reload();
+      if (training.data?.state === 'completed') await performance.reload();
+    }, 5000);
+    return () => clearInterval(timer);
+  });
+  async function train() {
+    busy = 'training';
+    failure = null;
+    try {
+      await api.startTraining();
+      await training.reload();
+    } catch (error) {
+      failure = error.message;
+    } finally {
+      busy = '';
+    }
+  }
+
   async function change(model, on) {
     busy = model.version;
     failure = null;
@@ -46,9 +71,22 @@
 
 {#if failure}<div class="mb-4"><Message tone="bad" title="Not changed" text={failure} /></div>{/if}
 
+{#if session.can('settings.manage')}
+  <div class="mb-6">
+    <Card title="Retrain the ETA model">
+      <p class="mb-3 text-sm">
+        Train a candidate on the registered Coimbatore simulation dataset. Review its test results below before activation.
+      </p>
+      <Button onclick={train} disabled={Boolean(busy) || training.data?.state === 'running'}>Train candidate</Button>
+      <p class="mt-2 text-sm" aria-live="polite">
+        {training.error?.message ?? (training.data ? 'Training status: ' + training.data.state : '')}
+      </p>
+    </Card>
+  </div>
+{/if}
 <Loadable resource={performance} rows={5}>
   {#snippet children({ models, live })}
-    <div class="space-y-6">
+    <div class="space-y-6 wrap-anywhere">
       {#each models as model (model.version)}
         {@const test = model.test}
         <Card title={`Model ${model.version}`}>

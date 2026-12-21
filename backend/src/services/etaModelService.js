@@ -272,5 +272,15 @@ export function createEtaModelService({ aiClient, logger }) {
     recent.clear();
   }
 
-  return { list, activate, deactivate, predict, performance, sync, forget };
+  return {
+    training: () => aiClient.training(),
+    startTraining: () => aiClient.startTraining(),
+    list,
+    activate,
+    deactivate,
+    predict,
+    performance,
+    sync,
+    forget,
+  };
 }

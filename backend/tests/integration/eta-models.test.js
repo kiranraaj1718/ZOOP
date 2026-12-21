@@ -18,6 +18,8 @@ function fakeAi() {
     test: { met, baseline: { maeSeconds: 80 }, model: { maeSeconds: met ? 70 : 90 } },
   });
   ai.client = {
+    training: async () => ({ state: 'idle', version: null }),
+    startTraining: async () => ({ state: 'running', version: 'candidate' }),
     models: async () => [meta('eta-good 1.0.0', true), meta('eta-bad 1.0.0', false)],
     async eta(body) {
       ai.calls.push(body);
@@ -66,6 +68,12 @@ beforeEach(async () => {
 const send = (driver, tripId, points) => driver.send('post', `/trips/${tripId}/positions`, { points: [points].flat() });
 
 describe('ETA models: recorded, activated by an administrator, and used live with the baseline as fallback', () => {
+  it('restricts candidate training to settings managers and records the request', async () => {
+    expect((await admin.send('post', '/ai/training')).status).toBe(403);
+    expect((await superAdmin.send('get', '/ai/training')).body.state).toBe('idle');
+    expect((await superAdmin.send('post', '/ai/training')).body.state).toBe('running');
+    expect(await system.models.AuditLog.exists({ action: 'model.training_requested', targetId: 'candidate' })).toBeTruthy();
+  });
   it('lists the models, refuses one that did not beat the baseline, and keeps one active at a time', async () => {
     const listed = await admin.send('get', '/ai/models');
     expect(listed.status).toBe(200);

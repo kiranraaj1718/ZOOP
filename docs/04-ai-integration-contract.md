@@ -397,4 +397,6 @@ Rules that keep the result honest:
 - The report states that results come from simulated trips.
 - If the model does not beat the baseline, the criterion is reported as unmet and the baseline stays in use.
 
+On the AI performance page, a settings manager can select **Train candidate**. The AI service builds fresh rows from the registered, checksum-verified Coimbatore simulation dataset and runs the registered evaluation. Concurrent requests share the current job. Each successful run publishes a new version for review. The existing activation criterion also applies to retrained versions. The backend audits who requested training.
+
 Each model is saved with its version, file checksum, dataset checksum, settings, measures and whether it was trained on simulated data. Python writes the files; Node.js records them in MongoDB. Nothing becomes active until an administrator activates it.
