@@ -45,6 +45,7 @@ export function trackingOf(trip, latest, { location, now = tripNow(trip) }) {
     eta = {
       method: latest.eta.method,
       baselineVersion: latest.eta.baselineVersion ?? null,
+      modelVersion: latest.eta.modelVersion ?? null,
       basedOn: latest.eta.basedOn,
       quality: positionAge > staleAfterSeconds ? 'stale' : latest.eta.quality,
       next,
@@ -52,7 +53,12 @@ export function trackingOf(trip, latest, { location, now = tripNow(trip) }) {
       estimatedEnd: estimates.get(last) ?? null,
     };
   } else if (active && latest?.eta?.quality === 'unavailable') {
-    eta = { method: latest.eta.method, baselineVersion: latest.eta.baselineVersion ?? null, basedOn: latest.eta.basedOn };
+    eta = {
+      method: latest.eta.method,
+      baselineVersion: latest.eta.baselineVersion ?? null,
+      modelVersion: latest.eta.modelVersion ?? null,
+      basedOn: latest.eta.basedOn,
+    };
     Object.assign(eta, { quality: 'unavailable', next: latest.eta.next, delaySeconds: null, estimatedEnd: null });
   }
   const summary = {

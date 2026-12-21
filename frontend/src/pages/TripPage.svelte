@@ -233,7 +233,9 @@
       <Card title="Stops">
         {#snippet action()}
           {#if data.tracking.eta}<span class="text-sm text-muted">
-              {ETA_QUALITY[data.tracking.eta.quality] ?? 'Estimate'}, shared baseline {data.tracking.eta.baselineVersion}
+              {ETA_QUALITY[data.tracking.eta.quality] ?? 'Estimate'}, {data.tracking.eta.method === 'model'
+                ? `AI model ${data.tracking.eta.modelVersion}`
+                : `shared baseline ${data.tracking.eta.baselineVersion}`}
             </span>{/if}
         {/snippet}
         <TripPoints trip={data} />

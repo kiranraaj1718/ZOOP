@@ -1,5 +1,6 @@
 import { createAllocationService } from './allocationService.js';
 import { createAuthService } from './authService.js';
+import { createEtaModelService } from './etaModelService.js';
 import { createDashboardService } from './dashboardService.js';
 import { createDriverService } from './driverService.js';
 import { createFamilyService } from './familyService.js';
@@ -27,7 +28,8 @@ export function createServices({ config, city, database, osrmClient, aiClient, l
   const users = createUserService({ auth, city });
   const trips = createTripService({ city, osrmClient });
   // A published or withdrawn route changes the trips of today and the next days.
-  const tracking = createTrackService({ osrmClient, trips });
+  const etaModels = createEtaModelService({ aiClient, logger });
+  const tracking = createTrackService({ osrmClient, trips, etaModels, city });
   const routes = createRouteService({ city, osrmClient, onChange: () => trips.forgetPlans() });
   return {
     auth,
@@ -52,5 +54,6 @@ export function createServices({ config, city, database, osrmClient, aiClient, l
     simulator: createSimulationService({ city, trips, tracking, logger, ...simulatorOptions }),
     family: createFamilyService({ city, trips }),
     optimisation: createOptimisationService({ city, routes, osrmClient, aiClient, logger }),
+    etaModels,
   };
 }

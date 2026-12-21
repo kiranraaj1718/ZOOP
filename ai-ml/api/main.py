@@ -18,6 +18,7 @@ from api.logs import configure_logging
 from api.settings import Settings
 from optimization.contract import OptimisationRequest, OptimisationResponse
 from optimization.service import optimise
+from prediction import eta_model
 
 logger = logging.getLogger("ai")
 VALID_REQUEST_ID = re.compile(r"[\w-]{8,64}")
@@ -34,6 +35,46 @@ class ModelStatus(BaseModel):
     libraryVersion: str = lightgbm.__version__
     loaded: bool = False
     version: str | None = None
+    available: list[str] = []
+
+
+class EtaPoint(BaseModel):
+    code: str
+    segmentMeters: float
+    segmentSeconds: float
+    dwellSeconds: float
+    state: Literal["pending", "arrived", "departed", "skipped", "passed"]
+    arrivedAt: float | None = None
+    plannedArrival: float | None = None
+    students: float = 0
+
+
+class EtaSituation(BaseModel):
+    direction: Literal["morning", "evening"]
+    bufferPercent: float = 25
+    positionTime: float
+    localSeconds: float
+    dayOfWeek: int
+    points: list[EtaPoint]
+    next: int
+    remainingMeters: float | None = None
+    progressMeters: float | None = None
+    recent: list[list[float]] = []
+    positionAgeSeconds: float = 0
+    accuracy: float | None = None
+    startedAt: float | None = None
+    plannedStart: float | None = None
+
+
+class EtaRequest(BaseModel):
+    modelVersion: str
+    situation: EtaSituation
+
+
+class EtaResponse(BaseModel):
+    modelVersion: str
+    arrivals: list[int | None]
+    baseline: list[int | None]
 
 
 class HealthResponse(BaseModel):
@@ -81,7 +122,32 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.get("/health")
     def health() -> HealthResponse:
-        return HealthResponse(solver=SolverStatus(), model=ModelStatus())
+        loaded = eta_model.loaded_versions()
+        return HealthResponse(
+            solver=SolverStatus(),
+            model=ModelStatus(
+                loaded=bool(loaded),
+                version=loaded[-1] if loaded else None,
+                available=[m["version"] for m in eta_model.available()],
+            ),
+        )
+
+    @app.get("/models")
+    def models() -> list[dict]:
+        """Every ETA model on disk with its metadata (measures, dataset, checksums). Node.js records them."""
+        return eta_model.available()
+
+    @app.post("/eta")
+    def eta(body: EtaRequest) -> EtaResponse:
+        situation = body.situation.model_dump()
+        if not 0 <= situation["next"] < len(situation["points"]):
+            raise HTTPException(422, "next is not a point of the trip")
+        try:
+            model = eta_model.load(body.modelVersion)
+        except eta_model.ModelError as error:
+            raise HTTPException(404, str(error)) from error
+        result = model.predict(situation)
+        return EtaResponse(modelVersion=body.modelVersion, **result)
 
     # A plain function: FastAPI runs it in a worker thread, so a long search does not block health checks.
     @app.post("/optimisation")

@@ -153,6 +153,8 @@ gpsPointSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
 const eta = sub({
   method: { type: String, required: true },
   baselineVersion: String,
+  /** The ETA model that made it (Phase 9), when the method is "model". */
+  modelVersion: String,
   /** Time of the position the estimate was made from. */
   basedOn: { type: Date, required: true },
   quality: { type: String, required: true },
@@ -206,6 +208,7 @@ export const etaPredictionSchema = new Schema(
     basedOn: { type: Date, required: true },
     method: { type: String, required: true },
     baselineVersion: String,
+    modelVersion: String,
     quality: String,
     progressMeters: Number,
     points: [sub({ index: Number, planned: Date, estimated: Date })],

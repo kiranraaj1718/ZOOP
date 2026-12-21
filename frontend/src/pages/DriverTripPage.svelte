@@ -22,7 +22,7 @@
   import { createResource } from '../stores/resource.svelte.js';
   import { createTracker, gpsQueue } from '../stores/tracker.svelte.js';
   import { formatAgo, formatDate, formatDelay, formatHour } from '../utils/format.js';
-  import { DIRECTION, ETA_QUALITY, INCIDENT_TYPES, TRACKING_STATE, TRIP_STATUS } from '../utils/labels.js';
+  import { DIRECTION, ETA_METHOD, ETA_QUALITY, INCIDENT_TYPES, TRACKING_STATE, TRIP_STATUS } from '../utils/labels.js';
 
   /**
    * The driver's screen during a trip: large buttons, little to read, and the position shared only while the
@@ -186,7 +186,9 @@
           <p class="mt-2 text-lg">
             Planned {formatHour(next.plannedArrival)}
             {#if next.estimated && next.state !== 'arrived'}
-              · <span title={ETA_QUALITY[eta?.quality] ?? 'Estimate'}>about {formatHour(next.estimated)}</span>
+              · <span title={`${ETA_QUALITY[eta?.quality] ?? 'Estimate'} (${ETA_METHOD[eta?.method] ?? 'estimate'})`}>
+                about {formatHour(next.estimated)}
+              </span>
               <span class="text-muted">({formatDelay(eta?.delaySeconds)})</span>
             {/if}
           </p>

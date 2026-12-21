@@ -1,0 +1,144 @@
+<script>
+  import BarChart from '../components/BarChart.svelte';
+  import Button from '../components/Button.svelte';
+  import Card from '../components/Card.svelte';
+  import Loadable from '../components/Loadable.svelte';
+  import Message from '../components/Message.svelte';
+  import PageHeading from '../components/PageHeading.svelte';
+  import StatCard from '../components/StatCard.svelte';
+  import StatusBadge from '../components/StatusBadge.svelte';
+  import { api } from '../services/api.js';
+  import { createResource } from '../stores/resource.svelte.js';
+  import { session } from '../stores/session.svelte.js';
+  import { formatDateTime } from '../utils/format.js';
+
+  /**
+   * Arrival time estimates: the shared baseline against each trained model, on the held-out test days and on the
+   * estimates made live. All figures come from the measurements; nothing is filled in.
+   */
+  const performance = createResource(api.aiPerformance);
+  $effect(() => {
+    performance.reload();
+  });
+  let busy = $state('');
+  let failure = $state(null);
+  const seconds = (value) => (value === null || value === undefined ? '–' : `${Math.round(value)} s`);
+  const share = (value) => (value === null || value === undefined ? '–' : `${value.toFixed(1)} %`);
+
+  async function change(model, on) {
+    busy = model.version;
+    failure = null;
+    try {
+      await (on ? api.activateModel(model.version) : api.deactivateModel(model.version));
+      await performance.reload();
+    } catch (error) {
+      failure = error.message;
+    } finally {
+      busy = '';
+    }
+  }
+</script>
+
+<PageHeading
+  title="AI performance"
+  text="How close the arrival estimates are: the shared timetable rule (baseline) against the trained LightGBM model. Trained and tested on simulated trips only."
+/>
+
+{#if failure}<div class="mb-4"><Message tone="bad" title="Not changed" text={failure} /></div>{/if}
+
+<Loadable resource={performance} rows={5}>
+  {#snippet children({ models, live })}
+    <div class="space-y-6">
+      {#each models as model (model.version)}
+        {@const test = model.test}
+        <Card title={`Model ${model.version}`}>
+          {#snippet action()}
+            {#if model.status === 'active'}<StatusBadge tone="good" label="In use for live estimates" />
+            {:else if model.criterionMet}<StatusBadge tone="neutral" label="Not in use" />
+            {:else}<StatusBadge tone="warn" label="Not better than the baseline" />{/if}
+          {/snippet}
+          {#if test}
+            <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Held-out test days">
+              <StatCard
+                label="Baseline error (MAE)"
+                value={seconds(test.baseline.maeSeconds)}
+                detail="each test trip weighted equally"
+              />
+              <StatCard
+                label="Model error (MAE)"
+                value={seconds(test.model.maeSeconds)}
+                detail="each test trip weighted equally"
+              />
+              <StatCard
+                label="Improvement"
+                value={share(test.improvementPercent)}
+                detail={test.met ? 'Criterion met: lower MAE than the baseline' : 'Criterion not met'}
+              />
+              <StatCard
+                label="RMSE baseline / model"
+                value={`${seconds(test.baseline.rmseSeconds)} / ${seconds(test.model.rmseSeconds)}`}
+                detail="large errors weigh more"
+              />
+            </ul>
+            <div class="mt-5">
+              <BarChart
+                title="Average error by time remaining (seconds, lower is better)"
+                rowTitle="Time remaining"
+                labels={test.byRemaining.map((bucket) => bucket.remaining)}
+                series={[
+                  { label: 'Baseline', data: test.byRemaining.map((bucket) => Math.round(bucket.baseline.maeSeconds)) },
+                  { label: 'LightGBM model', data: test.byRemaining.map((bucket) => Math.round(bucket.model.maeSeconds)) },
+                ]}
+                stacked={false}
+              />
+            </div>
+            <p class="mt-4 text-sm text-muted">
+              {test.uncertainty.days} test days, {model.trips?.test ?? '–'} trips. 95 % range of the improvement from resampling whole
+              days: {test.uncertainty.differenceSeconds95[0]} s to {test.uncertainty.differenceSeconds95[1]} s{test.uncertainty
+                .differenceSeconds95[0] < 0
+                ? ', so the improvement is not certain'
+                : ''}. Dataset {model.dataset?.name ?? '–'}; trained {formatDateTime(model.trainedAt)}.
+            </p>
+            <p class="mt-1 text-sm text-muted">{model.notice}</p>
+          {/if}
+          {#if session.can('settings.manage')}
+            <div class="mt-4 flex gap-3">
+              {#if model.status === 'active'}
+                <Button busy={busy === model.version} onclick={() => change(model, false)}>Stop using it</Button>
+              {:else if model.criterionMet}
+                <Button kind="primary" busy={busy === model.version} onclick={() => change(model, true)}>
+                  Use for live estimates
+                </Button>
+              {/if}
+            </div>
+          {/if}
+        </Card>
+      {:else}
+        <Message
+          tone="neutral"
+          title="No model yet"
+          text="Live arrival times use the shared baseline. A model appears here after training (ai-ml/training)."
+        />
+      {/each}
+
+      <Card title="Estimates made live (last {live.days} days)">
+        {#if live.byMethod.length}
+          <ul class="grid gap-4 sm:grid-cols-2" aria-label="Live estimates">
+            {#each live.byMethod as row (row.method)}
+              <StatCard
+                label={row.method === 'model' ? 'AI model' : 'Baseline'}
+                value={seconds(row.maeSeconds)}
+                detail={`average error over ${row.estimates} estimates on ${row.trips} completed trips; RMSE ${seconds(row.rmseSeconds)}`}
+              />
+            {/each}
+          </ul>
+        {:else}
+          <p class="text-sm text-muted">
+            No completed trip with estimates in this period yet ({live.completedTrips} completed trips). The figures appear once trips
+            run to the end.
+          </p>
+        {/if}
+      </Card>
+    </div>
+  {/snippet}
+</Loadable>

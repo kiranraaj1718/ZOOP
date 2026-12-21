@@ -82,6 +82,7 @@ const eta = z
   .object({
     method: z.string(),
     baselineVersion: z.string().nullable(),
+    modelVersion: z.string().nullable(),
     basedOn: moment,
     quality: z.string(),
     next: z.number().int().nullable(),
@@ -89,7 +90,10 @@ const eta = z
     estimatedEnd: at,
   })
   .nullable()
-  .openapi({ description: 'Estimates only, made with the shared baseline. Left out when the position is too old.' });
+  .openapi({
+    description:
+      'Estimates only: by the active ETA model (method "model") or the shared baseline. Left out when the position is too old.',
+  });
 const clock = z
   .object({ speed: z.number(), paused: z.boolean(), simStart: moment, realStart: moment })
   .nullable()

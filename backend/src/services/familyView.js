@@ -76,6 +76,7 @@ export function legOf(trip, latest, index, { location = false, toleranceMinutes,
       ? trip.points.slice(0, targetIndex).filter((point) => point.kind === 'stop' && !DONE.includes(point.state)).length
       : null,
     estimateQuality: !waiting ? null : estimated ? summary.eta.quality : 'unavailable',
+    estimateMethod: !waiting || !estimated ? null : (summary.eta?.method ?? null),
   };
   const place = (point) =>
     point && {

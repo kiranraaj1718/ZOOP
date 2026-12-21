@@ -280,70 +280,61 @@ Worked example with a factor of 0.8:
 
 Stop 1 is 125 seconds away and stop 2 is 305 seconds away.
 
-### 3.2 Request
+### 3.2 Request (as built in Phase 9)
+
+The plan of Phase 3 had a request with one prediction per stop and the delay flag computed in Python. Phase 9 built a
+smaller contract: Node.js computes the baseline and the delay itself, as before, and asks Python only for the model's
+correction. Python never decides whether a trip is late. The earlier draft is kept in the Git history.
+
+`POST /eta`, `X-Request-Id` as in section 1. Times are seconds since 1970 (UTC); `localSeconds` is seconds after local midnight.
 
 ```json
 {
-  "schemaVersion": "1.0",
-  "requestId": "1c9d6a52-8a3f-4b7e-a0a5-3c1f5b8e2d70",
-  "tripId": "66f0000000000000000000a1",
-  "direction": "morning",
-  "requestedAt": "2026-12-16T02:10:00Z",
-  "position": {
-    "location": [77.215, 28.62],
-    "speedMps": 6.1,
-    "headingDegrees": 184,
-    "accuracyMeters": 9,
-    "deviceTime": "2026-12-16T02:09:58Z"
-  },
-  "route": { "routeVersionId": "66f0000000000000000000c1", "progressMeters": 4200, "totalMeters": 11800 },
-  "recent": { "averageSpeed1Min": 5.8, "averageSpeed5Min": 6.4, "stoppedSeconds": 0, "currentDelaySeconds": 190 },
-  "remainingStops": [
-    {
-      "stopId": "66f0000000000000000000b1",
-      "order": 7,
-      "segmentDistanceMeters": 800,
-      "osrmSpeedMps": 8,
-      "historicalSpeedMps": null,
-      "plannedDwellSeconds": 30,
-      "scheduledArrival": "2026-12-16T02:06:45Z",
-      "delayEpisode": 1
-    }
-  ],
-  "context": { "minuteOfDay": 460, "dayOfWeek": 3, "trafficLevel": null, "weather": null }
+  "modelVersion": "eta-lgbm 1.0.0",
+  "situation": {
+    "direction": "morning",
+    "bufferPercent": 25,
+    "positionTime": 1797814431,
+    "localSeconds": 26031,
+    "dayOfWeek": 0,
+    "next": 1,
+    "remainingMeters": 5120,
+    "progressMeters": 1471,
+    "recent": [[1797814371, 1300], [1797814431, 1471]],
+    "positionAgeSeconds": 4,
+    "accuracy": 9,
+    "startedAt": 1797813589,
+    "plannedStart": 1797813600,
+    "points": [
+      { "code": "STOP-02531", "segmentMeters": 0, "segmentSeconds": 0, "dwellSeconds": 30, "state": "departed",
+        "arrivedAt": 1797813589, "plannedArrival": 1797814362, "students": 1 },
+      { "code": "STOP-02545", "segmentMeters": 2210, "segmentSeconds": 260, "dwellSeconds": 30, "state": "pending",
+        "arrivedAt": null, "plannedArrival": 1797814593, "students": 1 }
+    ]
+  }
 }
 ```
 
-`null` means "not available". Weather, traffic and historical speed may be missing. If position, distance or OSRM speed is missing, the baseline is used, or no prediction is returned if that is impossible too.
+`recent` is a list of `[time, progressMeters]` pairs from positions received live. `next` must be the index of a point
+(otherwise 422). An unknown model version gives 404.
 
 ### 3.3 Response
 
 ```json
-{
-  "schemaVersion": "1.0",
-  "requestId": "1c9d6a52-8a3f-4b7e-a0a5-3c1f5b8e2d70",
-  "tripId": "66f0000000000000000000a1",
-  "predictedAt": "2026-12-16T02:10:00Z",
-  "modelVersion": null,
-  "predictions": [
-    {
-      "stopId": "66f0000000000000000000b1",
-      "method": "baseline",
-      "fallbackReason": "MODEL_NOT_LOADED",
-      "predictedArrival": "2026-12-16T02:12:05Z",
-      "remainingSeconds": 125,
-      "baselineSeconds": 125,
-      "predictedDelaySeconds": 320,
-      "isDelayed": true,
-      "delayEventId": "delay_1933ce86ead2fde0693e038e"
-    }
-  ]
-}
+{ "modelVersion": "eta-lgbm 1.0.0", "arrivals": [null, 1797814870], "baseline": [null, 1797814921] }
 ```
 
-- `method` is `ml` or `baseline`. `fallbackReason` is null for `ml`.
-- `isDelayed` is true only above 300 seconds; exactly 300 is not a delay.
-- `delayEventId` is null when there is no delay.
+- One entry per point: the predicted arrival (seconds since 1970) or `null` for a point already passed.
+- `baseline` is the shared baseline computed by Python, for checking only. Node.js keeps its own baseline.
+- A prediction is never before `positionTime`.
+- `GET /models` lists the models on disk with their metadata; `GET /health` shows the loaded model.
+
+How Node.js uses it:
+
+- Node.js asks the model only when an **active** model exists and the estimate quality is `on_route`.
+- It waits at most 1,500 ms. On any error or timeout it uses the shared baseline.
+- The trip's estimate records `method` (`model` or `baseline`), `baselineVersion` and `modelVersion`.
+- Each prediction is stored in `etaPredictions` with the same fields, so live accuracy can be measured after the trip.
 
 ### 3.4 Delay event ID
 
@@ -357,16 +348,47 @@ Test values for the trip and stop above: episode 1 gives `delay_1933ce86ead2fde0
 
 ## 4. Model training and evaluation
 
+The method was registered in [ai-ml/evaluation/eta-method.json](../ai-ml/evaluation/eta-method.json) and committed
+before the dataset was built and before any training (commit `cfdbe09`). Coimbatore only, as decided on 20 December 2026.
+
 | Step | Method |
 |---|---|
-| Data | The default dataset of Phase 7: 1,280 simulated trips of 28 buses on 20 school days, 257 pickup locations, seed 42. One city's routes have fewer than 150 locations, so both cities are used. See [14 Simulator and datasets](14-simulator-and-datasets.md#4-datasets) |
-| Rows | One per upcoming stop every 30 seconds of a trip |
-| Split | By whole days in date order: 70% training, 15% validation, 15% test. Fixed in the manifest of the dataset: 14, 3 and 3 days |
-| Target | Difference between the actual time and the baseline, so the model learns a correction |
-| Missing data | Weather and traffic are hidden at random in training, because real trips will not have them |
-| Tuning | Validation days only. The test days are used once, for the final model |
+| Data | Dataset `sim-coimbatore-s42-2026-10-05-28d-mixed-optimised`: the optimiser's Coimbatore routes, 740 simulated trips of 20 buses on 20 school days, 152 pickup locations, 230,047 GPS positions every 10 seconds, with speed variation, stops, delays, GPS loss and late positions. See [14 Simulator and datasets](14-simulator-and-datasets.md#4-datasets) |
+| Rows | One per upcoming point every 30 seconds of a trip, using only positions received live (lost, jumping, late and out-of-order positions left out). The point the bus stands at is left out |
+| Split | By whole days in date order: 14 training, 3 validation, 3 test days. 274,898 / 55,397 / 52,853 rows; 518 / 111 / 111 trips |
+| Target | Difference between the actual arrival and the shared baseline 1.0.0, so the model learns a correction |
+| Features | 20, listed in [eta_features.py](../ai-ml/prediction/eta_features.py). Historical speed ratios come from training days only and leave out the row's own day |
+| Model | LightGBM, L1 loss, early stopping on validation days. 4 settings tried on validation; best `num_leaves` 15, `min_data_in_leaf` 500, 209 trees |
 | Measures | MAE and RMSE for model and baseline, each test trip weighted equally; also by time remaining (0–5, 5–15, over 15 minutes) |
-| Uncertainty | 95% range from resampling whole test days |
+| Uncertainty | 95% range from resampling whole test days, 2,000 times |
+
+### 4.1 Results on the held-out test days (used once)
+
+Full figures: [ai-ml/evaluation/results/phase-9/eta-lgbm-1.0.0.json](../ai-ml/evaluation/results/phase-9/eta-lgbm-1.0.0.json).
+
+| Measure | Shared baseline 1.0.0 | eta-lgbm 1.0.0 |
+|---|---|---|
+| MAE (trips weighted equally) | 81.6 s | **79.0 s** |
+| RMSE (trips weighted equally) | **126.6 s** | 133.3 s |
+| MAE (all rows pooled) | 101.9 s | 91.3 s |
+| Bias (positive: estimate later than the actual arrival) | +82.8 s | +67.1 s |
+| MAE, 0–5 min remaining | 19.9 s | 14.9 s |
+| MAE, 5–15 min remaining | 54.6 s | 46.1 s |
+| MAE, over 15 min remaining | **122.0 s** | 127.9 s |
+
+- **Criterion (model MAE below baseline MAE on held-out trips): met**, 3.2 % lower.
+- The improvement is **not statistically certain**: the 95 % range of baseline minus model MAE is −17.6 to +15.3 seconds over only 3 test days.
+- The model is worse for estimates more than 15 minutes ahead, and its RMSE is higher: it makes fewer small errors but some larger ones.
+- The strongest features are current lateness, start delay, recent speed ratio, day of week and remaining OSRM time. Day of week with only 14 training days risks overfitting.
+- All figures come from simulated trips. They say nothing reliable about real roads in Coimbatore.
+
+### 4.2 In the application
+
+- Python's `GET /models` lists `eta-lgbm 1.0.0`. Node.js records it in `modelVersions` with checksums, the dataset hash and the measures.
+- An administrator with `settings.manage` can activate a model whose criterion is met. At most one model is active.
+- The **AI Performance** page (Administration) shows the test measures, the chart by time remaining, the uncertainty, and the live error of each method on completed trips of the last 14 days.
+- Admin trip page, driver page and parent page say whether an arrival time comes from the AI model or the timetable baseline.
+- Checked live on 21 December 2026: with the model active, a demonstration trip driven by `scripts/gps-sender.mjs` got `method: model`, `modelVersion: eta-lgbm 1.0.0`. With the AI service down or slow, the baseline is used (integration test `eta-models.test.js`).
 
 Rules that keep the result honest:
 

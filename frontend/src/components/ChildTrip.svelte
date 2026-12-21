@@ -1,7 +1,7 @@
 <script>
   import Bus from '@lucide/svelte/icons/bus';
   import { formatAgo, formatClockTime, formatDate, formatDelay } from '../utils/format.js';
-  import { CHILD_STATUS, CHILD_TRANSPORT, DIRECTION } from '../utils/labels.js';
+  import { CHILD_STATUS, CHILD_TRANSPORT, DIRECTION, ETA_METHOD } from '../utils/labels.js';
   import StatusBadge from './StatusBadge.svelte';
 
   /**
@@ -75,7 +75,12 @@
       {#if leg?.estimated}
         <div>
           <dt class="text-muted">Estimated</dt>
-          <dd class="font-medium">{formatClockTime(leg.estimated)} ({formatDelay(leg.delaySeconds)})</dd>
+          <dd class="font-medium" data-testid="estimate">
+            {formatClockTime(leg.estimated)} ({formatDelay(leg.delaySeconds)})
+            {#if leg.estimateMethod}<span class="text-sm font-normal text-muted">
+                · {ETA_METHOD[leg.estimateMethod] ?? 'Estimate'}
+              </span>{/if}
+          </dd>
         </div>
       {:else if leg?.tracking && leg.estimateQuality === 'unavailable'}
         <div>

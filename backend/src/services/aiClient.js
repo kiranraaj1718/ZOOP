@@ -24,5 +24,9 @@ export function createAiClient({ baseUrl, internalKey, logger }) {
     /** Waits for the solver's time limit and the baseline, plus a margin for building the answer. */
     optimise: (body) =>
       request('/optimisation', { requestId: body.requestId, body, timeout: (body.solver.timeLimitSeconds + 120) * 1000 }),
+    /** Every ETA model on disk with its metadata (Phase 9). */
+    models: () => request('/models', { timeout: 5000 }),
+    /** Arrival times by a model. Short timeout: a live estimate must not wait; the baseline is the fallback. */
+    eta: (body, timeout = 1500) => request('/eta', { body, timeout }),
   };
 }

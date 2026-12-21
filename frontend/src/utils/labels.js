@@ -180,6 +180,11 @@ export const INCIDENT_TYPES = [
   { value: 'other', label: 'Something else' },
 ];
 export const INCIDENT_LABEL = { delay: 'Delay', ...Object.fromEntries(INCIDENT_TYPES.map(({ value, label }) => [value, label])) };
+/** Who made an arrival estimate (Phase 9): the active ETA model, or the shared baseline when there is none. */
+export const ETA_METHOD = {
+  model: 'AI estimate',
+  baseline: 'Timetable estimate',
+};
 export const ETA_QUALITY = {
   on_route: 'Estimate',
   off_route: 'Estimate, bus away from the route',

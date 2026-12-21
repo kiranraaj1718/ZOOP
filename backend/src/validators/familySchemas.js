@@ -32,6 +32,7 @@ const leg = z
     delaySeconds: n.nullable(),
     remainingStops: n.nullable(),
     estimateQuality: z.string().nullable(),
+    estimateMethod: z.string().nullable(),
     reportedDelayMinutes: n.nullable(),
     stop: visit,
     school: visit,

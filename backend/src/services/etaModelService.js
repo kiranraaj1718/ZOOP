@@ -1,0 +1,266 @@
+import mongoose from 'mongoose';
+import { AppError } from '../utils/errors.js';
+import { transact } from './records.js';
+
+const { trusted } = mongoose;
+const ACTIVE_CACHE_MS = 30_000;
+/** A live estimate must not wait for the model: past this the shared baseline answers. */
+const MODEL_TIMEOUT_MS = 1500;
+const LIVE_WINDOW_DAYS = 14;
+
+/** Seconds since local midnight and weekday (0 = Sunday) of a moment in a time zone. */
+export function localClock(ms, timeZone) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      hourCycle: 'h23',
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+      .formatToParts(new Date(ms))
+      .map((part) => [part.type, part.value]),
+  );
+  const days = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  return {
+    localSeconds: Number(parts.hour) * 3600 + Number(parts.minute) * 60 + Number(parts.second),
+    dayOfWeek: days[parts.weekday],
+  };
+}
+
+/** The code of a point as the training data names it: the school, or "<city>:<stop code>". */
+export const pointCode = (point, city) => (point.kind === 'school' ? 'SCHOOL' : `${city}:${point.code ?? ''}`);
+
+const toModel = (record) => ({
+  version: record.version,
+  status: record.status,
+  simulated: record.simulated,
+  criterionMet: record.criterionMet,
+  trainedAt: record.trainedAt?.toISOString() ?? null,
+  datasetHash: record.datasetHash ?? null,
+  modelSha256: record.modelSha256,
+  activatedAt: record.activatedAt?.toISOString() ?? null,
+  activatedBy: record.activatedByName ?? null,
+  test: record.metadata?.test ?? null,
+  dataset: record.metadata?.dataset ?? null,
+  trips: record.metadata?.trips ?? null,
+  rows: record.metadata?.rows ?? null,
+  parameters: record.metadata?.parameters ?? null,
+  featureImportance: record.metadata?.featureImportanceGain ?? null,
+  notice: record.metadata?.notice ?? null,
+});
+
+/**
+ * ETA models of Phase 9. Python trains and stores the files; here they are recorded, activated by an
+ * administrator, and asked for live estimates with the shared baseline as the fallback.
+ */
+export function createEtaModelService({ aiClient, logger }) {
+  const activeCache = new Map(); // models of an environment (live or simulation) -> { at, record }
+  /** Recent progress along the route of each trip, for the recent speed (kept in memory, last 3 minutes). */
+  const recent = new Map();
+
+  /** Records every model the AI service has on disk that is not recorded yet. Existing records stay as they are. */
+  async function sync(models) {
+    let found;
+    try {
+      found = await aiClient.models();
+    } catch (error) {
+      logger?.warn({ reason: error.message }, 'The AI service did not list its models');
+      return false;
+    }
+    for (const meta of found) {
+      if (!meta?.version || !meta.modelSha256) continue;
+      await models.ModelVersion.updateOne(
+        { version: meta.version },
+        {
+          $setOnInsert: {
+            version: meta.version,
+            kind: 'eta',
+            status: 'available',
+            simulated: meta.simulated === true,
+            modelSha256: meta.modelSha256,
+            datasetHash: meta.dataset?.hash ?? null,
+            trainedAt: meta.trainedAt ? new Date(meta.trainedAt) : null,
+            criterionMet: meta.test?.met === true,
+            metadata: meta,
+          },
+        },
+        { upsert: true },
+      );
+    }
+    return true;
+  }
+
+  async function list(actor) {
+    const reachable = await sync(actor.models);
+    const records = await actor.models.ModelVersion.find({}).sort({ trainedAt: -1 }).lean();
+    return { aiServiceReachable: reachable, models: records.map(toModel) };
+  }
+
+  async function activate(actor, version, request) {
+    await transact(actor, request, async (session, models) => {
+      const record = await models.ModelVersion.findOne({ version }).session(session);
+      if (!record) throw new AppError(404, 'NOT_FOUND', 'This model was not found.');
+      if (!record.criterionMet)
+        throw new AppError(
+          409,
+          'CRITERION_NOT_MET',
+          'This model was not better than the shared baseline on its test days, so it cannot be used.',
+        );
+      if (record.status === 'active') return { audit: null };
+      const before = await models.ModelVersion.findOneAndUpdate(
+        { status: 'active' },
+        { $set: { status: 'available' } },
+        { session },
+      );
+      record.set({ status: 'active', activatedAt: new Date(), activatedById: actor.id, activatedByName: actor.name });
+      await record.save({ session });
+      return {
+        audit: {
+          action: 'model.activated',
+          target: { type: 'model', id: version, name: version },
+          changes: { active: { from: before?.version ?? null, to: version } },
+        },
+      };
+    });
+    activeCache.clear();
+    return list(actor);
+  }
+
+  async function deactivate(actor, version, request) {
+    await transact(actor, request, async (session, models) => {
+      const record = await models.ModelVersion.findOne({ version, status: 'active' }).session(session);
+      if (!record) throw new AppError(404, 'NOT_FOUND', 'This model is not in use.');
+      record.set({ status: 'available' });
+      await record.save({ session });
+      return {
+        audit: {
+          action: 'model.deactivated',
+          target: { type: 'model', id: version, name: version },
+          changes: { active: { from: version, to: null } },
+        },
+      };
+    });
+    activeCache.clear();
+    return list(actor);
+  }
+
+  async function active(models) {
+    const cached = activeCache.get(models);
+    if (cached && Date.now() - cached.at < ACTIVE_CACHE_MS) return cached.record;
+    const record = await models.ModelVersion.findOne({ status: 'active' }, { version: 1 }).lean();
+    activeCache.set(models, { at: Date.now(), record });
+    return record;
+  }
+
+  function remember(tripId, t, meters) {
+    if (meters === null || meters === undefined) return [];
+    const key = String(tripId);
+    const list = (recent.get(key) ?? []).filter(([at]) => t - at <= 180 && at < t);
+    list.push([t, meters]);
+    recent.set(key, list);
+    if (recent.size > 2000) recent.delete(recent.keys().next().value);
+    return list;
+  }
+
+  /**
+   * Arrival times (epoch seconds per point, null where none) by the active model, or null when there is no
+   * active model or it does not answer in time. The baseline input is the same as the shared baseline's.
+   */
+  async function predict({ models, trip, city, point, next, remainingMeters, progress }) {
+    const positionTime = point.recordedAt / 1000;
+    const history = remember(trip._id, positionTime, progress);
+    const record = await active(models);
+    if (!record) return null;
+    const seconds = (date) => (date ? new Date(date).getTime() / 1000 : null);
+    const clock = localClock(point.recordedAt, trip.timeZone ?? 'Asia/Kolkata');
+    const situation = {
+      direction: trip.direction,
+      bufferPercent: trip.bufferPercent ?? 25,
+      positionTime,
+      ...clock,
+      points: trip.points.map((item) => ({
+        code: pointCode(item, trip.city ?? city),
+        segmentMeters: item.segmentMeters ?? 0,
+        segmentSeconds: item.segmentSeconds ?? 0,
+        dwellSeconds: item.dwellSeconds ?? 0,
+        state: item.state,
+        arrivedAt: seconds(item.arrivedAt),
+        plannedArrival: seconds(item.plannedArrival),
+        students: item.students ?? 0,
+      })),
+      next,
+      remainingMeters,
+      progressMeters: progress,
+      recent: history,
+      positionAgeSeconds: Math.max(0, (Date.now() - point.recordedAt) / 1000),
+      accuracy: point.accuracy ?? null,
+      startedAt: seconds(trip.actualStart),
+      plannedStart: seconds(trip.plannedStart),
+    };
+    try {
+      const answer = await aiClient.eta({ modelVersion: record.version, situation }, MODEL_TIMEOUT_MS);
+      return { version: record.version, arrivals: answer.arrivals };
+    } catch (error) {
+      logger?.warn({ reason: error.message, model: record.version }, 'ETA model unavailable; the baseline answers');
+      return null;
+    }
+  }
+
+  /**
+   * Accuracy of the estimates made live, by method, against the arrivals that happened: every stored estimate
+   * of a completed trip of the last two weeks, for the points it estimated and that were then reached.
+   */
+  async function performance(actor) {
+    const { models } = actor;
+    const since = new Date(Date.now() - LIVE_WINDOW_DAYS * 86_400_000);
+    const trips = await models.Trip.find(
+      { status: 'completed', serviceDate: trusted({ $gte: since }) },
+      { 'points.arrivedAt': 1, serviceDate: 1 },
+    )
+      .sort({ serviceDate: -1 })
+      .limit(200)
+      .lean();
+    const byMethod = {};
+    for (const trip of trips) {
+      const predictions = await models.EtaPrediction.find({ tripId: trip._id }, { method: 1, basedOn: 1, points: 1 })
+        .limit(2000)
+        .lean();
+      for (const prediction of predictions)
+        for (const item of prediction.points ?? []) {
+          const arrived = trip.points[item.index]?.arrivedAt;
+          if (!arrived || !item.estimated || arrived <= prediction.basedOn) continue;
+          const error = Math.abs(new Date(item.estimated).getTime() - new Date(arrived).getTime()) / 1000;
+          const entry = (byMethod[prediction.method] ??= { estimates: 0, sum: 0, sumSquares: 0, trips: new Set() });
+          entry.estimates += 1;
+          entry.sum += error;
+          entry.sumSquares += error * error;
+          entry.trips.add(String(trip._id));
+        }
+    }
+    const { models: recorded } = await list(actor);
+    return {
+      models: recorded,
+      live: {
+        days: LIVE_WINDOW_DAYS,
+        completedTrips: trips.length,
+        byMethod: Object.entries(byMethod).map(([method, entry]) => ({
+          method,
+          estimates: entry.estimates,
+          trips: entry.trips.size,
+          maeSeconds: Math.round((entry.sum / entry.estimates) * 10) / 10,
+          rmseSeconds: Math.round(Math.sqrt(entry.sumSquares / entry.estimates) * 10) / 10,
+        })),
+      },
+    };
+  }
+
+  /** Forgets the cached active model and recent progress (tests, or after records were changed by hand). */
+  function forget() {
+    activeCache.clear();
+    recent.clear();
+  }
+
+  return { list, activate, deactivate, predict, performance, sync, forget };
+}

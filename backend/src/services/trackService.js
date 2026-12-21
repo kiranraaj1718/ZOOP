@@ -58,7 +58,7 @@ export function plausible(a, b, settings) {
  * one conditional database operation, so a late point can never move the bus backwards, also with two servers.
  * The estimate is written together with the position it was made from.
  */
-export function createTrackService({ osrmClient, trips }) {
+export function createTrackService({ osrmClient, trips, etaModels = null, city = null }) {
   async function trackFor(models, trip) {
     const known = trackOf(trip.versionId, null, trip.points);
     if (known) return known;
@@ -246,7 +246,7 @@ export function createTrackService({ osrmClient, trips }) {
       ? progressOn(track, newest.location, progress).distance >
         settings.offRouteMeters + Math.min(newest.accuracy ?? 0, settings.maxAccuracyMeters)
       : false;
-    const eta = await estimateFor(current, track, newest, progress, offRoute);
+    const eta = await estimateFor(models, current, track, newest, progress, offRoute);
     const fields = {
       ...{ location: r.toPoint(newest.location), accuracy: newest.accuracy, speed: newest.speed, heading: newest.heading },
       ...{ recordedAt: new Date(newest.recordedAt), receivedAt: new Date(), inside, eta },
@@ -273,6 +273,7 @@ export function createTrackService({ osrmClient, trips }) {
           basedOn: fields.recordedAt,
           method: eta.method,
           baselineVersion: eta.baselineVersion,
+          ...(eta.modelVersion && { modelVersion: eta.modelVersion }),
         },
         ...{ quality: eta.quality, progressMeters: fields.progress?.meters ?? null, points: eta.points },
         expireAt: new Date(Date.now() + settings.gpsRetentionDays * DAY_MS),
@@ -321,8 +322,11 @@ export function createTrackService({ osrmClient, trips }) {
     return { trip: updated, inside: nextInside };
   }
 
-  /** The shared baseline for the remaining points, or "unavailable" with no times when it cannot be trusted. */
-  async function estimateFor(trip, track, point, progress, offRoute) {
+  /**
+   * The remaining points' arrival times: by the active ETA model (Phase 9) when there is one and it answers in
+   * time, else by the shared baseline; "unavailable" with no times when neither can be trusted.
+   */
+  async function estimateFor(models, trip, track, point, progress, offRoute) {
     const base = { method: 'baseline', baselineVersion: BASELINE.version, basedOn: new Date(point.recordedAt) };
     const unavailable = (next = null) => ({ ...base, quality: 'unavailable', next, points: [] });
     const next = trip.points.findIndex((item) => !DONE.includes(item.state));
@@ -357,6 +361,18 @@ export function createTrackService({ osrmClient, trips }) {
     const points = arrivals.flatMap((value, index) =>
       value === null ? [] : [{ index, planned: trip.points[index].plannedArrival, estimated: new Date(value * 1000) }],
     );
+    // Off the route the model has not learned anything; the baseline answers there.
+    const learned =
+      etaModels && quality === 'on_route'
+        ? await etaModels.predict({ models, trip, city: city?.key, point, next, remainingMeters, progress })
+        : null;
+    if (learned) {
+      const byModel = points.map((item) => {
+        const value = learned.arrivals[item.index];
+        return value === null || value === undefined ? item : { ...item, estimated: new Date(value * 1000) };
+      });
+      return { ...base, method: 'model', modelVersion: learned.version, quality, next, points: byModel };
+    }
     return { ...base, quality, next, points };
   }
 

@@ -1,6 +1,7 @@
 import Baby from '@lucide/svelte/icons/baby';
 import FlaskConical from '@lucide/svelte/icons/flask-conical';
 import Activity from '@lucide/svelte/icons/activity';
+import BrainCircuit from '@lucide/svelte/icons/brain-circuit';
 import Armchair from '@lucide/svelte/icons/armchair';
 import BusFront from '@lucide/svelte/icons/bus-front';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
@@ -236,6 +237,14 @@ const PAGES = [
     page: () => import('./pages/SettingsPage.svelte'),
     label: 'Settings',
     icon: Settings,
+    group: ADMINISTRATION,
+    needs: ['system.read'],
+  },
+  {
+    path: '/ai-performance',
+    page: () => import('./pages/AiPerformancePage.svelte'),
+    label: 'AI Performance',
+    icon: BrainCircuit,
     group: ADMINISTRATION,
     needs: ['system.read'],
   },
