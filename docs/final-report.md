@@ -41,6 +41,8 @@ Date: 21 December 2026. Demonstration city: **Coimbatore** only (Chennai data an
 
 Criterion (MAE below the baseline) **met by 3.2 %, but not statistically certain**: the 95 % range of the difference is −17.6 to +15.3 s. The model is worse for estimates more than 15 minutes ahead. In the app, the model is used only when the bus is on its route and the model answers within 1.5 s; otherwise the baseline is used. Details: [04 AI integration contract §4](04-ai-integration-contract.md).
 
+**ETA-4 uncertainty check (21 December 2026):** the three held-out test days differ in their trip-weighted MAE improvement (baseline minus model): +15.3 s on 28 October, −17.6 s on 29 October and +10.0 s on 30 October, with a day-level standard deviation of 17.7 s. Reusing those three days cannot narrow the interval. With the same spread, roughly 12 unseen test days would be needed for a ±10 s half-width and about 48 for ±5 s. More simulated days from the same generator could narrow the uncertainty about the simulator, but not about real roads; resolving real-road accuracy needs real trips, which are not available. ETA-4 therefore remains **met by the registered criterion, not statistically certain**.
+
 ## 4. Requirement table (Phase 14)
 
 | Requirement | Result | Evidence |
@@ -66,7 +68,7 @@ Criterion (MAE below the baseline) **met by 3.2 %, but not statistically certain
 |---|---|
 | Lint (ESLint, Prettier) | Clean |
 | Scripts | 35 passed |
-| Backend (Vitest, MongoDB, Redis enabled) | 1,446 passed (40 files), including cache and fallback tests |
+| Backend (Vitest, MongoDB, Redis enabled) | 1,447 passed (40 files), including cache and fallback tests |
 | Frontend unit | 64 passed |
 | Browser, after the analytics and Socket.IO changes | Operations and management: 36 passed |
 | Python (pytest) | 70 passed |
@@ -142,11 +144,13 @@ Governed by the "Final Integration, MongoDB Atlas & Public API Enhancement" prom
 
 ### MongoDB Atlas: ready, not connected
 
-- **Where to configure:** in `.env` at the project root (never committed), set `MONGODB_TARGET=atlas` and `MONGODB_ATLAS_URI=mongodb+srv://<db_username>:<db_password>@bell.vjnyjwy.mongodb.net/`. Keep `MONGODB_URI` as the local database. `MONGODB_TARGET=local` (the default) goes back to local MongoDB.
+- **Where to configure:** in `.env` at the project root (never committed), set `MONGODB_TARGET=atlas` and `MONGODB_ATLAS_URI=mongodb+srv://<db_username>:<db_password>@bell.vjnyjwy.mongodb.net/`. Keep `MONGODB_URI` as the local database. `MONGODB_TARGET=local` (the default) goes back to local MongoDB. Use the existing cluster; no second cluster is needed.
+- **Obtaining the credentials (exact steps):** in Atlas open project **bell** → cluster **bell** → **Connect** → **Drivers** → Node.js and copy the connection string. In **Database Access** create or confirm a database user with read/write access to `bell`, `bell_sim` and the scratch database `bell_connection_check` (for example `readWrite` on those databases, or `readWriteAnyDatabase`). In **Network Access** add this computer's current public IP address (**My Current IP Address**). Replace the user and password placeholders in the string; percent-encode special characters such as `@` as `%40`; leave the database name out. Put the string in `.env` as `MONGODB_ATLAS_URI=...`, keeping `MONGODB_TARGET=local` until the checks pass. Never commit `.env`.
 - The same database names are used on both: `bell` (real data) and `bell_sim` (simulation). With Atlas selected, `npm start` does not start local MongoDB. Tests always use the local `bell_test` databases, and the browser tests refuse to run against Atlas unless `E2E_ON_ATLAS=true`. Connections without TLS are refused.
-- **Check before use:** `npm run check-atlas` tests the connection, TLS, transactions (commit and rollback), change streams and the space used. It prints only the host name, never the password. **Not run yet:** there are no credentials in `.env`.
-- **Size:** local data is 62.2 MB (`bell` 0.8 MB, `bell_sim` 61.3 MB); the Atlas free tier allows 512 MB.
-- **Transfer:** `npm run transfer-to-atlas` shows a plan only. Copying needs `--apply --confirm bell,bell_sim`, refuses Atlas databases that are not empty, keeps the original IDs, skips sessions and rate limits, and afterwards compares the counts and ID checksums of every collection and 21 relations. **Not run: it waits for your approval.**
+- **Check before use:** `npm run check-atlas` tests the connection, TLS, transactions (commit and rollback), change streams and the space used. It prints only the host name, never the password. **Not run yet:** there are no credentials in `.env` (`MONGODB_ATLAS_URI` is empty, `MONGODB_TARGET=local`).
+- **Local preflight (21 December 2026, read-only):** 33 collections (32 models plus the leftover empty `notificationOutbox`) and 140 indexes in each database. `bell`: 210 documents, 0.92 MB with indexes. `bell_sim`: 104,094 documents, 68.14 MB with indexes. Total **69.06 MB** of the 512 MB Free tier limit. No unique-index conflicts; existing `bell_sim` orphans (28 `trips.driverId`, 6 `attendance.tripId`, 6 `attendance.studentId`, 27 `notifications.userId`) are preserved. Details: [Atlas migration preflight](test-results/atlas-preflight.md).
+- **Dry run and transfer:** `node scripts/transfer-to-atlas.mjs` (or `npm run transfer-to-atlas`) shows a plan only. **Blocked on credentials:** it exits with `MONGODB_ATLAS_URI is empty in .env.` A local rehearsal against a temporary empty MongoDB copied 210 + 92,048 documents (skipping sessions and rate limits), including the empty `notificationOutbox` after a fix, and matched all counts, `_id` hashes and 21 relations; the temporary server was removed. The real Atlas dry run, existing-data check and copy have not run and wait for credentials and your approval.
+- **Copy rules:** `--apply --confirm bell,bell_sim` refuses Atlas databases that are not empty, keeps original IDs, skips sessions and rate limits, and compares counts, ID checksums and 21 relations afterwards. Nothing on Atlas is overwritten or deleted.
 - Details: [16 Atlas and public APIs](16-atlas-and-public-apis.md).
 
 ### Redis cache with signed Memurai (local/demo)
@@ -193,7 +197,7 @@ All on the isolated test databases (`bell_test`, `bell_test_sim`) unless stated;
 |---|---|
 | Lint (ESLint, Prettier) | Clean |
 | Scripts (`node --test`) | 35 passed |
-| Backend (Vitest with MongoDB, Redis enabled) | 1,446 passed (40 files), 0 skipped |
+| Backend (Vitest with MongoDB, Redis enabled) | 1,447 passed (40 files), 0 skipped |
 | Frontend unit | 64 passed |
 | Python (pytest) | 70 passed |
 | Browser (Playwright, desktop, tablet, mobile, simulation database) | **182 passed, 4 skipped, 0 failed** (7.3 min), after the Redis changes. The 4 skips are by design: optimisation and a live simulation run on desktop only |
@@ -249,7 +253,7 @@ The 48 mandatory requirements of [01 Requirements §1](01-requirements.md), chec
 | ETA-4 | Met, not statistically certain | 79.0 s against 81.6 s (section 3) |
 | ETA-5 | Done | Settings managers can start and monitor candidate training from AI performance. Each version uses the registered simulation dataset and requires a separate activation decision. |
 | DLY-1 | Done | Predicted delay above 5:00, stable event IDs (boundary tests) |
-| DLY-2 | Done (this round) | Delay and recovery earlier; now also early arrival (over 5 min), route deviation, unexpected stop (3 min still away from the stops) and missed stop, told to the office and to the family of a missed stop (unit boundary tests and an integration test). Not yet tested in a simulator scenario each |
+| DLY-2 | Done (this round) | Delay and recovery earlier; now also early arrival (over 5 min), route deviation, unexpected stop (3 min still away from the stops) and missed stop, told to the office and to the family of a missed stop. Unit boundary tests cover each event; the integration test in `tracking.test.js` drives simulated GPS positions for all four events, including early arrival added on 21 December. The live simulator engine still has no detour or stop-skip fault, so one-click simulator scenarios per event remain a documented gap |
 | DLY-3 | Done | Trip details show evidence of a late start, an off-route episode or an extended stop as possible contributors when a trip is delayed. Driver reports appear separately. |
 | GEO-1 | Done | Arrival requires consecutive positions inside the accuracy-adjusted geofence and the configured minimum dwell time. |
 | GEO-2 | Done | Only the driver (by hand or by card) records boarding |
@@ -265,4 +269,4 @@ The 48 mandatory requirements of [01 Requirements §1](01-requirements.md), chec
 | UIX-1 | Done | Automated accessibility checks on three screen sizes in every browser test |
 | DOC-1 | Done | Documents 00–17, reports and guides, updated in this round |
 
-**Summary of the 48:** 47 done, one met with statistical uncertainty (ETA-4), and none pending. DLY-2 still lacks one simulator scenario per event.
+**Summary of the 48:** 47 done, one met with statistical uncertainty (ETA-4), and none pending. DLY-2 still lacks one-click simulator scenarios per event; its four events are covered by unit and integration tests using simulated GPS positions.

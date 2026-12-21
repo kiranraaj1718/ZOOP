@@ -263,6 +263,39 @@ describe('stops passed', () => {
     await send(driver, trip.id, gps(stopPlaces[0], { north: 300, secondsAgo: 0 }));
     expect(await system.models.Notification.countDocuments({})).toBe(before);
   });
+
+  it('tells the office once when the bus reaches a stop more than five minutes early', async () => {
+    const main = await route();
+    const child = await world.plan.student(school, stops[0], { name: 'Early Child' });
+    expect((await world.plan.seat(admin, { studentId: child, direction: main.direction, routeId: main.id })).status).toBe(201);
+    const parent = await system.addUser('parent', {}, { children: [child] });
+    const driverOnly = await system.addUser('driver');
+    const { trip, driver } = await world.running(admin, main);
+    // Make the first planned arrival ten minutes from now, so reaching it now is early.
+    await system.models.Trip.updateOne(
+      { _id: trip.id },
+      { $set: { 'points.0.plannedArrival': new Date(Date.now() + 10 * 60_000) } },
+    );
+    const kindsOf = async (userId) =>
+      (await system.models.Notification.find({ userId }).lean())
+        .map((item) => item.kind)
+        .filter((kind) => !kind.startsWith('trip_'));
+
+    // Two positions inside the area of the first stop: the second records the arrival.
+    await send(driver, trip.id, gps(stopPlaces[0], { north: -20, secondsAgo: 30 }));
+    await send(driver, trip.id, gps(stopPlaces[0], { north: -5, secondsAgo: 20 }));
+
+    const adminId = (await system.models.User.findOne({ role: 'transport_admin' }).lean())._id;
+    expect((await kindsOf(adminId)).filter((kind) => kind === 'early_arrival')).toHaveLength(1);
+    expect(await kindsOf(parent.id)).not.toContain('early_arrival');
+    expect(await kindsOf(driverOnly.id)).toEqual([]);
+    const early = await system.models.Notification.findOne({ userId: adminId, kind: 'early_arrival' }).lean();
+    expect(early.title).toBe('The bus arrived early');
+
+    // Another position at the same stop does not tell the office again.
+    await send(driver, trip.id, gps(stopPlaces[0], { north: -5, secondsAgo: 10 }));
+    expect((await kindsOf(adminId)).filter((kind) => kind === 'early_arrival')).toHaveLength(1);
+  });
 });
 
 describe('estimates', () => {

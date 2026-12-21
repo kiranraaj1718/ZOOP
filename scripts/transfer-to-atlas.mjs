@@ -17,7 +17,11 @@ import { prepareCollections, prepareDatabase } from '../backend/src/models/prepa
 import { loadEnv } from './lib/env.mjs';
 
 const { values } = parseArgs({ options: { apply: { type: 'boolean' }, confirm: { type: 'string' } } });
-const env = loadEnv();
+// The environment may point the target at a temporary server for a rehearsal; otherwise .env is used.
+const env = {
+  ...loadEnv(),
+  ...(process.env.MONGODB_ATLAS_URI ? { MONGODB_ATLAS_URI: process.env.MONGODB_ATLAS_URI } : {}),
+};
 const NAMES = [env.MONGODB_DB_LIVE || 'bell', env.MONGODB_DB_SIMULATION || 'bell_sim'];
 /** Short-lived records that are not worth copying. */
 const SKIPPED = new Set(['sessions', 'rateLimits']);
@@ -127,8 +131,12 @@ for (const name of NAMES) {
   const targetConnection = atlas.useDb(name);
   // Collections, validators and indexes first, as the platform would create them.
   await prepareCollections(createModels(targetConnection));
+  const targetDb = targetConnection.db;
   for (const collection of await collectionsOf(source)) {
     if (SKIPPED.has(collection)) continue;
+    // Keep an empty collection that is not one of the models (for example a leftover) so both sides match.
+    const present = (await targetDb.listCollections({ name: collection }, { nameOnly: true }).toArray()).length > 0;
+    if (!present) await targetDb.createCollection(collection);
     let copied = 0;
     let batch = [];
     const flush = async () => {

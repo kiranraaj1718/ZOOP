@@ -116,4 +116,6 @@ Requirement DLY-2, in `backend/src/services/tripWatch.js` (pure, with boundary t
 | `route_deviation` | The position is further from the route than the off-route setting (plus its accuracy). Each time the bus leaves the route again is a new episode | The office |
 | `unexpected_stop` | Within 30 m for 3 minutes or more, not within a planned point's area plus 50 m | The office |
 
-"The office" is every active person who may track all buses (`tracking.view_all`, by role or by a personal grant). The school of an evening trip, where the trip starts, is left out. Not yet done: one simulator scenario per event.
+"The office" is every active person who may track all buses (`tracking.view_all`, by role or by a personal grant). The school of an evening trip, where the trip starts, is left out.
+
+**Automated coverage (21 December 2026):** unit boundary tests in `backend/tests/unit/trip-watch.test.js`; integration test in `backend/tests/integration/tracking.test.js` drives simulated GPS positions through the API for early arrival, route deviation, unexpected stop and missed stop, and checks the notifications and their recipients. The live simulator engine does not produce detour or stop-skip faults, so one-click simulator scenarios per event are not built.

@@ -13,10 +13,12 @@ MONGODB_TARGET=atlas
 MONGODB_ATLAS_URI=mongodb+srv://<db_username>:<db_password>@bell.vjnyjwy.mongodb.net/?retryWrites=true&w=majority&appName=bell
 ```
 
-1. In Atlas, open project **bell** → cluster **bell** → **Connect** → **Drivers** → Node.js, and copy the string.
-2. Replace `<db_username>` and `<db_password>` with a database user's login (Atlas → Database Access). If the password contains `@ : / ? # [ ]` or `%`, write it percent-encoded (for example `@` as `%40`).
-3. Leave the database name out of the string: the platform adds it from `MONGODB_DB_LIVE` (`bell`) and `MONGODB_DB_SIMULATION` (`bell_sim`). The same names are used on Atlas, so real and simulated data stay apart as before.
-4. Run `npm run check-atlas`, then `npm restart`.
+1. Use the **existing** cluster: in Atlas open project **bell** → cluster **bell** → **Connect** → **Drivers** → Node.js, and copy the string. Do not create another cluster.
+2. In Atlas → **Database Access**, create or confirm a database user with read/write access to `bell`, `bell_sim` and the scratch database `bell_connection_check` (for example the built-in `readWrite` role on those databases, or `readWriteAnyDatabase`). The checks create a scratch collection, run a transaction and a change stream, and create collections/indexes during the transfer.
+3. In Atlas → **Network Access**, add this computer's current public IP address to the IP Access List (Atlas shows it as **My Current IP Address**). A changing or unknown IP will cause the connection to time out.
+4. Replace `<db_username>` and `<db_password>` with that user's login. If the password contains `@ : / ? # [ ]` or `%`, write it percent-encoded (for example `@` as `%40`).
+5. Leave the database name out of the string: the platform adds it from `MONGODB_DB_LIVE` (`bell`) and `MONGODB_DB_SIMULATION` (`bell_sim`). The same names are used on Atlas, so real and simulated data stay apart as before.
+6. Keep `MONGODB_TARGET=local` while checking. Run `npm run check-atlas`, then the transfer dry run; after the copy is approved and done, set `MONGODB_TARGET=atlas` and run `npm restart`. The scripts never print the password or connection string.
 
 `MONGODB_URI` stays the local database. To go back to it, set `MONGODB_TARGET=local` and run `npm restart`. Nothing else changes.
 
@@ -39,20 +41,20 @@ Reads only `bell` and `bell_sim`. It writes only into the scratch database `bell
 - a change stream (live tracking depends on it);
 - the size of `bell` and `bell_sim` on Atlas, and of the local data against the Free tier.
 
-**Status:** not run yet. Atlas credentials have not been put in `.env`. Transactions and change streams on the cluster are therefore unconfirmed: the Atlas limits page lists neither as unsupported, but does not state support either.
+**Status:** not run yet. Atlas credentials have not been put in `.env`. Transactions and change streams on the cluster are therefore unconfirmed: the Atlas limits page lists neither as unsupported, but does not state support either. Local preflight analysis is recorded in [Atlas migration preflight](test-results/atlas-preflight.md).
 
 ### Capacity
 
 | | Size (data + indexes, uncompressed) |
 |---|---|
-| Local `bell` (real data) | 0.8 MB |
-| Local `bell_sim` (simulated data) | 61.3 MB |
-| Both | **62.2 MB** |
+| Local `bell` (real data) | 0.92 MB |
+| Local `bell_sim` (simulated data) | 68.14 MB |
+| Both | **69.06 MB** |
 | Atlas Free tier limit | 512 MB (data plus indexes, uncompressed BSON) |
 
 The current data fits with room to spare. Growth comes mainly from GPS history and ETA predictions. Twenty buses running two one-hour trips a day add roughly 14,400 GPS records a day. With the 90-day retention that comes to about a million records, likely several hundred MB with indexes. The Free tier would not hold a full 90 days of real operation: use a paid tier for that, or shorten `gpsRetentionDays` in Settings.
 
-Other Free tier limits that matter here: 100 operations per second, 500 connections, no server-side JavaScript (the platform uses none), 100 databases and 500 collections. The platform uses 2 databases with 31 collections each. The Phase 14 load test (20 buses, 200 parents) needs well under 100 operations per second.
+Other Free tier limits that matter here: 100 operations per second, 500 connections, no server-side JavaScript (the platform uses none), 100 databases and 500 collections. The platform uses 2 databases with 33 collections each (32 model collections plus the leftover empty `notificationOutbox`). The Phase 14 load test (20 buses, 200 parents) needs well under 100 operations per second.
 
 ### Moving the demonstration data (needs your approval)
 
@@ -64,9 +66,11 @@ node scripts/transfer-to-atlas.mjs --apply --confirm bell,bell_sim
 
 and only into databases that are empty on Atlas: nothing on Atlas is overwritten or deleted, and the local data is only read.
 
-- Collections, validators and indexes are created first. Then every record is copied with its own `_id`, in batches paced for the Free tier.
+- Collections, validators and indexes are created first. Then every record is copied with its own `_id`, in batches paced for the Free tier. Empty collections that are not models (the leftover `notificationOutbox`) are created too, so the final comparison matches.
 - Login sessions and login counters are not copied, so everyone logs in again.
 - Afterwards, for every collection, the count and a hash of the sorted `_id`s are compared on both sides. So is the number of broken references for 21 relations (seat → student, trip → route, GPS → trip, and others). Any difference is reported.
+
+The local preflight (21 December 2026) recorded 33 collections and 140 indexes in each database: `bell` has 210 documents (0.92 MB) and `bell_sim` has 104,094 documents (68.14 MB). The transfer will copy 210 and 92,048 documents (skipping 11,952 sessions and 94 rate limits), with no unique-index conflicts. Existing orphan references in `bell_sim` (28 `trips.driverId`, 6 `attendance.tripId`, 6 `attendance.studentId`, 27 `notifications.userId`) are preserved and checked to match. A rehearsal of the script against a temporary empty local MongoDB copied everything and matched all counts, ID hashes and relations; the temporary server was removed. The real Atlas dry run and check have not run because `MONGODB_ATLAS_URI` is empty in `.env`. Details: [Atlas migration preflight](test-results/atlas-preflight.md).
 
 Recommended order:
 
