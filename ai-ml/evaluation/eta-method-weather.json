@@ -1,0 +1,25 @@
+{
+  "registered": "2026-12-21",
+  "fileVersion": 1,
+  "note": "Written and committed before any row with the new feature is built and before any training. eta-lgbm 1.0.0, its method (eta-method.json) and its results stay unchanged. A change needs a new file version and is reported.",
+  "question": "Does knowing the current weather improve the LightGBM arrival times, on the same simulated trips and the same held-out test days as eta-lgbm 1.0.0?",
+  "version": "eta-lgbm-weather 1.0.0",
+  "dataset": "Unchanged: sim-coimbatore-s42-2026-10-05-28d-mixed-optimised, the same split (14 training, 3 validation, 3 test days by whole days).",
+  "rows": "Unchanged: the rows of eta-lgbm 1.0.0 (ai-ml/work/eta-rows/rows.csv, built by training/build_rows.py), with one column added.",
+  "feature": {
+    "name": "rain_level",
+    "values": "0 clear, 1 rain, 2 heavy rain",
+    "inTheSimulation": "The trip's weather of the day from trips.csv (the simulator keeps it for the whole day and slows buses by it). It is the weather at the time of the position, not later: no future information.",
+    "live": "From Open-Meteo's current weather at the time of the estimate (never a forecast for the arrival time): precipitation in the last 15 minutes converted to mm per hour; below 0.5 clear, 0.5 to below 4 rain, 4 or more heavy rain. Without a reading the model is not used and eta-lgbm 1.0.0 or the baseline answers."
+  },
+  "features": "The 20 features of eta-lgbm 1.0.0 plus rain_level",
+  "model": "Exactly as eta-lgbm 1.0.0: LightGBM 4.7.0, objective l1, learning rate 0.05, feature and bagging fraction 0.8, seed 42, deterministic; grid num_leaves {15, 63} x min_data_in_leaf {100, 500}; early stopping (100 rounds) on validation MAE; lowest validation MAE (trips weighted equally) chosen",
+  "measures": "On the test days, once: MAE and RMSE (trips weighted equally) of the baseline, eta-lgbm 1.0.0 (its stored results) and the new model; by time remaining; 95 % range of the MAE difference to the baseline from 2,000 resamples of whole test days; the weather of the test days is reported",
+  "criterion": "Met only if the new model's MAE (trips weighted equally) on the held-out test days is lower than eta-lgbm 1.0.0's (79.0 s). Otherwise reported as not met; eta-lgbm 1.0.0 and the baseline stay as they are.",
+  "limits": [
+    "The weather effect is part of the simulator (rain 0.88, heavy rain 0.72 of the speed, and more traffic). A gain here shows that the model can use a known effect, not that real weather changes real Coimbatore bus times by this much.",
+    "Real-world accuracy can only be measured with real observed journeys; there are none.",
+    "Traffic is not added: TomTom gives only the present (no history for these days), and the simulator's traffic level is an internal value no live source matches."
+  ],
+  "activation": "Evaluated only. Live use needs the weather reading passed to the AI service, which is not built; until then the model is not offered for activation."
+}
