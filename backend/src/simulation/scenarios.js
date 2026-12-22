@@ -29,6 +29,49 @@ export const SCENARIOS = {
 };
 export const SCENARIO_KEYS = Object.keys(SCENARIOS);
 
+/**
+ * Live demonstration scenarios that can be triggered on demand on running trips without altering deterministic
+ * offline dataset generation (SCENARIOS / SIMULATOR_VERSION remain unchanged).
+ */
+export const LIVE_SCENARIOS = Object.freeze({
+  normal_trip: {
+    key: 'normal_trip',
+    label: 'Normal trip',
+    description: 'Cruises along the planned route at regular traffic speeds.',
+  },
+  heavy_traffic: {
+    key: 'heavy_traffic',
+    label: 'Heavy traffic delay',
+    description: 'Slows the bus into heavy congestion so ETAs slip past 5 minutes late.',
+  },
+  early_arrival: {
+    key: 'early_arrival',
+    label: 'Early arrival',
+    description: 'Accelerates on free roads to reach upcoming stops more than 5 minutes early.',
+  },
+  route_deviation: {
+    key: 'route_deviation',
+    label: 'Route deviation / detour',
+    description: 'Leaves the planned corridor past the off-route threshold, then merges back.',
+  },
+  missed_stop: {
+    key: 'missed_stop',
+    label: 'Missed student stop',
+    description: 'Passes around the next unvisited stop without entering its pickup zone.',
+  },
+  breakdown: {
+    key: 'breakdown',
+    label: 'Bus breakdown',
+    description: 'Interrupts the active trip for a breakdown until resumed.',
+  },
+  gps_interruption: {
+    key: 'gps_interruption',
+    label: 'GPS signal interruption',
+    description: 'Sends contact without GPS location for ~75 simulated seconds, then reconnects.',
+  },
+});
+export const LIVE_SCENARIO_KEYS = Object.keys(LIVE_SCENARIOS);
+
 export const WEATHER = ['clear', 'rain', 'heavy_rain'];
 const WEATHER_SPEED = { clear: 1, rain: 0.88, heavy_rain: 0.72 };
 

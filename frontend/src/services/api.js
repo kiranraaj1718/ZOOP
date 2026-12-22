@@ -378,6 +378,7 @@ export const api = {
   startSimulation: (body) => post('/simulations', body),
   controlSimulation: (id, action) => post(`/simulations/${id}/${action}`),
   simulationSpeed: (id, speed) => put(`/simulations/${id}/speed`, { speed }),
+  triggerSimulationScenario: (id, body) => post(`/simulations/${id}/scenario`, body),
   createDataset: (body) => post('/simulations/datasets', body),
   incidents: (values) => request(`/incidents${query(values)}`),
   resolveIncident: (id, body) => post(`/incidents/${id}/resolve`, body),

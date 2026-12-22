@@ -35,7 +35,17 @@ test('the office starts, pauses and stops a simulation that drives a bus through
   await page.waitForTimeout(2500);
   await expect(clock).toHaveText(time);
   await page.getByRole('button', { name: 'Resume' }).click();
-  await page.getByRole('button', { name: 'Stop' }).click();
+  // Trigger demonstration scenarios right from the Simulator controls and confirm live events record them.
+  const scenariosGroup = page.getByRole('group', { name: 'Demonstration scenarios' });
+  await expect(scenariosGroup).toBeVisible();
+  await expect(scenariosGroup.getByRole('button')).toHaveCount(7);
+  await scenariosGroup.getByRole('button', { name: 'Route deviation / detour' }).click();
+  await expect(page.getByRole('list', { name: 'Events, newest first' })).toContainText('Route deviation / detour');
+  await scenariosGroup.getByRole('button', { name: 'GPS signal interruption' }).click();
+  await expect(page.getByRole('list', { name: 'Events, newest first' })).toContainText('GPS lost');
+  await scenariosGroup.getByRole('button', { name: 'Normal trip' }).click();
+  await expect(page.getByRole('list', { name: 'Events, newest first' })).toContainText('Normal trip');
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(current.getByText('Stopped', { exact: true })).toBeVisible();
   // A stopped run stands still at the moment it stopped. At 10 times speed a running clock would pass a minute.
   const end = await clock.innerText();

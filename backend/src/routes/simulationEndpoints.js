@@ -35,6 +35,10 @@ export function createSimulationEndpoints({ simulator }) {
       ...{ ...one, body: s.speedBody },
       handler: ({ actor, params, body }) => simulator.setSpeed(actor, params.id, body),
     }),
+    post('/simulations/:id/scenario', RUN, 'Simulator', 'Trigger a demonstration scenario on a running bus', {
+      ...{ ...one, body: s.triggerScenarioBody },
+      handler: ({ actor, params, body, req }) => simulator.triggerScenario(actor, params.id, body, req),
+    }),
     post(
       '/simulations/datasets',
       RUN,

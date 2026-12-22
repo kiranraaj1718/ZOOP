@@ -210,3 +210,141 @@ export function observe(run, { random, faults, key }) {
   if (held.length > 0 || delayed) sends.push({ at: run.end, points: [...held, ...(delayed ? [delayed] : [])] });
   return { fixes, sends: sends.sort((a, b) => a.at - b.at), lost, offline };
 }
+
+const STEP_MS = GPS_SECONDS * 1000;
+
+/**
+ * Generates smooth 10-second live GPS steps from an arbitrary position/time on the route forward to the final stop,
+ * used when live demo scenarios (heavy traffic, early arrival, or resuming after a detour) override the precomputed trip.
+ */
+export function synthesizeTail({ line, marks, points, fromMeters, fromAt, pace = 'normal', heavyUntil = 0 }) {
+  const sends = [];
+  let meters = Math.min(Math.max(0, fromMeters), line.length);
+  let t = fromAt;
+  let nextStop = marks.findIndex((mark, idx) => idx > 0 && mark > meters + 25);
+  if (nextStop === -1) nextStop = points.length - 1;
+  const maxPace = pace === 'early' ? 21.5 : pace === 'heavy' ? 1.5 : 13.5;
+
+  const pushAt = (at, locMeters, lateralEast = 0, lateralNorth = 0, speed) => {
+    const base = line.at(locMeters);
+    const location = lateralEast || lateralNorth ? offset(base, lateralEast, lateralNorth) : base;
+    sends.push({
+      at,
+      points: [
+        {
+          location,
+          recordedAt: at,
+          accuracy: 6,
+          speed: Math.round(speed * 10) / 10,
+          heading: speed > 0.5 ? line.headingAt(locMeters) : null,
+        },
+      ],
+    });
+  };
+
+  while (meters < line.length && sends.length < 2000) {
+    t += STEP_MS;
+    const isHeavy = pace === 'heavy' && t <= heavyUntil;
+    const cruise = isHeavy ? 1.5 : maxPace;
+    const target = nextStop >= 0 ? marks[nextStop] : line.length;
+    const nextMeters = Math.min(target, line.length, meters + cruise * GPS_SECONDS);
+    const actualSpeed = (nextMeters - meters) / GPS_SECONDS;
+    meters = nextMeters;
+    pushAt(t, meters, 0, 0, actualSpeed);
+
+    if (nextStop >= 0 && Math.abs(meters - marks[nextStop]) < 1) {
+      // Dwell so two consecutive positions inside reach trigger detectStops; shorter dwell for early_arrival.
+      const dwellSteps = nextStop === points.length - 1 ? 1 : pace === 'early' ? 1 : 2;
+      for (let i = 0; i < dwellSteps; i += 1) {
+        t += STEP_MS;
+        pushAt(t, marks[nextStop], 0, 0, 0);
+      }
+      nextStop = marks.findIndex((mark, idx) => idx > nextStop && mark > meters + 1);
+      if (nextStop === -1 && meters < line.length) break;
+    }
+  }
+  if (sends.length === 0 || Math.abs(meters - line.length) >= 1) {
+    t += STEP_MS;
+    pushAt(t, line.length, 0, 0, 0);
+    t += STEP_MS;
+    pushAt(t, line.length, 0, 0, 0);
+  }
+  return { sends, endAt: t };
+}
+
+/**
+ * Generates plausible, speed-bounded GPS steps perpendicular to the route corridor either to trigger an
+ * off-route deviation (>200m) or to bypass an upcoming stop's geofence cleanly and rejoin beyond it.
+ */
+export function buildDetourSteps({ line, fromMeters, fromAt, mode, targetStopMeters = null, geofenceRadius = 100 }) {
+  const sends = [];
+  let meters = Math.min(Math.max(0, fromMeters), Math.max(0, line.length - 25));
+  let t = fromAt;
+
+  const tangentUnit = (atMeters) => {
+    const m0 = Math.max(0, atMeters - 20);
+    const m1 = Math.min(line.length, atMeters + 20);
+    const [x0, y0] = line.at(m0);
+    const [x1, y1] = line.at(m1);
+    const dx = (x1 - x0) * 111_195 * Math.cos(y0 * RAD);
+    const dy = (y1 - y0) * 111_195;
+    const len = Math.hypot(dx, dy) || 1;
+    // Perpendicular unit vector (east, north)
+    return [-dy / len, dx / len];
+  };
+
+  const pushPoint = (locMeters, lateralMeters, speed) => {
+    t += STEP_MS;
+    const [pe, pn] = tangentUnit(locMeters);
+    const location =
+      lateralMeters === 0 ? line.at(locMeters) : offset(line.at(locMeters), pe * lateralMeters, pn * lateralMeters);
+    sends.push({
+      at: t,
+      points: [
+        {
+          location,
+          recordedAt: t,
+          accuracy: 6,
+          speed: Math.round(speed * 10) / 10,
+          heading: line.headingAt(locMeters),
+        },
+      ],
+    });
+  };
+
+  if (mode === 'route_deviation') {
+    const laterals = [90, 190, 290, 350, 360, 340, 250, 150, 60, 0];
+    for (const lat of laterals) {
+      meters = Math.min(line.length - 10, meters + 70);
+      pushPoint(meters, lat, 12);
+    }
+    return { sends, endMeters: meters, endAt: t };
+  }
+
+  // missed_stop: cruise on-route until 160m before target stop, skirt outside geofence + 140m, merge past stop.
+  const entryMeters = Math.max(meters, targetStopMeters - 160);
+  while (meters < entryMeters - 1) {
+    meters = Math.min(entryMeters, meters + 175);
+    pushPoint(meters, 0, 17.5);
+  }
+  const clearance = Math.max(260, geofenceRadius + 150);
+  const targetLoc = line.at(targetStopMeters);
+  const distToTarget = (loc) =>
+    Math.hypot((loc[0] - targetLoc[0]) * RAD * EARTH * Math.cos(targetLoc[1] * RAD), (loc[1] - targetLoc[1]) * RAD * EARTH);
+  let rejoin = Math.min(line.length, targetStopMeters + Math.max(175, geofenceRadius + 85));
+  while (rejoin < line.length && distToTarget(line.at(rejoin)) <= geofenceRadius + 70) {
+    rejoin = Math.min(line.length, rejoin + 30);
+  }
+  const arc = [
+    [targetStopMeters - 90, Math.round(clearance * 0.65)],
+    [targetStopMeters, clearance],
+    [targetStopMeters + 85, clearance],
+    [Math.round((targetStopMeters + 85 + rejoin) / 2), Math.round(clearance * 0.5)],
+    [rejoin, 0],
+  ];
+  for (const [m, lat] of arc) {
+    meters = Math.min(line.length, Math.max(meters, m));
+    pushPoint(meters, lat, 15);
+  }
+  return { sends, endMeters: meters, endAt: t };
+}

@@ -84,6 +84,6 @@ export function createServices({
     analytics: createAnalyticsService({ etaModels, city }),
     weather: createWeatherService({ city, enabled: config.WEATHER_ENABLED, cache, logger }),
     geocoding: createGeocodingService({ city, enabled: config.GEOCODING_ENABLED, logger }),
-    traffic: createTrafficService({ city, apiKey: config.TOMTOM_API_KEY ?? null, logger }),
+    traffic: createTrafficService({ city, apiKey: config.TOMTOM_API_KEY ?? null, cache, logger }),
   };
 }

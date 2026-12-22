@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { fields as f } from './accountSchemas.js';
-import { SCENARIO_KEYS } from '../simulation/scenarios.js';
+import { LIVE_SCENARIO_KEYS, SCENARIO_KEYS } from '../simulation/scenarios.js';
 
 const { id, date } = f;
 const moment = z.date().or(z.string());
@@ -23,6 +23,10 @@ export const startBody = z.strictObject({
   schoolId: id.optional(),
 });
 export const speedBody = z.strictObject({ speed });
+export const triggerScenarioBody = z.strictObject({
+  scenario: z.enum(LIVE_SCENARIO_KEYS),
+  tripId: id.optional(),
+});
 export const datasetBody = z.strictObject({
   seed: seed.default(42),
   days: z.number().int().min(1).max(120).openapi({ description: 'Calendar days. Only Monday to Friday have trips' }),
@@ -47,7 +51,9 @@ const run = z
     clock: z.object({ speed: z.number(), paused: z.boolean(), simStart: moment, realStart: moment }).nullable(),
     simulatedNow: at,
     tripIds: z.array(id),
-    buses: z.array(z.object({ tripId: id, bus: z.string(), route: z.string(), state: z.string() })),
+    buses: z.array(
+      z.object({ tripId: id, bus: z.string(), route: z.string(), state: z.string(), scenario: z.string().optional() }),
+    ),
     dataset: z.record(z.string(), z.unknown()).nullable(),
   })
   .openapi('SimulationRun');
@@ -57,4 +63,5 @@ export const runResponse = run.extend({
 export const runsResponse = z.object({
   items: z.array(run),
   scenarios: z.array(z.object({ key: z.string(), label: z.string() })),
+  liveScenarios: z.array(z.object({ key: z.string(), label: z.string(), description: z.string() })).optional(),
 });

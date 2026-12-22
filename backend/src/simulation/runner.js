@@ -6,9 +6,9 @@ import { effectivePermissions } from '../services/accessService.js';
 import * as r from '../services/records.js';
 import { rebase, tripNow } from '../services/simClock.js';
 import { generateDataset, routesOf } from './dataset.js';
-import { observe, RUN_LEAD_MINUTES, simulateTrip } from './engine.js';
+import { buildDetourSteps, GPS_SECONDS, lineOf, observe, RUN_LEAD_MINUTES, simulateTrip, synthesizeTail } from './engine.js';
 import { createRandom } from './random.js';
-import { SCENARIOS, scenarioOfDay, weatherOfDay } from './scenarios.js';
+import { LIVE_SCENARIOS, SCENARIOS, scenarioOfDay, weatherOfDay } from './scenarios.js';
 
 const TICK_MS = 250;
 const SAVE_MS = 2000;
@@ -78,7 +78,15 @@ export function createSimulationService({ city, trips, tracking, logger = consol
     // A run that has ended stands still at the moment it ended.
     simulatedNow: run.clock ? new Date(tripNow(run, run.endedAt ? new Date(run.endedAt).getTime() : Date.now())) : null,
     tripIds: run.tripIds.map(String),
-    buses: live ? live.buses.map((bus) => ({ tripId: bus.tripId, bus: bus.busName, route: bus.route, state: bus.state })) : [],
+    buses: live
+      ? live.buses.map((bus) => ({
+          tripId: bus.tripId,
+          bus: bus.busName,
+          route: bus.route,
+          state: bus.state,
+          scenario: bus.scenario ?? 'normal_trip',
+        }))
+      : [],
     dataset: run.dataset,
   });
 
@@ -143,6 +151,7 @@ export function createSimulationService({ city, trips, tracking, logger = consol
     return {
       items: found.map((run) => toRun(run)),
       scenarios: Object.entries(SCENARIOS).map(([key, { label }]) => ({ key, label })),
+      liveScenarios: Object.values(LIVE_SCENARIOS),
     };
   }
 
@@ -260,8 +269,16 @@ export function createSimulationService({ city, trips, tracking, logger = consol
       const engineTrip = {
         coordinates: version.calculation.geometry.coordinates,
         plannedStart: trip.plannedStart.getTime(),
-        points: trip.points.map((point) => ({ ...point, students: point.students })),
+        points: trip.points.map((point) => ({
+          ...point,
+          students: point.students,
+          geofenceRadius: point.geofenceRadius ?? 100,
+          plannedArrival: point.plannedArrival?.getTime?.() ?? null,
+        })),
       };
+      const line = lineOf(engineTrip.coordinates);
+      let markFrom = 0;
+      const marks = engineTrip.points.map((point) => (markFrom = line.near(point.location, markFrom)));
       const dayOfWeek = new Date(`${date}T00:00:00Z`).getUTCDay();
       const simulated = simulateTrip(engineTrip, {
         random: tripRandom,
@@ -276,8 +293,11 @@ export function createSimulationService({ city, trips, tracking, logger = consol
         key: `${trip.routeCode}-${run._id}`.toLowerCase(),
       });
       live.buses.push({
-        ...{ tripId: String(trip._id), busName: bus?.name ?? '', route: trip.routeName, driver, simulated, sent },
-        ...{ state: 'waiting', next: 0, eventIndex: 0, busy: false, lost: sent.lost, offline: sent.offline },
+        ...{ tripId: String(trip._id), busName: bus?.name ?? '', route: trip.routeName, routeCode: trip.routeCode },
+        ...{ driver, engineTrip, line, marks, simulated, sent },
+        ...{ state: 'waiting', scenario: 'normal_trip', next: 0, eventIndex: 0, busy: false, seq: 0 },
+        ...{ dynamic: null, interrupted: false, resumeAt: null, lastMeters: 0, lastRecordedAt: clock.simStart.getTime() },
+        ...{ lost: sent.lost, offline: sent.offline },
       });
     }
     if (live.buses.length === 0) {
@@ -300,15 +320,90 @@ export function createSimulationService({ city, trips, tracking, logger = consol
     note(null, 'started', `${busCount}, ${day.label}, weather ${weather}, ${speed} times real speed`);
     runs.set(live.id, live);
 
+    const sendStep = async (bus, send) => {
+      const { driver, tripId } = bus;
+      if (send.contact) {
+        await tracking.contact(driver, tripId, { gpsState: send.contact }).catch(() => {});
+        count('contactWithoutGps');
+        if (send.eventAfter) note(bus, send.eventAfter, send.detail ?? '');
+        return true;
+      }
+      const points = send.points.map((point) => ({
+        eventId: point.eventId ?? `${bus.routeCode}-${live.id}-dyn-${++bus.seq}`.toLowerCase(),
+        location: point.location,
+        recordedAt: new Date(point.recordedAt).toISOString(),
+        accuracy: point.accuracy,
+        speed: point.speed,
+        heading: point.heading,
+      }));
+      if (points.length > 1) note(bus, 'batch_sent', `${points.length} positions at once`);
+      try {
+        const answer = await tracking.receive(driver, tripId, { points });
+        // Counted once the server answered, so that a batch sent again is not counted twice.
+        count('positionsSent', points.length);
+        for (const point of points) {
+          const t = Date.parse(point.recordedAt);
+          if (t > bus.lastRecordedAt) bus.lastRecordedAt = t;
+          const m = bus.line.near(point.location, bus.lastMeters);
+          if (m > bus.lastMeters) bus.lastMeters = m;
+        }
+        for (const { result, reason } of answer.results) {
+          count(reason ?? result);
+          if (result !== 'accepted') note(bus, result, reason ?? '');
+        }
+        if (send.eventAfter) note(bus, send.eventAfter, send.detail ?? '');
+        return true;
+      } catch (error) {
+        count('failedRequests');
+        note(bus, 'request_failed', error.message);
+        return false;
+      }
+    };
+
     async function step(bus) {
       const now = tripNow({ clock: live.clock });
       const { simulated, sent, driver, tripId } = bus;
       if (bus.state === 'waiting' && now >= simulated.start) {
         await trips.start(driver, tripId, request0);
         bus.state = 'running';
+        bus.lastRecordedAt = Math.max(bus.lastRecordedAt, simulated.start - GPS_SECONDS * 1000);
         note(bus, 'trip_started');
       }
       if (bus.state !== 'running') return;
+      if (bus.dynamic) {
+        if (bus.interrupted) {
+          if (bus.resumeAt !== null && now >= bus.resumeAt) {
+            await trips.resume(driver, tripId, request0).catch(() => {});
+            bus.interrupted = false;
+            bus.resumeAt = null;
+            bus.scenario = 'normal_trip';
+            note(bus, 'resumed', 'Breakdown cleared (simulated)');
+            bus.dynamic = synthesizeTail({
+              line: bus.line,
+              marks: bus.marks,
+              points: bus.engineTrip.points,
+              fromMeters: bus.lastMeters,
+              fromAt: Math.max(now - GPS_SECONDS * 1000, bus.lastRecordedAt),
+              pace: 'normal',
+            });
+            bus.dynamicIndex = 0;
+          }
+          return;
+        }
+        while (bus.dynamicIndex < bus.dynamic.sends.length && bus.dynamic.sends[bus.dynamicIndex].at <= now) {
+          const item = bus.dynamic.sends[bus.dynamicIndex++];
+          if (!(await sendStep(bus, item))) {
+            bus.dynamicIndex -= 1;
+            return;
+          }
+        }
+        if (now >= bus.dynamic.endAt && bus.dynamicIndex >= bus.dynamic.sends.length) {
+          await trips.complete(driver, tripId, {}, request0);
+          bus.state = 'done';
+          note(bus, 'trip_completed');
+        }
+        return;
+      }
       while (bus.eventIndex < simulated.events.length && simulated.events[bus.eventIndex].t <= now) {
         const event = simulated.events[bus.eventIndex++];
         if (event.type === 'breakdown_start') {
@@ -329,27 +424,7 @@ export function createSimulationService({ city, trips, tracking, logger = consol
       }
       while (bus.next < sent.sends.length && sent.sends[bus.next].at <= now) {
         const send = sent.sends[bus.next++];
-        if (send.contact) {
-          await tracking.contact(driver, tripId, { gpsState: send.contact }).catch(() => {});
-          count('contactWithoutGps');
-          continue;
-        }
-        const points = send.points.map((point) => ({
-          ...{ eventId: point.eventId, location: point.location, recordedAt: new Date(point.recordedAt).toISOString() },
-          ...{ accuracy: point.accuracy, speed: point.speed, heading: point.heading },
-        }));
-        if (points.length > 1) note(bus, 'batch_sent', `${points.length} positions at once`);
-        try {
-          const answer = await tracking.receive(driver, tripId, { points });
-          // Counted once the server answered, so that a batch sent again is not counted twice.
-          count('positionsSent', points.length);
-          for (const { result, reason } of answer.results) {
-            count(reason ?? result);
-            if (result !== 'accepted') note(bus, result, reason ?? '');
-          }
-        } catch (error) {
-          count('failedRequests');
-          note(bus, 'request_failed', error.message);
+        if (!(await sendStep(bus, send))) {
           // Like a phone: try again later.
           bus.next -= 1;
           return;
@@ -361,6 +436,12 @@ export function createSimulationService({ city, trips, tracking, logger = consol
         note(bus, 'trip_completed');
       }
     }
+
+    live.note = note;
+    live.count = count;
+    live.stepFn = step;
+    live.sendStep = sendStep;
+    live.request0 = request0;
 
     live.timer = setInterval(() => {
       if (live.clock.paused || live.stopping) return;
@@ -444,6 +525,163 @@ export function createSimulationService({ city, trips, tracking, logger = consol
   const setSpeed = (actor, id, { speed }) => control(actor, id, { speed });
   const stop = (actor, id) => control(actor, id, 'stop');
 
+  /**
+   * Triggers one of the 7 live demonstration scenarios immediately on a running (or waiting) bus without
+   * waiting for probabilistic fault sampling or altering deterministic training datasets.
+   */
+  async function triggerScenario(actor, id, { scenario, tripId }) {
+    onlySimulated(actor);
+    const live = runs.get(String(id));
+    const run = await actor.models.SimulationRun.findById(id).lean();
+    if (!run) throw notFound('This run was not found.');
+    if (!live || !run.active) throw new AppError(409, 'RUN_OVER', 'This run has ended, or another server drives it.');
+    const bus = tripId
+      ? live.buses.find((item) => item.tripId === tripId)
+      : (live.buses.find((item) => item.state === 'running') ?? live.buses.find((item) => item.state !== 'done'));
+    if (!bus) throw notFound('This bus is not in the current simulation run.');
+    if (bus.state === 'done') throw new AppError(409, 'RUN_OVER', 'This simulated trip has already finished.');
+
+    while (bus.busy) await new Promise((resolve) => setTimeout(resolve, 25));
+    bus.busy = true;
+    try {
+      const now = tripNow({ clock: live.clock });
+      const { driver, engineTrip, line, marks } = bus;
+      if (bus.state === 'waiting') {
+        await trips.start(driver, bus.tripId, live.request0);
+        bus.state = 'running';
+        bus.lastRecordedAt = now - GPS_SECONDS * 1000;
+        live.note(bus, 'trip_started', `Started early for ${LIVE_SCENARIOS[scenario].label}`);
+      }
+      const tripDoc = await actor.models.Trip.findById(bus.tripId).lean();
+      if (bus.interrupted && scenario !== 'breakdown') {
+        await trips.resume(driver, bus.tripId, live.request0).catch(() => {});
+        bus.interrupted = false;
+        bus.resumeAt = null;
+        live.note(bus, 'resumed', 'Trip resumed');
+      }
+
+      const meta = LIVE_SCENARIOS[scenario];
+      const baseTime = Math.max(now - GPS_SECONDS * 1000, bus.lastRecordedAt);
+      let firstImmediate = null;
+
+      if (scenario === 'breakdown') {
+        if (tripDoc?.status === 'in_progress') {
+          await trips.interrupt(driver, bus.tripId, { reason: 'Breakdown (simulated)' }, live.request0);
+          live.count('breakdowns');
+        }
+        bus.interrupted = true;
+        bus.resumeAt = now + 120_000;
+        bus.dynamic = { sends: [], endAt: now + 3600_000 };
+        bus.dynamicIndex = 0;
+        bus.scenario = scenario;
+        live.note(bus, 'breakdown', 'Breakdown triggered (auto-resumes after 2 min or on Normal trip)');
+      } else if (scenario === 'gps_interruption') {
+        await tracking.contact(driver, bus.tripId, { gpsState: 'unavailable' });
+        live.count('contactWithoutGps');
+        const sends = [];
+        const offlineAdvance = Math.min(240, Math.max(60, (line.length - bus.lastMeters) * 0.25));
+        for (let step = 1; step <= 7; step += 1) {
+          sends.push({ at: now + step * GPS_SECONDS * 1000, contact: 'unavailable' });
+        }
+        const reconnectMeters = Math.min(line.length - 10, bus.lastMeters + offlineAdvance);
+        const tail = synthesizeTail({
+          line,
+          marks,
+          points: engineTrip.points,
+          fromMeters: reconnectMeters,
+          fromAt: Math.max(baseTime, now + 70_000),
+          pace: 'normal',
+        });
+        if (tail.sends.length > 0) tail.sends[0].eventAfter = 'gps_reconnected';
+        if (tail.sends.length > 0) tail.sends[0].detail = 'GPS signal restored';
+        bus.dynamic = { sends: [...sends, ...tail.sends], endAt: tail.endAt };
+        bus.dynamicIndex = 0;
+        bus.scenario = scenario;
+        live.note(bus, 'gps_lost', 'GPS signal interrupted (~75s simulated) — will reconnect');
+      } else if (scenario === 'route_deviation') {
+        const detour = buildDetourSteps({ line, fromMeters: bus.lastMeters, fromAt: baseTime, mode: 'route_deviation' });
+        const tail = synthesizeTail({
+          line,
+          marks,
+          points: engineTrip.points,
+          fromMeters: detour.endMeters,
+          fromAt: detour.endAt,
+          pace: 'normal',
+        });
+        const sends = [...detour.sends, ...tail.sends];
+        if (detour.sends[3]) detour.sends[3].eventAfter = 'route_deviation';
+        if (detour.sends[3]) detour.sends[3].detail = 'Detoured ~350 m from planned corridor';
+        firstImmediate = sends.find((item) => item.at <= now) ?? null;
+        bus.dynamic = { sends, endAt: tail.endAt };
+        bus.dynamicIndex = firstImmediate ? 1 : 0;
+        bus.scenario = scenario;
+        live.note(bus, 'scenario_triggered', meta.label);
+      } else if (scenario === 'missed_stop') {
+        const stopIdx = tripDoc.points.findIndex(
+          (point, idx) =>
+            idx > 0 &&
+            idx < tripDoc.points.length - 1 &&
+            point.kind === 'stop' &&
+            point.state === 'pending' &&
+            marks[idx] > bus.lastMeters - 30,
+        );
+        if (stopIdx === -1)
+          throw new AppError(409, 'NO_UPCOMING_STOP', 'No upcoming intermediate stop remains to miss on this trip.');
+        const stopMeters = marks[stopIdx];
+        const radius = tripDoc.points[stopIdx].geofenceRadius ?? 100;
+        const detour = buildDetourSteps({
+          line,
+          fromMeters: bus.lastMeters,
+          fromAt: baseTime,
+          mode: 'missed_stop',
+          targetStopMeters: stopMeters,
+          geofenceRadius: radius,
+        });
+        const tail = synthesizeTail({
+          line,
+          marks,
+          points: engineTrip.points,
+          fromMeters: detour.endMeters,
+          fromAt: detour.endAt,
+          pace: 'normal',
+        });
+        const sends = [...detour.sends, ...tail.sends];
+        const lastArc = detour.sends.at(-1);
+        if (lastArc) {
+          lastArc.eventAfter = 'stop_missed';
+          lastArc.detail = `Bypassed ${tripDoc.points[stopIdx].name}`;
+        }
+        firstImmediate = sends.find((item) => item.at <= now) ?? null;
+        bus.dynamic = { sends, endAt: tail.endAt };
+        bus.dynamicIndex = firstImmediate ? 1 : 0;
+        bus.scenario = scenario;
+        live.note(bus, 'scenario_triggered', `${meta.label}: ${tripDoc.points[stopIdx].name}`);
+      } else {
+        const pace = scenario === 'heavy_traffic' ? 'heavy' : scenario === 'early_arrival' ? 'early' : 'normal';
+        bus.dynamic = synthesizeTail({
+          line,
+          marks,
+          points: engineTrip.points,
+          fromMeters: bus.lastMeters,
+          fromAt: baseTime,
+          pace,
+          heavyUntil: scenario === 'heavy_traffic' ? now + 12 * 60_000 : 0,
+        });
+        bus.dynamicIndex = 0;
+        firstImmediate = bus.dynamic.sends.find((item) => item.at <= now) ?? null;
+        if (firstImmediate) bus.dynamicIndex = 1;
+        bus.scenario = scenario;
+        live.note(bus, 'scenario_triggered', meta.label);
+      }
+
+      if (firstImmediate && !(await live.sendStep(bus, firstImmediate))) bus.dynamicIndex = 0;
+      await save(live);
+      return get(actor, id);
+    } finally {
+      bus.busy = false;
+    }
+  }
+
   /** Drops a run as a crash would, without ending it. For tests of the recovery after a restart. */
   function forget(id) {
     const live = runs.get(String(id));
@@ -513,5 +751,5 @@ export function createSimulationService({ city, trips, tracking, logger = consol
     return get(actor, run._id);
   }
 
-  return { list, get, start, pause, resume, setSpeed, stop, createDataset, close, forget };
+  return { list, get, start, pause, resume, setSpeed, stop, triggerScenario, createDataset, close, forget };
 }

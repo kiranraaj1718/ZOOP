@@ -11,6 +11,7 @@
   import { api } from '../services/api.js';
   import { onMessage, onStatus, subscribe } from '../services/live.js';
   import { createResource } from '../stores/resource.svelte.js';
+  import { session } from '../stores/session.svelte.js';
   import { formatAgo, formatDelay, formatHour } from '../utils/format.js';
   import { DIRECTION, DIRECTIONS, TRACKING_STATE, TRIP_STATUS } from '../utils/labels.js';
   import { speedText, trackingNow } from '../utils/tracking.js';
@@ -18,6 +19,8 @@
   /** Every running bus, moving as positions arrive. Old positions are shown as old, never as moving. */
   const city = createResource(api.city);
   const live = createResource(() => api.liveTrips());
+  const canSeeTraffic = session.can('system.read');
+  const traffic = createResource(() => (canSeeTraffic ? api.traffic() : Promise.resolve(null)));
   let items = $state.raw([]);
   let now = $state(Date.now());
   let connection = $state('connecting');
@@ -27,6 +30,7 @@
   $effect(() => {
     city.reload();
     live.reload();
+    if (canSeeTraffic) traffic.reload();
   });
   $effect(() => {
     if (live.data) items = live.data.items;
@@ -147,6 +151,28 @@
       </Notice>
     </div>
   {/if}
+  {#if traffic.data}
+    <div class="mb-4 rounded-xl border border-line bg-white px-4 py-2.5 text-sm">
+      {#if traffic.data.available && traffic.data.summary}
+        <span class="font-medium">Real road traffic (TomTom, {traffic.data.city}):</span>
+        <span class="text-muted">
+          {#if traffic.data.summary.closures > 0}
+            {traffic.data.summary.closures} road closures ·
+          {/if}
+          {traffic.data.summary.slowRoads.length
+            ? `Slow/heavy on ${traffic.data.summary.slowRoads.join(', ')}${traffic.data.summary.delayMinutes ? ` (~+${traffic.data.summary.delayMinutes} min)` : ''}`
+            : 'Main corridors moving freely'}
+          {#if traffic.data.stale}
+            · stale fallback{/if}
+        </span>
+      {:else}
+        <span class="font-medium">Real road traffic (TomTom):</span>
+        <span class="text-muted">
+          {traffic.data.reason} ETAs use OSRM &amp; baseline/AI estimates; simulated bus runs use simulator data only.
+        </span>
+      {/if}
+    </div>
+  {/if}
   <div class="grid items-start gap-6 xl:grid-cols-[3fr_2fr]">
     <div>
       {#if city.data}
@@ -178,7 +204,11 @@
               >
                 <span class="flex flex-wrap items-center justify-between gap-2">
                   <span class="font-semibold">{item.bus.name} · {item.route.name}</span>
-                  <StatusBadge {...TRACKING_STATE[item.tracking.state]} />
+                  <span class="flex flex-wrap gap-1.5">
+                    {#if item.tracking.offRoute}<StatusBadge tone="bad" label="Off route" />{/if}
+                    {#if item.tracking.clock}<StatusBadge tone="neutral" label="Simulated" />{/if}
+                    <StatusBadge {...TRACKING_STATE[item.tracking.state]} />
+                  </span>
                 </span>
                 <span class="mt-1 block text-muted">
                   {item.driver.name} · {DIRECTION[item.direction].label} · {TRIP_STATUS[item.status].label}

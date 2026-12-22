@@ -40,7 +40,11 @@
     breakdown: 'Breakdown',
     resumed: 'Trip resumed',
     gps_lost: 'GPS lost',
+    gps_reconnected: 'GPS reconnected',
     network_lost: 'Network lost',
+    scenario_triggered: 'Scenario triggered',
+    route_deviation: 'Route deviation',
+    stop_missed: 'Missed stop',
     batch_sent: 'Waiting positions sent',
     duplicate: 'Duplicate refused as such',
     late: 'Late position: history only',
@@ -67,12 +71,23 @@
     ['failedRequests', 'Failed requests'],
   ];
 
+  const DEFAULT_LIVE_SCENARIOS = [
+    { key: 'normal_trip', label: 'Normal trip', description: 'Steady cruising along the planned route' },
+    { key: 'heavy_traffic', label: 'Heavy traffic delay', description: 'Slow congestion (>5 min ETA delay)' },
+    { key: 'early_arrival', label: 'Early arrival', description: 'Fast cruising (>5 min early stop arrival)' },
+    { key: 'route_deviation', label: 'Route deviation / detour', description: 'Leaves route corridor, then merges back' },
+    { key: 'missed_stop', label: 'Missed student stop', description: 'Passes around next stop without stopping' },
+    { key: 'breakdown', label: 'Bus breakdown', description: 'Interrupts active trip until resumed' },
+    { key: 'gps_interruption', label: 'GPS signal interruption', description: 'GPS signal drops, then reconnects' },
+  ];
+
   const runs = createResource(() => api.simulations());
   let currentId = $state(null);
   const current = createResource(() => (currentId ? api.simulation(currentId) : null));
   const live = createResource(() => api.liveTrips());
   const city = createResource(api.city);
   let now = $state(Date.now());
+  let selectedTripId = $state('');
 
   $effect(() => {
     runs.reload();
@@ -118,6 +133,10 @@
     await api.simulationSpeed(currentId, speed);
     await current.reload();
   });
+  const triggerScenario = createAction(async (scenario) => {
+    await api.triggerSimulationScenario(currentId, { scenario, ...(selectedTripId && { tripId: selectedTripId }) });
+    await Promise.all([current.reload(), live.reload()]);
+  });
 
   let dataset = $state({ seed: 42, days: 28, firstDate: '2026-10-05', scenario: 'mixed', coimbatore: true, chennai: true });
   const makeDataset = createAction(async () => {
@@ -142,6 +161,21 @@
       .map((item) => ({ ...item, tracking: trackingNow(item.tracking, now) })),
   );
   const scenarios = $derived((runs.data?.scenarios ?? []).map(({ key, label }) => ({ value: key, label })));
+  const liveScenarios = $derived(runs.data?.liveScenarios ?? DEFAULT_LIVE_SCENARIOS);
+  const scenarioLabel = (key) => liveScenarios.find((item) => item.key === key)?.label ?? key;
+  const activeBusChoices = $derived(
+    (run?.buses ?? [])
+      .filter((bus) => bus.state !== 'done')
+      .map((bus) => ({ value: bus.tripId, label: `${bus.bus} · ${bus.route}` })),
+  );
+  const targetBus = $derived(
+    selectedTripId
+      ? (run?.buses ?? []).find((bus) => bus.tripId === selectedTripId)
+      : ((run?.buses ?? []).find((bus) => bus.state === 'running') ?? (run?.buses ?? []).find((bus) => bus.state !== 'done')),
+  );
+  $effect(() => {
+    if (selectedTripId && !activeBusChoices.some((choice) => choice.value === selectedTripId)) selectedTripId = '';
+  });
   const datasets = $derived((runs.data?.items ?? []).filter((item) => item.type === 'dataset'));
 </script>
 
@@ -232,6 +266,47 @@
       {#if control.error ?? faster.error}<div class="mt-3">
           <Notice tone="bad">{(control.error ?? faster.error).message}</Notice>
         </div>{/if}
+      {#if active && run.buses.some((bus) => bus.state !== 'done')}
+        <div class="mt-5 rounded-lg border border-line bg-canvas/50 p-4">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold">Demonstration scenarios (simulated only)</h3>
+              <p class="text-xs text-muted">
+                Inject realistic events into the active run to test tracking, ETAs and parent/office alerts. Separate from real
+                TomTom road traffic.
+              </p>
+            </div>
+            <div class="min-w-48">
+              <Field
+                label="Target bus"
+                options={[{ value: '', label: 'Next active bus' }, ...activeBusChoices]}
+                bind:value={selectedTripId}
+              />
+            </div>
+          </div>
+          <div class="mt-3 flex flex-wrap gap-2" role="group" aria-label="Demonstration scenarios">
+            {#each liveScenarios as item (item.key)}
+              {@const activeMode = targetBus?.scenario === item.key}
+              <button
+                type="button"
+                title={item.description}
+                aria-pressed={activeMode}
+                disabled={triggerScenario.busy}
+                class={[
+                  'min-h-10 rounded-lg border px-3 text-sm font-medium transition-colors',
+                  activeMode
+                    ? 'border-brand-700 bg-brand-700 text-white'
+                    : 'border-line bg-white text-ink hover:border-brand-600 hover:text-brand-700',
+                ]}
+                onclick={() => triggerScenario.run(item.key)}
+              >
+                {item.label}
+              </button>
+            {/each}
+          </div>
+          {#if triggerScenario.error}<div class="mt-3"><Notice tone="bad">{triggerScenario.error.message}</Notice></div>{/if}
+        </div>
+      {/if}
       {#if run.error}<div class="mt-3"><Notice tone="bad">{run.error}</Notice></div>{/if}
       <ul class="mt-5 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4" aria-label="Counters">
         {#each COUNTERS as [key, label] (key)}
@@ -256,6 +331,7 @@
             <a class="font-medium text-brand-700 underline" href="#/trips/{bus.tripId}">{bus.bus}</a>
             <span class="text-muted">
               {bus.route}, {bus.state === 'waiting' ? 'waiting' : bus.state === 'done' ? 'done' : 'driving'}
+              {#if bus.scenario && bus.scenario !== 'normal_trip'}· {scenarioLabel(bus.scenario)}{/if}
             </span>
           </li>
         {/each}

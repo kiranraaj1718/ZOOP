@@ -26,10 +26,13 @@
   const trip = createResource(() => api.trip(id));
   const shape = createResource(() => api.tripShape(id));
   const track = createResource(() => api.tripPositions(id));
+  const canSeeTraffic = session.can('system.read');
+  const traffic = createResource(() => (canSeeTraffic ? api.traffic() : Promise.resolve(null)));
   $effect(() => {
     void id;
     trip.reload();
     shape.reload();
+    if (canSeeTraffic) traffic.reload();
   });
   const canTrack = session.can('tracking.view_all');
   const canManage = session.can('trips.manage');
@@ -239,8 +242,20 @@
               {ETA_QUALITY[data.tracking.eta.quality] ?? 'Estimate'}, {data.tracking.eta.method === 'model'
                 ? `AI model ${data.tracking.eta.modelVersion}`
                 : `shared baseline ${data.tracking.eta.baselineVersion}`}
+              {#if data.tracking.clock}· Simulated trip clock{/if}
             </span>{/if}
         {/snippet}
+        {#if traffic.data?.available && traffic.data.summary}
+          <p class="mb-3 rounded-lg bg-canvas px-3 py-2 text-xs text-muted">
+            <span class="font-medium text-ink">Real TomTom road traffic ({traffic.data.city}):</span>
+            {traffic.data.summary.closures > 0
+              ? `${traffic.data.summary.closures} road closures`
+              : traffic.data.summary.slowRoads.length
+                ? `Congestion on ${traffic.data.summary.slowRoads.join(', ')}${traffic.data.summary.delayMinutes ? ` (~+${traffic.data.summary.delayMinutes} min)` : ''}`
+                : 'Main corridors moving freely'}
+            · ETAs below use {data.tracking.eta?.method === 'model' ? 'AI model' : 'OSRM baseline'} (not altered by simulator faults).
+          </p>
+        {/if}
         <TripPoints trip={data} />
       </Card>
 
