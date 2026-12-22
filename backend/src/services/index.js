@@ -53,6 +53,23 @@ export function createServices({
   const tracking = createTrackService({ osrmClient, trips, etaModels, city, notifications, latestPositions });
   const routes = createRouteService({ city, osrmClient, onChange: () => trips.forgetPlans() });
   const family = createFamilyService({ city, trips, latestPositions });
+  const settingModel = database?.environments?.live?.models?.Setting ?? null;
+  const quotaKey = `traffic_quota:${String(city.key ?? city.name ?? 'city')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')}`;
+  const quotaStore = settingModel
+    ? {
+        async read(day) {
+          const doc = await settingModel.findOne({ key: quotaKey }).lean();
+          return doc?.value?.day === day && typeof doc.value.used === 'number' ? doc.value.used : null;
+        },
+        async write(day, used) {
+          const doc = await settingModel.findOne({ key: quotaKey }).lean();
+          const nextUsed = doc?.value?.day === day && typeof doc.value.used === 'number' ? Math.max(doc.value.used, used) : used;
+          await settingModel.updateOne({ key: quotaKey }, { $set: { value: { day, used: nextUsed } } }, { upsert: true });
+        },
+      }
+    : null;
   return {
     auth,
     users,
@@ -84,6 +101,6 @@ export function createServices({
     analytics: createAnalyticsService({ etaModels, city }),
     weather: createWeatherService({ city, enabled: config.WEATHER_ENABLED, cache, logger }),
     geocoding: createGeocodingService({ city, enabled: config.GEOCODING_ENABLED, logger }),
-    traffic: createTrafficService({ city, apiKey: config.TOMTOM_API_KEY ?? null, cache, logger }),
+    traffic: createTrafficService({ city, apiKey: config.TOMTOM_API_KEY ?? null, cache, quotaStore, logger }),
   };
 }

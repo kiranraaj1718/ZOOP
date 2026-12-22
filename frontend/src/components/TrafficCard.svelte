@@ -84,7 +84,7 @@
           Active road incidents ({traffic.data.incidents.length})
         </summary>
         <ul class="mt-1.5 space-y-1 text-muted">
-          {#each traffic.data.incidents as incident (incident.id)}
+          {#each traffic.data.incidents as incident, index (`${incident.id}-${index}`)}
             <li>
               <span class="font-medium text-ink">{incident.description}</span>
               {#if incident.from || incident.to}

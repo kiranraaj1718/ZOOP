@@ -248,11 +248,12 @@
         {#if traffic.data?.available && traffic.data.summary}
           <p class="mb-3 rounded-lg bg-canvas px-3 py-2 text-xs text-muted">
             <span class="font-medium text-ink">Real TomTom road traffic ({traffic.data.city}):</span>
-            {traffic.data.summary.closures > 0
-              ? `${traffic.data.summary.closures} road closures`
-              : traffic.data.summary.slowRoads.length
-                ? `Congestion on ${traffic.data.summary.slowRoads.join(', ')}${traffic.data.summary.delayMinutes ? ` (~+${traffic.data.summary.delayMinutes} min)` : ''}`
-                : 'Main corridors moving freely'}
+            {#if traffic.data.summary.closures > 0}
+              {traffic.data.summary.closures} road {traffic.data.summary.closures === 1 ? 'closure' : 'closures'} ·
+            {/if}
+            {traffic.data.summary.slowRoads.length
+              ? `Congestion on ${traffic.data.summary.slowRoads.join(', ')}${traffic.data.summary.delayMinutes ? ` (~+${traffic.data.summary.delayMinutes} min)` : ''}`
+              : 'Main corridors moving freely'}
             · ETAs below use {data.tracking.eta?.method === 'model' ? 'AI model' : 'OSRM baseline'} (not altered by simulator faults).
           </p>
         {/if}

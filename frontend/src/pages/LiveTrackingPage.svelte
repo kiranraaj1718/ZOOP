@@ -157,7 +157,7 @@
         <span class="font-medium">Real road traffic (TomTom, {traffic.data.city}):</span>
         <span class="text-muted">
           {#if traffic.data.summary.closures > 0}
-            {traffic.data.summary.closures} road closures ·
+            {traffic.data.summary.closures} road {traffic.data.summary.closures === 1 ? 'closure' : 'closures'} ·
           {/if}
           {traffic.data.summary.slowRoads.length
             ? `Slow/heavy on ${traffic.data.summary.slowRoads.join(', ')}${traffic.data.summary.delayMinutes ? ` (~+${traffic.data.summary.delayMinutes} min)` : ''}`

@@ -109,6 +109,7 @@ export function createTrafficService({
   city,
   apiKey = null,
   cache = null,
+  quotaStore = null,
   logger,
   fetchJson = requestJson,
   now = Date.now,
@@ -137,6 +138,12 @@ export function createTrafficService({
         quotaState = { day, used: Math.max(quotaState.used, saved.used) };
       }
     }
+    if (quotaStore) {
+      const persisted = await Promise.resolve(quotaStore.read(day)).catch(() => null);
+      if (typeof persisted === 'number' && Number.isFinite(persisted)) {
+        quotaState = { day, used: Math.max(quotaState.used, persisted) };
+      }
+    }
     return quotaState;
   }
 
@@ -144,6 +151,7 @@ export function createTrafficService({
     if (quotaState.day !== day) quotaState = { day, used: count };
     else quotaState = { day, used: quotaState.used + count };
     await cache?.setJson(`traffic:quota:${slug}:${day}`, quotaState, QUOTA_TTL_SECONDS);
+    await Promise.resolve(quotaStore?.write(day, quotaState.used)).catch(() => {});
   }
 
   const quotaView = (state) => ({
@@ -178,7 +186,7 @@ export function createTrafficService({
       if (bbox && quotaState.used + 1 <= dailyLimit) {
         const incidentUrl =
           `https://api.tomtom.com/traffic/services/5/incidentDetails` +
-          `?bbox=${bbox}&fields=${encodeURIComponent(INCIDENT_FIELDS)}&language=en-GB&t=${Math.floor(fetchedAt / 1000)}` +
+          `?bbox=${bbox}&fields=${encodeURIComponent(INCIDENT_FIELDS)}&language=en-GB` +
           `&key=${encodeURIComponent(apiKey)}`;
         try {
           await addQuota(day, 1);

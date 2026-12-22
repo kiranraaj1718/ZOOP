@@ -39,12 +39,13 @@ function memoryCache() {
   };
 }
 
-function world({ cache = null, dailyLimit = 2500, serviceArea = null } = {}) {
+function world({ cache = null, quotaStore = null, dailyLimit = 2500, serviceArea = null } = {}) {
   const state = { now: Date.UTC(2026, 11, 22, 3, 0, 0), calls: [], fail: false, logged: [] };
   const service = createTrafficService({
     city: { ...city, ...(serviceArea && { serviceArea }) },
     apiKey: 'secret-key-0123456789abcdef',
     cache,
+    quotaStore,
     dailyLimit,
     now: () => state.now,
     logger: { warn: (fields) => state.logged.push(fields) },
@@ -114,11 +115,14 @@ describe('Traffic from TomTom', () => {
   });
 
   it('reads city incidents and road closures alongside flow data without failing on incident errors', async () => {
-    const { service } = world({ serviceArea: [76.845, 10.905, 77.075, 11.13] });
+    const { service, state } = world({ serviceArea: [76.845, 10.905, 77.075, 11.13] });
     const answer = await service.current();
     expect(answer.summary).toMatchObject({ level: 'closed', closures: 1, delaySeconds: 420, delayMinutes: 7, incidentCount: 1 });
     expect(answer.incidents[0]).toMatchObject({ id: 'inc-1', roadClosure: true, delaySeconds: 420 });
     expect(answer.quota.usedToday).toBe(3);
+    const incidentCall = state.calls.find((url) => url.includes('incidentDetails'));
+    expect(incidentCall).toBeDefined();
+    expect(new URL(incidentCall).searchParams.has('t')).toBe(false);
   });
 
   it('persists cached readings and daily quota across service instances when Redis cache is provided', async () => {
@@ -132,6 +136,24 @@ describe('Traffic from TomTom', () => {
     expect(restarted.state.calls).toHaveLength(0);
     expect(cached.available).toBe(true);
     expect(cached.quota.usedToday).toBe(2);
+  });
+
+  it('persists daily quota across full service restarts even when Redis starts empty', async () => {
+    const stored = new Map();
+    const quotaStore = {
+      read: async (day) => stored.get(day) ?? null,
+      write: async (day, used) => stored.set(day, Math.max(stored.get(day) ?? 0, used)),
+    };
+    const first = world({ cache: memoryCache(), quotaStore });
+    await first.service.current();
+    expect(first.state.calls).toHaveLength(2);
+
+    // Full restart: Redis cache is empty, only MongoDB quotaStore retains today's count.
+    const fullRestart = world({ cache: memoryCache(), quotaStore });
+    const after = await fullRestart.service.current();
+    expect(fullRestart.state.calls).toHaveLength(2);
+    expect(after.quota.usedToday).toBe(4);
+    expect(after.quota.remainingToday).toBe(2496);
   });
 
   it('asks at most every 10 minutes, falls back gracefully when failing, and enforces daily free-tier quota', async () => {
