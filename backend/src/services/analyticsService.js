@@ -31,17 +31,27 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
       ...(routeId && { routeId: r.toId(routeId) }),
     };
     const filtered = Object.keys(narrowed).length > 0;
-    const trips = await models.Trip.find({ ...school, ...range, ...narrowed })
-      .select({
-        ...{ serviceDate: 1, status: 1, busId: 1, driverId: 1, routeId: 1, plannedStart: 1, plannedEnd: 1 },
-        ...{ actualStart: 1, actualEnd: 1, studentIds: 1, direction: 1, routeName: 1 },
-        ...{ 'points.kind': 1, 'points.segmentMeters': 1, 'points.plannedArrival': 1, 'points.arrivedAt': 1 },
+    const [trips, buses, runs, selectedSchool] = await Promise.all([
+      models.Trip.find({ ...school, ...range, ...narrowed })
+        .select({
+          ...{ serviceDate: 1, status: 1, busId: 1, driverId: 1, routeId: 1, plannedStart: 1, plannedEnd: 1 },
+          ...{ actualStart: 1, actualEnd: 1, studentIds: 1, direction: 1, routeName: 1 },
+          ...{ 'points.kind': 1, 'points.segmentMeters': 1, 'points.plannedArrival': 1, 'points.arrivedAt': 1 },
+        })
+        .lean(),
+      models.Bus.find({ ...school, ...(busId && { _id: r.toId(busId) }) })
+        .select({ capacity: 1, state: 1 })
+        .lean(),
+      models.OptimisationRun.find({
+        ...school,
+        'decision.status': 'approved',
+        'decision.at': { ...r.atLeast(r.toDate(from)), ...r.atMost(new Date(Date.parse(to) + 86_400_000)) },
       })
-      .lean();
+        .select({ direction: 1, 'decision.at': 1, 'result.comparison': 1, 'result.fuelLitres': 1 })
+        .lean(),
+      schoolId ? models.School.findById(schoolId).select({ name: 1 }).lean() : Promise.resolve(null),
+    ]);
     const tripIds = trips.map((trip) => trip._id);
-    const buses = await models.Bus.find({ ...school, ...(busId && { _id: r.toId(busId) }) })
-      .select({ capacity: 1, state: 1 })
-      .lean();
     const capacity = new Map(buses.map((bus) => [String(bus._id), bus.capacity]));
 
     // Trips
@@ -80,10 +90,16 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
       byRoute.set(String(trip.routeId), row);
     }
 
-    // Attendance
-    const attendanceRows = await models.Attendance.find({ ...school, ...range, ...(filtered && { tripId: r.ids(tripIds) }) })
-      .select({ boarded: 1, droppedOff: 1, absent: 1 })
-      .lean();
+    // Attendance, ETA accuracy, choices and further reports run concurrently once trip IDs are known.
+    const [attendanceRows, performance, choices] = await Promise.all([
+      models.Attendance.find({ ...school, ...range, ...(filtered && { tripId: r.ids(tripIds) }) })
+        .select({ boarded: 1, droppedOff: 1, absent: 1 })
+        .lean(),
+      etaModels ? etaModels.performance(actor, { ...school, ...range, ...narrowed }, days) : Promise.resolve(null),
+      filtered
+        ? models.Trip.find({ ...school, ...range }, { busId: 1, driverId: 1, routeId: 1, routeName: 1 }).lean()
+        : Promise.resolve(trips),
+    ]);
     const attendance = {
       records: attendanceRows.length,
       boarded: attendanceRows.filter((row) => row.boarded).length,
@@ -91,14 +107,6 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
       absent: attendanceRows.filter((row) => row.absent).length,
     };
 
-    // Optimisation: approved proposals of the period, with the optimiser's own comparison and fuel figures.
-    const runs = await models.OptimisationRun.find({
-      ...school,
-      'decision.status': 'approved',
-      'decision.at': { ...r.atLeast(r.toDate(from)), ...r.atMost(new Date(Date.parse(to) + 86_400_000)) },
-    })
-      .select({ direction: 1, 'decision.at': 1, 'result.comparison': 1, 'result.fuelLitres': 1 })
-      .lean();
     const approved = runs.map((run) => {
       const comparison = run.result?.comparison ?? {};
       return {
@@ -116,17 +124,13 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
       };
     });
 
-    const performance = etaModels ? await etaModels.performance(actor, { ...school, ...range, ...narrowed }, days) : null;
-    const choices = filtered
-      ? await models.Trip.find({ ...school, ...range }, { busId: 1, driverId: 1, routeId: 1, routeName: 1 }).lean()
-      : trips;
     const names = await namesFor(models, choices);
     const options = (pairs) =>
       [...new Map(pairs)].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
     const more = await furtherReports(models, trips, completed, late, tripIds, names.driver);
     return {
       ...{ from, to, days, schoolId: schoolId ?? null },
-      schoolName: schoolId ? ((await models.School.findById(schoolId).select({ name: 1 }).lean())?.name ?? schoolId) : null,
+      schoolName: schoolId ? (selectedSchool?.name ?? schoolId) : null,
       trips: {
         planned: trips.length,
         completed: completed.length,

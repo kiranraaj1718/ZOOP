@@ -3,9 +3,7 @@
   import Message from './components/Message.svelte';
   import OfflineNotice from './components/OfflineNotice.svelte';
   import PageFailed from './components/PageFailed.svelte';
-  import AppLayout from './layouts/AppLayout.svelte';
   import LoginPage from './pages/LoginPage.svelte';
-  import SetPasswordPage from './pages/SetPasswordPage.svelte';
   import { routesFor } from './routes.js';
   import { session } from './stores/session.svelte.js';
 
@@ -21,7 +19,9 @@
 </script>
 
 {#if router.location === '/set-password'}
-  <SetPasswordPage />
+  {#await import('./pages/SetPasswordPage.svelte') then { default: SetPasswordPage }}
+    <SetPasswordPage />
+  {/await}
 {:else if status === 'loading'}
   <p class="grid min-h-screen place-items-center text-muted" role="status">Loading</p>
 {:else if status === 'unreachable'}
@@ -39,15 +39,17 @@
   <LoginPage />
 {:else}
   {#key userKey}
-    <AppLayout>
-      <!-- One broken page shows a message here and leaves the menu working. -->
-      <svelte:boundary onerror={(error) => console.error(error)}>
-        <Router routes={routesFor(user)} />
-        {#snippet failed(_error, reset)}
-          <PageFailed {reset} />
-        {/snippet}
-      </svelte:boundary>
-    </AppLayout>
+    {#await import('./layouts/AppLayout.svelte') then { default: AppLayout }}
+      <AppLayout>
+        <!-- One broken page shows a message here and leaves the menu working. -->
+        <svelte:boundary onerror={(error) => console.error(error)}>
+          <Router routes={routesFor(user)} />
+          {#snippet failed(_error, reset)}
+            <PageFailed {reset} />
+          {/snippet}
+        </svelte:boundary>
+      </AppLayout>
+    {/await}
   {/key}
 {/if}
 <OfflineNotice />

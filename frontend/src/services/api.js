@@ -159,6 +159,22 @@ const post = (path, body) => request(path, { method: 'POST', body });
 const patch = (path, body) => request(path, { method: 'PATCH', body });
 const put = (path, body) => request(path, { method: 'PUT', body });
 
+let schoolsCache = null;
+export const clearApiCache = () => {
+  schoolsCache = null;
+};
+
+function cachedSchools() {
+  const now = Date.now();
+  if (schoolsCache && now - schoolsCache.at < 15_000) return schoolsCache.promise;
+  const promise = request('/schools').catch((error) => {
+    schoolsCache = null;
+    throw error;
+  });
+  schoolsCache = { at: now, promise };
+  return promise;
+}
+
 export const api = {
   // Status 503 still carries the full report of what is down.
   readiness: () => send('/health/ready', { acceptStatuses: [503] }),
@@ -197,10 +213,18 @@ export const api = {
 
   auditLogs: (values) => request(`/audit-logs${query(values)}`),
 
-  schools: () => request('/schools'),
+  schools: cachedSchools,
   school: (id) => request(`/schools/${id}`),
-  createSchool: (body) => post('/schools', body),
-  updateSchool: (id, body) => patch(`/schools/${id}`, body),
+  createSchool: async (body) => {
+    const result = await post('/schools', body);
+    clearApiCache();
+    return result;
+  },
+  updateSchool: async (id, body) => {
+    const result = await patch(`/schools/${id}`, body);
+    clearApiCache();
+    return result;
+  },
 
   buses: (values) => request(`/buses${query(values)}`),
   bus: (id) => request(`/buses/${id}`),

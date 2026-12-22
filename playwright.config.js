@@ -15,9 +15,9 @@ export default defineConfig({
   globalTeardown: './frontend/tests/e2e/cleanup.js',
   reporter: [['list']],
   retries: 0,
-  // All tests come from one address. With 6 or 4 workers on a fast machine they passed the backend's limit of 600
-  // requests a minute at times, and refused requests broke tests. 3 stay below it without lifting the limit.
-  workers: 3,
+  // Authenticated requests are bucketed per verified user ID while unauthenticated IP limits stay strict,
+  // allowing 4 parallel workers safely without relaxing production security.
+  workers: 4,
   use: {
     baseURL: `http://127.0.0.1:${env.FRONTEND_PORT}`,
     // The installed Chrome is used, so no browser is downloaded.

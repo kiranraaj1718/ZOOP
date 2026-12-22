@@ -14,6 +14,7 @@ const RENEW_OVERLAP_MS = 10_000;
 const LINK_HOURS = { activate: 72, reset: 24 };
 const TOKEN = { algorithm: 'HS256', issuer: 'bell', audience: 'bell-api' };
 const ID = /^[0-9a-f]{24}$/;
+const DEMO_ONLY_PASSWORDS = new Set(['student', 'parent', 'driver']);
 
 export const unauthenticated = (code = 'UNAUTHENTICATED', message = 'Please log in.') => new AppError(401, code, message);
 const sessionEnded = () => unauthenticated('SESSION_ENDED', 'Your session has ended. Please log in again.');
@@ -133,9 +134,16 @@ export function createAuthService({ config, environments }) {
         await recordAudit(models, request, { action: 'auth.login', outcome: 'failure', reason: 'too many attempts', target });
       throw error;
     }
-    const matches = await passwords.verify(password, user?.passwordHash);
+    const demoPasswordBlocked = (name !== 'simulation' || config.isProduction) && DEMO_ONLY_PASSWORDS.has(password);
+    const matches = demoPasswordBlocked ? false : await passwords.verify(password, user?.passwordHash);
     if (!matches || user.status !== 'active') {
-      const reason = !user ? 'unknown account' : matches ? `account ${user.status}` : 'wrong password';
+      const reason = !user
+        ? 'unknown account'
+        : demoPasswordBlocked
+          ? 'demo password not allowed'
+          : matches
+            ? `account ${user.status}`
+            : 'wrong password';
       await recordAudit(models, request, { action: 'auth.login', outcome: 'failure', reason, target });
       throw wrongLogin();
     }

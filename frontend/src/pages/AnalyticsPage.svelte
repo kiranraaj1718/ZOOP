@@ -115,6 +115,8 @@
             </div>{/snippet}
           {#if table.note}<p class="mb-2 text-sm text-muted">{table.note}</p>{/if}
           {#if table.rows.length}
+            <!-- WCAG 2.1.1 / axe scrollable-region-focusable requires keyboard focusability on horizontally scrollable regions. -->
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
             <div class="overflow-x-auto print:overflow-visible" tabindex="0" role="region" aria-label={table.title + ' figures'}>
               <table class="w-full text-left text-sm" aria-label={table.title}>
                 <thead>

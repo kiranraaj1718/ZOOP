@@ -43,13 +43,15 @@ const toEntry = (entry) => ({
 });
 
 export async function listAudit(models, filter, { page, limit }) {
+  const count =
+    Object.keys(filter).length === 0 ? models.AuditLog.estimatedDocumentCount() : models.AuditLog.countDocuments(filter);
   const [items, total] = await Promise.all([
     models.AuditLog.find(filter)
       .sort({ at: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
-    models.AuditLog.countDocuments(filter),
+    count,
   ]);
   return { items: items.map(toEntry), total, page, limit };
 }

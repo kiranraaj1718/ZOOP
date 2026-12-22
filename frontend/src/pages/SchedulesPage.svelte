@@ -49,17 +49,17 @@
       <Message title="No routes on this day" text="No published route is in force then." />
     {:else}
       <div class="rounded-xl border border-line bg-white lg:overflow-x-auto">
-        <table role="table" aria-label="Routes on this day" class="w-full text-left text-sm max-lg:block">
-          <thead role="rowgroup" class="border-b border-line max-lg:hidden">
-            <tr role="row">
+        <table aria-label="Routes on this day" class="w-full text-left text-sm max-lg:block">
+          <thead class="border-b border-line max-lg:hidden">
+            <tr>
               {#each ['Time', 'Route', 'Bus and driver', 'Students', 'Locations', 'Status'] as label (label)}
-                <th role="columnheader" class="px-4 py-3 font-medium">{label}</th>
+                <th class="px-4 py-3 font-medium">{label}</th>
               {/each}
             </tr>
           </thead>
-          <tbody role="rowgroup" class="divide-y divide-line max-lg:block">
+          <tbody class="divide-y divide-line max-lg:block">
             {#each items as item (item.routeId)}
-              <tr role="row" class={['align-top max-lg:block max-lg:p-4', !item.runs && 'bg-canvas']}>
+              <tr class={['align-top max-lg:block max-lg:p-4', !item.runs && 'bg-canvas']}>
                 <Cell label="Time">
                   <span class="font-medium whitespace-nowrap tabular-nums">
                     {formatClock(item.start)} to {formatClock(item.end)}

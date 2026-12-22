@@ -53,12 +53,11 @@
           <div class="max-w-sm lg:hidden"><Field label="Sort by" options={sortOptions} bind:value={list.sort} /></div>
         {/if}
         <div class="rounded-xl border border-line bg-white lg:overflow-x-auto">
-          <!-- The roles keep the table a table for screen readers when small screens show it as blocks. -->
-          <table role="table" aria-label={label} class="w-full text-left text-sm max-lg:block">
-            <thead role="rowgroup" class={['border-b border-line', bulk ? 'max-lg:block' : 'max-lg:hidden']}>
-              <tr role="row" class="max-lg:block">
+          <table aria-label={label} class="w-full text-left text-sm max-lg:block">
+            <thead class={['border-b border-line', bulk ? 'max-lg:block' : 'max-lg:hidden']}>
+              <tr class="max-lg:block">
                 {#if bulk}
-                  <th role="columnheader" class="w-12 pl-4 max-lg:block max-lg:w-full max-lg:pr-4">
+                  <th class="w-12 pl-4 max-lg:block max-lg:w-full max-lg:pr-4">
                     <label class="flex min-h-11 items-center gap-3 font-normal">
                       <input
                         type="checkbox"
@@ -72,7 +71,6 @@
                 {/if}
                 {#each columns as column (column.label)}
                   <th
-                    role="columnheader"
                     class="px-4 py-1 font-medium whitespace-nowrap max-lg:hidden"
                     aria-sort={column.sort && field === column.sort ? (descending ? 'descending' : 'ascending') : undefined}
                   >
@@ -95,17 +93,16 @@
                 {/each}
               </tr>
             </thead>
-            <tbody role="rowgroup" class="divide-y divide-line max-lg:block">
+            <tbody class="divide-y divide-line max-lg:block">
               {#each items as item (item.id)}
                 <tr
-                  role="row"
                   class={[
                     'align-top hover:bg-brand-50/60 max-lg:block max-lg:p-4',
                     list.selected.includes(item.id) && 'bg-brand-50',
                   ]}
                 >
                   {#if bulk}
-                    <td role="cell" class="py-1 pl-4 max-lg:float-right max-lg:p-0">
+                    <td class="py-1 pl-4 max-lg:float-right max-lg:p-0">
                       <label class="flex min-h-9 min-w-9 items-center">
                         <input
                           type="checkbox"

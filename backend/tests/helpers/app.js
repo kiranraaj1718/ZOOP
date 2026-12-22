@@ -32,8 +32,13 @@ export const healthyServices = () => ({
   },
 });
 
-/** A login check without a database: any token belongs to a user with these permissions. */
-const fakeAuth = { authenticate: async () => ({ id: 'a'.repeat(24), permissions: new Set(['system.read']) }) };
+/** A login check without a database: distinct test tokens map to isolated user IDs for rate-limit tests. */
+const fakeAuth = {
+  authenticate: async (token) => ({
+    id: token === 'user-2' ? 'b'.repeat(24) : 'a'.repeat(24),
+    permissions: new Set(['system.read']),
+  }),
+};
 
 export function createTestApp({ env = {}, services = {}, routes = {}, rateLimitOptions } = {}) {
   const { logger, lines } = captureLogs();

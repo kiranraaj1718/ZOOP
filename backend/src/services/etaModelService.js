@@ -225,31 +225,40 @@ export function createEtaModelService({ aiClient, logger }) {
   async function performance(actor, filter, days = LIVE_WINDOW_DAYS) {
     const { models } = actor;
     const since = new Date(Date.now() - LIVE_WINDOW_DAYS * 86_400_000);
-    const trips = await models.Trip.find(
-      { ...(filter ?? { serviceDate: trusted({ $gte: since }) }), status: 'completed' },
-      { 'points.arrivedAt': 1, serviceDate: 1 },
-    )
-      .sort({ serviceDate: -1 })
-      .limit(filter ? 0 : 200)
-      .lean();
+    const [trips, { models: recorded }] = await Promise.all([
+      models.Trip.find(
+        { ...(filter ?? { serviceDate: trusted({ $gte: since }) }), status: 'completed' },
+        { 'points.arrivedAt': 1, serviceDate: 1 },
+      )
+        .sort({ serviceDate: -1 })
+        .limit(filter ? 0 : 200)
+        .lean(),
+      list(actor),
+    ]);
+    const tripPoints = new Map(trips.map((trip) => [String(trip._id), trip.points]));
     const byMethod = {};
-    for (const trip of trips) {
-      const predictions = await models.EtaPrediction.find({ tripId: trip._id }, { method: 1, basedOn: 1, points: 1 })
-        .limit(2000)
+    if (trips.length > 0) {
+      const predictions = await models.EtaPrediction.find(
+        { tripId: trusted({ $in: trips.map((trip) => trip._id) }) },
+        { tripId: 1, method: 1, basedOn: 1, points: 1 },
+      )
+        .limit(trips.length * 2000)
         .lean();
-      for (const prediction of predictions)
+      for (const prediction of predictions) {
+        const points = tripPoints.get(String(prediction.tripId));
+        if (!points) continue;
         for (const item of prediction.points ?? []) {
-          const arrived = trip.points[item.index]?.arrivedAt;
+          const arrived = points[item.index]?.arrivedAt;
           if (!arrived || !item.estimated || arrived <= prediction.basedOn) continue;
           const error = Math.abs(new Date(item.estimated).getTime() - new Date(arrived).getTime()) / 1000;
           const entry = (byMethod[prediction.method] ??= { estimates: 0, sum: 0, sumSquares: 0, trips: new Set() });
           entry.estimates += 1;
           entry.sum += error;
           entry.sumSquares += error * error;
-          entry.trips.add(String(trip._id));
+          entry.trips.add(String(prediction.tripId));
         }
+      }
     }
-    const { models: recorded } = await list(actor);
     return {
       models: recorded,
       live: {

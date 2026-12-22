@@ -136,6 +136,10 @@ export function createTrackService({
     const reject = (point, reason) => results.push({ eventId: point.eventId, result: 'rejected', reason });
     let suspects = latest?.suspects?.map((item) => ({ ...item, recordedAt: item.recordedAt.getTime() })) ?? [];
     let newestTime = latest?.recordedAt?.getTime() ?? 0;
+    let latestLive =
+      latest?.recordedAt && latest.location?.coordinates?.length === 2
+        ? { location: latest.location.coordinates, recordedAt: newestTime, accuracy: latest.accuracy }
+        : null;
 
     const points = [...sent]
       .map((point) => ({ ...point, recordedAt: Date.parse(point.recordedAt) }))
@@ -173,7 +177,10 @@ export function createTrackService({
         results.push({ eventId: point.eventId, result: stored ? 'inaccurate' : 'duplicate' });
         continue;
       }
-      const [before, after] = await neighbours(models, trip._id, new Date(recordedAt));
+      // Sequential live pings strictly newer than the latest accepted live point have no stored successor,
+      // avoiding two index scans against gpsHistory on the common real-time path.
+      const [before, after] =
+        latestLive && recordedAt > newestTime ? [latestLive, null] : await neighbours(models, trip._id, new Date(recordedAt));
       const fits = (!before || plausible(before, point, settings)) && (!after || plausible(point, after, settings));
       let accepted = [point];
       if (!fits) {
@@ -205,6 +212,7 @@ export function createTrackService({
           suspects = [];
           fresh.push(item);
           newestTime = item.recordedAt;
+          latestLive = { location: item.location, recordedAt: item.recordedAt, accuracy: item.accuracy };
         }
       }
     }

@@ -3,47 +3,88 @@ import { expiryState } from './eligibility.js';
 import { STATUS_FILTER } from './fleetService.js';
 import * as r from './records.js';
 import { readSettings } from './settingsService.js';
-import { TRANSPORT_FILTER } from './studentService.js';
 
 const LIST = 8;
 
 /** All figures of the dashboard. Each section appears only for people who may open the lists behind it. */
 export function createDashboardService({ city }) {
   async function studentFigures({ Student, Stop }, ofSchool) {
-    const active = { ...ofSchool, status: 'active' };
-    const count = (filter) => Student.countDocuments({ ...active, ...filter });
-    const [registered, inactive, wanted, ready, stopMissing, morning, evening, byClass] = await Promise.all([
-      count({}),
-      Student.countDocuments({ ...ofSchool, status: 'inactive' }),
-      count(TRANSPORT_FILTER.wanted),
-      count(TRANSPORT_FILTER.ready),
-      count(TRANSPORT_FILTER.stop_missing),
-      count({ 'morning.enabled': true }),
-      count({ 'evening.enabled': true }),
+    const isWanted = { $or: [{ $eq: ['$morning.enabled', true] }, { $eq: ['$evening.enabled', true] }] };
+    const morningMissing = { $and: [{ $eq: ['$morning.enabled', true] }, { $eq: ['$morning.stopId', null] }] };
+    const eveningMissing = { $and: [{ $eq: ['$evening.enabled', true] }, { $eq: ['$evening.stopId', null] }] };
+    const isStopMissing = { $or: [morningMissing, eveningMissing] };
+    const [[studentFacet], [stopTotals]] = await Promise.all([
       Student.aggregate([
-        { $match: active },
+        { $match: ofSchool },
         {
-          $group: {
-            _id: '$class',
-            students: { $sum: 1 },
-            withTransport: { $sum: { $cond: [{ $or: ['$morning.enabled', '$evening.enabled'] }, 1, 0] } },
+          $facet: {
+            totals: [
+              {
+                $group: {
+                  _id: null,
+                  registered: { $sum: { $cond: [{ $eq: ['$status', 'active'] }, 1, 0] } },
+                  inactive: { $sum: { $cond: [{ $eq: ['$status', 'inactive'] }, 1, 0] } },
+                  wanted: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'active'] }, isWanted] }, 1, 0] } },
+                  ready: {
+                    $sum: { $cond: [{ $and: [{ $eq: ['$status', 'active'] }, isWanted, { $not: isStopMissing }] }, 1, 0] },
+                  },
+                  stopMissing: {
+                    $sum: { $cond: [{ $and: [{ $eq: ['$status', 'active'] }, isStopMissing] }, 1, 0] },
+                  },
+                  morning: {
+                    $sum: { $cond: [{ $and: [{ $eq: ['$status', 'active'] }, { $eq: ['$morning.enabled', true] }] }, 1, 0] },
+                  },
+                  evening: {
+                    $sum: { $cond: [{ $and: [{ $eq: ['$status', 'active'] }, { $eq: ['$evening.enabled', true] }] }, 1, 0] },
+                  },
+                },
+              },
+            ],
+            byClass: [
+              { $match: { status: 'active' } },
+              {
+                $group: {
+                  _id: '$class',
+                  students: { $sum: 1 },
+                  withTransport: { $sum: { $cond: [isWanted, 1, 0] } },
+                },
+              },
+              { $sort: { _id: 1 } },
+            ],
           },
         },
-        { $sort: { _id: 1 } },
       ]).collation({ locale: 'en', numericOrdering: true }),
+      Stop.aggregate([
+        { $match: ofSchool },
+        {
+          $group: {
+            _id: null,
+            active: { $sum: { $cond: [{ $eq: ['$status', 'active'] }, 1, 0] } },
+            inactive: { $sum: { $cond: [{ $eq: ['$status', 'inactive'] }, 1, 0] } },
+            pickup: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'active'] }, { $eq: ['$morning', true] }] }, 1, 0] } },
+            dropOff: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'active'] }, { $eq: ['$evening', true] }] }, 1, 0] } },
+          },
+        },
+      ]),
     ]);
-    const [stops, inactiveStops, pickup, dropOff] = await Promise.all([
-      Stop.countDocuments(active),
-      Stop.countDocuments({ ...ofSchool, status: 'inactive' }),
-      Stop.countDocuments({ ...active, morning: true }),
-      Stop.countDocuments({ ...active, evening: true }),
-    ]);
+    const t = studentFacet?.totals?.[0] ?? {};
     return {
       students: {
-        ...{ registered, inactive, wanted, ready, stopMissing, morning, evening },
-        byClass: byClass.map(({ _id, ...figures }) => ({ class: _id, ...figures })),
+        registered: t.registered ?? 0,
+        inactive: t.inactive ?? 0,
+        wanted: t.wanted ?? 0,
+        ready: t.ready ?? 0,
+        stopMissing: t.stopMissing ?? 0,
+        morning: t.morning ?? 0,
+        evening: t.evening ?? 0,
+        byClass: (studentFacet?.byClass ?? []).map(({ _id, ...figures }) => ({ class: _id, ...figures })),
       },
-      stops: { active: stops, inactive: inactiveStops, pickup, dropOff },
+      stops: {
+        active: stopTotals?.active ?? 0,
+        inactive: stopTotals?.inactive ?? 0,
+        pickup: stopTotals?.pickup ?? 0,
+        dropOff: stopTotals?.dropOff ?? 0,
+      },
     };
   }
 
@@ -86,32 +127,50 @@ export function createDashboardService({ city }) {
     const now = r.today(city.timeZone);
     const statuses = Object.keys(STATUS_FILTER);
     const driverRoles = await Role.distinct('key', { portal: 'driver' });
-    const accounts = await User.distinct('_id', { role: r.ids(driverRoles), status: r.not('inactive') });
+    const [accounts, busIds] = await Promise.all([
+      User.distinct('_id', { role: r.ids(driverRoles), status: r.not('inactive') }),
+      ofSchool.schoolId ? Bus.distinct('_id', ofSchool) : Promise.resolve(null),
+    ]);
     const working = { userId: r.ids(accounts) };
     const soon = r.atMost(r.toDate(r.addDays(now, settings.maintenanceWarningDays)));
-    const ofBuses = ofSchool.schoolId ? { busId: r.ids(await Bus.distinct('_id', ofSchool)) } : {};
+    const ofBuses = busIds ? { busId: r.ids(busIds) } : {};
     const open = { ...ofBuses, $or: [{ status: 'in_progress' }, { status: 'scheduled', startDate: soon }] };
     const canDrive = { ...working, availability: r.not('unavailable'), licenceExpiry: r.atLeast(r.toDate(now)) };
-    const [counts, seats, activeDrivers, available, withBus, expiring, work] = await Promise.all([
-      Promise.all(statuses.map((status) => Bus.countDocuments({ ...ofSchool, ...STATUS_FILTER[status] }))),
+    const [[busSummary], activeDrivers, available, expiring, work] = await Promise.all([
       Bus.aggregate([
-        { $match: { ...ofSchool, state: { $ne: 'inactive' } } },
-        { $group: { _id: '$state', seats: { $sum: '$capacity' } } },
+        { $match: ofSchool },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: 1 },
+            available: {
+              $sum: { $cond: [{ $and: [{ $eq: ['$state', 'available'] }, { $eq: ['$driverId', null] }] }, 1, 0] },
+            },
+            assigned: {
+              $sum: { $cond: [{ $and: [{ $eq: ['$state', 'available'] }, { $ne: ['$driverId', null] }] }, 1, 0] },
+            },
+            maintenance: { $sum: { $cond: [{ $eq: ['$state', 'maintenance'] }, 1, 0] } },
+            unavailable: { $sum: { $cond: [{ $eq: ['$state', 'unavailable'] }, 1, 0] } },
+            inactive: { $sum: { $cond: [{ $eq: ['$state', 'inactive'] }, 1, 0] } },
+            seats: { $sum: { $cond: [{ $ne: ['$state', 'inactive'] }, '$capacity', 0] } },
+            seatsAvailable: { $sum: { $cond: [{ $eq: ['$state', 'available'] }, '$capacity', 0] } },
+            withBus: { $sum: { $cond: [{ $ne: ['$driverId', null] }, 1, 0] } },
+          },
+        },
       ]),
       Driver.countDocuments(working),
       Driver.countDocuments(canDrive),
-      Bus.countDocuments({ ...ofSchool, driverId: r.not(null) }),
       expiringDocuments(models, { working, ofSchool, settings, now }),
       Maintenance.find(open).sort({ status: 1, startDate: 1 }).limit(LIST).populate({ path: 'busId', select: 'name' }).lean(),
     ]);
     return {
       buses: {
-        total: counts.reduce((sum, count) => sum + count, 0),
-        ...Object.fromEntries(statuses.map((status, index) => [status, counts[index]])),
-        seats: seats.reduce((sum, group) => sum + group.seats, 0),
-        seatsAvailable: seats.find((group) => group._id === 'available')?.seats ?? 0,
+        total: busSummary?.total ?? 0,
+        ...Object.fromEntries(statuses.map((status) => [status, busSummary?.[status] ?? 0])),
+        seats: busSummary?.seats ?? 0,
+        seatsAvailable: busSummary?.seatsAvailable ?? 0,
       },
-      drivers: { active: activeDrivers, available, withBus },
+      drivers: { active: activeDrivers, available, withBus: busSummary?.withBus ?? 0 },
       expiring,
       maintenance: work.map((record) => ({
         ...{ id: String(record._id), busId: String(record.busId?._id ?? ''), bus: record.busId?.name ?? '' },

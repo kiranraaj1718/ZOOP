@@ -129,12 +129,18 @@ describe('protection', () => {
     await send({ Host: '127.0.0.1:4100', Origin: 'http://127.0.0.1:4100' }).expect(200);
   });
 
-  it('limits repeated requests, but not health checks', async () => {
+  it('limits repeated requests, isolates authenticated users, and spares health checks', async () => {
     const { app } = createTestApp({ rateLimitOptions: { limit: 2 } });
     await get(app, '/city').expect(200);
     await get(app, '/city').expect(200);
     const { body } = await get(app, '/city').expect(429);
     expect(body.error.code).toBe('TOO_MANY_REQUESTS');
+    // Another authenticated user on the same IP keeps their own bucket.
+    await request(app).get('/api/v1/city').set('Authorization', 'Bearer user-2').expect(200);
+    // Unauthenticated requests on the same IP stay capped strictly at the IP limit.
+    await request(app).get('/api/v1/city').expect(401);
+    await request(app).get('/api/v1/city').expect(401);
+    await request(app).get('/api/v1/city').expect(429);
     await request(app).get('/api/v1/health').expect(200);
   });
 

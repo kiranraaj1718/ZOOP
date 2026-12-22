@@ -54,7 +54,7 @@
 <figure>
   <!-- A horizontal chart grows with its rows, so every name stays readable however many there are. -->
   <div class="relative w-full" style:height="{horizontal ? Math.max(240, labels.length * 22 + 48) : 240}px">
-    <canvas bind:this={canvas} role="img" aria-label="{title}. The table below has the same numbers."></canvas>
+    <canvas bind:this={canvas} aria-label="{title}. The table below has the same numbers."></canvas>
   </div>
   <details class="mt-3 text-sm">
     <summary class="cursor-pointer font-medium text-brand-700">Show as a table</summary>

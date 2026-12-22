@@ -26,7 +26,22 @@ function project(doc, projection = {}) {
  */
 export function createLatestPositionCache(cache = null) {
   const enabled = Boolean(cache && cache.enabled !== false);
-  const read = async (environment, id) => (enabled ? await cache.getJson(keyOf(environment, id)) : null);
+  const readMany = async (environment, ids) => {
+    const keys = ids.map((id) => keyOf(environment, id));
+    if (typeof cache?.mGetJson === 'function') return cache.mGetJson(keys);
+    return Promise.all(keys.map((key) => cache.getJson(key)));
+  };
+  const rememberMany = async (environment, docs) => {
+    if (!enabled || docs.length === 0) return;
+    if (typeof cache?.mSetJson === 'function') {
+      await cache.mSetJson(
+        docs.map((doc) => [keyOf(environment, doc._id), doc]),
+        TTL_SECONDS,
+      );
+      return;
+    }
+    await Promise.all(docs.map((doc) => cache.setJson(keyOf(environment, doc._id), doc, TTL_SECONDS)));
+  };
   const remember = async (environment, doc) => {
     if (!enabled || !doc) return;
     await cache.setJson(keyOf(environment, doc._id), doc, TTL_SECONDS);
@@ -35,16 +50,19 @@ export function createLatestPositionCache(cache = null) {
     enabled,
     async find(models, environment, ids, projection = {}) {
       if (!enabled || ids.length === 0) return models.LatestPosition.find({ _id: idFilter(ids) }, projection).lean();
-      const cached = await Promise.all(ids.map(async (id) => [String(id), await read(environment, id)]));
-      const found = new Map(cached.filter(([, doc]) => doc).map(([id, doc]) => [id, doc]));
-      const misses = ids.filter((id) => !found.has(String(id)));
+      const cached = await readMany(environment, ids);
+      const found = new Map();
+      const misses = [];
+      ids.forEach((id, index) => {
+        const doc = cached[index];
+        if (doc) found.set(String(id), doc);
+        else misses.push(id);
+      });
       if (misses.length > 0) {
         // Read the full document so the cached copy has every field, whatever this caller asked to see.
         const docs = await models.LatestPosition.find({ _id: idFilter(misses) }).lean();
-        for (const doc of docs) {
-          found.set(String(doc._id), doc);
-          await remember(environment, doc);
-        }
+        for (const doc of docs) found.set(String(doc._id), doc);
+        await rememberMany(environment, docs);
       }
       return [...found.values()].map((doc) => project(doc, projection));
     },

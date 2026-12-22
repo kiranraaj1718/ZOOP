@@ -4,7 +4,9 @@ const disabledCache = {
   enabled: false,
   connect() {},
   getJson: async () => null,
+  mGetJson: async (keys) => keys.map(() => null),
   setJson: async () => false,
+  mSetJson: async () => false,
   remove: async () => {},
   close: async () => {},
 };
@@ -52,9 +54,25 @@ export function createCache(config, logger) {
       const value = await attempt(() => client.get(key));
       return value === null ? null : JSON.parse(value);
     },
+    async mGetJson(keys) {
+      if (keys.length === 0) return [];
+      const values = await attempt(() => client.mGet(keys));
+      if (!values) return keys.map(() => null);
+      return values.map((value) => (value === null ? null : JSON.parse(value)));
+    },
     async setJson(key, value, ttlSeconds) {
       if (!(ttlSeconds > 0)) throw new TypeError('Cached values need an expiry time');
       return (await attempt(() => client.set(key, JSON.stringify(value), { EX: ttlSeconds }))) === 'OK';
+    },
+    async mSetJson(entries, ttlSeconds) {
+      if (!(ttlSeconds > 0)) throw new TypeError('Cached values need an expiry time');
+      if (entries.length === 0) return true;
+      const result = await attempt(() => {
+        const multi = client.multi();
+        for (const [key, value] of entries) multi.set(key, JSON.stringify(value), { EX: ttlSeconds });
+        return multi.exec();
+      });
+      return Array.isArray(result);
     },
     async remove(key) {
       await attempt(() => client.del(key));

@@ -3,7 +3,7 @@ import swaggerUi from 'swagger-ui-express';
 import { createOpenApiDocument } from '../config/openapi.js';
 import { createHealthController } from '../controllers/healthController.js';
 import { guards } from '../middleware/access.js';
-import { apiRateLimit } from '../middleware/rateLimit.js';
+import { apiRateLimit, userOrIpKey } from '../middleware/rateLimit.js';
 import { MAX_FILE_BYTES } from '../services/importFile.js';
 import { createEndpoints } from './endpoints.js';
 
@@ -41,12 +41,40 @@ export function createApiRouter({ config, healthService, rateLimitOptions, ...se
   router.get('/health', health.live);
   router.get('/health/ready', health.ready);
 
-  router.use(apiRateLimit({ limit: config.RATE_LIMIT_PER_MINUTE, ...rateLimitOptions }));
+  // Public/unauthenticated endpoints limit per IP; authenticated traffic limits per verified user ID so
+  // multi-user school networks and parallel E2E workers do not collide while keeping per-IP unauth limits strict.
+  const ipRateLimit = apiRateLimit({ limit: config.RATE_LIMIT_PER_MINUTE, ...rateLimitOptions });
+  const userRateLimit = apiRateLimit({
+    limit: config.RATE_LIMIT_PER_MINUTE,
+    ...rateLimitOptions,
+    keyGenerator: userOrIpKey,
+  });
   const endpoints = createEndpoints({ config, ...services });
   for (const endpoint of endpoints) {
     const checks = guards(endpoint, { auth: services.auth, config });
-    router[endpoint.method](endpoint.path, ...checks, ...(endpoint.upload ? [readFile] : []), handle(endpoint));
+    if (endpoint.access === 'public') {
+      router[endpoint.method](endpoint.path, ipRateLimit, ...checks, handle(endpoint));
+      continue;
+    }
+    const [authCheck, ...permissionChecks] = checks;
+    const authWithIpLimit = async (req, res, next) => {
+      try {
+        await authCheck(req, res, () => {});
+        next();
+      } catch (error) {
+        ipRateLimit(req, res, (limitError) => next(limitError ?? error));
+      }
+    };
+    router[endpoint.method](
+      endpoint.path,
+      authWithIpLimit,
+      userRateLimit,
+      ...permissionChecks,
+      ...(endpoint.upload ? [readFile] : []),
+      handle(endpoint),
+    );
   }
+  router.use(ipRateLimit);
 
   if (!config.isProduction) {
     const document = createOpenApiDocument(endpoints);

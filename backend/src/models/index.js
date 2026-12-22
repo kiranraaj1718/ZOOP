@@ -351,10 +351,10 @@ const auditSchema = new Schema(
   },
   { strict: 'throw', versionKey: false },
 );
-auditSchema.index({ at: -1 });
-auditSchema.index({ actorId: 1, at: -1 });
-auditSchema.index({ targetId: 1, at: -1 });
-auditSchema.index({ action: 1, at: -1 });
+auditSchema.index({ at: -1, _id: -1 });
+auditSchema.index({ actorId: 1, at: -1, _id: -1 });
+auditSchema.index({ targetId: 1, at: -1, _id: -1 });
+auditSchema.index({ action: 1, at: -1, _id: -1 });
 auditSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
 
 const rateLimitSchema = new Schema(

@@ -123,31 +123,31 @@
       <Message title="No trips" text="No trip is planned for this choice." />
     {:else}
       <div class="rounded-xl border border-line bg-white lg:overflow-x-auto">
-        <table role="table" aria-label="Trips" class="w-full text-left text-sm max-lg:block">
-          <thead role="rowgroup" class="border-b border-line max-lg:hidden">
-            <tr role="row">
+        <table aria-label="Trips" class="w-full text-left text-sm max-lg:block">
+          <thead class="border-b border-line max-lg:hidden">
+            <tr>
               {#each ['Planned', 'Route', 'Bus and driver', 'Status', 'Position', 'Next stop'] as label (label)}
-                <th role="columnheader" class="px-4 py-3 font-medium">{label}</th>
+                <th class="px-4 py-3 font-medium">{label}</th>
               {/each}
             </tr>
           </thead>
-          <tbody role="rowgroup" class="divide-y divide-line max-lg:block">
+          <tbody class="divide-y divide-line max-lg:block">
             {#each shown as trip (trip.id)}
               {@const tracking = trackingNow(trip.tracking)}
               {@const next = nextOf(trip)}
-              <tr role="row" class="max-lg:block max-lg:p-4">
-                <td role="cell" class="px-4 py-3 align-top max-lg:block max-lg:p-0">
+              <tr class="max-lg:block max-lg:p-4">
+                <td class="px-4 py-3 align-top max-lg:block max-lg:p-0">
                   {formatHour(trip.plannedStart)} to {formatHour(trip.plannedEnd)}
                   {#if trip.actualStart}<span class="block text-muted">Started {formatHour(trip.actualStart)}</span>{/if}
                 </td>
-                <td role="cell" class="px-4 py-3 align-top max-lg:block max-lg:p-0">
+                <td class="px-4 py-3 align-top max-lg:block max-lg:p-0">
                   <a class="font-medium text-brand-700 underline" href="#/trips/{trip.id}">{trip.route.name}</a>
                   <span class="block text-muted">{DIRECTION[trip.direction].label}, version {trip.routeVersion.number}</span>
                 </td>
-                <td role="cell" class="px-4 py-3 align-top max-lg:block max-lg:p-0">
+                <td class="px-4 py-3 align-top max-lg:block max-lg:p-0">
                   {trip.bus.name}<span class="block text-muted">{trip.driver.name}</span>
                 </td>
-                <td role="cell" class="px-4 py-3 align-top max-lg:block max-lg:py-1">
+                <td class="px-4 py-3 align-top max-lg:block max-lg:py-1">
                   <StatusBadge {...TRIP_STATUS[trip.status]} />
                   {#if trip.reportedDelay}<span class="mt-1 block text-warn-700">
                       Delay reported: {trip.reportedDelay.minutes} min
@@ -162,12 +162,12 @@
                     </details>
                   {/if}
                 </td>
-                <td role="cell" class="px-4 py-3 align-top max-lg:block max-lg:py-1">
+                <td class="px-4 py-3 align-top max-lg:block max-lg:py-1">
                   {#if ['in_progress', 'interrupted'].includes(trip.status)}<StatusBadge
                       {...TRACKING_STATE[tracking.state]}
                     />{/if}
                 </td>
-                <td role="cell" class="px-4 py-3 align-top max-lg:block max-lg:p-0">
+                <td class="px-4 py-3 align-top max-lg:block max-lg:p-0">
                   {#if next && ['in_progress', 'interrupted'].includes(trip.status)}
                     {next.name}
                     <span class="block text-muted">

@@ -93,6 +93,52 @@ describe('login', () => {
     const defaultLiveRejected = await system.client().login('aarav sharma', PASSWORD);
     expect([defaultLiveRejected.status, code(defaultLiveRejected)]).toEqual([400, 'VALIDATION_FAILED']);
   });
+
+  it('rejects simple demo passwords in live mode and production mode, including email-based login attempts', async () => {
+    const { passwords } = system.accounts.auth;
+    const [stuHash, parHash, drvHash] = await Promise.all([
+      passwords.hash('student'),
+      passwords.hash('parent'),
+      passwords.hash('driver'),
+    ]);
+    await system.addUser('student', { email: 'demo-stu@example.com', passwordHash: stuHash });
+    await system.addUser('parent', { email: 'demo-par@example.com', passwordHash: parHash });
+    await system.addUser('driver', { email: 'demo-drv@example.com', passwordHash: drvHash });
+    await system.addUser(
+      'student',
+      { email: 'prod-stu@example.com', username: 'prod student', passwordHash: stuHash },
+      { models: system.simulation.models },
+    );
+
+    // Even when a live account has a simple demo password hash, email-based login with it is refused.
+    for (const [email, pw] of [
+      ['demo-stu@example.com', 'student'],
+      ['demo-par@example.com', 'parent'],
+      ['demo-drv@example.com', 'driver'],
+    ]) {
+      expect((await system.client().login(email, pw, 'live')).status).toBe(401);
+    }
+
+    // Production mode also rejects simple demo passwords and username logins even if simulation were checked.
+    const { createAuthService } = await import('../../src/services/authService.js');
+    const prodAuth = createAuthService({
+      config: { ...system.config, NODE_ENV: 'production', isProduction: true, SIMULATION_ENABLED: true },
+      environments: system.database.environments,
+    });
+    const fakeReq = { ip: '127.0.0.1', id: 'req-prod', get: () => 'vitest' };
+    await expect(
+      prodAuth.login({ email: 'prod-stu@example.com', password: 'student', environment: 'simulation' }, fakeReq),
+    ).rejects.toMatchObject({
+      code: 'INVALID_CREDENTIALS',
+      status: 401,
+    });
+    await expect(
+      prodAuth.login({ email: 'prod student', password: 'student', environment: 'simulation' }, fakeReq),
+    ).rejects.toMatchObject({
+      code: 'INVALID_CREDENTIALS',
+      status: 401,
+    });
+  });
 });
 
 describe('access token', () => {

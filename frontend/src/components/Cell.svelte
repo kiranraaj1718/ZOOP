@@ -3,6 +3,6 @@
   let { label, children } = $props();
 </script>
 
-<td role="cell" class="px-4 py-3 max-lg:block max-lg:px-0 max-lg:py-1">
+<td class="px-4 py-3 max-lg:block max-lg:px-0 max-lg:py-1">
   {#if label}<span class="text-muted lg:hidden">{label}:&nbsp;</span>{/if}{@render children()}
 </td>
