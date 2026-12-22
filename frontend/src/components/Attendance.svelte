@@ -5,17 +5,23 @@
   import Notice from './Notice.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import { api } from '../services/api.js';
+  import { attendanceQueue } from '../services/attendanceQueue.js';
   import { onMessage } from '../services/live.js';
   import { formatHour } from '../utils/format.js';
 
   /**
    * Attendance on the bus (Phase 11): who boarded, got off or did not come. The driver of the trip (and the
    * office) records it while the trip runs; a location never counts as boarding. The parents are told.
+   * While offline, driver marks wait in IndexedDB and sync in order when the connection returns.
    */
-  let { tripId, title = 'Attendance' } = $props();
+  let { tripId, title = 'Attendance', onpendingchange } = $props();
   let data = $state(null);
   let error = $state(null);
-  let busy = $state('');
+  let notice = $state(null);
+  let busyStudent = $state('');
+  let pending = $state([]);
+  let flushing = false;
+  let loadSeq = 0;
 
   const STATE = {
     not_recorded: { tone: 'neutral', label: 'Not recorded' },
@@ -23,28 +29,101 @@
     dropped_off: { tone: 'neutral', label: 'Got off' },
     absent: { tone: 'warn', label: 'Absent' },
   };
+  const PENDING_LABEL = {
+    boarded: 'Pending sync: On the bus',
+    dropped_off: 'Pending sync: Got off',
+    absent: 'Pending sync: Absent',
+  };
+
+  async function refreshPending() {
+    pending = await attendanceQueue.list(tripId).catch(() => []);
+    onpendingchange?.(pending.length);
+  }
 
   async function load() {
+    const seq = ++loadSeq;
     try {
-      data = await api.tripAttendance(tripId);
+      const answer = await api.tripAttendance(tripId);
+      if (seq === loadSeq) {
+        data = answer;
+        error = null;
+      }
     } catch (reason) {
-      error = reason.message;
+      if (seq === loadSeq && !data) error = reason.message;
     }
   }
-  async function record(studentId, event) {
-    busy = `${studentId}:${event}`;
-    error = null;
+
+  async function flushQueue() {
+    if (flushing) return;
+    flushing = true;
     try {
+      const items = await attendanceQueue.list(tripId);
+      if (items.length === 0) return;
+      for (const item of items) {
+        try {
+          if (item.kind === 'scan') {
+            data = await api.scanCard(tripId, { code: item.code });
+          } else {
+            data = await api.recordAttendance(tripId, { studentId: item.studentId, event: item.event });
+          }
+          await attendanceQueue.remove([item.id]);
+          notice = 'Saved attendance updates synced.';
+        } catch (reason) {
+          if (reason.code === 'UNREACHABLE' || reason.status >= 500 || globalThis.navigator?.onLine === false) break;
+          // Permanent validation/conflict error: drop from queue so later items can still sync.
+          await attendanceQueue.remove([item.id]);
+          error = reason.message;
+        }
+      }
+    } finally {
+      flushing = false;
+      await refreshPending();
+    }
+  }
+
+  const pendingFor = (studentId) => pending.filter((item) => item.kind === 'record' && item.studentId === studentId).at(-1);
+
+  async function record(studentId, event) {
+    if (busyStudent) return;
+    busyStudent = studentId;
+    error = null;
+    notice = null;
+    try {
+      if (globalThis.navigator?.onLine === false) throw Object.assign(new Error('Offline'), { code: 'UNREACHABLE' });
       data = await api.recordAttendance(tripId, { studentId, event });
     } catch (reason) {
-      error = reason.message;
+      if (reason.code === 'UNREACHABLE' || reason.status >= 500) {
+        const res = await attendanceQueue.add(tripId, {
+          kind: 'record',
+          studentId,
+          event,
+          queuedAt: new Date().toISOString(),
+        });
+        pending = res.items;
+        onpendingchange?.(pending.length);
+        if (res.added) notice = 'Offline: attendance saved on this device and will sync when connected.';
+        else if (res.reason === 'conflict') error = 'This student already has a conflicting offline mark waiting to sync.';
+      } else {
+        error = reason.message;
+      }
     } finally {
-      busy = '';
+      busyStudent = '';
     }
   }
   $effect(() => {
+    void tripId;
+    refreshPending().then(() => flushQueue());
     load();
-    return onMessage((event) => ['trip:changed', 'resync'].includes(event) && load());
+    const onOnline = () => flushQueue().then(() => load());
+    window.addEventListener('online', onOnline);
+    const stopMsg = onMessage((event) => {
+      if (event === 'resync') flushQueue().then(() => load());
+      else if (event === 'trip:changed') load();
+    });
+    return () => {
+      window.removeEventListener('online', onOnline);
+      stopMsg();
+    };
   });
   const at = (mark) => (mark ? formatHour(mark.at) : '');
 </script>
@@ -58,7 +137,14 @@
       </p>
     {/if}
   {/snippet}
-  {#if error}<Notice tone="bad">{error}</Notice>{/if}
+  {#if error}<div class="mb-3"><Notice tone="bad">{error}</Notice></div>{/if}
+  {#if notice}<div class="mb-3"><Notice tone="good">{notice}</Notice></div>{/if}
+  {#if pending.length > 0}
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <Notice>{pending.length} offline attendance {pending.length === 1 ? 'update' : 'updates'} waiting to sync.</Notice>
+      <Button onclick={() => flushQueue()}>Sync now</Button>
+    </div>
+  {/if}
   {#if !data}
     <p class="text-sm text-muted">Loading the students…</p>
   {:else if data.items.length === 0}
@@ -69,9 +155,11 @@
         {data.status === 'in_progress' ? 'Recorded by the driver.' : 'Attendance is recorded while the trip is in progress.'}
       </p>
     {/if}
-    {#if data.mayRecord}<CardScanner {tripId} onrecorded={(answer) => (data = answer)} />{/if}
+    {#if data.mayRecord}<CardScanner {tripId} onrecorded={(answer) => (data = answer)} onqueued={refreshPending} />{/if}
     <ul class="divide-y divide-line" aria-label="Students of this trip">
       {#each data.items as student (student.studentId)}
+        {@const queued = pendingFor(student.studentId)}
+        {@const displayState = queued?.event ?? student.state}
         <li class="flex flex-wrap items-center justify-between gap-3 py-3">
           <div>
             <p class="font-medium">{student.name} <span class="text-sm font-normal text-muted">{student.class}</span></p>
@@ -83,27 +171,31 @@
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <StatusBadge tone={STATE[student.state].tone} label={STATE[student.state].label} />
+            {#if queued}
+              <StatusBadge tone="warn" label={PENDING_LABEL[queued.event]} />
+            {:else}
+              <StatusBadge tone={STATE[student.state].tone} label={STATE[student.state].label} />
+            {/if}
             {#if data.mayRecord}
-              {#if student.state === 'not_recorded'}
+              {#if displayState === 'not_recorded'}
                 <Button
                   aria-label={`Boarded: ${student.name}`}
-                  busy={busy === `${student.studentId}:boarded`}
+                  busy={busyStudent === student.studentId}
                   onclick={() => record(student.studentId, 'boarded')}
                 >
                   Boarded
                 </Button>
                 <Button
                   aria-label={`Absent: ${student.name}`}
-                  busy={busy === `${student.studentId}:absent`}
+                  busy={busyStudent === student.studentId}
                   onclick={() => record(student.studentId, 'absent')}
                 >
                   Absent
                 </Button>
-              {:else if student.state === 'boarded'}
+              {:else if displayState === 'boarded'}
                 <Button
                   aria-label={`Got off: ${student.name}`}
-                  busy={busy === `${student.studentId}:dropped_off`}
+                  busy={busyStudent === student.studentId}
                   onclick={() => record(student.studentId, 'dropped_off')}
                 >
                   Got off

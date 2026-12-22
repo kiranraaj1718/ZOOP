@@ -54,7 +54,7 @@
                 <td class="px-4 py-2">
                   {#if row.route}<a class="text-brand-700 underline" href={`#/trips/${row.tripId}`}>{row.route}</a>
                   {:else}<span class="text-muted">Trip removed</span>{/if}
-                  {DIRECTION[row.direction] ?? row.direction}
+                  {DIRECTION[row.direction]?.label ?? row.direction}
                 </td>
                 <td class="px-4 py-2">
                   {[
@@ -65,7 +65,9 @@
                     .filter(Boolean)
                     .join(', ')}
                 </td>
-                <td class="px-4 py-2"><StatusBadge tone={STATE[row.state].tone} label={STATE[row.state].label} /></td>
+                <td class="px-4 py-2">
+                  <StatusBadge tone={STATE[row.state]?.tone ?? 'neutral'} label={STATE[row.state]?.label ?? row.state} />
+                </td>
               </tr>
             {/each}
           </tbody>

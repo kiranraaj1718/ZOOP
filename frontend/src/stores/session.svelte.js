@@ -1,4 +1,5 @@
 import { api, clearApiCache, renew, setAccessToken, whenSessionEnds } from '../services/api.js';
+import { attendanceQueue } from '../services/attendanceQueue.js';
 import { gpsQueue } from './tracker.svelte.js';
 
 /** Remembers only that somebody logged in here, so a first visit does not ask the server in vain. */
@@ -19,6 +20,7 @@ function becomeGuest(message = null) {
   import('./family.svelte.js').then(({ family }) => family.forget());
   import('./student.svelte.js').then(({ student }) => student.forget());
   gpsQueue.clear().catch(() => {});
+  attendanceQueue.clear().catch(() => {});
   localStorage.removeItem(HINT);
   user = null;
   status = 'guest';

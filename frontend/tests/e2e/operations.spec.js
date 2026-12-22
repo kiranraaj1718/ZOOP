@@ -186,3 +186,26 @@ test('the office pages for attendance, analytics and notifications open with rea
   await expectHeading(page, 'Notifications');
   await expectGoodLayout(page);
 });
+
+test('driver attendance marks made offline are queued and synced on reconnection without duplicates', async ({
+  page,
+  context,
+  request,
+}, info) => {
+  test.setTimeout(120_000);
+  const { email, trip, own, start } = await prepareFamily(request, info);
+  const child = own[0];
+  await start();
+  await login(page, email, { path: `/drive/${trip.id}` });
+  const row = page.getByRole('list', { name: 'Students of this trip' }).getByRole('listitem').filter({ hasText: child.name });
+  await expect(row).toBeVisible();
+
+  await context.setOffline(true);
+  await page.getByRole('button', { name: `Boarded: ${child.name}` }).click();
+  await expect(row.getByText('Pending sync: On the bus')).toBeVisible();
+  await expect(page.getByText('1 offline attendance update waiting to sync.')).toBeVisible();
+
+  await context.setOffline(false);
+  await expect(row.getByText('On the bus', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/offline attendance update/)).toBeHidden({ timeout: 20_000 });
+});

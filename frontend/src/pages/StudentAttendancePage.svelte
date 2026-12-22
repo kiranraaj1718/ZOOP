@@ -30,7 +30,7 @@
         <p class="text-sm text-muted">Nothing recorded yet. Attendance is recorded by your bus driver during each trip.</p>
       {:else}
         <ul class="divide-y divide-line text-sm" aria-label="Own attendance">
-          {#each data.items as row (`${row.date}-${row.direction}`)}
+          {#each data.items as row, index (`${row.date}-${row.direction}-${index}`)}
             <li class="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span>
                 <span class="font-medium">{formatDate(row.date)}</span>, {DIRECTION[row.direction]?.label ?? row.direction}

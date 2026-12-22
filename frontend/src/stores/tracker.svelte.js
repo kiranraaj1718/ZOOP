@@ -1,5 +1,5 @@
 import { api } from '../services/api.js';
-import { createGpsQueue, isoOf } from '../services/gpsQueue.js';
+import { createGpsQueue, isoOf, QUEUE_LIMIT } from '../services/gpsQueue.js';
 
 /** One queue for the whole tab, so a reloaded page finds what was not sent. */
 export const gpsQueue = createGpsQueue();
@@ -51,10 +51,11 @@ export function createTracker({ tripId, interval = 10, geolocation = globalThis.
 
   function onPosition(position) {
     const { latitude, longitude, accuracy, speed, heading } = position.coords;
+    const timestamp = Number.isFinite(position.timestamp) ? position.timestamp : Date.now();
     lastFix = {
       location: [longitude, latitude],
-      recordedAt: isoOf(position.timestamp),
-      accuracy: Number.isFinite(accuracy) ? Math.round(accuracy * 10) / 10 : null,
+      recordedAt: isoOf(timestamp),
+      accuracy: Number.isFinite(accuracy) && accuracy >= 0 ? Math.round(accuracy * 10) / 10 : null,
       speed: Number.isFinite(speed) && speed >= 0 ? speed : null,
       heading: Number.isFinite(heading) && heading >= 0 ? heading : null,
     };
@@ -84,6 +85,7 @@ export function createTracker({ tripId, interval = 10, geolocation = globalThis.
     } catch (error) {
       if (error.code === 'TRIP_NOT_ACTIVE' || error.code === 'NOT_FOUND') {
         // The trip is over or no longer this driver's: nothing more may be sent.
+        await gpsQueue.clear(tripId).catch(() => {});
         await stop();
         return;
       }
@@ -94,29 +96,46 @@ export function createTracker({ tripId, interval = 10, geolocation = globalThis.
     }
   }
 
+  async function queueFix(fix) {
+    if (!fix || stopped) return false;
+    const recordedMs = Date.parse(fix.recordedAt);
+    if (!(recordedMs > lastQueued)) return false;
+    lastQueued = recordedMs;
+    dropped += await gpsQueue.add(tripId, { eventId: newId(), ...fix });
+    waiting = await gpsQueue.count(tripId);
+    await flush();
+    return true;
+  }
+
   async function tick() {
     if (stopped) return;
     const fix = lastFix;
     // A phone that does not move reports no new position by itself. Then it is asked, so a bus waiting at a
     // stop still sends a current position instead of looking as if its GPS were lost.
     if (geolocation && (!fix || Date.now() - Date.parse(fix.recordedAt) > interval * 1500))
-      geolocation.getCurrentPosition(onPosition, onError, { enableHighAccuracy: true, maximumAge: 0, timeout: interval * 1000 });
-    if (fix && Date.parse(fix.recordedAt) > lastQueued) {
-      lastQueued = Date.parse(fix.recordedAt);
-      dropped += await gpsQueue.add(tripId, { eventId: newId(), ...fix });
-      waiting = await gpsQueue.count(tripId);
-      await flush();
-    } else if (!fix || gps !== 'ok') {
-      // No new position: say so, so the office sees a phone that is there but has no GPS.
+      geolocation.getCurrentPosition(
+        (position) => {
+          if (stopped) return;
+          onPosition(position);
+          queueFix(lastFix);
+        },
+        onError,
+        { enableHighAccuracy: true, maximumAge: 0, timeout: interval * 1000 },
+      );
+    if (await queueFix(fix)) return;
+    if (waiting > 0) await flush();
+    // Keep contact fresh even when stationary with a cached GPS timestamp or non-ok GPS state.
+    if (waiting === 0 && !stopped) {
       try {
         await api.sendContact(tripId, gps === 'starting' ? 'waiting' : gps);
         connection = 'online';
       } catch (error) {
-        if (error.code === 'TRIP_NOT_ACTIVE') await stop();
-        else if (error.code === 'UNREACHABLE') connection = 'offline';
+        if (error.code === 'TRIP_NOT_ACTIVE' || error.code === 'NOT_FOUND') {
+          await gpsQueue.clear(tripId).catch(() => {});
+          await stop();
+        } else if (error.code === 'UNREACHABLE' || error.status >= 500) connection = 'offline';
       }
-      if (waiting > 0) await flush();
-    } else if (waiting > 0) await flush();
+    }
   }
 
   function start() {
@@ -130,7 +149,11 @@ export function createTracker({ tripId, interval = 10, geolocation = globalThis.
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', tick);
     keepScreenOn();
-    gpsQueue.count(tripId).then((count) => (waiting = count));
+    gpsQueue.take(tripId, QUEUE_LIMIT).then((queued) => {
+      waiting = queued.length;
+      const latest = queued.reduce((max, item) => Math.max(max, Date.parse(item.recordedAt) || 0), 0);
+      if (latest > lastQueued) lastQueued = latest;
+    });
     setTimeout(tick, 1500);
   }
 

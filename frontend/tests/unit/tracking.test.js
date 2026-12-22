@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAttendanceQueue, memoryStore as attendanceMemoryStore } from '../../src/services/attendanceQueue.js';
 import { createGpsQueue, memoryStore } from '../../src/services/gpsQueue.js';
 import { formatAgo, formatDelay } from '../../src/utils/format.js';
 import { trackingNow } from '../../src/utils/tracking.js';
@@ -148,12 +149,47 @@ describe('sharing the position during a trip', () => {
     expect(tracker.stopped).toBe(true);
   });
 
-  it('asks for a fresh position when the phone has not moved', async () => {
+  it('asks for a fresh position when the phone has not moved and keeps heartbeat alive', async () => {
     geolocation.getCurrentPosition.mockClear();
+    api.sendContact.mockClear();
     const tracker = createTracker({ tripId: 't4', interval: 10, geolocation });
     tracker.start();
+    fix(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    // Still at the same timestamp on the next tick: asks for fresh fix and sends ok heartbeat.
     await vi.advanceTimersByTimeAsync(10_000);
     expect(geolocation.getCurrentPosition).toHaveBeenCalled();
+    expect(api.sendContact).toHaveBeenCalledWith('t4', 'ok');
     await tracker.stop();
+  });
+});
+
+describe('offline attendance queue', () => {
+  it('deduplicates identical marks and blocks conflicting boarded/absent marks while offline', async () => {
+    const queue = createAttendanceQueue({ store: attendanceMemoryStore() });
+    const first = await queue.add('trip1', {
+      kind: 'record',
+      studentId: 'stu1',
+      event: 'boarded',
+      queuedAt: '2026-12-22T06:00:00.000Z',
+    });
+    expect(first.added).toBe(true);
+    const dup = await queue.add('trip1', {
+      kind: 'record',
+      studentId: 'stu1',
+      event: 'boarded',
+      queuedAt: '2026-12-22T06:00:01.000Z',
+    });
+    expect(dup).toMatchObject({ added: false, reason: 'duplicate' });
+    const conflict = await queue.add('trip1', {
+      kind: 'record',
+      studentId: 'stu1',
+      event: 'absent',
+      queuedAt: '2026-12-22T06:00:02.000Z',
+    });
+    expect(conflict).toMatchObject({ added: false, reason: 'conflict' });
+    expect(await queue.count('trip1')).toBe(1);
+    await queue.remove([first.item.id]);
+    expect(await queue.count('trip1')).toBe(0);
   });
 });

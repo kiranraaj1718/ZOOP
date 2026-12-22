@@ -20,6 +20,7 @@
   import TripMap from '../components/TripMap.svelte';
   import TripPoints from '../components/TripPoints.svelte';
   import { api } from '../services/api.js';
+  import { attendanceQueue } from '../services/attendanceQueue.js';
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { createTracker, gpsQueue } from '../stores/tracker.svelte.js';
@@ -40,18 +41,27 @@
   });
 
   let tracker = $state.raw(null);
+  let trackerTripId = $state(null);
+  let pendingAttendance = $state(0);
   const running = $derived(['in_progress', 'interrupted'].includes(trip.data?.status));
   // Sharing starts with the trip and ends with it. Nothing is collected before or after.
   $effect(() => {
+    if (tracker && trackerTripId !== id) {
+      tracker.stop();
+      tracker = null;
+      trackerTripId = null;
+    }
     if (!running || tracker) return;
     const created = createTracker({ tripId: id, onAnswer: () => trip.reload() });
     created.start();
     tracker = created;
+    trackerTripId = id;
   });
   $effect(() => {
     if (running || !tracker) return;
     tracker.stop();
     tracker = null;
+    trackerTripId = null;
   });
   $effect(() => () => tracker?.stop());
   // While running, the screen reads the trip again from time to time, for estimates and stops found by GPS.
@@ -82,15 +92,23 @@
       if (permission === 'denied')
         throw new Error('Location is blocked for this site. Allow it in the browser settings, then try again.');
     }
-    if (action === 'complete' && tracker) {
-      const left = await tracker.finish();
-      if (left > 0 && !body?.anyway)
-        throw new Error(`${left} positions could not be sent yet. Wait for the connection, or complete anyway.`);
+    if (action === 'complete') {
+      if (tracker) {
+        const left = await tracker.finish();
+        if (left > 0 && !body?.anyway)
+          throw new Error(`${left} positions could not be sent yet. Wait for the connection, or complete anyway.`);
+      }
+      const queuedAttendance = await attendanceQueue.list(id).catch(() => []);
+      if (queuedAttendance.length > 0 && !body?.anyway)
+        throw new Error(
+          `${queuedAttendance.length} offline attendance updates could not be sent yet. Wait for the connection, or complete anyway.`,
+        );
     }
     await api.tripAction(id, action, action === 'complete' ? {} : body);
     if (action === 'complete') {
       await tracker?.stop();
       await gpsQueue.clear(id);
+      await attendanceQueue.clear(id);
     }
     await trip.reload();
   });
@@ -217,7 +235,7 @@
       {/if}
 
       {#if data.status === 'in_progress' && !moving}
-        <Attendance tripId={data.id} title="Students" />
+        <Attendance tripId={data.id} title="Students" onpendingchange={(count) => (pendingAttendance = count)} />
       {/if}
 
       {#if data.status === 'interrupted'}
@@ -303,8 +321,8 @@
     >
       {#if dialog === 'complete'}
         <p>Position sharing ends. Stops not confirmed stay as they are.</p>
-        {#if tracker?.waiting > 0}<CheckboxField
-            label="Complete even if positions are still waiting"
+        {#if tracker?.waiting > 0 || pendingAttendance > 0}<CheckboxField
+            label="Complete even if offline positions or attendance updates are still waiting"
             bind:checked={form.anyway}
           />{/if}
       {:else if dialog === 'delay'}

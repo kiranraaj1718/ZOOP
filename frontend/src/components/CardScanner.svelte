@@ -4,13 +4,15 @@
   import Field from './Field.svelte';
   import Notice from './Notice.svelte';
   import { api } from '../services/api.js';
+  import { attendanceQueue } from '../services/attendanceQueue.js';
 
   /**
    * Scanning a student's transport card (QR). The camera is used where the browser can read QR codes
    * (BarcodeDetector, for example Chrome on Android); otherwise, or as well, the code under the QR can be typed.
-   * Each scan records the student's next step: boarded, then got off. Nothing is stored on the device.
+   * Each scan records the student's next step: boarded, then got off. Nothing is stored on the device while online;
+   * offline scans wait in the attendance queue until the connection returns.
    */
-  let { tripId, onrecorded } = $props();
+  let { tripId, onrecorded, onqueued } = $props();
   const WORDS = { boarded: 'boarded', dropped_off: 'got off' };
   const canDetect = typeof globalThis.BarcodeDetector === 'function';
 
@@ -37,7 +39,22 @@
       code = '';
       onrecorded?.(answer);
     } catch (failure) {
-      error = failure.message;
+      if (failure.code === 'UNREACHABLE' || failure.status >= 500 || globalThis.navigator?.onLine === false) {
+        const queued = await attendanceQueue.add(tripId, {
+          kind: 'scan',
+          code: text,
+          queuedAt: new Date().toISOString(),
+        });
+        code = '';
+        if (queued.added) {
+          done = 'Offline: scan saved on this device and will send when connected.';
+          onqueued?.();
+        } else {
+          error = 'This card was just scanned while offline.';
+        }
+      } else {
+        error = failure.message;
+      }
     } finally {
       busy = false;
     }

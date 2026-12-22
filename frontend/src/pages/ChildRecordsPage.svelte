@@ -69,15 +69,15 @@
             <p class="text-sm text-muted">Nothing recorded yet. The driver records boarding and getting off on each trip.</p>
           {:else}
             <ul class="divide-y divide-line text-sm" aria-label="Attendance">
-              {#each data.items as row (`${row.date}-${row.direction}`)}
+              {#each data.items as row, index (`${row.date}-${row.direction}-${index}`)}
                 <li class="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span>
-                    <span class="font-medium">{formatDate(row.date)}</span>, {DIRECTION[row.direction] ?? row.direction}
+                    <span class="font-medium">{formatDate(row.date)}</span>, {DIRECTION[row.direction]?.label ?? row.direction}
                     {#if row.route}<span class="text-muted">· {row.route}</span>{/if}
                     {#if row.boarded}<span class="text-muted">· on {formatHour(row.boarded.at)}</span>{/if}
                     {#if row.droppedOff}<span class="text-muted">· off {formatHour(row.droppedOff.at)}</span>{/if}
                   </span>
-                  <StatusBadge tone={STATE[row.state].tone} label={STATE[row.state].label} />
+                  <StatusBadge tone={STATE[row.state]?.tone ?? 'neutral'} label={STATE[row.state]?.label ?? row.state} />
                 </li>
               {/each}
             </ul>
