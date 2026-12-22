@@ -78,6 +78,21 @@ describe('login', () => {
     expect((await browser.send('get', '/users')).body.total).toBe(1);
     expect((await browser.send('get', `/users/${user.id}`)).status).toBe(404);
   });
+
+  it('allows case-insensitive username login only in simulation mode, never in live mode', async () => {
+    await system.addUser('student', { username: 'aarav sharma', name: 'Aarav Sharma' }, { models: system.simulation.models });
+    await system.addUser('student', { username: 'live student', name: 'Live Student' });
+
+    const sim = await system.client().login('  AARAV   SHARMA ', PASSWORD, 'simulation');
+    expect(sim.status).toBe(200);
+    expect(sim.body.user).toMatchObject({ username: 'aarav sharma', portal: 'student', environment: 'simulation' });
+
+    const liveRejected = await system.client().login('live student', PASSWORD, 'live');
+    expect([liveRejected.status, code(liveRejected)]).toEqual([400, 'VALIDATION_FAILED']);
+
+    const defaultLiveRejected = await system.client().login('aarav sharma', PASSWORD);
+    expect([defaultLiveRejected.status, code(defaultLiveRejected)]).toEqual([400, 'VALIDATION_FAILED']);
+  });
 });
 
 describe('access token', () => {

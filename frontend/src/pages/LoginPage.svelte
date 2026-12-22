@@ -32,7 +32,14 @@
     {:else if session.notice}
       <Notice>{session.notice}</Notice>
     {/if}
-    <Field label="Email" type="email" autocomplete="username" required bind:value={email} error={login.field('email')} />
+    <Field
+      label={simulated ? 'Email or username' : 'Email'}
+      type={simulated ? 'text' : 'email'}
+      autocomplete="username"
+      required
+      bind:value={email}
+      error={login.field('email')}
+    />
     <Field
       label="Password"
       type="password"

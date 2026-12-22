@@ -23,7 +23,8 @@ const toUser = (user, role) => ({
 });
 
 const targetOf = (user) => ({ type: 'user', id: user._id, name: user.name });
-const modelOf = (models, portal) => ({ staff: models.Staff, driver: models.Driver, parent: models.Parent })[PROFILE_OF[portal]];
+const modelOf = (models, portal) =>
+  ({ staff: models.Staff, driver: models.Driver, parent: models.Parent, student: models.Student })[PROFILE_OF[portal]];
 
 async function readRole(models, key, session = null) {
   const role = await models.Role.findOne({ key }).session(session).lean();
@@ -78,6 +79,19 @@ async function profileOf(models, userId, portal, today) {
     };
   }
   if (!profile) return null;
+  if (type === 'student') {
+    const [[student], seats] = await Promise.all([
+      studentsById(models, [profile._id]),
+      seatsOfStudents(models, [profile._id], today),
+    ]);
+    if (!student) return null;
+    return {
+      type,
+      ...toStudent(student),
+      morningSeat: seats.get(`${student._id} morning`) ?? null,
+      eveningSeat: seats.get(`${student._id} evening`) ?? null,
+    };
+  }
   if (type === 'driver') {
     const bus = await models.Bus.findOne({ driverId: profile._id }).lean();
     return {
@@ -200,16 +214,26 @@ export function createUserService({ auth, city }) {
       const role = await readRole(models, input.role, session);
       assertCanManage(actor, { role });
       assertGrants(actor, role, input.grants);
-      // A driver's details can follow later, from the driver pages.
-      if (input.profile || role.portal !== 'driver') checkProfile(role.portal, input.profile);
+      // A driver's or student's details can follow later, from their respective pages.
+      if (input.profile || !['driver', 'student'].includes(role.portal)) checkProfile(role.portal, input.profile);
       const { email, name, phone, grants } = input;
       const account = { email, name, phone, role: role.key, grants, status: 'invited', link: link.stored };
       const [user] = await models.User.create([account], { session });
       if (input.profile) {
         const { type, ...profile } = input.profile;
-        if (type === 'parent') await assertStudents(models, profile.children, session);
-        const fields = type === 'driver' ? driverFields(profile) : profile;
-        await modelOf(models, role.portal).create([{ ...fields, userId: user._id }], { session });
+        if (type === 'student') {
+          const { modifiedCount } = await models.Student.updateOne(
+            { _id: profile.studentId, userId: null, status: 'active' },
+            { $set: { userId: user._id } },
+            { session },
+          );
+          if (modifiedCount === 0)
+            throw new AppError(400, 'UNKNOWN_STUDENT', 'This student does not exist, is inactive or already has an account.');
+        } else {
+          if (type === 'parent') await assertStudents(models, profile.children, session);
+          const fields = type === 'driver' ? driverFields(profile) : profile;
+          await modelOf(models, role.portal).create([{ ...fields, userId: user._id }], { session });
+        }
       }
       const changes = { role: role.key, grants };
       await recordAudit(models, request, { action: 'user.created', actor, target: targetOf(user), changes }, session);
@@ -328,6 +352,7 @@ export function createUserService({ auth, city }) {
     return {
       id,
       email: user.email,
+      username: user.username ?? null,
       name: user.name,
       phone: user.phone ?? null,
       role: { key: role.key, name: role.name },

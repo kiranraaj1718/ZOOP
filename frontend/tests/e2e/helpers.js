@@ -26,9 +26,18 @@ export const PEOPLE = {
   staff: 'staff3@example.com',
   driver: `driver1@${CITY}.example.com`,
   parent: `parent1@${CITY}.example.com`,
+  student: `student1@${CITY}.example.com`,
   // A different one each time, because failed logins are limited per account. Every 40th parent is inactive.
   inactive: `parent${40 * (1 + Math.floor(Math.random() * 33))}@${CITY}.example.com`,
 };
+
+export function passwordFor(identifier) {
+  const lower = String(identifier).trim().toLowerCase();
+  if (/^(driver\d+|e2e-driver)/i.test(lower) && lower.includes(`@${CITY}.example.com`)) return 'driver';
+  if (/^(parent\d+|family\d+)@/i.test(lower) && lower.includes(`@${CITY}.example.com`)) return 'parent';
+  if (/^student\d+@/i.test(lower) && lower.includes(`@${CITY}.example.com`)) return 'student';
+  return DEMO_PASSWORD;
+}
 
 /** Every test fails if the page reports an error. Refused requests and simulated outages are expected in some tests. */
 /**
@@ -86,11 +95,11 @@ export const test = base.extend({
 });
 export { expect };
 
-export async function login(page, email, { path = '/', password = DEMO_PASSWORD, simulated = true } = {}) {
+export async function login(page, email, { path = '/', password = passwordFor(email), simulated = true } = {}) {
   await page.goto(`/#${path}`);
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
   if (simulated) await page.getByLabel(/Use simulated data/).check();
+  await page.getByLabel(/^Email/).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
 }
 export const expectHeading = (page, name) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
@@ -120,7 +129,7 @@ export async function apiOf(request, email) {
   const headers = { 'X-Requested-With': 'bell' };
   const login = await request.post('/api/v1/auth/login', {
     headers,
-    data: { email, password: DEMO_PASSWORD, environment: 'simulation' },
+    data: { email, password: passwordFor(email), environment: 'simulation' },
   });
   const { accessToken } = await login.json();
   return async (method, path, data) => {

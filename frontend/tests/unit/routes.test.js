@@ -121,6 +121,10 @@ describe('navigation modules', () => {
     expect(labels(parent)).toEqual(['Home', 'Live Tracking', 'My Children', 'Concerns', 'Settings']);
     expect(tabsOf(parent, 'My Children')).toEqual(['/children', '/schedule', '/history', '/records']);
     expect(quickFor(parent).map((entry) => entry.path)).toEqual(['/', '/track', '/children', '/schedule', '/history']);
+
+    const student = user(['own.transport'], 'student');
+    expect(labels(student)).toEqual(['Dashboard', 'My Bus & Live', 'Schedule', 'Attendance', 'My Account']);
+    expect(quickFor(student).map((entry) => entry.path)).toEqual(['/', '/my-bus', '/my-schedule', '/my-attendance', '/account']);
   });
 
   it('finds the active module and tab for nested pages and direct addresses', () => {
@@ -155,6 +159,17 @@ describe('navigation modules', () => {
     expect(parentRoutes['/users'].asyncComponent).toBe(parentRoutes['/buses'].asyncComponent);
     expect(parentRoutes['/track'].asyncComponent).not.toBe(parentRoutes['/users'].asyncComponent);
     expect(parentRoutes['/simulator'].asyncComponent).toBe(parentRoutes['/users'].asyncComponent);
+    expect(parentRoutes['/my-bus'].asyncComponent).toBe(parentRoutes['/users'].asyncComponent);
+
+    const studentRoutes = routesFor(user(['own.transport'], 'student'));
+    expect(studentRoutes['/my-bus'].asyncComponent).not.toBe(studentRoutes['/users'].asyncComponent);
+    expect(studentRoutes['/my-schedule'].asyncComponent).not.toBe(studentRoutes['/users'].asyncComponent);
+    expect(studentRoutes['/my-attendance'].asyncComponent).not.toBe(studentRoutes['/users'].asyncComponent);
+    expect(studentRoutes['/account'].asyncComponent).not.toBe(studentRoutes['/users'].asyncComponent);
+    expect(studentRoutes['/track'].asyncComponent).toBe(studentRoutes['/users'].asyncComponent);
+    expect(studentRoutes['/children'].asyncComponent).toBe(studentRoutes['/users'].asyncComponent);
+    expect(studentRoutes['/my-concerns'].asyncComponent).toBe(studentRoutes['/users'].asyncComponent);
+    expect(studentRoutes['/drive/:id'].asyncComponent).toBe(studentRoutes['/users'].asyncComponent);
 
     const adminLive = routesFor(user(ALL_ADMIN, 'admin', { environment: 'live' }));
     expect(adminLive['/simulator'].asyncComponent).toBe(adminLive['/drive/:id'].asyncComponent);

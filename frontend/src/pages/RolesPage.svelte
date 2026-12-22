@@ -26,8 +26,9 @@
     { value: 'admin', label: 'Office' },
     { value: 'driver', label: 'Driver' },
     { value: 'parent', label: 'Parent' },
+    { value: 'student', label: 'Student' },
   ];
-  const OWN = { driver: ['own.trips'], parent: ['own.children'] };
+  const OWN = { driver: ['own.trips'], parent: ['own.children'], student: ['own.transport'] };
   /** Drivers and parents can only ever have permissions for their own records. */
   const allowedIn = (portal, { key }) => (portal === 'admin' ? !key.startsWith('own.') : OWN[portal].includes(key));
 

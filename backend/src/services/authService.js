@@ -110,18 +110,22 @@ export function createAuthService({ config, environments }) {
     return { ...(await loadActor(environment, payload.sub, payload.sid)), tokenExpiresAt: payload.exp * 1000 };
   }
 
-  async function login({ email, password, environment: name }, request) {
+  async function login({ email: rawIdentifier, password, environment: name }, request) {
     const environment = environmentOf(name);
     if (!environment) throw new AppError(400, 'NO_SIMULATION', 'Simulated data is switched off on this server.');
+    const identifier = rawIdentifier.trim().toLowerCase().replace(/\s+/g, ' ');
+    const isEmail = identifier.includes('@');
+    if (!isEmail && (name !== 'simulation' || config.isProduction)) throw wrongLogin();
     const { models, transaction } = environment;
-    const user = await models.User.findOne({ email }).select('+passwordHash').lean();
+    const filter = isEmail ? { email: identifier } : { username: identifier };
+    const user = await models.User.findOne(filter).select('+passwordHash').lean();
     const target = user && { type: 'user', id: user._id, name: user.name };
 
     let succeeded;
     try {
       succeeded = await limiters[name]({
-        [`login:${email}:${request.ip}`]: 5,
-        [`login:${email}`]: 50,
+        [`login:${identifier}:${request.ip}`]: 5,
+        [`login:${identifier}`]: 50,
         [`login-from:${request.ip}`]: 100,
       });
     } catch (error) {

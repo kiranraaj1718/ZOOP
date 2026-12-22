@@ -6,6 +6,7 @@ const id = z.string().regex(/^[0-9a-f]{24}$/, 'is not a valid ID');
 const key = z.string().regex(/^[a-z][a-z0-9_]{2,39}$/, 'must use small letters, digits and underscores');
 const text = (max) => z.string().trim().min(1, 'is required').max(max);
 const email = z.string().trim().toLowerCase().max(254).regex(z.regexes.email, 'is not a valid email address');
+const loginIdentifier = z.string().trim().toLowerCase().min(1, 'is required').max(254);
 const phone = z
   .string()
   .trim()
@@ -43,11 +44,17 @@ export const idParams = z.object({ id });
 export const roleParams = z.object({ key });
 
 // What clients send. Unknown fields are refused, so "role" cannot be slipped into a profile update.
-export const loginBody = z.strictObject({
-  email,
-  password: z.string().min(1).max(200),
-  environment: environment.default('live'),
-});
+export const loginBody = z
+  .strictObject({
+    email: loginIdentifier,
+    password: z.string().min(1).max(200),
+    environment: environment.default('live'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.environment === 'live' && !z.regexes.email.test(data.email)) {
+      ctx.addIssue({ code: 'custom', path: ['email'], message: 'is not a valid email address' });
+    }
+  });
 export const linkBody = z.strictObject({ token: z.string().min(20).max(200), password: newPassword });
 export const passwordBody = z.strictObject({ currentPassword: z.string().min(1).max(200), newPassword });
 export const meBody = z.strictObject({ name: text(100).optional(), phone: phone.optional() });
@@ -60,6 +67,7 @@ const driverProfile = z.strictObject({
   licenceExpiry: date,
 });
 const parentProfile = z.strictObject({ type: z.literal('parent'), children: children.default([]) });
+const studentProfile = z.strictObject({ type: z.literal('student'), studentId: id });
 
 export const createUserBody = z.strictObject({
   email,
@@ -67,8 +75,8 @@ export const createUserBody = z.strictObject({
   phone: phone.default(null),
   role: key,
   grants: permissionList.default([]),
-  /** Only a driver's details may follow later. */
-  profile: z.discriminatedUnion('type', [staffProfile, driverProfile, parentProfile]).optional(),
+  /** Only a driver's or student's link may follow later. */
+  profile: z.discriminatedUnion('type', [staffProfile, driverProfile, parentProfile, studentProfile]).optional(),
 });
 export const updateUserBody = z.strictObject({
   email: email.optional(),
@@ -167,6 +175,7 @@ const profile = z
       secondaryContact: z.object({ name: z.string(), phone: z.string() }),
       notifyBy: z.array(notifyBy),
     }),
+    student.extend({ type: z.literal('student'), morningSeat: ownSeat, eveningSeat: ownSeat }),
   ])
   .nullable();
 const person = { id, email: z.string(), name: z.string(), phone: z.string().nullable(), role: roleName };
@@ -184,7 +193,9 @@ export const summaryResponse = z
 const link = z.object({ token: z.string(), purpose: z.enum(['activate', 'reset']), expiresAt: time });
 export const linkResponse = z.object({ link }).openapi('OneTimeLink');
 export const createdUserResponse = z.object({ user: userResponse, link }).openapi('CreatedUser');
-export const meResponse = z.object({ ...person, portal, permissions: z.array(permission), environment, profile }).openapi('Me');
+export const meResponse = z
+  .object({ ...person, username: z.string().nullable(), portal, permissions: z.array(permission), environment, profile })
+  .openapi('Me');
 export const loginResponse = z.object({ accessToken: z.string(), user: meResponse }).openapi('Login');
 export const sessionsResponse = z
   .object({

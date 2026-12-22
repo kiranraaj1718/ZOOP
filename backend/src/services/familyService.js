@@ -37,10 +37,24 @@ export function createFamilyService({ city, trips, latestPositions = null }) {
   const closeLog = (models, id, reason) =>
     models.LocationAccess.updateOne({ _id: id, endedAt: null }, { $set: { endedAt: new Date(), reason } });
 
-  const linksOf = async (actor) =>
-    actor.permissions.has('own.children')
-      ? ((await actor.models.Parent.findOne({ userId: actor.id }).lean())?.children ?? [])
-      : [];
+  const linksOf = async (actor) => {
+    if (actor.permissions.has('own.children')) {
+      return (await actor.models.Parent.findOne({ userId: actor.id }).lean())?.children ?? [];
+    }
+    if (actor.permissions.has('own.transport')) {
+      const student = await actor.models.Student.findOne({ userId: actor.id }, { _id: 1 }).lean();
+      return student ? [{ studentId: student._id }] : [];
+    }
+    return [];
+  };
+
+  /** The logged-in student's own student document, or 404 when none is linked. */
+  async function ownStudent(actor) {
+    if (!actor.permissions.has('own.transport')) throw notFound('No student profile is linked to this account.');
+    const student = await actor.models.Student.findOne({ userId: actor.id }).lean();
+    if (!student) throw notFound('No student profile is linked to this account.');
+    return student;
+  }
 
   /** The child, if it is linked to this parent. A child of somebody else looks like one that does not exist. */
   async function ownChild(actor, childId, method) {
@@ -82,6 +96,7 @@ export function createFamilyService({ city, trips, latestPositions = null }) {
       return {
         reason: whyNotRunning(period, school, date),
         operatingDays: period.days,
+        route: route ? { name: route.name, code: route.code } : null,
         bus: busOf(busMap.get(String(period.busId))),
         driver: name ? { name } : null,
         stop: version.stops[index] ? { name: version.stops[index].name, location: version.stops[index].location } : null,
@@ -162,6 +177,7 @@ export function createFamilyService({ city, trips, latestPositions = null }) {
           school: plan?.school ?? null,
           ...{ planned: plan?.planned ?? null, schoolPlanned: plan?.schoolPlanned ?? null },
           operatingDays: plan?.operatingDays ?? [],
+          route: plan?.route ?? null,
           bus: trip ? busOf(busMap.get(String(trip.busId))) : (plan?.bus ?? null),
           driver: trip ? (driverName ? { name: driverName } : null) : (plan?.driver ?? null),
           notToday: state === 'current' && !trip ? (plan?.reason ?? 'No trip is planned for today') : null,
@@ -290,12 +306,33 @@ export function createFamilyService({ city, trips, latestPositions = null }) {
     return { items, total, page, limit };
   }
 
+  /** One student's own transport with optional live bus position where allowed. */
+  async function studentTransport(actor, { location = false } = {}) {
+    const student = await ownStudent(actor);
+    const id = String(student._id);
+    const [item] = await read(actor, [id], { location });
+    if (location) {
+      for (const { leg } of item.directions)
+        if (leg?.tracking) await log(actor, { method: 'request', studentId: id, tripId: leg.tripId });
+    }
+    return { ...item, studentCode: student.studentCode };
+  }
+
+  /** Upcoming planned days for the logged-in student. */
+  async function studentSchedule(actor, query) {
+    const student = await ownStudent(actor);
+    return schedule(actor, String(student._id), query);
+  }
+
   return {
     children,
     live,
     watch,
     schedule,
     history,
+    studentTransport,
+    studentSchedule,
+    ownStudent,
     log,
     closeLog,
     ownChild: (actor, childId) => ownChild(actor, childId, 'request'),

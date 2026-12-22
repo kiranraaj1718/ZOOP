@@ -110,6 +110,12 @@
           <dd class="font-medium">{leg.freshness.recordedAt ? formatAgo(leg.freshness.ageSeconds) : 'None yet'}</dd>
         </div>
       {/if}
+      {#if entry.route}
+        <div>
+          <dt class="text-muted">Route</dt>
+          <dd class="font-medium">{entry.route.name}</dd>
+        </div>
+      {/if}
       {#if entry.bus}
         <div>
           <dt class="text-muted">Bus</dt>

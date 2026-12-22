@@ -16,6 +16,7 @@ function becomeGuest(message = null) {
   // Loaded only when needed, so parents do not download the live connection with the first page.
   import('../services/live.js').then((live) => live.disconnect());
   import('./family.svelte.js').then(({ family }) => family.forget());
+  import('./student.svelte.js').then(({ student }) => student.forget());
   gpsQueue.clear().catch(() => {});
   localStorage.removeItem(HINT);
   user = null;

@@ -36,7 +36,7 @@ const studentCard = z
   .openapi('StudentCard');
 const recordBody = z.strictObject({ studentId: objectId, event: z.enum(ATTENDANCE_EVENTS) });
 const dayQuery = z.strictObject({ date: day, schoolId: objectId.optional() });
-const childHistory = z
+export const childHistory = z
   .object({
     items: z.array(
       z.object({

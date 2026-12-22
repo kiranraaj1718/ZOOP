@@ -47,14 +47,17 @@ export async function startTestSystem({ osrmClient, aiClient, importHooks, simul
   }
 
   let counter = 0;
-  async function addUser(role, fields = {}, { models = live.models, children = [] } = {}) {
+  async function addUser(role, fields = {}, { models = live.models, children = [], studentId = null } = {}) {
     counter += 1;
     const email = `${role.replace('_', '')}${counter}@example.com`;
     const user = await models.User.create({ email, name: `${role} ${counter}`, role, status: 'active', passwordHash, ...fields });
     const userId = user._id;
     if (role === 'driver') await models.Driver.create({ userId, licenceNumber: `TEST-${counter}`, licenceExpiry: '2030-01-01' });
     else if (role === 'parent') await models.Parent.create({ userId, children: children.map((studentId) => ({ studentId })) });
-    else await models.Staff.create({ userId, employeeCode: `EMP-${counter}`, jobTitle: 'Office' });
+    else if (role === 'student') {
+      if (studentId) await models.Student.updateOne({ _id: studentId }, { $set: { userId } });
+      else await models.Student.create({ studentCode: `TEST-STU-${counter}`, name: user.name, class: '5', section: 'A', userId });
+    } else await models.Staff.create({ userId, employeeCode: `EMP-${counter}`, jobTitle: 'Office' });
     return { id: String(userId), email: user.email };
   }
   async function addStudent(name, models = live.models, fields = {}) {

@@ -65,6 +65,7 @@ const child = z.object({
       planned: at,
       schoolPlanned: at,
       operatingDays: z.array(n),
+      route: z.object({ name: z.string(), code: z.string() }).nullable(),
       bus,
       driver: z.object({ name: z.string() }).nullable(),
       notToday: z.string().nullable(),
@@ -74,6 +75,10 @@ const child = z.object({
 });
 export const childrenResponse = z.object({ date, items: z.array(child) }).openapi('OwnChildren');
 export const childResponse = child.openapi('OwnChild');
+export const studentPortalResponse = child
+  .omit({ relationship: true })
+  .extend({ studentCode: z.string() })
+  .openapi('OwnStudentTransport');
 /** Live messages are cut to the same fields as the answers of the API. */
 export const legMessage = leg;
 export const childDirections = child.shape.directions;

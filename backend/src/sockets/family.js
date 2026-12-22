@@ -75,7 +75,8 @@ export function handleFamily(socket, { family }) {
       };
       try {
         if (typeof childId !== 'string' || !ID.test(childId)) return refuse('VALIDATION_FAILED', 'Unknown child.');
-        if (!actor.permissions.has('own.children')) return refuse('NOT_FOUND', 'This child was not found.');
+        if (!actor.permissions.has('own.children') && !actor.permissions.has('own.transport'))
+          return refuse('NOT_FOUND', 'This child was not found.');
         if (!children.has(childId)) {
           if (children.size >= MOST_CHILDREN) return refuse('TOO_MANY', 'Too many children at once.');
           children.set(childId, new Map());

@@ -125,7 +125,7 @@
     aria-label="Quick menu"
     class="print:hidden fixed inset-x-0 bottom-0 z-[1100] border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
   >
-    <ul class="grid grid-cols-5">
+    <ul class={['grid', quick.length === 4 ? 'grid-cols-4' : 'grid-cols-5']}>
       {#each quick as { path, label, short, icon: Icon } (path)}
         <li>
           <a

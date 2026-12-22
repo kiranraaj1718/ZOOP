@@ -96,6 +96,9 @@ const PAGES = [
   { path: '/history', page: () => import('./pages/ChildHistoryPage.svelte'), needs: ['own.children'] },
   { path: '/records', page: () => import('./pages/ChildRecordsPage.svelte'), needs: ['own.children'] },
   { path: '/my-concerns', page: () => import('./pages/ConcernsPage.svelte'), needs: ['own.children'] },
+  { path: '/my-bus', page: () => import('./pages/StudentLivePage.svelte'), needs: ['own.transport'] },
+  { path: '/my-schedule', page: () => import('./pages/StudentSchedulePage.svelte'), needs: ['own.transport'] },
+  { path: '/my-attendance', page: () => import('./pages/StudentAttendancePage.svelte'), needs: ['own.transport'] },
   // Everybody's own notifications (Phase 10). Reached from the bell, so not in the menu.
   { path: '/notifications', page: () => import('./pages/NotificationsPage.svelte') },
   { path: '/account', page: () => import('./pages/AccountPage.svelte') },
@@ -235,6 +238,14 @@ const DRIVER_MODULES = [
   },
 ];
 
+const STUDENT_MODULES = [
+  { id: 'home', label: 'Dashboard', icon: House, tabs: [{ path: '/', label: 'Dashboard' }] },
+  { id: 'bus', label: 'My Bus & Live', icon: BusFront, tabs: [{ path: '/my-bus', label: 'My Bus & Live Tracking' }] },
+  { id: 'schedule', label: 'Schedule', icon: CalendarClock, tabs: [{ path: '/my-schedule', label: 'Schedule' }] },
+  { id: 'attendance', label: 'Attendance', icon: History, tabs: [{ path: '/my-attendance', label: 'Attendance' }] },
+  { id: 'account', label: 'My Account', icon: ShieldCheck, tabs: [{ path: '/account', label: 'My Account' }] },
+];
+
 const PARENT_QUICK = [
   { path: '/', label: 'Home', short: 'Home', icon: House },
   { path: '/track', label: 'Live Tracking', short: 'Live', icon: MapPinned },
@@ -243,12 +254,22 @@ const PARENT_QUICK = [
   { path: '/history', label: 'History', short: 'History', icon: History },
 ];
 
+const STUDENT_QUICK = [
+  { path: '/', label: 'Dashboard', short: 'Home', icon: House },
+  { path: '/my-bus', label: 'My Bus & Live', short: 'Bus', icon: BusFront },
+  { path: '/my-schedule', label: 'Schedule', short: 'Schedule', icon: CalendarClock },
+  { path: '/my-attendance', label: 'Attendance', short: 'Attendance', icon: History },
+  { path: '/account', label: 'My Account', short: 'Account', icon: ShieldCheck },
+];
+
+const PORTAL_MODULES = { parent: PARENT_MODULES, driver: DRIVER_MODULES, student: STUDENT_MODULES };
+
 /**
  * The menu follows the user's permissions. This is for convenience only: the server checks every request
  * again, so a changed page in the browser gives no access to data.
  */
 export const menuFor = (user) => {
-  const source = user.portal === 'parent' ? PARENT_MODULES : user.portal === 'driver' ? DRIVER_MODULES : OFFICE_MODULES;
+  const source = PORTAL_MODULES[user.portal] ?? OFFICE_MODULES;
   return source
     .map((module) => {
       const tabs = module.tabs.filter((tab) => allowed(user, pageAt.get(tab.path)));
@@ -273,8 +294,11 @@ export const sectionFor = (user, location = '/') => {
 };
 
 /** On a phone, parents reach their most used pages with the thumb. The full menu stays at the top. */
-export const quickFor = (user) =>
-  user.portal === 'parent' ? PARENT_QUICK.filter((entry) => allowed(user, pageAt.get(entry.path))) : [];
+export const quickFor = (user) => {
+  if (user.portal === 'parent') return PARENT_QUICK.filter((entry) => allowed(user, pageAt.get(entry.path)));
+  if (user.portal === 'student') return STUDENT_QUICK.filter((entry) => allowed(user, pageAt.get(entry.path)));
+  return [];
+};
 
 export const routesFor = (user) => ({
   ...Object.fromEntries(

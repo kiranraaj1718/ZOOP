@@ -39,6 +39,7 @@ const roleSchema = new Schema(
 const userSchema = new Schema(
   {
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
+    username: { type: String, lowercase: true, trim: true, maxlength: 140 },
     name: text(100),
     phone: { type: String, trim: true, maxlength: 20, default: null },
     role: { type: String, required: true },
@@ -59,6 +60,7 @@ const userSchema = new Schema(
 );
 userSchema.index({ role: 1, status: 1, name: 1 });
 userSchema.index({ name: 1, _id: 1 });
+userSchema.index({ username: 1 }, { unique: true, partialFilterExpression: { username: { $type: 'string' } } });
 userSchema.index({ 'link.hash': 1 }, { unique: true, partialFilterExpression: { 'link.hash': { $type: 'string' } } });
 
 const sessionSchema = new Schema(
@@ -166,10 +168,12 @@ const studentSchema = new Schema(
     /** Visible only to people who may change students. */
     notes: optionalText(500),
     status: { type: String, enum: ['active', 'inactive'], default: 'active' },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     guard,
   },
   options,
 );
+studentSchema.index({ userId: 1 }, { unique: true, partialFilterExpression: { userId: { $type: 'objectId' } } });
 studentSchema.index(
   { schoolId: 1, admissionNumber: 1 },
   { unique: true, partialFilterExpression: { admissionNumber: { $type: 'string' } } },

@@ -60,6 +60,14 @@ export function buildRecords(cityKey, data, now = new Date()) {
     records.User.push({ _id, phone: null, grants: [], ...user });
     return _id;
   };
+  const normaliseUsername = (value) => value.trim().toLowerCase().replace(/\s+/g, ' ');
+  const usedUsernames = new Set(['demo family', `demo family (${cityKey})`]);
+  const allocateUsername = (name, code) => {
+    const base = normaliseUsername(name);
+    const candidate = usedUsernames.has(base) ? `${base} (${code.toLowerCase()})` : base;
+    usedUsernames.add(candidate);
+    return candidate;
+  };
 
   for (const [role, login, jobTitle, statuses] of OFFICE)
     statuses.forEach((status, index) => {
@@ -141,11 +149,26 @@ export function buildRecords(cityKey, data, now = new Date()) {
       const enabled = Boolean(services[direction]?.enabled && stop?.[direction]) && index % 25 !== 7;
       return { enabled, stopId: enabled && index % 40 !== 3 ? stop._id : null };
     };
+    const number = index + 1;
+    const status = index % 50 === 49 ? 'inactive' : 'active';
+    const username = allocateUsername(name, `${prefix}-${code}`);
+    const userId = addUser(`${cityKey}:user:${code}`, {
+      email: `student${number}@${cityKey}.example.com`,
+      username,
+      name,
+      role: 'student',
+      status,
+    });
     records.Student.push({
-      ...{ _id: studentId(code), studentCode: `${prefix}-${code}`, admissionNumber: `${prefix}-${code.replace('STU', 'ADM')}` },
+      ...{
+        _id: studentId(code),
+        userId,
+        studentCode: `${prefix}-${code}`,
+        admissionNumber: `${prefix}-${code.replace('STU', 'ADM')}`,
+      },
       ...{ name, class: className, section, schoolId, morning: service('morning'), evening: service('evening') },
       ...{ assistance: index % 90 === 11 ? HELP[Math.floor(index / 90) % HELP.length] : '', notes: notes ?? '' },
-      status: index % 50 === 49 ? 'inactive' : 'active',
+      status,
     });
   });
 
@@ -154,8 +177,9 @@ export function buildRecords(cityKey, data, now = new Date()) {
       const number = index + 1;
       const key = `${cityKey}:${person.code}`;
       const email = `${role}${number}@${cityKey}.example.com`;
+      const username = allocateUsername(person.name, `${prefix}-${person.code}`);
       const status = person.status ?? statusOf(number);
-      const userId = addUser(key, { email, name: person.name, phone: person.phone, role, status });
+      const userId = addUser(key, { email, username, name: person.name, phone: person.phone, role, status });
       profile({ _id: idFor(`${key}:profile`), userId }, person, index);
     });
   addPeople('parent', data.parents ?? [], (base, { studentCodes }, index) => {
@@ -299,17 +323,41 @@ async function addRoutesOnce({ models, transaction }, records) {
  * Adds missing records and changes nothing that exists: no duplicates, no deletions, and edits made
  * while trying out the application stay. It accepts only the simulation environment.
  */
-export async function seed(environment, records, passwordHash, { resetPasswords = false, osrmClient = null, now } = {}) {
+export async function seed(
+  environment,
+  records,
+  passwordHash,
+  { rolePasswords = null, resetPasswords = false, osrmClient = null, now } = {},
+) {
   if (environment.name !== 'simulation') throw new Error('Demonstration accounts may only be added to the simulated data.');
+  if (rolePasswords && process.env.NODE_ENV === 'production') {
+    throw new Error('Simplified demonstration passwords may never be seeded in production.');
+  }
   const { models } = environment;
+  const recordUserIds = new Set(records.User.map((user) => String(user._id)));
+  const takenUsernames = new Set(
+    (await models.User.find({ username: mongoose.trusted({ $type: 'string' }) }, { _id: 1, username: 1 }).lean())
+      .filter((u) => !recordUserIds.has(String(u._id)))
+      .map((u) => u.username),
+  );
+  const hashFor = (user) => rolePasswords?.[user.role] ?? passwordHash;
   const added = {};
   for (const [name, list] of Object.entries(records)) {
     if (TOGETHER.includes(name)) continue;
     added[name] = 0;
     if (list.length === 0) continue;
     const operations = list.map(({ _id, ...record }) => {
-      if (name === 'User' && record.status !== 'invited')
-        Object.assign(record, { passwordHash, passwordChangedAt: record.createdAt });
+      if (name === 'User') {
+        if (record.username) {
+          if (takenUsernames.has(record.username)) {
+            record.username = `${record.username} (${String(_id).slice(-6)})`;
+          }
+          takenUsernames.add(record.username);
+        }
+        if (record.status !== 'invited') {
+          Object.assign(record, { passwordHash: hashFor(record), passwordChangedAt: record.createdAt });
+        }
+      }
       return { updateOne: { filter: { _id }, update: { $setOnInsert: record }, upsert: true, timestamps: false } };
     });
     const result = await models[name].bulkWrite(operations, { ordered: false }).catch((error) => {
@@ -319,6 +367,10 @@ export async function seed(environment, records, passwordHash, { resetPasswords 
     });
     added[name] = result.upsertedCount;
   }
+  const linkStudents = records.Student.filter((s) => s.userId).map((s) => ({
+    updateOne: { filter: { _id: s._id, userId: null }, update: { $set: { userId: s.userId } } },
+  }));
+  if (linkStudents.length > 0) await models.Student.bulkWrite(linkStudents, { ordered: false });
   await completeOlderRecords(models, records);
   Object.assign(added, await addRoutesOnce(environment, records));
   if (records.Route?.length)
@@ -326,12 +378,23 @@ export async function seed(environment, records, passwordHash, { resetPasswords 
       added,
       await addTripsOnce(environment, { schoolIds: records.School.map((school) => school._id), osrmClient, now }),
       await addFamilyOnce(environment, {
-        ...{ cityKey: records.School[0].city, schoolIds: records.School.map((school) => school._id), passwordHash, idFor, now },
+        ...{
+          cityKey: records.School[0].city,
+          schoolIds: records.School.map((school) => school._id),
+          passwordHash,
+          parentPasswordHash: rolePasswords?.parent ?? null,
+          idFor,
+          now,
+        },
       }),
     );
   if (resetPasswords) {
-    const ids = records.User.filter((user) => user.status !== 'invited').map((user) => user._id);
-    const updates = ids.map((_id) => ({ updateOne: { filter: { _id }, update: { $set: { passwordHash } } } }));
+    const updates = records.User.filter((user) => user.status !== 'invited').map((user) => ({
+      updateOne: {
+        filter: { _id: user._id },
+        update: { $set: { passwordHash: hashFor(user), ...(user.username && { username: user.username }) } },
+      },
+    }));
     await models.User.bulkWrite(updates, { ordered: false });
     await models.Session.updateMany(
       { revokedAt: null },
@@ -368,22 +431,30 @@ async function main() {
     );
   const { DEMO_PASSWORD } = parseEnv(readFileSync(passwordFile, 'utf8'));
 
+  const { createRolePasswordHashes, writeDemoCredentialsDoc } = await import('./lib/demo-credentials.mjs');
   const { config, database, accounts, close } = await openAccounts(env);
   try {
     const hash = await accounts.auth.passwords.hash(DEMO_PASSWORD);
+    const rolePasswords = await createRolePasswordHashes(accounts, database.environments.simulation);
     const { createOsrmClient } = await import('../backend/src/services/osrmClient.js');
     const osrmClient = createOsrmClient({ baseUrl: config.OSRM_URL });
     const added = await seed(database.environments.simulation, buildRecords(city.key, data), hash, {
+      rolePasswords,
       resetPasswords,
       osrmClient,
+    });
+    const docPath = await writeDemoCredentialsDoc({
+      environment: database.environments.simulation,
+      cityKey: city.key,
+      cityName: city.name,
+      demoPassword: DEMO_PASSWORD,
     });
     for (const [name, count] of Object.entries(added)) console.log(`  ${name}: ${count} added`);
     if (isNew && !resetPasswords && added.User === 0)
       console.log('\nThe password file was missing, so the password is new. Apply it with: npm run seed -- --reset-passwords');
-    console.log(`\nSimulated accounts for ${city.name} are ready. The shared password is in .env.demo`);
-    console.log('Examples: superadmin1@example.com, admin1@example.com, staff1@example.com,');
-    console.log(`          driver1@${city.key}.example.com, parent1@${city.key}.example.com,`);
-    console.log(`          family1@${city.key}.example.com (five children in different situations)`);
+    console.log(`\nSimulated accounts for ${city.name} are ready.`);
+    console.log(`Credentials guide written (gitignored): ${docPath}`);
+    console.log('Office password is in .env.demo; Student/Parent/Driver demo passwords are student/parent/driver.');
   } finally {
     await close();
   }

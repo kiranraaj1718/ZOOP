@@ -14,7 +14,7 @@ const toRole = (role, users = 0) => ({
   users,
 });
 
-const OWN = { admin: [], driver: ['own.trips'], parent: ['own.children'] };
+const OWN = { admin: [], driver: ['own.trips'], parent: ['own.children'], student: ['own.transport'] };
 
 function checkPermissions(actor, { portal, permissions, grantable }) {
   const all = [...permissions, ...grantable];

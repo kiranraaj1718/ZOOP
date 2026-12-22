@@ -16,6 +16,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { createOsrmClient } from '../backend/src/services/osrmClient.js';
 import { openAccounts } from './lib/accounts.mjs';
+import { createRolePasswordHashes, writeDemoCredentialsDoc } from './lib/demo-credentials.mjs';
 import { planDemoRoutes } from './lib/demo-routes.mjs';
 import { loadEnv, selectedCity } from './lib/env.mjs';
 import {
@@ -297,10 +298,18 @@ async function main() {
     const { parseEnv } = await import('node:util');
     const { DEMO_PASSWORD } = parseEnv(await readFile(passwordFile, 'utf8'));
     const hash = await accounts.auth.passwords.hash(DEMO_PASSWORD);
+    const rolePasswords = await createRolePasswordHashes(accounts, database.environments.simulation);
     await clearCitySimulation(database.environments.simulation, city.key);
     const built = buildRecords(city.key, { school, stops, students, parents, drivers, buses, routes });
-    const added = await seed(database.environments.simulation, built, hash, { osrmClient: osrm });
+    const added = await seed(database.environments.simulation, built, hash, { rolePasswords, osrmClient: osrm });
+    const credentialsDoc = await writeDemoCredentialsDoc({
+      environment: database.environments.simulation,
+      cityKey: city.key,
+      cityName: city.name,
+      demoPassword: DEMO_PASSWORD,
+    });
     console.log('Applied to simulation database:', added);
+    console.log(`Demo credentials guide (gitignored): ${credentialsDoc}`);
   } finally {
     await close();
   }

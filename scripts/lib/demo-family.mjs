@@ -9,7 +9,10 @@ const { trusted } = mongoose;
  * different buses, one on the waiting list, one whose transport is paused, and one without transport. The
  * children are existing simulated students, who keep their other guardians. Nothing that exists is changed.
  */
-export async function addFamilyOnce({ models, transaction }, { cityKey, schoolIds, passwordHash, idFor, now = new Date() }) {
+export async function addFamilyOnce(
+  { models, transaction },
+  { cityKey, schoolIds, passwordHash, parentPasswordHash = null, idFor, now = new Date() },
+) {
   const email = `family1@${cityKey}.example.com`;
   if (await models.User.exists({ email })) return { Family: 0 };
   const date = day(now);
@@ -53,8 +56,18 @@ export async function addFamilyOnce({ models, transaction }, { cityKey, schoolId
   }));
   const userId = idFor(`user:${email}`);
   await transaction(async (session) => {
-    const account = { _id: userId, email, name: 'Demo Family', phone: '+91 00000 99001', role: 'parent', status: 'active' };
-    await models.User.create([{ ...account, passwordHash, passwordChangedAt: now }], { session });
+    const account = {
+      _id: userId,
+      email,
+      username: cityKey === 'coimbatore' ? 'demo family' : `demo family (${cityKey})`,
+      name: 'Demo Family',
+      phone: '+91 00000 99001',
+      role: 'parent',
+      status: 'active',
+    };
+    await models.User.create([{ ...account, passwordHash: parentPasswordHash ?? passwordHash, passwordChangedAt: now }], {
+      session,
+    });
     await models.Parent.create([{ userId, children }], { session });
   });
   return { Family: 1 };

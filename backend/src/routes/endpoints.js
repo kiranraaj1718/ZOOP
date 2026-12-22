@@ -4,6 +4,7 @@ import { createRouteEndpoints } from './routeEndpoints.js';
 import { createTransportEndpoints } from './transportEndpoints.js';
 import { createTripEndpoints } from './tripEndpoints.js';
 import { createFamilyEndpoints } from './familyEndpoints.js';
+import { createStudentPortalEndpoints } from './studentPortalEndpoints.js';
 import { createOptimisationEndpoints } from './optimisationEndpoints.js';
 import { createModelEndpoints } from './modelEndpoints.js';
 import { createNotificationEndpoints } from './notificationEndpoints.js';
@@ -277,6 +278,7 @@ export function createEndpoints({ config, city, auth, users, roles, ...transport
     ...createRouteEndpoints(transport),
     ...createTripEndpoints(transport),
     ...createFamilyEndpoints(transport),
+    ...createStudentPortalEndpoints(transport),
     ...createSimulationEndpoints(transport),
     ...createOptimisationEndpoints(transport),
     ...createModelEndpoints(transport),

@@ -20,6 +20,7 @@ __pycache__/
 test-results/
 !docs/test-results/
 playwright-report/
+docs/demo-credentials.md
 
 # Generated datasets and models
 ai-ml/datasets/*
