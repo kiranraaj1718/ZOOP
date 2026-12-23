@@ -313,7 +313,14 @@ export function createEndpoints({
       handler: ({ actor, query }) => users.openSessions(actor, query),
     },
     {
-      ...{ method: 'delete', path: '/sessions/:id', access: 'users.manage', tag: 'Audit', summary: 'End one session of a user' },
+      ...{
+        method: 'delete',
+        path: '/sessions/:id',
+        access: 'users.manage',
+        also: 'audit.read',
+        tag: 'Audit',
+        summary: 'End one session of a user',
+      },
       params: s.idParams,
       handler: ({ actor, params, req }) => users.endSession(actor, params.id, req),
     },

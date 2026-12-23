@@ -174,7 +174,9 @@ describe('search, profile and history', () => {
     const { user } = (await register(driver())).body;
     const profile = { type: 'driver', licenceNumber: 'DL-77', licenceExpiry: '2032-01-01' };
     expect((await admin.send('patch', `/users/${user.id}`, { phone: '+91 00000 22222', profile })).status).toBe(200);
-    const { body, text } = await admin.send('get', `/users/${user.id}/activity`);
+    // The activity history is part of the audit log: by default only Super Admin reads it.
+    const auditor = await system.loginAs(await system.addUser('super_admin'));
+    const { body, text } = await auditor.send('get', `/users/${user.id}/activity`);
     expect(body.items.map((item) => item.action)).toEqual(['user.updated', 'user.created']);
     expect(body.items[0].changes).toEqual({ fields: ['phone', 'driver details'] });
     expect(body.items[0].actor.name).toMatch(/^transport_admin/);
@@ -183,8 +185,10 @@ describe('search, profile and history', () => {
 
   it('filters the audit log by day', async () => {
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
-    expect((await admin.send('get', `/audit-logs?from=${today}&to=${today}&action=auth.login`)).body.total).toBe(1);
-    expect((await admin.send('get', '/audit-logs?to=2020-01-01')).body.total).toBe(0);
+    const auditor = await system.loginAs(await system.addUser('super_admin'));
+    // Two logins today: the Transport Admin of beforeEach and this Super Admin.
+    expect((await auditor.send('get', `/audit-logs?from=${today}&to=${today}&action=auth.login`)).body.total).toBe(2);
+    expect((await auditor.send('get', '/audit-logs?to=2020-01-01')).body.total).toBe(0);
   });
 });
 
@@ -195,8 +199,12 @@ describe('secrets', () => {
     const { link } = (await admin.send('post', `/users/${user.id}/reset-password`)).body;
     await setPassword(link.token);
     let everything = JSON.stringify(system.lines) + JSON.stringify(await system.models.AuditLog.find().lean());
-    for (const path of ['/users', `/users/${user.id}`, '/me', '/me/sessions', '/audit-logs', `/users/${user.id}/activity`])
-      everything += (await admin.send('get', path)).text;
+    const auditor = await system.loginAs(await system.addUser('super_admin'));
+    for (const path of ['/users', `/users/${user.id}`, '/me', '/me/sessions', '/audit-logs', `/users/${user.id}/activity`]) {
+      const response = await auditor.send('get', path);
+      expect(response.status).toBe(200);
+      everything += response.text;
+    }
     const stored = await system.models.User.findById(user.id).select('+passwordHash');
     const session = await system.models.Session.findOne();
     const { token, cookie } = admin.state;

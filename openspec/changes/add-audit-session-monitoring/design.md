@@ -21,7 +21,7 @@ Existing mechanisms reused, not duplicated:
 - **Counts by index, not scans.** Login counts use the existing `{action, at}` index. One compound index `{actorRole, at, _id}` supports the role filter. Session listing adds `{revokedAt, expiresAt, lastUsedAt}`.
 - **Export cap.** CSV export stops at 10,000 rows (newest first), to bound memory and Atlas reads; the export's own audit entry records how many rows it contained.
 - **Retention at write time.** The TTL index expires each entry at its own `expireAt`, so a setting read at start (`AUDIT_RETENTION_DAYS`) changes the retention of new entries without rewriting old ones.
-- **Permissions.** Session list: `audit.read` + `users.manage` (who may already end a user's sessions). Single revoke: `users.manage` plus the existing `assertCanManage` rule, so a Transport Admin cannot end a Super Admin's session.
+- **Permissions.** Session list: `audit.read` + `users.manage` (who may already end a user's sessions). Single revoke: `users.manage` + `audit.read` plus the existing `assertCanManage` rule. By default only Super Admin holds `audit.read`; a lower role given both permissions still cannot end a Super Admin's session, so a Transport Admin cannot end a Super Admin's session.
 
 ## Storage (Atlas Free tier)
 

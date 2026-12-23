@@ -11,7 +11,8 @@ beforeAll(async () => (system = await startTestSystem()));
 afterAll(() => system?.stop());
 beforeEach(async () => {
   await system.clear();
-  adminUser = await system.addUser('transport_admin');
+  // The audit log and the sessions overview cover everybody: by default only Super Admin has them.
+  adminUser = await system.addUser('super_admin');
   admin = await system.loginAs(adminUser);
 });
 
@@ -29,9 +30,9 @@ describe('audit entries', () => {
   it('record the role and city of the person acting', async () => {
     expect((await admin.send('post', '/users', newDriver())).status).toBe(201);
     const [created] = await entries({ action: 'user.created' });
-    expect(created).toMatchObject({ actorRole: 'transport_admin', city: system.city.key, outcome: 'success' });
+    expect(created).toMatchObject({ actorRole: 'super_admin', city: system.city.key, outcome: 'success' });
     const [login] = await entries({ action: 'auth.login', outcome: 'success' });
-    expect(login).toMatchObject({ actorRole: 'transport_admin', network: '127.0.0.0' });
+    expect(login).toMatchObject({ actorRole: 'super_admin', network: '127.0.0.0' });
   });
 
   it('record a failed login with its reason, and never a password or token', async () => {
@@ -71,9 +72,9 @@ describe('audit search and export', () => {
     expect(byDriver.items.length).toBeGreaterThan(0);
     expect(byDriver.items.every((item) => item.actor?.id === driver.id || item.target?.id === driver.id)).toBe(true);
 
-    const byRole = (await admin.send('get', '/audit-logs?role=transport_admin')).body;
+    const byRole = (await admin.send('get', '/audit-logs?role=super_admin')).body;
     expect(byRole.items.length).toBeGreaterThan(0);
-    expect(byRole.items.every((item) => item.role === 'transport_admin')).toBe(true);
+    expect(byRole.items.every((item) => item.role === 'super_admin')).toBe(true);
 
     const failures = (await admin.send('get', '/audit-logs?outcome=failure&targetType=user')).body;
     expect(failures.items.map((item) => item.action)).toEqual(['auth.login']);
@@ -98,7 +99,7 @@ describe('audit search and export', () => {
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain('"auth.login","failure"');
     const [exported] = await entries({ action: 'list.exported' });
-    expect(exported).toMatchObject({ targetId: 'audit-logs', actorRole: 'transport_admin' });
+    expect(exported).toMatchObject({ targetId: 'audit-logs', actorRole: 'super_admin' });
   });
 
   it('exports at most the newest EXPORT_LIMIT entries', async () => {
@@ -165,7 +166,7 @@ describe('open sessions', () => {
     expect((await phone.send('get', '/me')).status).toBe(401);
     expect((await tablet.send('get', '/me')).status).toBe(200);
     const [ended] = await entries({ action: 'user.session_ended' });
-    expect(ended).toMatchObject({ targetId: driverUser.id, actorRole: 'transport_admin', changes: { session: phoneSession.id } });
+    expect(ended).toMatchObject({ targetId: driverUser.id, actorRole: 'super_admin', changes: { session: phoneSession.id } });
     expect(code(await admin.send('delete', `/sessions/${phoneSession.id}`))).toBe('NOT_FOUND');
   });
 
@@ -190,13 +191,22 @@ describe('open sessions', () => {
   });
 
   it('cannot end a session of a higher role, or its own session there', async () => {
-    const superUser = await system.addUser('super_admin');
-    await system.loginAs(superUser);
-    const items = (await admin.send('get', '/sessions')).body.items;
-    const superSession = items.find((item) => item.user.id === superUser.id);
-    expect((await admin.send('delete', `/sessions/${superSession.id}`)).status).toBe(403);
+    // A role below Super Admin that was given both permissions on the Roles page.
+    await system.models.Role.create({
+      key: 'session_auditor',
+      name: 'Session Auditor',
+      description: 'Test role',
+      portal: 'admin',
+      permissions: ['audit.read', 'users.read', 'users.manage'],
+      grantable: [],
+      system: false,
+    });
+    const auditor = await system.loginAs(await system.addUser('session_auditor'));
+    const items = (await auditor.send('get', '/sessions')).body.items;
+    const superSession = items.find((item) => item.user.id === adminUser.id);
+    expect((await auditor.send('delete', `/sessions/${superSession.id}`)).status).toBe(403);
     const own = items.find((item) => item.current);
-    expect(code(await admin.send('delete', `/sessions/${own.id}`))).toBe('OWN_ACCOUNT');
+    expect(code(await auditor.send('delete', `/sessions/${own.id}`))).toBe('OWN_ACCOUNT');
     expect(await system.models.Session.countDocuments({ revokedAt: mongoose.trusted({ $ne: null }) })).toBe(0);
   });
 
@@ -205,5 +215,17 @@ describe('open sessions', () => {
     expect((await staff.send('get', '/sessions')).status).toBe(403);
     const someSession = (await admin.send('get', '/sessions')).body.items[0];
     expect((await staff.send('delete', `/sessions/${someSession.id}`)).status).toBe(403);
+  });
+  it('is closed by default to Transport Admin, who still manages accounts', async () => {
+    const driverUser = await system.addUser('driver');
+    await system.loginAs(driverUser);
+    const someSession = (await admin.send('get', '/sessions')).body.items.find((item) => item.user.id === driverUser.id);
+    const transportAdmin = await system.loginAs(await system.addUser('transport_admin'));
+    for (const path of ['/audit-logs', '/audit-logs/export', '/sessions', `/users/${driverUser.id}/activity`, '/tracking/access'])
+      expect((await transportAdmin.send('get', path)).status).toBe(403);
+    expect((await transportAdmin.send('delete', `/sessions/${someSession.id}`)).status).toBe(403);
+    expect(await system.models.Session.countDocuments({ revokedAt: mongoose.trusted({ $ne: null }) })).toBe(0);
+    // Ending all sessions of an account stays part of account management.
+    expect((await transportAdmin.send('get', `/users/${driverUser.id}`)).status).toBe(200);
   });
 });

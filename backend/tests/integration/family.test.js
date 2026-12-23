@@ -378,7 +378,8 @@ describe('who may not', () => {
     expect(refused.filter((entry) => String(entry.studentId) === child)).toHaveLength(5);
     expect(new Set(refused.map((entry) => entry.reason))).toEqual(new Set(['not_own_child']));
     expect(JSON.stringify(refused)).not.toContain(String(places[0][0]));
-    const seen = await admin.send('get', `/tracking/access?outcome=refused&studentId=${child}`);
+    const auditor = await system.loginAs(await system.addUser('super_admin'));
+    const seen = await auditor.send('get', `/tracking/access?outcome=refused&studentId=${child}`);
     expect(seen.body.items).toHaveLength(5);
     screen.socket.close();
   });

@@ -71,7 +71,7 @@ export const SYSTEM_ROLES = Object.freeze([
       'users.read',
       'users.manage',
       'roles.read',
-      'audit.read',
+      // The audit log and the open-sessions overview cover everybody, so only Super Admin has them by default.
       'system.read',
       'routes.approve',
       'tracking.view_all',

@@ -141,10 +141,10 @@ test('an ended session leads to the login page and back to the same place', asyn
   const [cookie] = await page.context().cookies('http://127.0.0.1/api/v1/auth');
   const headers = { 'X-Requested-With': 'bell', Cookie: `${cookie.name}=${cookie.value}` };
   expect((await request.post('/api/v1/auth/logout', { headers })).status()).toBe(204);
-  await page.goto('/#/audit');
+  await page.goto('/#/users');
   await expect(page.getByText('Your session has ended. Please log in again.')).toBeVisible();
-  await login(page, PEOPLE.admin, { path: '/audit' });
-  await expectHeading(page, 'Audit log');
+  await login(page, PEOPLE.admin, { path: '/users' });
+  await expectHeading(page, 'Users');
 });
 
 test('an administrator registers a driver, who activates the account and is later deactivated', async ({
@@ -206,8 +206,10 @@ test('search and filters find people', async ({ page }) => {
   await expect(page.getByRole('link', { name: /superadmin1@example\.com/ })).toBeVisible();
   await expectGoodLayout(page);
   await page.getByRole('link', { name: /superadmin1@example\.com/ }).click();
-  await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Details' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Deactivate' })).toHaveCount(0); // Above this administrator.
+  // The activity history belongs to the audit log, which only Super Admin reads by default.
+  await expect(page.getByRole('heading', { name: 'Activity' })).toHaveCount(0);
 });
 
 test('the account page shows sessions, activity and a checked password form', async ({ page }) => {
@@ -240,7 +242,7 @@ test('a Super Admin adds and deletes a role', async ({ page }, info) => {
 });
 
 test('the audit log can be filtered', async ({ page }) => {
-  await login(page, PEOPLE.admin, { path: '/audit' });
+  await login(page, PEOPLE.superAdmin, { path: '/audit' });
   await page.getByLabel('Event').selectOption({ label: 'Login' });
   await page.getByLabel('Result').selectOption({ label: 'Done' });
   await expect(page.getByText(/^1 to /)).toBeVisible();
@@ -293,6 +295,18 @@ test('a Super Admin sees open sessions and ends one session of a driver', async 
   await page.getByRole('dialog').getByRole('button', { name: 'End session' }).click();
   await expect(page.getByText(new RegExp(`^The session of ${user.name} on .+ has ended\\.$`))).toBeVisible();
   expect((await asDriver()).status()).toBe(401);
+});
+
+test('a Transport Admin gets neither the audit log nor the sessions overview by default', async ({ page }) => {
+  await login(page, PEOPLE.admin, { path: '/users' });
+  const tabs = page.getByRole('navigation', { name: 'Administration tabs', exact: true });
+  await expect(tabs.getByRole('link', { name: 'Users' })).toBeVisible();
+  await expect(tabs.getByRole('link', { name: 'Audit Logs' })).toHaveCount(0);
+  await expect(tabs.getByRole('link', { name: 'User Sessions' })).toHaveCount(0);
+  for (const path of ['/audit', '/sessions']) {
+    await page.goto(`/#${path}`);
+    await expectHeading(page, 'No access');
+  }
 });
 
 test('staff without account management do not get the sessions page', async ({ page }) => {

@@ -28,6 +28,8 @@ Not changed: audit records stay append-only (no update or delete endpoint; only 
 - Database: no migration. New fields are optional; the new indexes are created by the existing preparation at start.
 - No new infrastructure or service.
 
-## Decision for the owner (not implemented)
+## Owner decision (23 December 2026)
 
-Transport Admin currently holds `audit.read` and therefore sees the whole audit log, including Super Admin actions. Bell's administrators are organisation-wide (users have no school), so school-level audit isolation would need per-school administrator accounts, a major architectural change. If global audit access should be Super Admin only, a Super Admin can remove "View the audit log" from the Transport Admin role on the existing Roles & Permissions page, with no code change. The default role definition is left unchanged until you decide.
+Global audit access is **Super Admin only by default**. `audit.read` is removed from the default Transport Admin role, and ending a single session needs `audit.read` as well as `users.manage`, so the audit log, per-user activity, the location-access log and the User Sessions overview are Super Admin features. Transport Admin keeps account management, including ending all sessions of an account it manages. A Super Admin can still grant "View the audit log" to another role on the Roles & Permissions page. School-level audit isolation stays out of scope: Bell's administrators are organisation-wide (users have no school).
+
+Existing databases keep their stored roles (roles are only inserted when missing), so the change is applied there by a Super Admin on the Roles page, which is itself audited.

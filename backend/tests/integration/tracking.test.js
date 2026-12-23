@@ -491,7 +491,10 @@ describe('live tracking', () => {
     // Without the right to track, the trip shows times but not where the bus is.
     expect((await staff.send('get', `/trips/${trip.id}`)).body.tracking.position).toBeNull();
     expect(await system.models.LocationAccess.countDocuments()).toBe(2);
-    const log = await admin.send('get', '/tracking/access');
+    // Who looked at positions is part of the audit trail: by default only Super Admin reads it.
+    expect((await admin.send('get', '/tracking/access')).status).toBe(403);
+    const auditor = await system.loginAs(await system.addUser('super_admin'));
+    const log = await auditor.send('get', '/tracking/access');
     expect(log.body.items.map((item) => item.channel).sort()).toEqual(['history', 'live']);
   });
 });
