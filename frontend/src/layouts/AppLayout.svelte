@@ -134,9 +134,12 @@
     <main bind:this={main} tabindex="-1" class={['px-4 py-6 outline-none md:px-8 md:py-8', quick.length > 0 && 'max-md:pb-28']}>
       <div class="mx-auto max-w-6xl">
         {#if section}<ModuleTabs tabs={section.tabs} active={section.activeTab} label={section.module.label} />{/if}
-        {#key user.portal === 'admin' ? cityStore.current : ''}
-          {@render children()}
-        {/key}
+        <!-- Office pages wait for the chosen city: rendered before it is known, they would load everything twice. -->
+        {#if user.portal !== 'admin' || cityStore.loaded}
+          {#key user.portal === 'admin' ? cityStore.current : ''}
+            {@render children()}
+          {/key}
+        {/if}
       </div>
     </main>
   </div>
