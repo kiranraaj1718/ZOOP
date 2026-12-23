@@ -17,7 +17,7 @@
   import { session } from '../stores/session.svelte.js';
   import { formatDate, formatMoney, todayIso } from '../utils/format.js';
   import { filterOptions, labelIn, MAINTENANCE_STATUS, MAINTENANCE_TYPES } from '../utils/labels.js';
-  import { allBuses, numberOrNull, textOrNull } from '../utils/options.js';
+  import { allBuses, busChoice, numberOrNull, textOrNull } from '../utils/options.js';
 
   const query = new URLSearchParams(router.querystring);
   const list = createList(api.maintenance, {
@@ -31,6 +31,8 @@
   const busOptions = $derived(
     (buses.data ?? []).map((bus) => ({ value: bus.id, label: `${bus.name} (${bus.registrationNumber})` })),
   );
+  // A new record needs a bus from the loaded list; changing a record keeps its bus.
+  const choice = $derived(editing ? 'ready' : busChoice(buses, form.busId));
   /** What a record can become. Finished records are history and stay as they are. */
   const NEXT = { new: ['scheduled', 'in_progress', 'completed'], scheduled: Object.keys(MAINTENANCE_STATUS) };
   NEXT.in_progress = ['in_progress', 'completed', 'cancelled'];
@@ -126,6 +128,7 @@
   title={editing ? 'Change maintenance record' : 'Add maintenance record'}
   confirmLabel="Save record"
   busy={save.busy}
+  confirmDisabled={choice !== 'ready'}
   error={save.error}
   onconfirm={() => save.run()}
 >
@@ -133,10 +136,15 @@
     <Field
       label="Bus"
       required
-      options={[{ value: '', label: 'Choose a bus' }, ...busOptions]}
+      options={[{ value: '', label: choice === 'loading' ? 'Loading buses…' : 'Choose a bus' }, ...busOptions]}
       bind:value={form.busId}
+      hint={choice === 'choose' ? 'Choose a bus to save the record.' : undefined}
       error={save.field('busId')}
     />
+    {#if choice === 'failed'}
+      <Notice tone="bad">The list of buses could not be loaded.</Notice>
+      <Button onclick={() => buses.reload()}>Try again</Button>
+    {/if}
   {/if}
   <div class="grid gap-4 sm:grid-cols-2">
     <Field label="Type" options={MAINTENANCE_TYPES} bind:value={form.type} />

@@ -13,6 +13,15 @@ export const allStops = (filters = {}) => readAll((page) => api.stops({ ...filte
 
 export const allBuses = async () => readAll((page) => api.buses({ page, limit: 100 }));
 
+/**
+ * Whether a new record can be saved for the chosen bus. Until the bus list has loaded, the choice list holds
+ * only its placeholder, so the browser would refuse the form without saying why on a slow connection.
+ */
+export function busChoice({ data, error }, busId) {
+  if (!data) return error ? 'failed' : 'loading';
+  return data.some((bus) => bus.id === busId) ? 'ready' : 'choose';
+}
+
 export const optionList = (items, labelOf = (item) => item.name) =>
   items.map((item) => ({ value: item.id, label: labelOf(item) }));
 

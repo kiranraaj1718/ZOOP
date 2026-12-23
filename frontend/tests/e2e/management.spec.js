@@ -126,6 +126,24 @@ test('a registration number cannot be used twice', async ({ page }, info) => {
   await expectGoodLayout(page);
 });
 
+test('a new maintenance record waits for the bus list and recovers when it fails', async ({ page }) => {
+  await page.route('**/api/v1/buses?**', (route) => route.abort());
+  await login(page, PEOPLE.admin, { path: '/maintenance' });
+  await page.getByRole('button', { name: 'Add record' }).click();
+  const dialog = page.getByRole('dialog');
+  const save = dialog.getByRole('button', { name: 'Save record' });
+  await expect(dialog.getByText('The list of buses could not be loaded.')).toBeVisible();
+  await expect(save).toBeDisabled();
+  await page.unroute('**/api/v1/buses?**');
+  await dialog.getByRole('button', { name: 'Try again' }).click();
+  await expect(dialog.getByText('Choose a bus to save the record.')).toBeVisible();
+  await expect(save).toBeDisabled();
+  await dialog.getByLabel('Bus').selectOption({ index: 1 });
+  await expect(save).toBeEnabled();
+  await expectGoodLayout(page);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+});
+
 test('a location is chosen on the map and used by a student, whose parent sees it', async ({ page, browser }, info) => {
   test.slow();
   const id = unique(info);

@@ -6,7 +6,17 @@
    * Asks before something important happens. "onconfirm" may take time and returns false if it failed,
    * which keeps the dialog open with the error.
    */
-  let { open = $bindable(false), title, confirmLabel, kind = 'primary', busy = false, error, onconfirm, children } = $props();
+  let {
+    open = $bindable(false),
+    title,
+    confirmLabel,
+    kind = 'primary',
+    busy = false,
+    confirmDisabled = false,
+    error,
+    onconfirm,
+    children,
+  } = $props();
 
   const id = $props.id();
   let dialog = $state();
@@ -36,7 +46,7 @@
       {#if error}<Notice tone="bad">{typeof error === 'string' ? error : error.message}</Notice>{/if}
       <div class="flex flex-wrap justify-end gap-3 pt-2">
         <Button onclick={() => (open = false)}>Cancel</Button>
-        <Button type="submit" {kind} {busy}>{confirmLabel}</Button>
+        <Button type="submit" {kind} {busy} disabled={confirmDisabled}>{confirmLabel}</Button>
       </div>
     </form>
   {/if}
