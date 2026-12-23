@@ -56,6 +56,14 @@
   ];
   const plain = (all, values = []) => [{ value: '', label: all }, ...values.map((value) => ({ value, label: value }))];
 
+  // The everyday filters stay in view; the others wait under "More filters", which says how many are in use.
+  const MORE = ['state', 'routeId', 'busId', 'stopId', 'class', 'section'];
+  const activeMore = $derived(MORE.filter((key) => list.filter[key]).length);
+  let moreOpen = $state(MORE.some((key) => list.filter[key]));
+  const clearMore = () => {
+    for (const key of MORE) list.filter[key] = '';
+  };
+
   const canAllocate = session.can('allocations.manage');
   let request = $state.raw(null);
   let message = $state(null);
@@ -111,27 +119,38 @@
     options={[{ value: '', label: 'Both directions' }, ...DIRECTIONS]}
     bind:value={list.filter.direction}
   />
-  <Field
-    label="Seat"
-    options={[
-      { value: '', label: 'All students' },
-      { value: 'none', label: 'No seat and no request' },
-      { value: 'waiting', label: 'On the waiting list' },
-      { value: 'allocated', label: 'Has a seat' },
-      { value: 'upcoming', label: 'Seat begins later' },
-      { value: 'suspended', label: 'Has a break' },
-    ]}
-    bind:value={list.filter.state}
-  />
-  <Field label="Route" options={named('All routes', choices.data?.routes)} bind:value={list.filter.routeId} />
-  {#if session.can('drivers.read')}
-    <Field label="Bus" options={named('All buses', choices.data?.buses)} bind:value={list.filter.busId} />
-  {/if}
-  <Field label="Location" options={named('All locations', choices.data?.stops, stopLabel)} bind:value={list.filter.stopId} />
-  <Field label="Class" options={plain('All classes', choices.data?.classes)} bind:value={list.filter.class} />
-  <Field label="Section" options={plain('All sections', choices.data?.sections)} bind:value={list.filter.section} />
   <Field label="Search" type="search" placeholder="Name or student ID" bind:value={list.filter.search} />
 </div>
+
+<details class="mb-5" bind:open={moreOpen}>
+  <summary
+    class="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-line bg-white px-4 text-sm font-medium text-brand-700"
+  >
+    More filters{activeMore ? ` (${activeMore} active)` : ''}
+  </summary>
+  <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <Field
+      label="Seat"
+      options={[
+        { value: '', label: 'All students' },
+        { value: 'none', label: 'No seat and no request' },
+        { value: 'waiting', label: 'On the waiting list' },
+        { value: 'allocated', label: 'Has a seat' },
+        { value: 'upcoming', label: 'Seat begins later' },
+        { value: 'suspended', label: 'Has a break' },
+      ]}
+      bind:value={list.filter.state}
+    />
+    <Field label="Route" options={named('All routes', choices.data?.routes)} bind:value={list.filter.routeId} />
+    {#if session.can('drivers.read')}
+      <Field label="Bus" options={named('All buses', choices.data?.buses)} bind:value={list.filter.busId} />
+    {/if}
+    <Field label="Location" options={named('All locations', choices.data?.stops, stopLabel)} bind:value={list.filter.stopId} />
+    <Field label="Class" options={plain('All classes', choices.data?.classes)} bind:value={list.filter.class} />
+    <Field label="Section" options={plain('All sections', choices.data?.sections)} bind:value={list.filter.section} />
+  </div>
+  {#if activeMore}<div class="mt-3"><Button onclick={clearMore}>Clear filters</Button></div>{/if}
+</details>
 
 <div class="space-y-5">
   {#if message}<Notice tone="good">{message}</Notice>{/if}

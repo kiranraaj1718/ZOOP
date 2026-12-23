@@ -253,8 +253,17 @@
 
 <PageHeading
   title="AI Route Optimisation"
-  text="Proposes routes for chosen buses with OR-Tools on road distances from OSRM. Nothing changes until a proposal is approved."
+  text="Suggests better routes for the buses you choose, using real road distances. Nothing changes until you approve a suggestion."
 />
+
+<details class="-mt-2 mb-4 text-sm" data-testid="how-it-works">
+  <summary class="inline-flex min-h-11 cursor-pointer items-center font-medium text-brand-700">How this works</summary>
+  <p class="mt-1 max-w-3xl text-muted">
+    Bell measures the driving distance and time between every pair of stops on the road map of the city (OSRM, an open-source road
+    routing engine). A route planner (Google OR-Tools) then looks for routes that keep every child within the seats of the buses,
+    reach the school in time, and keep riding times short. You see the proposal next to today's routes and decide.
+  </p>
+</details>
 
 <p class="-mt-2 mb-6 text-sm">
   City: <strong data-testid="configured-city">{city.data?.name ?? '…'}</strong>
@@ -269,7 +278,7 @@
 {#if city.data?.osrmAvailable === false}
   <div class="mb-6">
     <Notice>
-      AI route optimisation is not available for {city.data.name} yet because road routing (OSRM) is currently running for
+      AI route optimisation is not available for {city.data.name} yet because the road map is currently running for
       {cityStore.cities.find((entry) => entry.key === cityStore.defaultCity)?.name ?? 'the default city'} only. Switch back to
       {cityStore.cities.find((entry) => entry.key === cityStore.defaultCity)?.name ?? 'the default city'} to run optimisations.
     </Notice>

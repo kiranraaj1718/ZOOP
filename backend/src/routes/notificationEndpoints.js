@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import { NOTIFICATION_KINDS } from '../models/operations.js';
 import { get, post } from './transportEndpoints.js';
+
+const kind = z.enum(NOTIFICATION_KINDS);
 
 const notification = z
   .object({
@@ -19,10 +22,23 @@ const listQuery = z.strictObject({
     .transform((value) => value === 'true'),
   limit: z.coerce.number().int().min(1).max(100).default(30),
   before: z.iso.datetime().optional(),
+  kind: kind.optional(),
 });
-const listResponse = z.object({ items: z.array(notification), unread: z.number().int() }).openapi('Notifications');
+const listResponse = z
+  .object({
+    items: z.array(notification),
+    unread: z.number().int(),
+    /** Not read, by kind, for the kind filter. */
+    unreadByKind: z.array(z.object({ kind: z.string(), unread: z.number().int() })),
+  })
+  .openapi('Notifications');
 const readBody = z
-  .strictObject({ ids: z.array(z.string().min(1).max(200)).max(100).optional(), all: z.boolean().default(false) })
+  .strictObject({
+    ids: z.array(z.string().min(1).max(200)).max(100).optional(),
+    all: z.boolean().default(false),
+    /** With "all": only this kind. */
+    kind: kind.optional(),
+  })
   .refine((body) => body.all || body.ids?.length, { message: 'Give the notifications to mark, or all.' });
 const readResponse = z.object({ marked: z.number().int(), unread: z.number().int() });
 

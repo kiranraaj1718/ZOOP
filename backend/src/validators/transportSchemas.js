@@ -400,6 +400,7 @@ export const dashboardResponse = z
     expiring: z
       .object({
         total: n,
+        expired: n,
         items: z.array(
           z.object({
             kind: z.enum(['insurance', 'fitness', 'registration', 'licence']),
@@ -417,6 +418,7 @@ export const dashboardResponse = z
       )
       .nullable(),
     parents: z.object({ registered: n, active: n, linked: n }).nullable(),
+    openConcerns: n.nullable(),
     activity: z.object({
       everyone: z.boolean(),
       items: z.array(

@@ -95,6 +95,6 @@
 
 <div {@attach showMap} role="region" aria-label={label} class="isolate w-full rounded-xl border border-line {height}"></div>
 <p class="mt-2 text-sm text-muted">
-  Colours stand for buses, the same in both maps. {#if straight}Dotted lines: OSRM could not draw the road shape; they are
+  Colours stand for buses, the same in both maps. {#if straight}Dotted lines: the road map could not draw the road shape; they are
     straight lines between the locations, not roads.{/if}
 </p>

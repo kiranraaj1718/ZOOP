@@ -261,7 +261,9 @@
                 ? `Congestion on ${traffic.data.summary.slowRoads.join(', ')}${traffic.data.summary.delayMinutes ? ` (~+${traffic.data.summary.delayMinutes} min)` : ''}`
                 : 'Main corridors moving freely'}
               {#if data.tracking.eta}
-                · ETAs below use {data.tracking.eta.method === 'model' ? 'AI model' : 'OSRM baseline'} (not altered by simulator faults).
+                · Arrival times below come from {data.tracking.eta.method === 'model'
+                  ? 'the AI model'
+                  : 'road distances only (the AI model is off)'} (not altered by simulator faults).
               {/if}
             {:else}
               <span class="font-medium text-ink">Real road traffic:</span>

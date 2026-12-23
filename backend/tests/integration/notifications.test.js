@@ -158,7 +158,28 @@ describe('Notifications: one per event and person, only about own children', () 
 
     await system.models.Parent.updateOne({ userId: a.account.id }, { $set: { children: [] } });
     list = await inbox(a.parent);
-    expect(list).toEqual({ items: [], unread: 0 });
+    expect(list).toEqual({ items: [], unread: 0, unreadByKind: [] });
+  });
+
+  it('filters by kind, counts unread by kind, and marks one kind as read without hiding the others', async () => {
+    const main = await world.route(admin, { schoolId: school, stops });
+    const a = await family(main, 1);
+    const { trip, driver } = await world.running(admin, main);
+    await driver.send('post', `/trips/${trip.id}/complete`);
+    const all = await inbox(a.parent);
+    expect(all.unreadByKind.map((row) => [row.kind, row.unread]).sort()).toEqual([
+      ['trip_completed', 1],
+      ['trip_started', 1],
+    ]);
+    const started = await inbox(a.parent, '?kind=trip_started');
+    expect(started.items.map((item) => item.kind)).toEqual(['trip_started']);
+    expect(started.unread).toBe(2); // The true total, whatever the filter.
+
+    const marked = await a.parent.send('post', '/notifications/read', { all: true, kind: 'trip_started' });
+    expect(marked.body).toEqual({ marked: 1, unread: 1 });
+    expect((await inbox(a.parent, '?unread=true')).items.map((item) => item.kind)).toEqual(['trip_completed']);
+    for (const query of ['?kind=nonsense', '?kind[$ne]=x'])
+      expect((await a.parent.send('get', `/notifications${query}`)).status).toBe(400);
   });
 
   it('delivers to an open app that acknowledges, and retries later when no app is open', async () => {

@@ -1,3 +1,5 @@
+import mongoose from 'mongoose';
+import { CONCERN_CATEGORIES } from '../../src/models/operations.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { addDays, today } from '../../src/services/records.js';
 import { startTestSystem } from '../helpers/accounts.js';
@@ -138,6 +140,26 @@ describe('dashboard', () => {
     expect(body.maintenance).toHaveLength(1);
     expect(body.parents).toEqual({ registered: 1, active: 1, linked: 0 });
     expect(body.activity.everyone).toBe(true);
+    expect(body.expiring.expired).toBe(0);
+    expect(body.openConcerns).toBe(0);
+  });
+
+  it('counts expired documents and open parent concerns exactly, for the attention list', async () => {
+    const schoolId = await system.addSchool();
+    for (const name of ['Old one', 'Old two'])
+      await system.addBus(schoolId, { name, registrationExpiry: '2020-01-01', capacity: 30 });
+    await system.addBus(schoolId, { state: 'inactive', insuranceExpiry: '2020-01-01' }); // Not in use: not counted.
+    const concern = (status) => ({
+      ...{ parentUserId: new mongoose.Types.ObjectId(), parentName: 'Parent', studentId: new mongoose.Types.ObjectId() },
+      ...{ schoolId, category: CONCERN_CATEGORIES[0], subject: 'Late bus', status },
+    });
+    await system.models.Concern.create([concern('open'), concern('in_progress'), concern('resolved')]);
+    const { body } = await boss.send('get', '/dashboard');
+    expect(body.expiring).toMatchObject({ total: 2, expired: 2 });
+    expect(body.openConcerns).toBe(2);
+    // Without students.read there is no concern count.
+    const staff = await system.loginAs(await system.addUser('transport_staff', { grants: ['drivers.read'] }));
+    expect((await staff.send('get', '/dashboard')).body.openConcerns).toBeNull();
   });
 
   it('shows staff only the parts they may open, and an empty system without errors', async () => {

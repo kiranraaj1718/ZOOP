@@ -105,16 +105,19 @@ export function createDashboardService({ city }) {
           .limit(LIST)
           .lean();
         if (Model === Driver) query.populate({ path: 'userId', select: 'name' });
-        const [total, records] = await Promise.all([Model.countDocuments(matching), query]);
+        // Before today: the same rule as expiryState, counted exactly rather than from the short list.
+        const gone = { ...filter, [field]: r.atMost(r.toDate(r.addDays(now, -1))) };
+        const [total, expired, records] = await Promise.all([Model.countDocuments(matching), Model.countDocuments(gone), query]);
         const items = records.map((record) => ({
           ...{ kind, id: String(record._id), name: record.name ?? record.userId?.name ?? '' },
           ...{ date: r.day(record[field]), state: expiryState(record[field], days, now) },
         }));
-        return { total, items };
+        return { total, expired, items };
       }),
     );
     return {
       total: found.reduce((sum, { total }) => sum + total, 0),
+      expired: found.reduce((sum, { expired }) => sum + expired, 0),
       items: found
         .flatMap(({ items }) => items)
         .sort((a, b) => a.date.localeCompare(b.date))
@@ -256,12 +259,14 @@ export function createDashboardService({ city }) {
         : { schoolId: r.ids(activeCity.key === city.key ? [...citySchoolIds, null] : citySchoolIds) };
       const only = (permission, read) => (permissions.has(permission) ? read() : null);
       const everyone = permissions.has('audit.read');
-      const [students, fleet, parents, activity] = await Promise.all([
+      const [students, fleet, parents, activity, openConcerns] = await Promise.all([
         only('students.read', () => studentFigures(models, ofSchool)),
         only('drivers.read', () => fleetFigures(models, ofSchool, settings, activeCity)),
         only('users.read', () => parentFigures(models, activeCity, schoolId)),
         // Without the right to read the audit log, people see their own activity.
         listAudit(models, everyone ? {} : activityFilter(actor.id), { page: 1, limit: LIST }),
+        // Concerns are read with students.read, as on the Parent Concerns page.
+        only('students.read', () => models.Concern.countDocuments({ ...ofSchool, status: r.not('resolved') })),
       ]);
       return {
         students: students?.students ?? null,
@@ -271,6 +276,7 @@ export function createDashboardService({ city }) {
         expiring: fleet?.expiring ?? null,
         maintenance: fleet?.maintenance ?? null,
         parents,
+        openConcerns,
         activity: {
           everyone,
           items: activity.items.map(({ id, at, action, outcome, actor: by, target }) => ({

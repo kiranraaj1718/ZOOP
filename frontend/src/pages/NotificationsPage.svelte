@@ -6,12 +6,15 @@
   import PageHeading from '../components/PageHeading.svelte';
   import { api } from '../services/api.js';
   import { onMessage } from '../services/live.js';
-  import { formatDateTime } from '../utils/format.js';
+  import { formatDate, formatDateTime } from '../utils/format.js';
+  import { NOTIFICATION_KIND_LABELS } from '../utils/labels.js';
 
   /** Notification history (Phase 10), newest first, with read state. Kept 90 days. */
   let show = $state('all');
+  let kind = $state('');
   let items = $state([]);
   let unread = $state(0);
+  let unreadByKind = $state.raw([]);
   let more = $state(false);
   let error = $state(null);
   let loaded = $state(false);
@@ -20,9 +23,10 @@
   async function load(append = false) {
     try {
       const before = append ? items.at(-1)?.occurredAt : undefined;
-      const answer = await api.notifications({ limit: PAGE, unread: show === 'unread' ? 'true' : undefined, before });
+      const answer = await api.notifications({ limit: PAGE, unread: show === 'unread' ? 'true' : undefined, before, kind });
       items = append ? [...items, ...answer.items] : answer.items;
       unread = answer.unread;
+      unreadByKind = answer.unreadByKind;
       more = answer.items.length === PAGE;
       error = null;
     } catch (failure) {
@@ -37,9 +41,20 @@
     await load();
   }
   $effect(() => {
-    void show;
+    void [show, kind];
     load();
   });
+  const kindLabel = (key) => NOTIFICATION_KIND_LABELS[key] ?? key;
+  const unreadOfKind = $derived(kind ? (unreadByKind.find((row) => row.kind === kind)?.unread ?? 0) : unread);
+  const kindOptions = $derived([
+    { value: '', label: 'All kinds' },
+    ...Object.entries(NOTIFICATION_KIND_LABELS).map(([value, label]) => {
+      const count = unreadByKind.find((row) => row.kind === value)?.unread;
+      return { value, label: count ? `${label} (${count} not read)` : label };
+    }),
+  ]);
+  /** Notifications by calendar day, newest day first, as they arrive. */
+  const days = $derived(Map.groupBy(items, (notice) => formatDate(notice.occurredAt)));
   $effect(() => onMessage((event) => ['notification', 'resync'].includes(event) && load()));
 </script>
 
@@ -55,27 +70,38 @@
       bind:value={show}
     />
   </div>
-  {#if unread}<Button onclick={() => mark({ all: true })}>Mark all {unread} as read</Button>{/if}
+  <div class="w-64">
+    <Field label="Kind" options={kindOptions} bind:value={kind} />
+  </div>
+  {#if unreadOfKind}
+    <Button onclick={() => mark({ all: true, ...(kind && { kind }) })}>
+      {kind ? `Mark these ${unreadOfKind} as read` : `Mark all ${unread} as read`}
+    </Button>
+  {/if}
 </div>
 {#if error}<Notice tone="bad">{error}</Notice>{/if}
 {#if loaded && items.length === 0}
   <Message title="No notifications" text="You will see messages here when your bus starts, is late or arrives." />
 {:else}
-  <ul class="space-y-2" aria-label="Notifications">
-    {#each items as notice (notice.id)}
-      <li
-        class="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-line bg-white p-4 {notice.read
-          ? ''
-          : 'border-brand-600'}"
-      >
-        <div>
-          <p class={notice.read ? '' : 'font-semibold'}>{notice.title}</p>
-          <p class="text-sm">{notice.text}</p>
-          <p class="text-xs text-muted">{formatDateTime(notice.occurredAt)}{notice.read ? '' : ' · not read'}</p>
-        </div>
-        {#if !notice.read}<Button onclick={() => mark({ ids: [notice.id] })}>Mark read</Button>{/if}
-      </li>
-    {/each}
-  </ul>
+  {#each days as [day, notices] (day)}
+    <h2 class="mt-5 mb-2 text-sm font-semibold text-muted first:mt-0">{day}</h2>
+    <ul class="space-y-2" aria-label="Notifications of {day}">
+      {#each notices as notice (notice.id)}
+        <li
+          class="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-line bg-white p-4 {notice.read
+            ? ''
+            : 'border-brand-600'}"
+        >
+          <div>
+            <p class={notice.read ? '' : 'font-semibold'}>{notice.title}</p>
+            <p class="text-xs text-muted">{kindLabel(notice.kind)}</p>
+            <p class="text-sm">{notice.text}</p>
+            <p class="text-xs text-muted">{formatDateTime(notice.occurredAt)}{notice.read ? '' : ' · not read'}</p>
+          </div>
+          {#if !notice.read}<Button onclick={() => mark({ ids: [notice.id] })}>Mark read</Button>{/if}
+        </li>
+      {/each}
+    </ul>
+  {/each}
   {#if more}<div class="mt-4"><Button onclick={() => load(true)}>Show older</Button></div>{/if}
 {/if}

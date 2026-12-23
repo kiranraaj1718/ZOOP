@@ -20,6 +20,7 @@
 
   const { user } = $derived(session);
   const links = $derived(menuFor(user));
+  const cityChoice = $derived(user.portal === 'admin' && cityStore.cities.length > 1);
   const section = $derived(sectionFor(user, router.location));
   const quick = $derived(quickFor(user));
   const activeModule = $derived(section?.module.id);
@@ -33,6 +34,19 @@
   });
   const item = 'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm hover:bg-brand-50';
 </script>
+
+{#snippet citySelect()}
+  <select
+    aria-label="City"
+    class="min-h-9 rounded-lg border border-[#7b8c99] bg-white px-2.5 text-sm font-medium text-ink"
+    value={cityStore.current}
+    onchange={(event) => cityStore.set(event.currentTarget.value)}
+  >
+    {#each cityStore.cities as entry (entry.key)}
+      <option value={entry.key}>{entry.name}</option>
+    {/each}
+  </select>
+{/snippet}
 
 <svelte:window onkeydown={(event) => event.key === 'Escape' && (menuOpen = false)} />
 
@@ -62,6 +76,12 @@
       </button>
     </div>
     <nav id="main-menu" aria-label="Main" class={['px-3 pb-3 md:block', !menuOpen && 'hidden']}>
+      {#if cityChoice}
+        <label class="mb-3 flex items-center gap-2 px-3 text-sm text-white/85 md:hidden">
+          <span>City</span>
+          {@render citySelect()}
+        </label>
+      {/if}
       <ul class="space-y-1">
         {#each links as { id, path, label, icon: Icon } (id)}
           <li>
@@ -91,19 +111,11 @@
         {#if user.environment === 'simulation'}
           <p class="rounded-full bg-warn-50 px-3 py-1 text-sm font-medium text-warn-700">Simulated data</p>
         {/if}
-        {#if user.portal === 'admin' && cityStore.cities.length > 1}
-          <label class="flex items-center gap-2 text-sm text-muted">
-            <span class="max-sm:sr-only">City</span>
-            <select
-              aria-label="City"
-              class="min-h-9 rounded-lg border border-[#7b8c99] bg-white px-2.5 text-sm font-medium text-ink"
-              value={cityStore.current}
-              onchange={(event) => cityStore.set(event.currentTarget.value)}
-            >
-              {#each cityStore.cities as entry (entry.key)}
-                <option value={entry.key}>{entry.name}</option>
-              {/each}
-            </select>
+        {#if cityChoice}
+          <!-- On phones the city is chosen in the menu, so the top bar stays one row. -->
+          <label class="flex items-center gap-2 text-sm text-muted max-md:hidden">
+            <span>City</span>
+            {@render citySelect()}
           </label>
         {/if}
       </div>

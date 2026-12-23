@@ -145,7 +145,7 @@
   {#if city.data?.osrmAvailable === false}
     <div class="mb-4">
       <Notice>
-        Road routing (OSRM) is not running for {city.data.name} yet; live map positions work from recorded trip paths, while route recalculation
+        The road map is not running for {city.data.name} yet; live map positions work from recorded trip paths, while route recalculation
         and new ETAs need the {city.data.name} road map.
       </Notice>
     </div>
@@ -167,7 +167,7 @@
       {:else}
         <span class="font-medium">Real road traffic (TomTom):</span>
         <span class="text-muted">
-          {traffic.data.reason} ETAs use OSRM &amp; baseline/AI estimates; simulated bus runs use simulator data only.
+          {traffic.data.reason} Arrival times use road distances and the AI estimate; simulated bus runs use simulator data only.
         </span>
       {/if}
     </div>

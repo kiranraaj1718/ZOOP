@@ -22,12 +22,12 @@ Rollback baseline: commit `398a941`. Each section is committed separately. No ex
 
 ## 2. Transport Admin usability (about 1.5 days)
 
-- [ ] 2.1 Dashboard: "Needs attention" list; collapsible sections loaded on opening, with their state kept per user
-- [ ] 2.2 Seat allocation: Direction and Search shown; "More filters (n active)" and "Clear filters"
-- [ ] 2.3 AI Optimisation: plain introduction; technical method under "How this works"; also the OSRM wording on Live Tracking and Trip pages
-- [ ] 2.4 Notifications: kind filter, grouping by day, "Mark these as read" (`PATCH /notifications/read` with `kind`)
-- [ ] 2.5 Mobile: one-row top bar with the city selector in the menu; scrollable tab strips with an overflow hint
-- [ ] 2.6 Tests: browser tests for each change at 390, 768 and 1440 pixels with the existing accessibility checks; integration test for marking read by kind; network check that closed dashboard sections make no request
+- [x] 2.1 Dashboard: "Needs attention" list; collapsible sections loaded on opening, with their state kept per user
+- [x] 2.2 Seat allocation: Direction and Search shown; "More filters (n active)" and "Clear filters"
+- [x] 2.3 AI Optimisation: plain introduction; technical method under "How this works"; also the OSRM wording on Live Tracking and Trip pages
+- [x] 2.4 Notifications: kind filter, grouping by day, "Mark these as read" (`POST /notifications/read` with `all` and `kind`)
+- [x] 2.5 Mobile: one-row top bar with the city selector in the menu; scrollable tab strips with an overflow hint
+- [x] 2.6 Tests: browser tests for each change at 390, 768 and 1440 pixels with the existing accessibility checks; integration test for marking read by kind; network check that closed dashboard sections make no request
 
 ## 3. Parent absence notice and contact (about 1.5 days)
 

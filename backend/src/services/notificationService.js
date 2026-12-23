@@ -260,23 +260,29 @@ export function createNotificationService({ logger = null } = {}) {
     },
 
     /** The person's own notifications, newest first. A parent sees only those about children still linked. */
-    async list(actor, { unread = false, limit = 30, before } = {}) {
+    async list(actor, { unread = false, limit = 30, before, kind } = {}) {
       const { models } = actor;
       const mine = await ownFilter(actor);
       const match = {
         ...mine,
         ...(unread && { readAt: null }),
+        ...(kind && { kind }),
         ...(before && { occurredAt: mongoose.trusted({ $lt: new Date(before) }) }),
       };
-      const items = await models.Notification.find(match).sort({ occurredAt: -1, _id: -1 }).limit(limit).lean();
-      const unreadCount = await models.Notification.countDocuments({ ...mine, readAt: null });
-      return { items: items.map(toResponse), unread: unreadCount };
+      const [items, byKind] = await Promise.all([
+        models.Notification.find(match).sort({ occurredAt: -1, _id: -1 }).limit(limit).lean(),
+        // The true number not read, whatever the filter: the bell never hides an alert.
+        models.Notification.aggregate([{ $match: { ...mine, readAt: null } }, { $group: { _id: '$kind', unread: { $sum: 1 } } }]),
+      ]);
+      const unreadByKind = byKind.map((row) => ({ kind: row._id, unread: row.unread })).sort((a, b) => b.unread - a.unread);
+      const unreadCount = unreadByKind.reduce((sum, row) => sum + row.unread, 0);
+      return { items: items.map(toResponse), unread: unreadCount, unreadByKind };
     },
 
-    async markRead(actor, { ids, all = false }) {
+    async markRead(actor, { ids, all = false, kind }) {
       const { models } = actor;
       const mine = await ownFilter(actor);
-      const filter = { ...mine, readAt: null, ...(all ? {} : { _id: r.ids(ids ?? []) }) };
+      const filter = { ...mine, readAt: null, ...(all ? { ...(kind && { kind }) } : { _id: r.ids(ids ?? []) }) };
       const { modifiedCount } = await models.Notification.updateMany(filter, { $set: { readAt: new Date() } });
       const unread = await models.Notification.countDocuments({ ...mine, readAt: null });
       return { marked: modifiedCount, unread };

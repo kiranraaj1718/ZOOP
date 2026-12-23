@@ -242,6 +242,25 @@ export const NOTICE_KINDS = [
   { key: 'cancelled', label: 'Trip cancelled', text: 'A trip of your child does not take place.' },
   { key: 'completed', label: 'Trip completed', text: 'The bus has ended its trip.' },
 ];
+/** Names of the stored notification kinds, for filtering the notification history. */
+export const NOTIFICATION_KIND_LABELS = {
+  trip_started: 'Trip started',
+  trip_completed: 'Trip completed',
+  trip_cancelled: 'Trip cancelled',
+  approaching: 'Bus close',
+  arrived: 'Bus arrived',
+  delayed: 'Running late',
+  delay_recovered: 'Back on time',
+  stop_missed: 'Stop passed',
+  early_arrival: 'Early arrival',
+  route_deviation: 'Off the route',
+  unexpected_stop: 'Unexpected stop',
+  boarded: 'Boarded',
+  dropped_off: 'Got off',
+  absent: 'Absent',
+  deletion_decided: 'Deletion request decided',
+  concern_answered: 'Concern answered',
+};
 const TRIP_EVENTS = {
   ...{ planned: 'Planned', replanned: 'Planned again after a route change', ready: 'Ready', started: 'Started' },
   ...{

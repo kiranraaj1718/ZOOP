@@ -15,6 +15,7 @@
   import BarChart from './BarChart.svelte';
   import Button from './Button.svelte';
   import Card from './Card.svelte';
+  import Collapsible from './Collapsible.svelte';
   import Loadable from './Loadable.svelte';
   import SchoolFilter from './SchoolFilter.svelte';
   import StatCard from './StatCard.svelte';
@@ -27,12 +28,48 @@
   let schoolId = $state('');
   const dashboard = createResource(() => api.dashboard({ schoolId }));
   const map = createResource(api.stopsMap);
+  // Seats without a place, for the attention list; read only by people who may see seat allocation.
+  const seats = createResource(() => (session.can('students.read') ? api.seatSummary({ schoolId }) : Promise.resolve(null)));
   $effect(() => {
     void schoolId;
     dashboard.reload();
+    seats.reload();
   });
+  // The map is loaded only when its section is opened.
+  let mapOpen = $state(false);
   $effect(() => {
-    if (session.can('students.read')) map.reload();
+    if (mapOpen && session.can('students.read') && !map.data) map.reload();
+  });
+
+  /** What someone should act on first, each with the page that fixes it. Nothing here is hidden elsewhere. */
+  const attention = $derived.by(() => {
+    const data = dashboard.data;
+    if (!data) return [];
+    const unseated = seats.data ? seats.data.morning.unallocated + seats.data.evening.unallocated : 0;
+    const plural = (count, one, many) => `${number(count)} ${count === 1 ? one : many}`;
+    return [
+      data.expiring?.expired > 0 && {
+        text: `${plural(data.expiring.expired, 'document or licence has', 'documents or licences have')} expired`,
+        href: '#/buses?attention=true',
+      },
+      data.buses &&
+        data.buses.maintenance + data.buses.unavailable > 0 && {
+          text: `${plural(data.buses.maintenance + data.buses.unavailable, 'bus is', 'buses are')} out of service`,
+          href: '#/maintenance',
+        },
+      data.students?.stopMissing > 0 && {
+        text: `${plural(data.students.stopMissing, 'student needs', 'students need')} a pickup or drop-off location`,
+        href: `#/students?transport=stop_missing${andSchool}`,
+      },
+      unseated > 0 && {
+        text: `${plural(unseated, 'trip of a student has', 'trips of students have')} no seat and no waiting-list request`,
+        href: '#/seats?state=none',
+      },
+      data.openConcerns > 0 && {
+        text: `${plural(data.openConcerns, 'parent concern is', 'parent concerns are')} open`,
+        href: '#/concerns',
+      },
+    ].filter(Boolean);
   });
 
   const number = (value) => value.toLocaleString('en-IN');
@@ -132,38 +169,60 @@
         </section>
       {/if}
 
-      <div class="grid items-start gap-6 lg:grid-cols-2">
-        {#if students?.byClass.length > 0}
-          <Card title="Students by class">
-            <BarChart
-              title="Students by class, with and without transport"
-              rowTitle="Class"
-              labels={students.byClass.map((row) => row.class)}
-              series={[
-                { label: 'With transport', data: students.byClass.map((row) => row.withTransport) },
-                { label: 'Without transport', data: students.byClass.map((row) => row.students - row.withTransport) },
-              ]}
-            />
-          </Card>
-        {/if}
-        {#if buses?.total > 0}
-          <Card title="Buses by status">
-            <BarChart
-              horizontal
-              title="Number of buses by status"
-              rowTitle="Status"
-              labels={Object.values(BUS_STATUS).map(({ label }) => label)}
-              series={[{ label: 'Buses', data: Object.keys(BUS_STATUS).map((status) => buses[status]) }]}
-            />
-          </Card>
-        {/if}
-      </div>
-
-      {#if stops && map.data}
-        <Card title="Schools and locations">
-          {#snippet action()}<a class="text-sm font-medium text-brand-700 underline" href="#/stops">Open locations</a>{/snippet}
-          <StopsMap {...map.data} height="h-80 lg:h-96" />
+      {#if attention.length > 0 || students || buses}
+        <Card title="Needs attention">
+          {#if attention.length === 0}
+            <p class="text-sm text-muted">Nothing needs attention now.</p>
+          {:else}
+            <ul class="divide-y divide-line text-sm" data-testid="attention">
+              {#each attention as item (item.href + item.text)}
+                <li class="py-2.5"><a class="font-medium text-brand-700 underline" href={item.href}>{item.text}</a></li>
+              {/each}
+            </ul>
+          {/if}
         </Card>
+      {/if}
+
+      {#if students?.byClass.length > 0 || buses?.total > 0}
+        <Collapsible id="charts" title="Charts">
+          <div class="grid items-start gap-6 lg:grid-cols-2">
+            {#if students?.byClass.length > 0}
+              <Card title="Students by class">
+                <BarChart
+                  title="Students by class, with and without transport"
+                  rowTitle="Class"
+                  labels={students.byClass.map((row) => row.class)}
+                  series={[
+                    { label: 'With transport', data: students.byClass.map((row) => row.withTransport) },
+                    { label: 'Without transport', data: students.byClass.map((row) => row.students - row.withTransport) },
+                  ]}
+                />
+              </Card>
+            {/if}
+            {#if buses?.total > 0}
+              <Card title="Buses by status">
+                <BarChart
+                  horizontal
+                  title="Number of buses by status"
+                  rowTitle="Status"
+                  labels={Object.values(BUS_STATUS).map(({ label }) => label)}
+                  series={[{ label: 'Buses', data: Object.keys(BUS_STATUS).map((status) => buses[status]) }]}
+                />
+              </Card>
+            {/if}
+          </div>
+        </Collapsible>
+      {/if}
+
+      {#if stops}
+        <Collapsible id="map" title="Map of schools and locations" bind:open={mapOpen}>
+          <Card title="Schools and locations">
+            {#snippet action()}<a class="text-sm font-medium text-brand-700 underline" href="#/stops">Open locations</a>{/snippet}
+            {#if map.data}<StopsMap {...map.data} height="h-80 lg:h-96" />{:else}<p class="text-sm text-muted">
+                Loading the map…
+              </p>{/if}
+          </Card>
+        </Collapsible>
       {/if}
 
       <div class="grid items-start gap-6 lg:grid-cols-2">
@@ -210,7 +269,10 @@
             </ul>
           </Card>
         {/if}
-        <Card title={activity.everyone ? 'Recent activity' : 'Your recent activity'}>
+      </div>
+
+      <Collapsible id="activity" title={activity.everyone ? 'Recent activity' : 'Your recent activity'}>
+        <Card>
           {#snippet action()}
             {#if activity.everyone}
               <a class="text-sm font-medium text-brand-700 underline" href="#/audit">Open audit log</a>
@@ -233,14 +295,16 @@
             {:else}<li class="text-muted">Nothing yet.</li>{/each}
           </ul>
         </Card>
-        {#if session.can('system.read')}
-          <div class="space-y-6">
+      </Collapsible>
+
+      {#if session.can('system.read')}
+        <Collapsible id="conditions" title="Weather, road traffic and system services">
+          <div class="grid items-start gap-6 lg:grid-cols-2">
             <WeatherCard />
-            <TrafficCard />
-            <SystemSummary />
+            <div class="space-y-6"><TrafficCard /><SystemSummary /></div>
           </div>
-        {/if}
-      </div>
+        </Collapsible>
+      {/if}
 
       {#if !students && !buses && !parents}
         <p class="text-muted">
