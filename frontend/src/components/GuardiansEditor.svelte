@@ -6,6 +6,7 @@
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
+  import { session } from '../stores/session.svelte.js';
   import { RELATIONSHIPS } from '../utils/labels.js';
 
   /** Chooses the parent accounts linked to a student. List is keyed by parent user ID. */
@@ -21,9 +22,12 @@
   let search = $state('');
   let added = $state(null);
 
-  const results = createResource(() => api.parents({ search: search.trim(), status: 'active', limit: 10 }));
+  const canReadParents = session.can('users.read');
+  const results = createResource(() =>
+    canReadParents ? api.parents({ search: search.trim(), status: 'active', limit: 10 }) : Promise.resolve({ items: [] }),
+  );
   $effect(() => {
-    if (search.trim().length < 2) return undefined;
+    if (!canReadParents || search.trim().length < 2) return undefined;
     const timer = setTimeout(results.reload, 300);
     return () => clearTimeout(timer);
   });
@@ -107,6 +111,10 @@
           {/each}
         </ul>
       {/if}
+    {:else if results.error}
+      <Notice tone="bad">{results.error.message}</Notice>
+    {:else if !canReadParents}
+      <p class="mt-2 text-sm text-muted">You do not have permission to search parent accounts.</p>
     {:else if search.trim().length >= 2}
       <p class="mt-2 text-sm text-muted" role="status">Searching parents…</p>
     {/if}

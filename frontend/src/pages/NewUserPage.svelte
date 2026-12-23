@@ -37,7 +37,11 @@
       parent: { children: toChildLinks(children) },
     }[type];
     created = await api.createUser({
-      ...{ name, email, phone: phone.trim() || null, role: form.role, profile: { type, ...details } },
+      name,
+      email,
+      phone: phone.trim() || null,
+      role: form.role,
+      ...(details && { profile: { type, ...details } }),
       grants: grants.filter((permission) => role.grantable.includes(permission)),
     });
   });

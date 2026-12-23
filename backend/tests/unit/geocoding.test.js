@@ -80,4 +80,16 @@ describe('Place search through Nominatim', () => {
     const service = createGeocodingService({ city, enabled: false, fetchJson: async () => [] });
     await expect(service.search('Town Hall')).rejects.toMatchObject({ status: 503 });
   });
+
+  it('scopes search and reverse geocoding bounds and cache by requested city', async () => {
+    const { service, state } = world();
+    const chennai = { key: 'chennai', name: 'Chennai', serviceArea: [80.1, 12.94, 80.33, 13.165] };
+    await expect(service.reverse(13.08, 80.27)).rejects.toMatchObject({ code: 'OUTSIDE_AREA' });
+    const result = await service.search('Central', chennai);
+    expect(result.results).toEqual([expect.objectContaining({ name: 'Far away' })]);
+    expect(state.calls[0].url).toContain('viewbox=80.1,13.165,80.33,12.94');
+    const cbe = await service.search('Central', { key: 'coimbatore', ...city });
+    expect(cbe.results).toEqual([expect.objectContaining({ name: 'Gandhipuram Bus Stand' })]);
+    expect(state.calls).toHaveLength(2);
+  });
 });

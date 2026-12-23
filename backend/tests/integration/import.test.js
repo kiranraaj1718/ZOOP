@@ -220,6 +220,26 @@ describe('adding the students', () => {
     expect(code(await confirm(id))).toBe('NOT_READY');
     expect((await admin.send('get', '/student-imports')).body.items[0].status).toBe('cancelled');
   });
+
+  it('sets expiry on interruption and allows cancelling an interrupted import with row cleanup', async () => {
+    const { id } = (await upload(rows(250))).body;
+    hooks.batchDone = async ({ nextRow }) => {
+      if (nextRow === 100) throw new Error('interrupted midway');
+    };
+    await confirm(id);
+    expect(await finished(id, 'interrupted')).toMatchObject({ processed: 100, counts: { imported: 100 } });
+    const interrupted = await system.models.Import.findById(id).select('+rows').lean();
+    expect(interrupted.expireAt).toBeInstanceOf(Date);
+    expect(interrupted.rows).toHaveLength(250);
+
+    expect((await admin.send('post', `/student-imports/${id}/cancel`)).status).toBe(204);
+    const cancelled = await system.models.Import.findById(id).select('+rows').lean();
+    expect(cancelled.status).toBe('cancelled');
+    expect(cancelled.rows).toBeUndefined();
+    expect(cancelled.expireAt).toBeUndefined();
+    expect(cancelled.lockedUntil).toBeUndefined();
+    expect(code(await confirm(id))).toBe('NOT_READY');
+  });
 });
 
 describe('guardians in a file', () => {

@@ -153,14 +153,14 @@ describe('dashboard', () => {
 });
 
 describe('dashboard of the configured city', () => {
-  it("leaves another city's schools out unless that school is chosen", async () => {
+  it("leaves another city's schools out even when that school ID is passed under the default city", async () => {
     const here = await system.addSchool();
     const elsewhere = await system.addSchool({ city: 'Elsewhere' });
     await system.addStudent('Here', undefined, { schoolId: here });
     await system.addStudent('Away', undefined, { schoolId: elsewhere });
     await system.addStudent('No school yet');
     expect((await boss.send('get', '/dashboard')).body.students.registered).toBe(2);
-    expect((await boss.send('get', `/dashboard?schoolId=${elsewhere}`)).body.students.registered).toBe(1);
+    expect((await boss.send('get', `/dashboard?schoolId=${elsewhere}`)).body.students.registered).toBe(0);
   });
 });
 

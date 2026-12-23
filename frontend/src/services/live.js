@@ -1,5 +1,5 @@
 import { io } from 'socket.io-client';
-import { getAccessToken, renewOrLeave } from './api.js';
+import { getAccessToken, getSelectedCity, renewOrLeave } from './api.js';
 
 /**
  * One real-time connection per tab, shared by all pages. Pages subscribe to what they show; the server checks
@@ -85,15 +85,30 @@ function connect() {
 
 /** Follows one kind of update while the returned function has not been called. */
 export function subscribe(event, payload = {}) {
-  const key = `${event} ${JSON.stringify(payload)}`;
-  subscriptions.set(key, { event, payload });
+  const effectivePayload =
+    event === 'fleet:subscribe' && !payload.city && getSelectedCity() ? { ...payload, city: getSelectedCity() } : payload;
+  const key = `${event} ${JSON.stringify(effectivePayload)}`;
+  subscriptions.set(key, { event, payload: effectivePayload });
   connect();
   if (status === 'connected') send(key);
   return () => {
     subscriptions.delete(key);
-    socket?.emit(event.replace('subscribe', 'unsubscribe'), payload);
+    socket?.emit(event.replace('subscribe', 'unsubscribe'), effectivePayload);
     if (subscriptions.size === 0 && keepers === 0) disconnect();
   };
+}
+
+/** Re-joins active fleet subscriptions for the newly selected admin city. */
+export function resubscribeCity() {
+  const city = getSelectedCity();
+  for (const [key, entry] of [...subscriptions.entries()]) {
+    if (entry.event !== 'fleet:subscribe') continue;
+    subscriptions.delete(key);
+    const nextPayload = city ? { ...entry.payload, city } : {};
+    const nextKey = `${entry.event} ${JSON.stringify(nextPayload)}`;
+    subscriptions.set(nextKey, { event: entry.event, payload: nextPayload });
+    if (status === 'connected') send(nextKey);
+  }
 }
 
 let keepers = 0;

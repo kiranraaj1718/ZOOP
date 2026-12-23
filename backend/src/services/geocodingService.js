@@ -24,14 +24,18 @@ const CACHE_MS = 24 * 3_600_000;
 const MOST_CACHED = 500;
 const PERSONAL = /@|(\+?\d[\d\s-]{7,}\d)/;
 
+const slugOf = (target) =>
+  String(target?.key ?? target?.name ?? 'city')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-');
+
 export function createGeocodingService({ city, enabled = true, logger, fetchJson = requestJson, now = Date.now, wait }) {
-  const [west, south, east, north] = city.serviceArea;
   const cached = new Map();
   let queue = Promise.resolve();
   let lastSent = -Infinity;
   const pause = wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 
-  const off = () => new AppError(503, 'SERVICE_UNAVAILABLE', 'Place search is switched off (GEOCODING_ENABLED=false).');
+  const off = () => new AppError(503, 'SERVICE_UNAVAILABLE', 'Place search is currently switched off.');
   /** One request at a time, at least 1.1 s apart, for everybody together. */
   function send(url) {
     const turn = queue.then(async () => {
@@ -58,15 +62,28 @@ export function createGeocodingService({ city, enabled = true, logger, fetchJson
     longitude: Number(item.lon),
     kind: [item.category, item.type].filter(Boolean).join(': '),
   });
-  const inside = ({ latitude, longitude }) => longitude >= west && longitude <= east && latitude >= south && latitude <= north;
+  const boundsOf = (targetCity) => {
+    const active = targetCity ?? city;
+    const [west, south, east, north] = active.serviceArea;
+    return {
+      active,
+      slug: slugOf(active),
+      west,
+      south,
+      east,
+      north,
+      inside: ({ latitude, longitude }) => longitude >= west && longitude <= east && latitude >= south && latitude <= north,
+    };
+  };
 
   return {
-    async search(text) {
+    async search(text, requestedCity = city) {
       if (!enabled) throw off();
+      const { slug, west, south, east, north, inside } = boundsOf(requestedCity);
       const query = text.trim().replace(/\s+/g, ' ');
       if (PERSONAL.test(query))
         throw new AppError(400, 'PERSONAL_DATA', 'Search for a public place. E-mail addresses and phone numbers are not sent.');
-      const results = await remembered(`search:${query.toLowerCase()}`, async () => {
+      const results = await remembered(`search:${slug}:${query.toLowerCase()}`, async () => {
         const url =
           `${NOMINATIM.url}search?q=${encodeURIComponent(query)}&format=jsonv2&limit=8&countrycodes=in` +
           `&viewbox=${west},${north},${east},${south}&bounded=1`;
@@ -74,13 +91,14 @@ export function createGeocodingService({ city, enabled = true, logger, fetchJson
       });
       return { ...NOMINATIM, query, results };
     },
-    async reverse(latitude, longitude) {
+    async reverse(latitude, longitude, requestedCity = city) {
       if (!enabled) throw off();
+      const { active, slug, inside } = boundsOf(requestedCity);
       if (!inside({ latitude, longitude }))
-        throw new AppError(400, 'OUTSIDE_AREA', `This position is outside the service area of ${city.name}.`);
+        throw new AppError(400, 'OUTSIDE_AREA', `This position is outside the service area of ${active.name}.`);
       // Rounded to about 10 m: enough for an address, and repeated clicks nearby share one answer.
       const [lat, lon] = [latitude.toFixed(4), longitude.toFixed(4)];
-      const found = await remembered(`reverse:${lat},${lon}`, async () => {
+      const found = await remembered(`reverse:${slug}:${lat},${lon}`, async () => {
         const body = await send(`${NOMINATIM.url}reverse?lat=${lat}&lon=${lon}&format=jsonv2&zoom=18`);
         return body?.error ? null : place(body);
       });

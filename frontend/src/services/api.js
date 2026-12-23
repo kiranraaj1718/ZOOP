@@ -15,10 +15,13 @@ export class ApiError extends Error {
 
 /** The access token stays in memory only, so a script injected into a page cannot find it in storage. */
 let accessToken = null;
+let selectedCity = null;
 let renewing = null;
 let onSessionEnded = () => {};
 
 export const setAccessToken = (token) => (accessToken = token);
+export const setSelectedCity = (cityKey) => (selectedCity = cityKey || null);
+export const getSelectedCity = () => selectedCity;
 /** For the live connection, which sends the same token when it connects. */
 export const getAccessToken = () => accessToken;
 export const whenSessionEnds = (callback) => (onSessionEnded = callback);
@@ -45,6 +48,7 @@ const failure = async (response) => {
 const headersFor = (extra = {}) => ({
   'X-Requested-With': 'bell',
   ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
+  ...(selectedCity && { 'X-Bell-City': selectedCity }),
   ...extra,
 });
 
@@ -166,18 +170,20 @@ export const clearApiCache = () => {
 
 function cachedSchools() {
   const now = Date.now();
-  if (schoolsCache && now - schoolsCache.at < 15_000) return schoolsCache.promise;
+  const cityKey = selectedCity ?? '';
+  if (schoolsCache && schoolsCache.city === cityKey && now - schoolsCache.at < 15_000) return schoolsCache.promise;
   const promise = request('/schools').catch((error) => {
-    schoolsCache = null;
+    if (schoolsCache?.city === cityKey) schoolsCache = null;
     throw error;
   });
-  schoolsCache = { at: now, promise };
+  schoolsCache = { at: now, city: cityKey, promise };
   return promise;
 }
 
 export const api = {
   // Status 503 still carries the full report of what is down.
   readiness: () => send('/health/ready', { acceptStatuses: [503] }),
+  cities: () => request('/cities'),
   city: () => request('/city'),
   dashboard: (values) => request(`/dashboard${query(values)}`),
 

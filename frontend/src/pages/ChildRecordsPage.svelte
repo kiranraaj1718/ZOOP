@@ -51,7 +51,7 @@
       await requests.reload();
       return true;
     } catch (failure) {
-      error = failure.message;
+      error = failure;
       return false;
     } finally {
       busy = false;

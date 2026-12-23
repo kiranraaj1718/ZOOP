@@ -98,9 +98,11 @@ export function createRouteService({ city, osrmClient, onChange = () => {} }) {
 
   async function list(actor, { search, schoolId, direction, status, busId, driverId, ...paging }) {
     const { models } = actor;
+    const activeCity = r.activeCityOf(actor, city);
+    const schoolFilter = await r.citySchoolFilter(models, activeCity?.key, schoolId);
     const match = {
       ...r.searchIn(search, ['code', 'name']),
-      ...r.ofSchool(schoolId),
+      ...schoolFilter,
       ...(direction && { direction }),
       status: status ?? { $ne: 'archived' },
       ...(busId && { 'periods.busId': r.toId(busId) }),
@@ -126,7 +128,9 @@ export function createRouteService({ city, osrmClient, onChange = () => {} }) {
 
   async function get(actor, id) {
     const { models } = actor;
+    const activeCity = r.activeCityOf(actor, city);
     const route = (await r.load(models.Route, id, 'route')).toObject();
+    if (activeCity?.key && route.city && route.city !== activeCity.key) throw notFound('This route was not found.');
     const versions = await models.RouteVersion.find({ routeId: route._id }).sort({ number: -1 }).lean();
     const today = now();
     const world = await readWorld(models, [route], versions, { today, settings: await readSettings(models), osrmClient });
@@ -150,7 +154,9 @@ export function createRouteService({ city, osrmClient, onChange = () => {} }) {
 
   async function getVersion(actor, id, number) {
     const { models } = actor;
+    const activeCity = r.activeCityOf(actor, city);
     const route = (await r.load(models.Route, id, 'route')).toObject();
+    if (activeCity?.key && route.city && route.city !== activeCity.key) throw notFound('This route was not found.');
     const version = await models.RouteVersion.findOne({ routeId: route._id, number }).lean();
     if (!version) throw notFound('This version was not found.');
     const world = await readWorld(models, [route], [version], { today: now(), settings: await readSettings(models), osrmClient });
@@ -168,12 +174,14 @@ export function createRouteService({ city, osrmClient, onChange = () => {} }) {
 
   /** The history over all routes. */
   async function listVersions(actor, { search, schoolId, direction, status, ...paging }) {
+    const activeCity = r.activeCityOf(actor, city);
+    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
     const result = await r.listPage(actor.models.RouteVersion, {
       match: { ...(status && { status }) },
       join: [{ $unset: 'calculation.geometry' }, ...r.lookup('routes', 'routeId', 'route')],
       matchJoined: {
         ...r.searchIn(search, ['route.code', 'route.name', 'reason', 'publishedByName', 'createdByName']),
-        ...(schoolId && { 'route.schoolId': r.toId(schoolId) }),
+        ...(schoolFilter.schoolId && { 'route.schoolId': schoolFilter.schoolId }),
         ...(direction && { 'route.direction': direction }),
       },
       ...paging,
@@ -198,7 +206,8 @@ export function createRouteService({ city, osrmClient, onChange = () => {} }) {
   /** Locations that a route could serve, with the number of students who want to use them. */
   async function usableStops(actor, { schoolId, direction }) {
     const { models } = actor;
-    const school = await r.resolveSchool(models, schoolId);
+    const activeCity = r.activeCityOf(actor, city);
+    const school = await r.resolveSchool(models, schoolId, null, activeCity?.key);
     const today = now();
     const of = { schoolId: school._id };
     const [stops, demand, seats, routes] = await Promise.all([
@@ -220,7 +229,7 @@ export function createRouteService({ city, osrmClient, onChange = () => {} }) {
       school: { id: String(school._id), name: school.name, location: school.location.coordinates },
       schoolTime: toSeconds(direction === 'morning' ? school.morningArrival : school.eveningDeparture),
       operatingDays: school.operatingDays,
-      serviceArea: city.serviceArea,
+      serviceArea: (r.activeCityOf(actor, city) ?? city).serviceArea,
       items: stops.map((stop) => ({
         ...{ id: String(stop._id), code: stop.code, name: stop.name, location: stop.location.coordinates },
         ...{ students: wanted.get(String(stop._id)) ?? 0, withSeat: seated.get(String(stop._id))?.length ?? 0 },
@@ -260,7 +269,8 @@ export function createRouteService({ city, osrmClient, onChange = () => {} }) {
 
   /** Distances and times of a route that is being drawn. Nothing is saved. */
   async function preview(actor, { schoolId, direction, stops, schoolTime, bufferPercent }) {
-    const school = await r.resolveSchool(actor.models, schoolId);
+    const activeCity = r.activeCityOf(actor, city);
+    const school = await r.resolveSchool(actor.models, schoolId, null, activeCity?.key);
     const resolved = await resolveStops(actor.models, { schoolId: school._id, direction }, stops);
     const plan = { direction, school: school.location.coordinates, stops: resolved, schoolTime, bufferPercent };
     const calculation = await calculateRoute(osrmClient, plan);
@@ -279,9 +289,10 @@ export function createRouteService({ city, osrmClient, onChange = () => {} }) {
   const usualTime = (school, direction) => toSeconds(direction === 'morning' ? school.morningArrival : school.eveningDeparture);
 
   async function create(actor, { schoolId, name, direction }, request) {
+    const activeCity = r.activeCityOf(actor, city);
     const { defaultBufferPercent: bufferPercent } = await readSettings(actor.models);
     const id = await r.transact(actor, request, async (session, models) => {
-      const school = await r.resolveSchool(models, schoolId, session);
+      const school = await r.resolveSchool(models, schoolId, session, activeCity?.key);
       const draft = {
         stops: [],
         schoolTime: usualTime(school, direction),
@@ -647,7 +658,12 @@ export function createRouteService({ city, osrmClient, onChange = () => {} }) {
   /** What runs on one day, and why something does not. */
   async function schedule(actor, { date = now(), schoolId }) {
     const { models } = actor;
-    const schools = await models.School.find({ ...(schoolId && { _id: schoolId }), status: 'active' }).lean();
+    const activeCity = r.activeCityOf(actor, city);
+    const schools = await models.School.find({
+      ...(schoolId && { _id: schoolId }),
+      ...(activeCity?.key && { city: activeCity.key }),
+      status: 'active',
+    }).lean();
     const schoolOf = new Map(schools.map((school) => [String(school._id), school]));
     const routes = await models.Route.find({ schoolId: r.ids(schools.map((school) => school._id)), status: 'published' }).lean();
     const inForce = routes.filter((route) => periodOn(route, date));

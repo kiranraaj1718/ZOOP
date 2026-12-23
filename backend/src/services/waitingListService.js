@@ -54,7 +54,8 @@ export function createWaitingListService({ city, routes }) {
   async function list(actor, { search, schoolId, direction, state, page, limit, all = false }) {
     const { models } = actor;
     const today = now();
-    const of = schoolId ? { schoolId: r.toId(schoolId) } : {};
+    const activeCity = r.activeCityOf(actor, city);
+    const of = await r.citySchoolFilter(models, activeCity?.key, schoolId);
     const { entries, places } = await readOpen(models, of);
     // Each school has its own buses, so each has its own order for morning and evening.
     const position = new Map();

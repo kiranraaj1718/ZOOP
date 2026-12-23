@@ -38,6 +38,41 @@ export async function listPage(Model, { match = {}, join = [], matchJoined, sort
 /** Limits a list to one school, if one was chosen. */
 export const ofSchool = (schoolId) => (schoolId ? { schoolId: toId(schoolId) } : {});
 
+/** Active city for a request: admin city header when set, otherwise the platform's default city. */
+export const activeCityOf = (actor, fallback) => actor?.city ?? fallback;
+
+/** IDs of all schools belonging to a city. */
+export const schoolIdsOfCity = (models, cityKey) => models.School.distinct('_id', { city: cityKey });
+
+/**
+ * Limits a query to the active city (and optional schoolId). If a requested schoolId belongs to another city,
+ * matches nothing instead of leaking cross-city data.
+ */
+export async function citySchoolFilter(models, cityKey, schoolId) {
+  if (schoolId) {
+    if (!cityKey) return ofSchool(schoolId);
+    const school = await models.School.findOne({ _id: schoolId }, { city: 1 }).lean();
+    if (!school || school.city !== cityKey) return { schoolId: ids([]) };
+    return ofSchool(schoolId);
+  }
+  if (!cityKey) return {};
+  return { schoolId: ids(await schoolIdsOfCity(models, cityKey)) };
+}
+
+/** City key filter for documents belonging to one school or city when an admin switches cities. */
+export async function cityIdsFilter(models, cityKey, schoolId, field = 'schoolId') {
+  const filter = await citySchoolFilter(models, cityKey, schoolId);
+  return filter.schoolId ? { [field]: filter.schoolId } : {};
+}
+
+/** True when a school exists and belongs to the active city (when specified). */
+export async function assertSchoolInCity(models, schoolId, cityKey, session = null) {
+  if (!cityKey) return;
+  const school = await models.School.findById(schoolId, { city: 1 }).session(session).lean();
+  if (!school) throw notFound('This school was not found.');
+  if (school.city !== cityKey) throw new AppError(400, 'CROSS_CITY', 'This school belongs to another city.');
+}
+
 /** Adds one related record as "as", or leaves it out. */
 export const lookup = (from, localField, as, foreignField = '_id') => [
   { $lookup: { from, localField, foreignField, as } },
@@ -100,14 +135,16 @@ export async function nextCodes(models, prefix, Model, field, amount, session) {
   return codes;
 }
 
-/** There is usually one school. Then nobody has to choose it. */
-export async function resolveSchool(models, schoolId, session = null) {
+/** There is usually one school per city. Then nobody has to choose it. */
+export async function resolveSchool(models, schoolId, session = null, cityKey = null) {
   if (schoolId) {
     const school = await models.School.findOne({ _id: schoolId, status: 'active' }).session(session).lean();
     if (!school) throw new AppError(400, 'UNKNOWN_SCHOOL', 'This school does not exist or is not active.');
+    if (cityKey && school.city !== cityKey) throw new AppError(400, 'CROSS_CITY', 'This school belongs to another city.');
     return school;
   }
-  const schools = await models.School.find({ status: 'active' }).limit(2).session(session).lean();
+  const filter = { status: 'active', ...(cityKey && { city: cityKey }) };
+  const schools = await models.School.find(filter).limit(2).session(session).lean();
   if (schools.length === 0) throw new AppError(409, 'NO_SCHOOL', 'Please register the school first.');
   if (schools.length > 1) throw new AppError(400, 'SCHOOL_REQUIRED', 'Please choose a school.');
   return schools[0];

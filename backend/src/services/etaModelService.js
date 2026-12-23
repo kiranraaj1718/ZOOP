@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { AppError } from '../utils/errors.js';
+import * as r from './records.js';
 import { transact } from './records.js';
 
 const { trusted } = mongoose;
@@ -225,9 +226,10 @@ export function createEtaModelService({ aiClient, logger }) {
   async function performance(actor, filter, days = LIVE_WINDOW_DAYS) {
     const { models } = actor;
     const since = new Date(Date.now() - LIVE_WINDOW_DAYS * 86_400_000);
+    const cityFilter = !filter && actor?.city?.key ? await r.citySchoolFilter(models, actor.city.key, null) : {};
     const [trips, { models: recorded }] = await Promise.all([
       models.Trip.find(
-        { ...(filter ?? { serviceDate: trusted({ $gte: since }) }), status: 'completed' },
+        { ...(filter ?? { serviceDate: trusted({ $gte: since }), ...cityFilter }), status: 'completed' },
         { 'points.arrivedAt': 1, serviceDate: 1 },
       )
         .sort({ serviceDate: -1 })

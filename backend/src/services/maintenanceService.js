@@ -40,14 +40,32 @@ export function createMaintenanceService({ city }) {
   };
 
   async function list(actor, { search, busId, status, type, ...paging }) {
-    const match = { ...(busId && { busId: r.toId(busId) }), ...(status && { status }), ...(type && { type }) };
+    const activeCity = r.activeCityOf(actor, city);
+    let busFilter = busId ? { busId: r.toId(busId) } : {};
+    if (activeCity?.key) {
+      const schoolIds = await r.schoolIdsOfCity(actor.models, activeCity.key);
+      const cityBusIds = await actor.models.Bus.distinct('_id', { schoolId: r.ids(schoolIds) });
+      if (busId) {
+        busFilter = cityBusIds.some((id) => String(id) === String(busId)) ? { busId: r.toId(busId) } : { busId: r.ids([]) };
+      } else {
+        busFilter = { busId: r.ids(cityBusIds) };
+      }
+    }
+    const match = { ...busFilter, ...(status && { status }), ...(type && { type }) };
     const matchJoined = search && r.searchIn(search, ['description', 'bus.name', 'bus.registrationNumber', 'bus.code']);
     const result = await r.listPage(actor.models.Maintenance, { match, join: JOIN_BUS, matchJoined, ...paging });
     return { ...result, items: result.items.map(toRecord) };
   }
 
   async function get(actor, id) {
+    const activeCity = r.activeCityOf(actor, city);
     const [record] = await actor.models.Maintenance.aggregate([{ $match: { _id: r.toId(id) } }, ...JOIN_BUS]);
+    if (!record) throw new AppError(404, 'NOT_FOUND', 'This maintenance record was not found.');
+    if (activeCity?.key && record.bus?.schoolId) {
+      const school = await actor.models.School.findById(record.bus.schoolId, { city: 1 }).lean();
+      if (school && school.city !== activeCity.key)
+        throw new AppError(404, 'NOT_FOUND', 'This maintenance record was not found.');
+    }
     return toRecord(record);
   }
 
@@ -74,8 +92,10 @@ export function createMaintenanceService({ city }) {
   }
 
   async function create(actor, { busId, ...input }, request) {
+    const activeCity = r.activeCityOf(actor, city);
     const id = await r.transact(actor, request, async (session, models) => {
       const bus = await r.load(models.Bus, busId, 'bus', session);
+      if (activeCity?.key) await r.assertSchoolInCity(models, bus.schoolId, activeCity.key, session);
       const fields = { ...dates(input), completedOn: input.status === 'completed' ? r.toDate(input.completedOn ?? now()) : null };
       assertDates(fields);
       const [record] = await models.Maintenance.create([{ ...fields, busId }], { session });
@@ -87,10 +107,12 @@ export function createMaintenanceService({ city }) {
   }
 
   async function update(actor, id, { version, ...input }, request) {
+    const activeCity = r.activeCityOf(actor, city);
     await r.transact(actor, request, async (session, models) => {
       const record = await r.load(models.Maintenance, id, 'maintenance record', session);
       r.assertVersion(record, version);
       const bus = await r.load(models.Bus, record.busId, 'bus', session);
+      if (activeCity?.key) await r.assertSchoolInCity(models, bus.schoolId, activeCity.key, session);
       const from = record.status;
       const to = input.status ?? from;
       if (NEXT[from].length === 0) throw new AppError(409, 'RECORD_CLOSED', 'This record is closed and stays as it is.');

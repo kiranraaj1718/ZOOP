@@ -1,6 +1,7 @@
 <script>
   import { api } from '../services/api.js';
   import { createResource } from '../stores/resource.svelte.js';
+  import { session } from '../stores/session.svelte.js';
   import { formatDateTime } from '../utils/format.js';
   import Card from './Card.svelte';
   import StatusBadge from './StatusBadge.svelte';
@@ -28,7 +29,7 @@
       {@const [tone, label] = LEVELS[traffic.data.summary.level] ?? LEVELS.unknown}
       <StatusBadge {tone} {label} />
     {:else if traffic.data}
-      <StatusBadge tone="neutral" label="Fallback mode" />
+      <StatusBadge tone="neutral" label="Unavailable" />
     {/if}
   {/snippet}
 
@@ -38,15 +39,7 @@
     <p class="text-sm text-muted">Loading…</p>
   {:else if !traffic.data.available}
     <p class="text-sm">{traffic.data.reason}</p>
-    <p class="mt-1 text-xs text-muted">Bus ETAs continue to use OSRM routing and baseline/AI estimates.</p>
-    {#if traffic.data.setup}
-      <details class="mt-2 text-sm">
-        <summary class="cursor-pointer font-medium text-brand-700">How to configure TOMTOM_API_KEY (free)</summary>
-        <ol class="mt-2 list-decimal space-y-1 pl-5 text-muted">
-          {#each traffic.data.setup as step (step)}<li>{step}</li>{/each}
-        </ol>
-      </details>
-    {/if}
+    <p class="mt-1 text-xs text-muted">Bus arrival times continue to use route and schedule estimates.</p>
   {:else}
     {#if traffic.data.summary}
       <p class="mb-3 rounded-lg bg-canvas px-3 py-2 text-xs text-muted">
@@ -97,8 +90,10 @@
       </details>
     {/if}
     <p class="mt-3 text-xs text-muted">
-      Real external data · {traffic.data.attribution} · updated {formatDateTime(traffic.data.fetchedAt)}
-      {#if traffic.data.quota}· Quota: {traffic.data.quota.usedToday}/{traffic.data.quota.dailyLimit} today{/if}
+      {traffic.data.attribution} · updated {formatDateTime(traffic.data.fetchedAt)}
+      {#if session.can('settings.manage') && traffic.data.quota}
+        · Quota: {traffic.data.quota.usedToday}/{traffic.data.quota.dailyLimit} today
+      {/if}
       {#if traffic.data.stale}· old reading (fallback active){/if}
     </p>
   {/if}

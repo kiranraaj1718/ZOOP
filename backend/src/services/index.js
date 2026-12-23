@@ -54,22 +54,60 @@ export function createServices({
   const routes = createRouteService({ city, osrmClient, onChange: () => trips.forgetPlans() });
   const family = createFamilyService({ city, trips, latestPositions });
   const settingModel = database?.environments?.live?.models?.Setting ?? null;
-  const quotaKey = `traffic_quota:${String(city.key ?? city.name ?? 'city')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')}`;
-  const quotaStore = settingModel
-    ? {
-        async read(day) {
-          const doc = await settingModel.findOne({ key: quotaKey }).lean();
-          return doc?.value?.day === day && typeof doc.value.used === 'number' ? doc.value.used : null;
-        },
-        async write(day, used) {
-          const doc = await settingModel.findOne({ key: quotaKey }).lean();
-          const nextUsed = doc?.value?.day === day && typeof doc.value.used === 'number' ? Math.max(doc.value.used, used) : used;
-          await settingModel.updateOne({ key: quotaKey }, { $set: { value: { day, used: nextUsed } } }, { upsert: true });
-        },
-      }
-    : null;
+  const slugOf = (target) =>
+    String(target?.key ?? target?.name ?? 'city')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-');
+  const makeQuotaStore = (target) => {
+    if (!settingModel) return null;
+    const quotaKey = `traffic_quota:${slugOf(target)}`;
+    return {
+      async read(day) {
+        const doc = await settingModel.findOne({ key: quotaKey }).lean();
+        return doc?.value?.day === day && typeof doc.value.used === 'number' ? doc.value.used : null;
+      },
+      async increment(day, count) {
+        const doc = await settingModel
+          .findOneAndUpdate(
+            { key: quotaKey },
+            [
+              {
+                $set: {
+                  value: {
+                    day,
+                    used: {
+                      $cond: [{ $eq: ['$value.day', day] }, { $add: [{ $ifNull: ['$value.used', 0] }, count] }, count],
+                    },
+                  },
+                },
+              },
+            ],
+            { upsert: true, returnDocument: 'after' },
+          )
+          .lean();
+        return doc?.value?.used ?? count;
+      },
+      async write(day, used) {
+        await settingModel.findOneAndUpdate(
+          { key: quotaKey },
+          [
+            {
+              $set: {
+                value: {
+                  day,
+                  used: {
+                    $cond: [{ $eq: ['$value.day', day] }, { $max: [{ $ifNull: ['$value.used', 0] }, used] }, used],
+                  },
+                },
+              },
+            },
+          ],
+          { upsert: true },
+        );
+      },
+    };
+  };
+  const quotaStore = makeQuotaStore(city);
   return {
     auth,
     users,
@@ -79,13 +117,13 @@ export function createServices({
     drivers: createDriverService({ users, city }),
     maintenance: createMaintenanceService({ city }),
     students: createStudentService({ city }),
-    parents: createParentService({ auth }),
+    parents: createParentService({ auth, city }),
     stops: createStopService({ city, osrmClient }),
     routes,
     allocations: createAllocationService({ city, routes }),
     suggestions: createSuggestionService({ city, osrmClient, routes }),
     waitingList: createWaitingListService({ city, routes }),
-    imports: createImportService({ auth, logger, ...importHooks }),
+    imports: createImportService({ auth, city, logger, ...importHooks }),
     settings: createSettingsService(),
     dashboard: createDashboardService({ city }),
     trips,
@@ -95,12 +133,19 @@ export function createServices({
     optimisation: createOptimisationService({ city, routes, osrmClient, aiClient, logger }),
     etaModels,
     notifications,
-    attendance: createAttendanceService({ notifications, cardSecret: config.JWT_SECRET }),
-    privacy: createPrivacyService({ family, notifications }),
-    concerns: createConcernService({ family, notifications }),
+    attendance: createAttendanceService({ notifications, cardSecret: config.JWT_SECRET, city }),
+    privacy: createPrivacyService({ family, notifications, city }),
+    concerns: createConcernService({ family, notifications, city }),
     analytics: createAnalyticsService({ etaModels, city }),
     weather: createWeatherService({ city, enabled: config.WEATHER_ENABLED, cache, logger }),
     geocoding: createGeocodingService({ city, enabled: config.GEOCODING_ENABLED, logger }),
-    traffic: createTrafficService({ city, apiKey: config.TOMTOM_API_KEY ?? null, cache, quotaStore, logger }),
+    traffic: createTrafficService({
+      city,
+      apiKey: config.TOMTOM_API_KEY ?? null,
+      cache,
+      quotaStore,
+      quotaStoreFor: makeQuotaStore,
+      logger,
+    }),
   };
 }

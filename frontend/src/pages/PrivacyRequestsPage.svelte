@@ -25,6 +25,11 @@
   };
   const LABELS = {
     students: 'student record',
+    studentAccounts: 'student portal account',
+    studentSessions: 'student portal sessions',
+    studentNotifications: 'student portal notifications',
+    studentLocationAccess: 'student portal location access names',
+    studentAuditNames: 'student portal names in the audit log',
     parentLinks: 'parent links',
     seats: 'seats',
     waitingList: 'waiting-list entries',
@@ -59,7 +64,7 @@
       await requests.reload();
       return true;
     } catch (failure) {
-      error = failure.message;
+      error = failure;
       return false;
     } finally {
       busy = false;

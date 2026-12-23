@@ -1,9 +1,12 @@
+import mongoose from 'mongoose';
 import { toCsv } from '../utils/csv.js';
 import { AppError, notFound } from '../utils/errors.js';
 import * as r from './records.js';
 
+const { trusted } = mongoose;
+
 /** Parent accounts as the transport office sees them. Accounts themselves are managed by the user service. */
-export function createParentService({ auth }) {
+export function createParentService({ auth, city = null }) {
   const toParent = (user) => ({
     id: String(user._id),
     name: user.name,
@@ -27,12 +30,38 @@ export function createParentService({ auth }) {
       const students = await Student.distinct('_id', r.searchIn(search, ['name', 'studentCode', 'admissionNumber']));
       byChild = await Parent.distinct('userId', { 'children.studentId': r.ids(students) });
     }
-    const match = {
+    const activeCity = r.activeCityOf(actor, city);
+    const cityConds = [];
+    if (activeCity?.key) {
+      const [citySchools, otherSchools, otherCities] = await Promise.all([
+        r.schoolIdsOfCity(actor.models, activeCity.key),
+        actor.models.School.distinct('_id', { city: r.not(activeCity.key) }),
+        actor.models.School.distinct('city', { city: r.not(activeCity.key) }),
+      ]);
+      const [inCityStudents, otherStudents] = await Promise.all([
+        Student.distinct('_id', { schoolId: r.ids(citySchools) }),
+        Student.distinct('_id', { schoolId: r.ids(otherSchools) }),
+      ]);
+      const [inCityUsers, otherUsers] = await Promise.all([
+        Parent.distinct('userId', { 'children.studentId': r.ids(inCityStudents) }),
+        Parent.distinct('userId', { 'children.studentId': r.ids(otherStudents) }),
+      ]);
+      const inCitySet = new Set(inCityUsers.map(String));
+      const excludeIds = otherUsers.filter((id) => !inCitySet.has(String(id)));
+      if (excludeIds.length) cityConds.push({ _id: r.notIn(excludeIds) });
+      const cleanOthers = otherCities.filter(Boolean);
+      if (cleanOthers.length) {
+        const pattern = new RegExp(`@(${cleanOthers.map((c) => RegExp.escape(c)).join('|')})\\.example\\.com$`, 'i');
+        cityConds.push({ $or: [{ _id: r.ids(inCityUsers) }, { email: trusted({ $not: pattern }) }] });
+      }
+    }
+    const baseMatch = {
       role: { $in: roles },
       ...(status && { status }),
       ...(search && { $or: [...r.searchIn(search, ['name', 'email', 'phone']).$or, { _id: { $in: byChild } }] }),
       ...(children === false && { _id: { $nin: await Parent.distinct('userId', { 'children.0': r.exists }) } }),
     };
+    const match = cityConds.length ? { $and: [baseMatch, ...cityConds] } : baseMatch;
     const result = await r.listPage(User, { match, ...paging });
     const profiles = await Parent.find({ userId: r.ids(result.items.map((user) => user._id)) }).lean();
     const studentIds = profiles.flatMap((profile) => profile.children.map((child) => child.studentId));

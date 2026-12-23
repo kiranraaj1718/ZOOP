@@ -15,8 +15,29 @@ export function referencesOf(studentId, student) {
     student?.admissionNumber && { 'rows.admissionNumber': student.admissionNumber },
     student?.studentCode && { 'rows.studentCode': student.studentCode },
   ].filter(Boolean);
+  const auditFilters = [{ targetId: text, targetName: r.not(REMOVED) }, { 'changes.studentId': text }];
+  if (student?.studentCode) auditFilters.push({ 'changes.students': student.studentCode });
+  const portalUserId = student?.userId ? r.toId(student.userId) : null;
+  const portalUserText = student?.userId ? String(student.userId) : null;
   return {
     students: ['Student', { _id: id }],
+    ...(portalUserId
+      ? {
+          studentAccounts: ['User', { _id: portalUserId }],
+          studentSessions: ['Session', { userId: portalUserId }],
+          studentNotifications: ['Notification', { userId: portalUserId }],
+          studentLocationAccess: ['LocationAccess', { userId: portalUserId, userName: r.not(REMOVED) }],
+          studentAuditNames: [
+            'AuditLog',
+            {
+              $or: [
+                { targetId: portalUserText, targetName: r.not(REMOVED) },
+                { actorId: portalUserId, actorName: r.not(REMOVED) },
+              ],
+            },
+          ],
+        }
+      : {}),
     parentLinks: ['Parent', { 'children.studentId': id }],
     seats: ['SeatAllocation', { studentId: id }],
     waitingList: ['Waiting', { studentId: id }],
@@ -25,7 +46,7 @@ export function referencesOf(studentId, student) {
     notifications: ['Notification', { studentIds: id }],
     tripLists: ['Trip', { $or: [{ studentIds: id }, { trackingEndedFor: id }] }],
     locationAccess: ['LocationAccess', { studentId: id }],
-    auditNames: ['AuditLog', { $or: [{ targetId: text, targetName: r.not(REMOVED) }, { 'changes.studentId': text }] }],
+    auditNames: ['AuditLog', { $or: auditFilters }],
     importRows: ['Import', importKeys.length ? { $or: importKeys } : { _id: null }],
   };
 }
@@ -35,7 +56,7 @@ export function referencesOf(studentId, student) {
  * approves or rejects. Approval removes the child's data in one transaction, keeps what is shared with other
  * children, and checks afterwards that no reference is left. The request stays as the record of completion.
  */
-export function createPrivacyService({ family, notifications = null }) {
+export function createPrivacyService({ family, notifications = null, city = null }) {
   const toResponse = (request) => ({
     id: String(request._id),
     studentId: String(request.studentId),
@@ -92,10 +113,23 @@ export function createPrivacyService({ family, notifications = null }) {
   }
 
   async function list(actor, { status } = {}) {
-    const rows = await actor.models.DeletionRequest.find(status ? { status } : {})
-      .sort({ status: 1, createdAt: -1 })
-      .limit(200)
-      .lean();
+    const activeCity = r.activeCityOf(actor, city);
+    const filter = { ...(status && { status }) };
+    if (activeCity?.key) {
+      const citySchoolIds = new Set((await r.schoolIdsOfCity(actor.models, activeCity.key)).map(String));
+      const all = await actor.models.DeletionRequest.find(filter).sort({ status: 1, createdAt: -1 }).limit(200).lean();
+      const studentIds = all.map((row) => row.studentId);
+      const liveStudents = await actor.models.Student.find({ _id: r.ids(studentIds) }, { schoolId: 1 }).lean();
+      const schoolOf = new Map(liveStudents.map((s) => [String(s._id), String(s.schoolId)]));
+      const rows = all.filter((row) => {
+        const sId = schoolOf.get(String(row.studentId));
+        if (sId) return citySchoolIds.has(sId);
+        // Completed deletions no longer have a Student doc: match recorded schoolId when stored, otherwise keep visible.
+        return !row.schoolId || citySchoolIds.has(String(row.schoolId));
+      });
+      return { items: rows.map(toResponse) };
+    }
+    const rows = await actor.models.DeletionRequest.find(filter).sort({ status: 1, createdAt: -1 }).limit(200).lean();
     return { items: rows.map(toResponse) };
   }
 
@@ -109,8 +143,13 @@ export function createPrivacyService({ family, notifications = null }) {
 
   async function decide(actor, id, { approve, note = '' }, req) {
     const { models } = actor;
+    const activeCity = r.activeCityOf(actor, city);
     const pending = await models.DeletionRequest.findById(r.toId(id)).lean();
     if (!pending) throw notFound('This request was not found.');
+    if (activeCity?.key && pending.schoolId) {
+      const school = await models.School.findById(pending.schoolId, { city: 1 }).lean();
+      if (school && school.city !== activeCity.key) throw notFound('This request was not found.');
+    }
     if (pending.status !== 'pending') throw new AppError(409, 'NOT_PENDING', 'This request was already decided.');
     if (!approve && !note.trim()) throw new AppError(400, 'REASON_REQUIRED', 'Give a reason for the rejection.');
     const decided = { decidedBy: r.toId(actor.id), decidedByName: actor.name, decidedAt: new Date(), decisionNote: note };
@@ -154,18 +193,25 @@ export function createPrivacyService({ family, notifications = null }) {
       );
     }
     const result = await models.DeletionRequest.findById(pending._id).lean();
+    const title =
+      result.status === 'rejected'
+        ? 'Deletion request rejected'
+        : result.status === 'completed'
+          ? 'Deletion request completed'
+          : 'Deletion request failed';
+    const text =
+      result.status === 'rejected'
+        ? `Your request to delete the data of ${pending.studentLabel} was rejected: ${note}`
+        : result.status === 'completed'
+          ? 'The requested student data was deleted and the deletion was checked.'
+          : 'The deletion did not complete. The office has been told.';
     await notifications
       ?.toUsers(models, [pending.requestedBy], {
         eventId: `deletion:${pending._id}:${result.status}`,
         kind: 'deletion_decided',
         occurredAt: new Date(),
-        title: result.status === 'rejected' ? 'Deletion request rejected' : 'Deletion request completed',
-        text:
-          result.status === 'rejected'
-            ? `Your request to delete the data of ${pending.studentLabel} was rejected: ${note}`
-            : result.status === 'completed'
-              ? `The data of ${pending.studentLabel} was deleted and the deletion was checked.`
-              : 'The deletion did not complete. The office has been told.',
+        title,
+        text,
       })
       .catch(() => {});
     return toResponse(result);
@@ -181,6 +227,34 @@ async function purge(models, studentId, student, session) {
   const count = (result) => result.deletedCount ?? result.modifiedCount ?? 0;
   const removed = {};
   removed.students = count(await models.Student.deleteOne({ _id: id }, { session }));
+  if (student?.userId) {
+    const portalUserId = r.toId(student.userId);
+    const portalUserText = String(student.userId);
+    removed.studentSessions = count(await models.Session.deleteMany({ userId: portalUserId }, { session }));
+    removed.studentNotifications = count(await models.Notification.deleteMany({ userId: portalUserId }, { session }));
+    removed.studentLocationAccess = count(
+      await models.LocationAccess.updateMany(
+        { userId: portalUserId, userName: r.not(REMOVED) },
+        { $set: { userName: REMOVED, studentId: null } },
+        { session },
+      ),
+    );
+    removed.studentAuditNames = count(
+      await models.AuditLog.updateMany(
+        { targetId: portalUserText, targetName: r.not(REMOVED) },
+        { $set: { targetName: REMOVED } },
+        { session },
+      ),
+    );
+    removed.studentAuditNames += count(
+      await models.AuditLog.updateMany(
+        { actorId: portalUserId, actorName: r.not(REMOVED) },
+        { $set: { actorName: REMOVED } },
+        { session },
+      ),
+    );
+    removed.studentAccounts = count(await models.User.deleteOne({ _id: portalUserId }, { session }));
+  }
   removed.parentLinks = count(
     await models.Parent.updateMany({ 'children.studentId': id }, { $pull: { children: { studentId: id } } }, { session }),
   );
@@ -212,7 +286,13 @@ async function purge(models, studentId, student, session) {
     ),
   );
   removed.auditDetails = count(
-    await models.AuditLog.updateMany({ 'changes.studentId': text }, { $set: { changes: null } }, { session }),
+    await models.AuditLog.updateMany(
+      {
+        $or: [{ 'changes.studentId': text }, ...(student?.studentCode ? [{ 'changes.students': student.studentCode }] : [])],
+      },
+      { $set: { changes: null } },
+      { session },
+    ),
   );
   const keys = [
     student?.admissionNumber && { admissionNumber: student.admissionNumber },

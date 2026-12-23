@@ -76,15 +76,18 @@ export function createTripService({ city, osrmClient, notifications = null, late
   const today = () => r.today(city.timeZone);
   const plannedAt = new Map();
 
-  /** Plans a day at most every 30 seconds per server and database. Only today and the next days. */
+  /** Plans a day at most every 30 seconds per server, database, and city. Only today and the next days. */
   async function ensureDay(actor, date) {
     const now = today();
     if (date < now || date > r.addDays(now, PLAN_AHEAD_DAYS)) return;
-    const key = `${actor.environment.name} ${date}`;
+    const activeCity = r.activeCityOf(actor, city);
+    const cityKey = activeCity?.key ?? '';
+    const key = `${actor.environment.name} ${cityKey} ${date}`;
     const last = plannedAt.get(key);
     if (last && Date.now() - last.at < PLAN_MEMORY_MS) return last.promise;
     const settings = await readSettings(actor.models);
-    const promise = planDay(actor.models, date, { osrmClient, settings }).catch((error) => {
+    const schoolIds = cityKey ? await r.schoolIdsOfCity(actor.models, cityKey) : undefined;
+    const promise = planDay(actor.models, date, { osrmClient, settings, ...(schoolIds && { schoolIds }) }).catch((error) => {
       plannedAt.delete(key);
       throw error;
     });
@@ -163,9 +166,11 @@ export function createTripService({ city, osrmClient, notifications = null, late
   async function list(actor, { date = today(), schoolId, status, direction, busId, driverId, search }) {
     if (!isStaff(actor)) throw forbidden();
     await ensureDay(actor, date);
+    const activeCity = r.activeCityOf(actor, city);
+    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
     const filter = {
       serviceDate: r.toDate(date),
-      ...r.ofSchool(schoolId),
+      ...schoolFilter,
       ...(status && { status }),
       ...(direction && { direction }),
       ...(busId && { busId: r.toId(busId) }),
@@ -232,8 +237,10 @@ export function createTripService({ city, osrmClient, notifications = null, late
     if (!isStaff(actor)) throw forbidden();
     await ensureDay(actor, date);
     const { Trip, LatestPosition, TripIncident } = actor.models;
+    const activeCity = r.activeCityOf(actor, city);
+    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
     const found = await Trip.find(
-      { serviceDate: r.toDate(date), ...r.ofSchool(schoolId) },
+      { serviceDate: r.toDate(date), ...schoolFilter },
       { history: 0, corrections: 0, studentIds: 0 },
     ).lean();
     const activeTripIds = found.filter((trip) => trip.active).map((trip) => trip._id);
@@ -517,9 +524,11 @@ export function createTripService({ city, osrmClient, notifications = null, late
 
   async function listIncidents(actor, { status, date, schoolId }) {
     if (!isStaff(actor)) throw forbidden();
+    const activeCity = r.activeCityOf(actor, city);
+    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
     const filter = {
       ...(status && { status }),
-      ...r.ofSchool(schoolId),
+      ...schoolFilter,
       ...(date && { reportedAt: trusted({ $gte: r.toDate(date), $lt: r.toDate(r.addDays(date, 1)) }) }),
     };
     const items = await actor.models.TripIncident.find(filter).sort({ reportedAt: -1 }).limit(200).lean();

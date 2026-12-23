@@ -4,7 +4,7 @@
   import OfflineNotice from './components/OfflineNotice.svelte';
   import PageFailed from './components/PageFailed.svelte';
   import LoginPage from './pages/LoginPage.svelte';
-  import { routesFor } from './routes.js';
+  import { quickFor, routesFor } from './routes.js';
   import { session } from './stores/session.svelte.js';
 
   session.start();
@@ -52,4 +52,4 @@
     {/await}
   {/key}
 {/if}
-<OfflineNotice />
+<OfflineNotice offsetBottom={status === 'user' && quickFor(user).length > 0} />

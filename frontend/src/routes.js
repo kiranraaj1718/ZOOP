@@ -243,7 +243,6 @@ const STUDENT_MODULES = [
   { id: 'bus', label: 'My Bus & Live', icon: BusFront, tabs: [{ path: '/my-bus', label: 'My Bus & Live Tracking' }] },
   { id: 'schedule', label: 'Schedule', icon: CalendarClock, tabs: [{ path: '/my-schedule', label: 'Schedule' }] },
   { id: 'attendance', label: 'Attendance', icon: History, tabs: [{ path: '/my-attendance', label: 'Attendance' }] },
-  { id: 'account', label: 'My Account', icon: ShieldCheck, tabs: [{ path: '/account', label: 'My Account' }] },
 ];
 
 const PARENT_QUICK = [
@@ -259,7 +258,6 @@ const STUDENT_QUICK = [
   { path: '/my-bus', label: 'My Bus & Live', short: 'Bus', icon: BusFront },
   { path: '/my-schedule', label: 'Schedule', short: 'Schedule', icon: CalendarClock },
   { path: '/my-attendance', label: 'Attendance', short: 'Attendance', icon: History },
-  { path: '/account', label: 'My Account', short: 'Account', icon: ShieldCheck },
 ];
 
 const PORTAL_MODULES = { parent: PARENT_MODULES, driver: DRIVER_MODULES, student: STUDENT_MODULES };

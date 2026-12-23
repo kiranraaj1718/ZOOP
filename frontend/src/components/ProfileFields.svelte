@@ -23,4 +23,8 @@
 {:else if type === 'staff'}
   <Field label="Employee code" required maxlength="30" bind:value={profile.employeeCode} error={action.field('employeeCode')} />
   <Field label="Job title" required maxlength="60" bind:value={profile.jobTitle} error={action.field('jobTitle')} />
+{:else if type === 'student'}
+  <p class="sm:col-span-2 text-sm text-muted">
+    This creates a student portal login account. It can be linked to a student record afterwards.
+  </p>
 {/if}

@@ -103,6 +103,18 @@ describe('positions from the driver', () => {
     expect(await system.models.GpsPoint.countDocuments({ tripId: trip.id })).toBe(4);
   });
 
+  it('handles maximum-length 64-character eventId when confirming three-point jumps (~0/~1 suffixes)', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    await send(driver, trip.id, gps(stopPlaces[0], { north: 50, secondsAgo: 40 }));
+    const maxId = (tag) => `${tag}_${'a'.repeat(64 - tag.length - 1)}`;
+    const far = (secondsAgo, east, tag) => ({ ...gps(stopPlaces[0], { north: 5000, east, secondsAgo }), eventId: maxId(tag) });
+    expect(results(await send(driver, trip.id, far(30, 0, 'j1')))).toEqual(['IMPOSSIBLE_MOVEMENT']);
+    expect(results(await send(driver, trip.id, far(20, 30, 'j2')))).toEqual(['IMPOSSIBLE_MOVEMENT']);
+    expect(results(await send(driver, trip.id, far(10, 60, 'j3')))).toEqual(['accepted']);
+    const stored = await system.models.GpsPoint.find({ tripId: trip.id, eventId: /~[01]$/ }).lean();
+    expect(stored.map((point) => point.eventId.length)).toEqual([66, 66]);
+  });
+
   it('jumps with good points in between never replace the position', async () => {
     const { trip, driver } = await world.running(admin, await route());
     const good = (secondsAgo) => gps(stopPlaces[0], { north: 50, secondsAgo });

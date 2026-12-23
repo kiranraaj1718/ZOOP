@@ -2,6 +2,7 @@
   import { router } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
   import Loadable from '../components/Loadable.svelte';
+  import Message from '../components/Message.svelte';
   import PageHeading from '../components/PageHeading.svelte';
   import RouteComparison from '../components/RouteComparison.svelte';
   import { api } from '../services/api.js';
@@ -9,6 +10,7 @@
 
   let { params } = $props();
   const numbers = $derived(new URLSearchParams(router.querystring));
+  const hasFrom = $derived(Boolean(numbers.get('from')));
   const page = createResource(async () => {
     const [route, comparison] = await Promise.all([
       api.route(params.id),
@@ -19,18 +21,29 @@
   $effect(() => {
     void [params.id, router.querystring];
     // While another page opens, the address has no versions any more.
-    if (numbers.get('from')) page.reload();
+    if (hasFrom) page.reload();
   });
   const nameOf = (version) => `Version ${version.number}${version.status === 'draft' ? ' (draft)' : ''}`;
 </script>
 
-<Loadable resource={page} rows={6}>
-  {#snippet children({ route, before, after, changes })}
-    <PageHeading title="Compare versions" text="{route.name}, {route.code}">
-      <Button href="#/routes/{route.id}">Back to the route</Button>
-    </PageHeading>
-    {#key `${before.id}-${after.id}`}
-      <RouteComparison {before} {after} {changes} direction={route.direction} names={[nameOf(before), nameOf(after)]} />
-    {/key}
-  {/snippet}
-</Loadable>
+{#if !hasFrom}
+  <PageHeading title="Compare versions" text="Choose two versions of a route to compare them.">
+    <Button href="#/routes/{params.id}">Back to the route</Button>
+  </PageHeading>
+  <Message
+    tone="neutral"
+    title="No versions selected"
+    text="Open a route and choose a version to compare against an earlier one."
+  />
+{:else}
+  <Loadable resource={page} rows={6}>
+    {#snippet children({ route, before, after, changes })}
+      <PageHeading title="Compare versions" text="{route.name}, {route.code}">
+        <Button href="#/routes/{route.id}">Back to the route</Button>
+      </PageHeading>
+      {#key `${before.id}-${after.id}`}
+        <RouteComparison {before} {after} {changes} direction={route.direction} names={[nameOf(before), nameOf(after)]} />
+      {/key}
+    {/snippet}
+  </Loadable>
+{/if}

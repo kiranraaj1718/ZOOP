@@ -7,6 +7,7 @@
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
+  import { session } from '../stores/session.svelte.js';
   import { toStopFields } from '../utils/options.js';
 
   let form = $state({
@@ -14,7 +15,11 @@
     ...{ morning: true, evening: true, geofenceRadius: '', notes: '' },
   });
   const page = createResource(async () => {
-    const [schools, settings] = await Promise.all([api.schools(), api.settings()]);
+    const canReadSystem = session.can('system.read');
+    const [schools, settings] = await Promise.all([
+      canReadSystem ? api.schools() : Promise.resolve({ items: [] }),
+      canReadSystem ? api.settings() : Promise.resolve({ defaultGeofenceRadius: 100 }),
+    ]);
     if (schools.items.length === 1) form.schoolId = schools.items[0].id;
     form.geofenceRadius = settings.defaultGeofenceRadius;
     return schools.items;

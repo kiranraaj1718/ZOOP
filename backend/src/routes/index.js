@@ -1,10 +1,12 @@
 import express, { Router } from 'express';
 import swaggerUi from 'swagger-ui-express';
+import { loadCities } from '../config/city.js';
 import { createOpenApiDocument } from '../config/openapi.js';
 import { createHealthController } from '../controllers/healthController.js';
 import { guards } from '../middleware/access.js';
 import { apiRateLimit, userOrIpKey } from '../middleware/rateLimit.js';
 import { MAX_FILE_BYTES } from '../services/importFile.js';
+import { AppError } from '../utils/errors.js';
 import { createEndpoints } from './endpoints.js';
 
 /** Turns one entry of the endpoint list into a request handler: check the input, do the work, filter the answer. */
@@ -49,7 +51,25 @@ export function createApiRouter({ config, healthService, rateLimitOptions, ...se
     ...rateLimitOptions,
     keyGenerator: userOrIpKey,
   });
-  const endpoints = createEndpoints({ config, ...services });
+  const allCities = loadCities();
+  const defaultCity = services.city ?? allCities[config.CITY];
+  const attachCity = (req) => {
+    if (!req.actor) return;
+    if (req.actor.role?.portal !== 'admin') {
+      req.actor.city = defaultCity;
+      return;
+    }
+    const requested = req.get('x-bell-city')?.trim().toLowerCase();
+    if (!requested) {
+      req.actor.city = defaultCity;
+      return;
+    }
+    if (!Object.hasOwn(allCities, requested)) {
+      throw new AppError(400, 'UNKNOWN_CITY', `Unknown city "${requested}".`);
+    }
+    req.actor.city = allCities[requested];
+  };
+  const endpoints = createEndpoints({ config, ...services, allCities });
   for (const endpoint of endpoints) {
     const checks = guards(endpoint, { auth: services.auth, config });
     if (endpoint.access === 'public') {
@@ -60,9 +80,14 @@ export function createApiRouter({ config, healthService, rateLimitOptions, ...se
     const authWithIpLimit = async (req, res, next) => {
       try {
         await authCheck(req, res, () => {});
+        attachCity(req);
         next();
       } catch (error) {
-        ipRateLimit(req, res, (limitError) => next(limitError ?? error));
+        if (error?.status === 401) {
+          ipRateLimit(req, res, (limitError) => next(limitError ?? error));
+        } else {
+          next(error);
+        }
       }
     };
     router[endpoint.method](

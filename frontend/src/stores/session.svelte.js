@@ -1,5 +1,6 @@
 import { api, clearApiCache, renew, setAccessToken, whenSessionEnds } from '../services/api.js';
 import { attendanceQueue } from '../services/attendanceQueue.js';
+import { cityStore } from './city.svelte.js';
 import { gpsQueue } from './tracker.svelte.js';
 
 /** Remembers only that somebody logged in here, so a first visit does not ask the server in vain. */
@@ -12,6 +13,7 @@ let notice = $state(null);
 const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('bell-session') : null;
 
 function becomeGuest(message = null) {
+  cityStore.forget();
   clearApiCache();
   setAccessToken(null);
   // Nothing of the last user stays behind: no live connection and no positions waiting on this device.
@@ -34,6 +36,7 @@ function becomeUser(answer) {
   user = answer.user;
   status = 'user';
   notice = null;
+  cityStore.load(answer.user?.portal);
 }
 
 export const session = {

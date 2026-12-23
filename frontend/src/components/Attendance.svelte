@@ -59,6 +59,7 @@
     try {
       const items = await attendanceQueue.list(tripId);
       if (items.length === 0) return;
+      const failures = [];
       for (const item of items) {
         try {
           if (item.kind === 'scan') {
@@ -70,11 +71,12 @@
           notice = 'Saved attendance updates synced.';
         } catch (reason) {
           if (reason.code === 'UNREACHABLE' || reason.status >= 500 || globalThis.navigator?.onLine === false) break;
-          // Permanent validation/conflict error: drop from queue so later items can still sync.
+          // Permanent validation/conflict error: drop from queue so later items can still sync, keeping every message.
           await attendanceQueue.remove([item.id]);
-          error = reason.message;
+          failures.push(reason.message);
         }
       }
+      if (failures.length > 0) error = failures.join(' ');
     } finally {
       flushing = false;
       await refreshPending();

@@ -26,7 +26,7 @@ export const stateOf = (row) =>
  * keep it consistent: absent only if not boarded, dropped off only after boarding. Recording the same thing
  * twice changes nothing and tells nobody twice. The child's parents are told.
  */
-export function createAttendanceService({ notifications = null, cardSecret = null }) {
+export function createAttendanceService({ notifications = null, cardSecret = null, city = null }) {
   async function load(actor, id) {
     const trip = await actor.models.Trip.findById(r.toId(id)).lean();
     if (!trip) throw notFound('This trip was not found.');
@@ -147,7 +147,9 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
   /** The office's history of a day: one row per student and trip. */
   async function ofDay(actor, { date, schoolId }) {
     const { models } = actor;
-    const rows = await models.Attendance.find({ serviceDate: r.toDate(date), ...r.ofSchool(schoolId) }).lean();
+    const activeCity = r.activeCityOf(actor, city);
+    const schoolFilter = await r.citySchoolFilter(models, activeCity?.key, schoolId);
+    const rows = await models.Attendance.find({ serviceDate: r.toDate(date), ...schoolFilter }).lean();
     const [students, trips] = await Promise.all([
       models.Student.find({ _id: r.ids(rows.map((row) => row.studentId)) }, { name: 1 }).lean(),
       models.Trip.find({ _id: r.ids(rows.map((row) => row.tripId)) }, { routeName: 1 }).lean(),

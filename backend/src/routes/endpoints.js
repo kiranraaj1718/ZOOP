@@ -25,7 +25,21 @@ const { trusted } = mongoose;
  * The router, the API description and the access tests are all made from this list, so a new address
  * cannot be added without a rule, and cannot be left out of the tests.
  */
-export function createEndpoints({ config, city, auth, users, roles, ...transport }) {
+export function createEndpoints({
+  config,
+  city,
+  allCities = city ? { [city.key]: city } : {},
+  auth,
+  users,
+  roles,
+  ...transport
+}) {
+  const describeCity = (entry) => ({
+    ...entry,
+    osrmAvailable: entry.key === city.key,
+    trafficAvailable: Boolean(config.TOMTOM_API_KEY && entry.trafficPoints?.length > 0),
+    weatherAvailable: Boolean(config.WEATHER_ENABLED),
+  });
   const COOKIE = {
     name: 'bell_refresh',
     options: { httpOnly: true, sameSite: 'strict', secure: config.isProduction, path: '/api/v1/auth' },
@@ -288,9 +302,17 @@ export function createEndpoints({ config, city, auth, users, roles, ...transport
     ...createConcernEndpoints(transport),
 
     {
-      ...{ method: 'get', path: '/city', access: 'authenticated', tag: 'Setup', summary: 'Configured city' },
+      ...{ method: 'get', path: '/cities', access: 'authenticated', tag: 'Setup', summary: 'Available cities and capabilities' },
+      response: base.citiesResponse,
+      handler: ({ actor }) => ({
+        defaultCity: city.key,
+        cities: (actor.role?.portal === 'admin' ? Object.values(allCities) : [city]).map(describeCity),
+      }),
+    },
+    {
+      ...{ method: 'get', path: '/city', access: 'authenticated', tag: 'Setup', summary: 'Active city' },
       response: base.cityResponse,
-      handler: () => city,
+      handler: ({ actor }) => describeCity(actor?.city ?? city),
     },
   ];
 }

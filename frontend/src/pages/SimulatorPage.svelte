@@ -16,6 +16,7 @@
   import StatusBadge from '../components/StatusBadge.svelte';
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
+  import { cityStore } from '../stores/city.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { formatDateTime, formatHour } from '../utils/format.js';
   import { DIRECTIONS } from '../utils/labels.js';
@@ -138,7 +139,14 @@
     await Promise.all([current.reload(), live.reload()]);
   });
 
-  let dataset = $state({ seed: 42, days: 28, firstDate: '2026-10-05', scenario: 'mixed', coimbatore: true, chennai: true });
+  let dataset = $state({
+    seed: 42,
+    days: 28,
+    firstDate: '2026-10-05',
+    scenario: 'mixed',
+    coimbatore: cityStore.current !== 'chennai',
+    chennai: cityStore.current === 'chennai',
+  });
   const makeDataset = createAction(async () => {
     const cities = ['coimbatore', 'chennai'].filter((key) => dataset[key]);
     await api.createDataset({
@@ -367,8 +375,8 @@
       }}
     >
       <p class="text-sm text-muted">
-        Drives every route on every school day of a period, as fast as the computer can, and writes the trips to files in
-        <code>ai-ml/datasets</code>. Nothing goes into the database. The same settings always give the same files.
+        Drives every route on every school day of a period and writes a training dataset to disk. Nothing goes into the database.
+        The same settings always give the same files.
       </p>
       <div class="grid gap-4 sm:grid-cols-2">
         <Field label="First day" type="date" required bind:value={dataset.firstDate} />
@@ -425,9 +433,7 @@
                     {/each}
                   </tbody>
                 </table>
-                <p class="mt-2 text-muted">
-                  In {item.dataset.path}, with a description and checksums. Simulated: says nothing about real roads.
-                </p>
+                <p class="mt-2 text-muted">Saved with a description and checksums. Simulated: says nothing about real roads.</p>
               {/if}
             </li>
           {/each}

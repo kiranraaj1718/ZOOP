@@ -25,7 +25,7 @@
   let now = $state(Date.now());
   let connection = $state('connecting');
   let selected = $state(null);
-  let filters = $state({ schoolId: '', busId: '', driverId: '', direction: '', status: '', city: '' });
+  let filters = $state({ schoolId: '', busId: '', driverId: '', direction: '', status: '' });
 
   $effect(() => {
     city.reload();
@@ -79,13 +79,11 @@
           (!filters.busId || item.bus.id === filters.busId) &&
           (!filters.driverId || item.driver.id === filters.driverId) &&
           (!filters.direction || item.direction === filters.direction) &&
-          (!filters.status || item.status === filters.status) &&
-          (!filters.city || item.city === filters.city),
+          (!filters.status || item.status === filters.status),
       ),
   );
   const choices = (pick) =>
     [...new Map(items.map((item) => [pick(item).id, pick(item)])).values()].sort((a, b) => a.name.localeCompare(b.name));
-  const cities = $derived([...new Set(items.map((item) => item.city))]);
   const shape = createResource(() => (selected ? api.tripShape(selected) : null));
   $effect(() => {
     void selected;
@@ -102,15 +100,8 @@
   />
 </PageHeading>
 
-<div class="mb-5 grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-6">
+<div class="mb-5 grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-5">
   <SchoolFilter bind:value={filters.schoolId} />
-  {#if cities.length > 1}
-    <Field
-      label="City"
-      options={[{ value: '', label: 'All cities' }, ...cities.map((value) => ({ value, label: value }))]}
-      bind:value={filters.city}
-    />
-  {/if}
   <Field
     label="Bus"
     options={[
@@ -148,6 +139,14 @@
       <Notice>
         {lagging}
         {lagging === 1 ? 'bus has' : 'buses have'} no current position. They are shown hollow, at their last known place.
+      </Notice>
+    </div>
+  {/if}
+  {#if city.data?.osrmAvailable === false}
+    <div class="mb-4">
+      <Notice>
+        Road routing (OSRM) is not running for {city.data.name} yet; live map positions work from recorded trip paths, while route recalculation
+        and new ETAs need the {city.data.name} road map.
       </Notice>
     </div>
   {/if}

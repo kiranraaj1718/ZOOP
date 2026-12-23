@@ -4,10 +4,12 @@
   import Card from '../components/Card.svelte';
   import Loadable from '../components/Loadable.svelte';
   import Message from '../components/Message.svelte';
+  import Notice from '../components/Notice.svelte';
   import PageHeading from '../components/PageHeading.svelte';
   import StatCard from '../components/StatCard.svelte';
   import StatusBadge from '../components/StatusBadge.svelte';
   import { api } from '../services/api.js';
+  import { cityStore } from '../stores/city.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { session } from '../stores/session.svelte.js';
   import { formatDateTime } from '../utils/format.js';
@@ -68,6 +70,15 @@
   title="AI performance"
   text="How close the arrival estimates are: the shared timetable rule (baseline) against the trained LightGBM model. Trained and tested on simulated trips only."
 />
+{#if cityStore.current && cityStore.defaultCity && cityStore.current !== cityStore.defaultCity}
+  <div class="mb-4">
+    <Notice>
+      The live AI arrival-time model is trained on
+      {cityStore.defaultCity === 'chennai' ? 'Chennai' : 'Coimbatore'} simulation data only and has not been validated for
+      {cityStore.active?.name ?? cityStore.current}.
+    </Notice>
+  </div>
+{/if}
 
 {#if failure}<div class="mb-4"><Message tone="bad" title="Not changed" text={failure} /></div>{/if}
 
@@ -75,7 +86,8 @@
   <div class="mb-6">
     <Card title="Retrain the ETA model">
       <p class="mb-3 text-sm">
-        Train a candidate on the registered Coimbatore simulation dataset. Review its test results below before activation.
+        Train a candidate on the registered {cityStore.defaultCity === 'chennai' ? 'Chennai' : 'Coimbatore'} simulation dataset. Review
+        its test results below before activation.
       </p>
       <Button onclick={train} disabled={Boolean(busy) || training.data?.state === 'running'}>Train candidate</Button>
       <p class="mt-2 text-sm" aria-live="polite">
@@ -98,8 +110,8 @@
           {/snippet}
           {#if model.offered === false}
             <p class="text-sm text-muted">
-              The AI service does not offer this model: it was trained on other inputs than the live estimates provide (for
-              example the rain level). Its test results are in <code>ai-ml/evaluation/results</code> and the final report.
+              The AI service does not offer this model: it was trained on different inputs than live estimates provide (for
+              example, rain level).
             </p>
           {:else if test?.uncertainty}
             <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Held-out test days">
@@ -161,7 +173,7 @@
         <Message
           tone="neutral"
           title="No model yet"
-          text="Live arrival times use the shared baseline. A model appears here after training (ai-ml/training)."
+          text="Live arrival times use the shared baseline until a model is trained and activated."
         />
       {/each}
 

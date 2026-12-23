@@ -191,15 +191,16 @@ export function createNotificationService({ logger = null } = {}) {
     });
   }
 
-  /** A notification to named people, about no child: for example the decision on a deletion request. */
-  async function toUsers(models, userIds, { eventId, kind, occurredAt, title, text }) {
+  /** A notification to named people, optionally linked to a student so privacy deletion removes it. */
+  async function toUsers(models, userIds, { eventId, kind, occurredAt, title, text, studentIds = [] }) {
     const expireAt = new Date(Date.now() + RETENTION_DAYS * DAY_MS);
+    const linked = studentIds.map((id) => r.toId(id));
     const writes = userIds.map((userId) => ({
       updateOne: {
         filter: { _id: `${eventId}:${userId}` },
         update: {
           $setOnInsert: {
-            ...{ eventId, userId, kind, title, text, tripId: null, studentIds: [], occurredAt, expireAt, readAt: null },
+            ...{ eventId, userId, kind, title, text, tripId: null, studentIds: linked, occurredAt, expireAt, readAt: null },
             delivery: { state: 'pending', attempts: 0, nextAttemptAt: new Date(), deliveredAt: null, lastError: null },
           },
         },

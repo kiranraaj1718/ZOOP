@@ -48,5 +48,15 @@ export const cityResponse = z
     center: coordinates,
     serviceArea: z.array(z.number()).length(4).openapi({ description: 'West, south, east, north' }),
     demoSchool: z.object({ name: z.string(), location: coordinates }),
+    osrmAvailable: z.boolean().optional(),
+    trafficAvailable: z.boolean().optional(),
+    weatherAvailable: z.boolean().optional(),
   })
   .openapi('City');
+
+export const citiesResponse = z
+  .object({
+    defaultCity: z.string(),
+    cities: z.array(cityResponse),
+  })
+  .openapi('Cities');

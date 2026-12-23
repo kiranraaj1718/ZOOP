@@ -92,9 +92,13 @@
   });
 
   const cancel = createAction(async () => {
+    const added = Number(job.counts?.imported ?? 0);
     await api.cancelImport(job.id);
     job = await api.importJob(job.id);
-    message = 'The import is cancelled. No students were added.';
+    message =
+      added > 0
+        ? `The import is cancelled. ${added} students added before it stopped remain in the system.`
+        : 'The import is cancelled. No students were added.';
     history.reload();
   });
 
@@ -107,8 +111,12 @@
       return;
     }
     if (kind === 'cancel') {
+      const added = Number(item.counts?.imported ?? 0);
       await api.cancelImport(item.id);
-      message = 'The import is cancelled. No students were added.';
+      message =
+        added > 0
+          ? `The import is cancelled. ${added} students added before it stopped remain in the system.`
+          : 'The import is cancelled. No students were added.';
       history.reload();
       return;
     }
@@ -229,6 +237,7 @@
         </p>
         <div class="mt-4 flex flex-wrap gap-3">
           <Button kind="primary" busy={confirm.busy} onclick={() => confirm.run()}>Continue import</Button>
+          <Button busy={cancel.busy} onclick={() => cancel.run()}>Cancel import</Button>
         </div>
       {:else if shown.status === 'completed'}
         <p class="mt-5 text-sm text-muted">
@@ -240,7 +249,11 @@
           <Button onclick={reset}>Import another file</Button>
         </div>
       {:else if shown.status === 'cancelled'}
-        <p class="mt-5 text-sm text-muted">This import was cancelled. No students were added from this file.</p>
+        <p class="mt-5 text-sm text-muted">
+          {shown.counts.imported > 0
+            ? `This import was cancelled after ${shown.counts.imported} students were added.`
+            : 'This import was cancelled. No students were added from this file.'}
+        </p>
         <div class="mt-4"><Button onclick={reset}>Import another file</Button></div>
       {/if}
 
@@ -411,6 +424,7 @@
                       <Button busy={historyAction.busy} onclick={() => historyAction.run('cancel', item)}>Cancel</Button>
                     {:else if item.status === 'interrupted'}
                       <Button busy={historyAction.busy} onclick={() => historyAction.run('confirm', item)}>Continue</Button>
+                      <Button busy={historyAction.busy} onclick={() => historyAction.run('cancel', item)}>Cancel</Button>
                     {/if}
                   </span>
                 </li>

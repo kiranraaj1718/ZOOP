@@ -1,7 +1,7 @@
 import { session } from '../stores/session.svelte.js';
 
 /** Which extra details an account has. The server decides by the same rule. */
-export const PROFILE_TYPE = { admin: 'staff', driver: 'driver', parent: 'parent' };
+export const PROFILE_TYPE = { admin: 'staff', driver: 'driver', parent: 'parent', student: 'student' };
 export const emptyProfile = () => ({ employeeCode: '', jobTitle: '', licenceNumber: '', licenceExpiry: '' });
 export const toChildLinks = (children) => children.map(({ id, relationship }) => ({ studentId: id, relationship }));
 

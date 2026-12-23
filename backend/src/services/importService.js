@@ -27,7 +27,7 @@ const toImport = (record) => ({
   problems: record.problems.slice(0, 200).map(({ line, column, kind, message }) => ({ line, column, kind, message })),
 });
 
-export function createImportService({ auth, logger, batchDone = async () => {} }) {
+export function createImportService({ auth, city = null, logger, batchDone = async () => {} }) {
   /** Compares all lines with the database in a few queries, however long the file is. */
   async function checkAgainstDatabase(models, school, lines) {
     const all = (read) => [...new Set(lines.flatMap(({ student }) => read(student)).filter(Boolean))];
@@ -92,10 +92,18 @@ export function createImportService({ auth, logger, batchDone = async () => {} }
     return stop;
   }
 
+  async function assertImportInCity(actor, record) {
+    const activeCity = r.activeCityOf(actor, city);
+    if (!activeCity?.key || !record?.schoolId) return;
+    const school = await actor.models.School.findById(record.schoolId, { city: 1 }).lean();
+    if (school && school.city !== activeCity.key) throw new AppError(404, 'NOT_FOUND', 'This import was not found.');
+  }
+
   /** Reads and checks a file. Nothing is added yet: that needs a confirmation. */
   async function check(actor, { schoolId }, bytes, request) {
     const { models } = actor;
-    const school = await r.resolveSchool(models, schoolId);
+    const activeCity = r.activeCityOf(actor, city);
+    const school = await r.resolveSchool(models, schoolId, null, activeCity?.key);
     const lines = readStudentFile(bytes).map((line) => ({ line: line.line, ...checkLine(line, school) }));
     // A link to a child gives a parent access to that child, so it needs the right to manage accounts.
     if (lines.some(({ student }) => student.guardians.length > 0) && !actor.permissions.has('users.manage'))
@@ -239,14 +247,17 @@ export function createImportService({ auth, logger, batchDone = async () => {} }
       });
     } catch (error) {
       logger.error({ err: error, importId: String(record._id) }, 'student import stopped');
-      // Ends the lock, so the import shows as interrupted at once and can be continued.
-      await models.Import.updateOne({ _id: record._id }, { $set: { lockedUntil: new Date() } }).catch(() => {});
+      // Ends the lock so the import shows as interrupted at once, can be cancelled/resumed, and does not keep PII forever.
+      const expireAt = new Date(Date.now() + 24 * 3600_000);
+      await models.Import.updateOne({ _id: record._id }, { $set: { lockedUntil: new Date(), expireAt } }).catch(() => {});
     }
   }
 
   /** Starts a checked import, or continues an interrupted one. Only one request can win. */
   async function confirm(actor, id, request) {
     const { models } = actor;
+    const existing = await r.load(models.Import, id, 'import');
+    await assertImportInCity(actor, existing);
     const record = await models.Import.findOneAndUpdate(
       {
         _id: id,
@@ -258,7 +269,6 @@ export function createImportService({ auth, logger, batchDone = async () => {} }
       .select('+rows')
       .lean();
     if (!record) {
-      await r.load(models.Import, id, 'import');
       throw new AppError(409, 'NOT_READY', 'This import is already running, finished or cancelled.');
     }
     if (record.rows.some((row) => row.guardianIds.length > 0) && !actor.permissions.has('users.manage')) {
@@ -271,31 +281,45 @@ export function createImportService({ auth, logger, batchDone = async () => {} }
   }
 
   async function cancel(actor, id, request) {
+    const existing = await r.load(actor.models.Import, id, 'import');
+    await assertImportInCity(actor, existing);
     const record = await actor.models.Import.findOneAndUpdate(
-      { _id: id, status: 'checked' },
-      { $set: { status: 'cancelled', finishedAt: new Date() }, $unset: { rows: 1, expireAt: 1 } },
+      {
+        _id: id,
+        $or: [{ status: 'checked' }, { status: 'running', lockedUntil: r.atMost(new Date()) }],
+      },
+      { $set: { status: 'cancelled', finishedAt: new Date() }, $unset: { rows: 1, expireAt: 1, lockedUntil: 1 } },
     ).lean();
-    if (!record) throw new AppError(409, 'NOT_READY', 'Only an import that has not started can be cancelled.');
+    if (!record) throw new AppError(409, 'NOT_READY', 'Only a checked or interrupted import can be cancelled.');
     await recordAudit(actor.models, request, { action: 'import.cancelled', actor, target: target(record) });
   }
 
-  const get = async (actor, id) => toImport(await r.load(actor.models.Import, id, 'import'));
+  const get = async (actor, id) => {
+    const record = await r.load(actor.models.Import, id, 'import');
+    await assertImportInCity(actor, record);
+    return toImport(record);
+  };
 
   async function list(actor, { page, limit }) {
     const { Import } = actor.models;
+    const activeCity = r.activeCityOf(actor, city);
+    const filter = activeCity?.key
+      ? { $or: [{ schoolId: r.ids(await r.schoolIdsOfCity(actor.models, activeCity.key)) }, { schoolId: null }] }
+      : {};
     const [items, total] = await Promise.all([
-      Import.find()
+      Import.find(filter)
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
-      Import.countDocuments(),
+      Import.countDocuments(filter),
     ]);
     return { items: items.map((item) => ({ ...toImport(item), problems: [] })), total, page, limit };
   }
 
   async function problemsCsv(actor, id) {
     const record = await r.load(actor.models.Import, id, 'import');
+    await assertImportInCity(actor, record);
     const columns = [
       ['Line', (item) => item.line],
       ['Column', (item) => item.column],
@@ -308,13 +332,20 @@ export function createImportService({ auth, logger, batchDone = async () => {} }
   const headings = COLUMNS.map(([name]) => [name, (row) => row[name] ?? '']);
   const template = () => ({ fileName: 'students-template.csv', text: toCsv(headings, []) });
 
-  /** Invented students that use stops which really exist in this database, so the example can be tried. */
+  /** Invented students that use stops which really exist in the active city, so the example can be tried. */
   async function example(actor) {
-    const stops = await actor.models.Stop.find({ status: 'active', morning: true, evening: true }, { code: 1 })
+    const activeCity = r.activeCityOf(actor, city);
+    const school = await actor.models.School.findOne({
+      status: 'active',
+      ...(activeCity?.key && { city: activeCity.key }),
+    }).lean();
+    const stops = await actor.models.Stop.find(
+      { status: 'active', morning: true, evening: true, ...(school && { schoolId: school._id }) },
+      { code: 1 },
+    )
       .sort({ code: 1 })
       .limit(3)
       .lean();
-    const school = await actor.models.School.findOne({ status: 'active' }).lean();
     const names = ['Example Anbu', 'Example Malar', 'Example Nila'];
     const rows = names.map((name, index) => {
       const stop = stops[index]?.code;

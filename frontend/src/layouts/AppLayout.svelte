@@ -13,6 +13,7 @@
   import Popover from '../components/Popover.svelte';
   import { menuFor, quickFor, sectionFor } from '../routes.js';
   import { createAction } from '../stores/action.svelte.js';
+  import { cityStore } from '../stores/city.svelte.js';
   import { session } from '../stores/session.svelte.js';
 
   let { children } = $props();
@@ -83,10 +84,29 @@
   </div>
 
   <div class="min-w-0">
-    <header class="print:hidden flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-1.5 md:px-8">
-      {#if user.environment === 'simulation'}
-        <p class="rounded-full bg-warn-50 px-3 py-1 text-sm font-medium text-warn-700">Simulated data</p>
-      {:else}<span></span>{/if}
+    <header
+      class="print:hidden flex flex-wrap items-center justify-between gap-3 border-b border-line bg-white px-4 py-1.5 md:px-8"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        {#if user.environment === 'simulation'}
+          <p class="rounded-full bg-warn-50 px-3 py-1 text-sm font-medium text-warn-700">Simulated data</p>
+        {/if}
+        {#if user.portal === 'admin' && cityStore.cities.length > 1}
+          <label class="flex items-center gap-2 text-sm text-muted">
+            <span class="max-sm:sr-only">City</span>
+            <select
+              aria-label="City"
+              class="min-h-9 rounded-lg border border-[#7b8c99] bg-white px-2.5 text-sm font-medium text-ink"
+              value={cityStore.current}
+              onchange={(event) => cityStore.set(event.currentTarget.value)}
+            >
+              {#each cityStore.cities as entry (entry.key)}
+                <option value={entry.key}>{entry.name}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
+      </div>
       <div class="flex items-center gap-1">
         <NotificationBell />
         <Popover>
@@ -114,7 +134,9 @@
     <main bind:this={main} tabindex="-1" class={['px-4 py-6 outline-none md:px-8 md:py-8', quick.length > 0 && 'max-md:pb-28']}>
       <div class="mx-auto max-w-6xl">
         {#if section}<ModuleTabs tabs={section.tabs} active={section.activeTab} label={section.module.label} />{/if}
-        {@render children()}
+        {#key user.portal === 'admin' ? cityStore.current : ''}
+          {@render children()}
+        {/key}
       </div>
     </main>
   </div>

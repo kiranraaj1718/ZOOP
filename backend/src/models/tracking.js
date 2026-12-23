@@ -131,8 +131,8 @@ tripSchema.pre('validate', function setActive() {
 export const gpsPointSchema = new Schema(
   {
     tripId: { type: ObjectId, required: true },
-    /** Made by the phone, so a point sent twice is recognised. */
-    eventId: { type: String, required: true, maxlength: 64 },
+    /** Made by the phone, so a point sent twice is recognised. Extra headroom fits ~0/~1 confirmation suffixes. */
+    eventId: { type: String, required: true, maxlength: 68 },
     busId: { type: ObjectId, required: true },
     location: { type: point, required: true },
     accuracy: { type: Number, default: null },

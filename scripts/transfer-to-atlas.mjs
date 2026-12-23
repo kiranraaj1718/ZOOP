@@ -43,7 +43,7 @@ const RELATIONS = [
   ['waitingList', 'studentId', 'students'],
   ['trips', 'routeId', 'routes'],
   ['trips', 'busId', 'buses'],
-  ['trips', 'driverId', 'users'],
+  ['trips', 'driverId', 'drivers'],
   ['gpsHistory', 'tripId', 'trips'],
   ['latestBusPositions', '_id', 'trips'],
   ['etaPredictions', 'tripId', 'trips'],

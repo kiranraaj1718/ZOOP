@@ -78,7 +78,9 @@ test('the optimisation page fits every screen and shows the configured city', as
   await expectHeading(page, 'AI Route Optimisation');
   await expect(page.getByTestId('configured-city')).toHaveText(city.name);
   await expect(page.getByRole('button', { name: 'Optimise' })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'City' })).toHaveCount(0);
+  // The form itself has no city picker; the header banner holds the authorised admin city selector.
+  await expect(page.getByRole('main').getByRole('combobox', { name: 'City' })).toHaveCount(0);
+  await expect(page.getByRole('banner').getByRole('combobox', { name: 'City' })).toHaveCount(1);
   await expectGoodLayout(page);
 });
 

@@ -54,8 +54,12 @@
     <Cell label="Children">
       {#each parent.children as child (child.id)}
         <span class="block">
-          <a class="text-brand-700 underline" href="#/students/{child.id}">{child.name}</a>, {child.class}
-          {child.section}
+          {#if session.can('students.read')}
+            <a class="text-brand-700 underline" href="#/students/{child.id}">{child.name}</a>, {child.class}
+            {child.section}
+          {:else}
+            {child.name}, {child.class} {child.section}
+          {/if}
         </span>
       {:else}<span class="text-muted">None</span>{/each}
     </Cell>

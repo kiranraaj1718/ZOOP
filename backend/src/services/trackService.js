@@ -444,9 +444,11 @@ export function createTrackService({
   /** All running trips with their positions, for the live map. */
   async function live(actor, { schoolId, busId, driverId, direction, status }) {
     if (!seesLocation(actor)) throw forbidden();
+    const activeCity = r.activeCityOf(actor, city);
+    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
     const filter = {
       active: true,
-      ...r.ofSchool(schoolId),
+      ...schoolFilter,
       ...(busId && { busId: r.toId(busId) }),
       ...(driverId && { driverId: r.toId(driverId) }),
       ...(direction && { direction }),

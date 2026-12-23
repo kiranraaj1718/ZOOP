@@ -144,12 +144,30 @@ export function createSimulationService({ city, trips, tracking, logger = consol
   async function list(actor, { type }) {
     onlySimulated(actor);
     await recover(actor.environment);
+    const activeCity = r.activeCityOf(actor, city);
     const found = await actor.models.SimulationRun.find(type ? { type } : {}, { events: 0 })
       .sort({ createdAt: -1 })
       .limit(30)
       .lean();
+    let visible = found;
+    if (activeCity?.key) {
+      const liveTripIds = found.filter((run) => run.type === 'live').flatMap((run) => run.tripIds ?? []);
+      const tripCities = liveTripIds.length
+        ? new Map(
+            (await actor.models.Trip.find({ _id: r.ids(liveTripIds) }, { city: 1 }).lean()).map((trip) => [
+              String(trip._id),
+              trip.city,
+            ]),
+          )
+        : new Map();
+      visible = found.filter((run) => {
+        if (run.type === 'dataset') return !run.config?.cities?.length || run.config.cities.includes(activeCity.key);
+        if (!run.tripIds?.length) return !run.config?.schoolId;
+        return run.tripIds.some((id) => !tripCities.has(String(id)) || tripCities.get(String(id)) === activeCity.key);
+      });
+    }
     return {
-      items: found.map((run) => toRun(run)),
+      items: visible.map((run) => toRun(run)),
       scenarios: Object.entries(SCENARIOS).map(([key, { label }]) => ({ key, label })),
       liveScenarios: Object.values(LIVE_SCENARIOS),
     };
@@ -191,12 +209,14 @@ export function createSimulationService({ city, trips, tracking, logger = consol
         String(trip.driverId),
       ]),
     );
+    const activeCity = r.activeCityOf(actor, city);
+    const schoolFilter = await r.citySchoolFilter(models, activeCity?.key, schoolId);
     const candidates = await models.Trip.find({
       serviceDate: r.toDate(date),
       status: 'scheduled',
       direction,
       simulationRunId: null,
-      ...r.ofSchool(schoolId),
+      ...schoolFilter,
     })
       .sort({ plannedStart: 1 })
       .lean();

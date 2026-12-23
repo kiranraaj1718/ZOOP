@@ -85,12 +85,12 @@ export function createAttendanceQueue({ limit = QUEUE_LIMIT, store } = {}) {
         );
         if (conflict) return { added: false, reason: 'conflict', items: existing };
       } else if (entry.kind === 'scan') {
-        const recent = existing.find(
-          (item) =>
-            item.kind === 'scan' &&
-            item.code === entry.code &&
-            Math.abs(Date.parse(entry.queuedAt) - Date.parse(item.queuedAt)) < 5000,
-        );
+        const entryAt = entry.queuedAt ? Date.parse(entry.queuedAt) : Date.now();
+        const recent = existing.find((item) => {
+          if (item.kind !== 'scan' || item.code !== entry.code) return false;
+          const itemAt = Date.parse(item.queuedAt);
+          return Number.isFinite(entryAt) && Number.isFinite(itemAt) && Math.abs(entryAt - itemAt) < 5000;
+        });
         if (recent) return { added: false, reason: 'duplicate', items: existing };
       }
       if (existing.length >= limit) return { added: false, reason: 'full', items: existing };

@@ -63,11 +63,14 @@ export function createSuggestionService({ city, osrmClient, routes }) {
 
   async function suggest(actor, { studentId, direction, from = now() }) {
     const { models } = actor;
+    const activeCity = r.activeCityOf(actor, city);
     const student = (await r.load(models.Student, studentId, 'student')).toObject();
     const stop = student[direction]?.stopId && (await models.Stop.findById(student[direction].stopId).lean());
     if (!student[direction]?.enabled || !stop)
       throw new AppError(409, 'STOP_MISSING', `This student needs transport and a location for the ${direction} first.`);
     const school = await r.load(models.School, student.schoolId, 'school');
+    if (activeCity?.key && school.city !== activeCity.key)
+      throw new AppError(400, 'CROSS_CITY', 'This student belongs to another city.');
     const all = await readRoutes(models, { schoolId: student.schoolId, direction }, now());
     const usable = all.filter((item) => item.problems.length === 0 && runsOn(item, from));
     const neighbours = await models.Student.find({
@@ -85,17 +88,19 @@ export function createSuggestionService({ city, osrmClient, routes }) {
       return { item, served, free, reserved: ahead.length, together, closest, detour: null };
     });
     const others = described.filter((entry) => !entry.served).sort((a, b) => a.closest - b.closest);
-    let roadsAvailable = true;
-    await Promise.all(
-      others.slice(0, ROUTES_ON_ROAD).map(async (entry) => {
-        try {
-          entry.detour = await detour(location, entry.item, school.location.coordinates);
-        } catch (error) {
-          if (!(error instanceof AppError)) throw error;
-          roadsAvailable = false;
-        }
-      }),
-    );
+    let roadsAvailable = !school.city || school.city === city.key;
+    if (roadsAvailable) {
+      await Promise.all(
+        others.slice(0, ROUTES_ON_ROAD).map(async (entry) => {
+          try {
+            entry.detour = await detour(location, entry.item, school.location.coordinates);
+          } catch (error) {
+            if (!(error instanceof AppError)) throw error;
+            roadsAvailable = false;
+          }
+        }),
+      );
+    }
 
     const items = described
       .filter((entry) => entry.served || entry.detour)
@@ -137,7 +142,8 @@ export function createSuggestionService({ city, osrmClient, routes }) {
    */
   async function plan(actor, { schoolId, studentIds, directions, from = now(), limit }) {
     const { models } = actor;
-    const school = await r.resolveSchool(models, schoolId);
+    const activeCity = r.activeCityOf(actor, city);
+    const school = await r.resolveSchool(models, schoolId, null, activeCity?.key);
     const of = { schoolId: school._id };
     const all = await readRoutes(models, of, now());
     const usable = all.filter((item) => item.problems.length === 0 && runsOn(item, from));

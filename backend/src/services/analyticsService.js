@@ -17,12 +17,9 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
     const { models } = actor;
     const days = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
     if (!(days >= 1 && days <= MOST_DAYS)) throw new AppError(400, 'BAD_RANGE', 'Choose a period of 1 to 93 days.');
-    // Without a chosen school: the schools of the city this platform runs for (other cities' data stays out).
-    const school = schoolId
-      ? r.ofSchool(schoolId)
-      : city
-        ? { schoolId: r.ids((await models.School.find({ city: city.key }).select({ _id: 1 }).lean()).map((one) => one._id)) }
-        : {};
+    const activeCity = r.activeCityOf(actor, city);
+    // Without a chosen school: the schools of the active city (other cities' data stays out).
+    const school = await r.citySchoolFilter(models, activeCity?.key, schoolId);
     const range = { serviceDate: { ...r.atLeast(r.toDate(from)), ...r.atMost(r.toDate(to)) } };
     // Bus, driver and route filters narrow the trips; everything counted from trips follows them.
     const narrowed = {

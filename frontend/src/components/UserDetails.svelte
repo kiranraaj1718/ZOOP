@@ -169,6 +169,27 @@
                 <dt>Job title</dt>
                 <dd>{user.profile.jobTitle}</dd>
               </div>
+            {:else if user.profile?.type === 'student'}
+              <div>
+                <dt>Student code</dt>
+                <dd>{user.profile.studentCode}</dd>
+              </div>
+              <div>
+                <dt>Class</dt>
+                <dd>Class {user.profile.class}, section {user.profile.section}</dd>
+              </div>
+              <div>
+                <dt>Admission number</dt>
+                <dd>{user.profile.admissionNumber ?? 'Not given'}</dd>
+              </div>
+              <div>
+                <dt>Morning stop</dt>
+                <dd>{user.profile.morning?.stop?.name ?? (user.profile.morning?.enabled ? 'Not chosen' : 'Not used')}</dd>
+              </div>
+              <div>
+                <dt>Evening stop</dt>
+                <dd>{user.profile.evening?.stop?.name ?? (user.profile.evening?.enabled ? 'Not chosen' : 'Not used')}</dd>
+              </div>
             {/if}
           </dl>
         </Card>

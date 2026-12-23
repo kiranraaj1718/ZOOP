@@ -239,6 +239,52 @@ describe('Deletion requests: asked by the parent, decided by the office, scoped 
     );
   });
 
+  it('removes a linked student portal account, sessions, notifications, and anonymises portal names', async () => {
+    const main = await world.route(admin, { schoolId: school, stops });
+    const a = await family(main, 1, 'Portal Child');
+    const studentUser = await system.addUser('student', { name: 'Portal Child' }, { studentId: a.child });
+    const studentBrowser = await system.loginAs(studentUser);
+    await studentBrowser.send('get', '/student-portal/transport');
+    await system.models.LocationAccess.create({
+      userId: studentUser.id,
+      userName: 'Portal Child',
+      role: 'student',
+      channel: 'parent',
+      studentId: a.child,
+      method: 'request',
+      outcome: 'allowed',
+      startedAt: new Date(),
+      endedAt: new Date(),
+      expireAt: new Date(Date.now() + 86_400_000),
+    });
+    await system.models.Notification.create({
+      _id: `student-note:${studentUser.id}`,
+      eventId: 'student-note',
+      userId: studentUser.id,
+      kind: 'trip_started',
+      title: 'Bus started',
+      occurredAt: new Date(),
+      expireAt: new Date(Date.now() + 86_400_000),
+    });
+
+    const asked = await a.parent.send('post', `/parent/children/${a.child}/deletion-request`, { reason: 'Graduated' });
+    const done = await admin.send('post', `/privacy/requests/${asked.body.id}/decision`, { approve: true });
+    expect(done.status).toBe(200);
+    expect(done.body.status).toBe('completed');
+    expect(done.body.verification.passed).toBe(true);
+    expect(done.body.removed).toMatchObject({
+      students: 1,
+      studentAccounts: 1,
+      studentNotifications: 1,
+      studentLocationAccess: 1,
+    });
+    expect(await system.models.User.findById(studentUser.id)).toBeNull();
+    expect(await system.models.Session.countDocuments({ userId: studentUser.id })).toBe(0);
+    expect(await system.models.Notification.countDocuments({ userId: studentUser.id })).toBe(0);
+    expect(await system.models.LocationAccess.countDocuments({ userId: studentUser.id, userName: 'Portal Child' })).toBe(0);
+    expect(await system.models.AuditLog.countDocuments({ actorId: studentUser.id, actorName: 'Portal Child' })).toBe(0);
+  });
+
   it('a rejection needs a reason and changes nothing', async () => {
     const main = await world.route(admin, { schoolId: school, stops });
     const a = await family(main, 1);

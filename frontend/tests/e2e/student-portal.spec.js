@@ -76,7 +76,7 @@ test.describe('simplified demo credentials and student portal', () => {
     await expectHeading(page, 'Dashboard');
     await expect(page.getByText(`Welcome, ${studentCred.name}`)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Assigned bus and route' })).toBeVisible();
-    if (isMobile) await expect(nav().getByRole('link')).toHaveCount(5);
+    if (isMobile) await expect(nav().getByRole('link')).toHaveCount(4);
     await expectGoodLayout(page);
 
     await nav()
@@ -95,9 +95,8 @@ test.describe('simplified demo credentials and student portal', () => {
     await expectHeading(page, 'My attendance');
     await expectGoodLayout(page);
 
-    await nav()
-      .getByRole('link', { name: isMobile ? 'Account' : 'My Account' })
-      .click();
+    await page.getByRole('button', { name: /Account menu/i }).click();
+    await page.getByRole('link', { name: 'My account' }).click();
     await expectHeading(page, 'My account');
     await expect(page.getByText(studentCred.email)).toBeVisible();
     await expectGoodLayout(page);

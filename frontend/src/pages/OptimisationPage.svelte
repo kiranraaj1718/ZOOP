@@ -16,6 +16,7 @@
   import StatusBadge from '../components/StatusBadge.svelte';
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
+  import { cityStore } from '../stores/city.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { session } from '../stores/session.svelte.js';
   import { formatClock, formatDate, formatDateTime, formatDistance, formatDuration } from '../utils/format.js';
@@ -257,8 +258,23 @@
 
 <p class="-mt-2 mb-6 text-sm">
   City: <strong data-testid="configured-city">{city.data?.name ?? '…'}</strong>
-  <span class="text-muted">(set by the installation; every road distance comes from the map of this city)</span>
+  <span class="text-muted">
+    {#if city.data?.osrmAvailable === false}
+      (road routing is not currently running for this city)
+    {:else}
+      (every road distance comes from the map of this city)
+    {/if}
+  </span>
 </p>
+{#if city.data?.osrmAvailable === false}
+  <div class="mb-6">
+    <Notice>
+      AI route optimisation is not available for {city.data.name} yet because road routing (OSRM) is currently running for
+      {cityStore.cities.find((entry) => entry.key === cityStore.defaultCity)?.name ?? 'the default city'} only. Switch back to
+      {cityStore.cities.find((entry) => entry.key === cityStore.defaultCity)?.name ?? 'the default city'} to run optimisations.
+    </Notice>
+  </div>
+{/if}
 
 <div class="grid items-start gap-6 xl:grid-cols-[2fr_3fr]">
   <Card title="New optimisation">
@@ -373,7 +389,7 @@
         kind="primary"
         icon={WandSparkles}
         busy={start.busy}
-        disabled={vehicleCount === 0 || run?.status === 'running'}
+        disabled={vehicleCount === 0 || run?.status === 'running' || city.data?.osrmAvailable === false}
       >
         Optimise
       </Button>
@@ -703,7 +719,7 @@
   title="Approve proposal {rank}"
   confirmLabel="Approve"
   busy={approve.busy}
-  error={approve.error?.message}
+  error={approve.error}
   onconfirm={() => approve.run()}
 >
   <p class="text-sm">
@@ -728,7 +744,7 @@
   confirmLabel="Reject"
   kind="danger"
   busy={reject.busy}
-  error={reject.error?.message}
+  error={reject.error}
   onconfirm={() => reject.run()}
 >
   <Field label="Reason" textarea required minlength="3" maxlength="300" bind:value={decision.reason} />

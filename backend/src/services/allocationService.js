@@ -185,9 +185,9 @@ export function createAllocationService({ city, routes }) {
   // The dashboard and its table
 
   /** Students, seats and requests that the filters select, read once for all figures. */
-  async function readDemand(models, { schoolId, class: className, section, stopId, routeId, busId }) {
+  async function readDemand(models, { schoolId, class: className, section, stopId, routeId, busId }, cityKey = null) {
     const today = now();
-    const of = schoolId ? { schoolId } : {};
+    const of = await r.citySchoolFilter(models, cityKey, schoolId);
     const [students, seats, waiting, all] = await Promise.all([
       models.Student.find(
         { ...of, status: 'active', $or: [{ 'morning.enabled': true }, { 'evening.enabled': true }] },
@@ -230,7 +230,7 @@ export function createAllocationService({ city, routes }) {
   /** All figures come from the records at this moment. None of them is stored. */
   async function summary(actor, filters) {
     const { models } = actor;
-    const demand = await readDemand(models, filters);
+    const demand = await readDemand(models, filters, r.activeCityOf(actor, city)?.key);
     const { sides, today } = demand;
     const wantedDirections = filters.direction ? [filters.direction] : DIRECTIONS;
     const ofDirection = (direction) => {
@@ -288,7 +288,7 @@ export function createAllocationService({ city, routes }) {
   /** Students with their seats, one line for each. */
   async function students(actor, { search, direction, state, sort, page, limit, ...filters }) {
     const { models } = actor;
-    const { sides, all } = await readDemand(models, filters);
+    const { sides, all } = await readDemand(models, filters, r.activeCityOf(actor, city)?.key);
     const wanted = (side) =>
       (!direction || side.direction === direction) && (!state || (state === 'allocated' ? isSeated(side) : side.state === state));
     const chosen = new Set(sides.filter(wanted).map((side) => String(side.student._id)));
@@ -336,6 +336,7 @@ export function createAllocationService({ city, routes }) {
   /** All seats, also past ones, as a list. */
   async function list(actor, { search, schoolId, direction, routeId, state, ...paging }) {
     const today = r.toDate(now());
+    const schoolFilter = await r.citySchoolFilter(actor.models, r.activeCityOf(actor, city)?.key, schoolId);
     const STATES = {
       current: { status: 'active', startDate: { $lte: today }, $or: [{ endDate: null }, { endDate: { $gte: today } }] },
       upcoming: { status: 'active', startDate: { $gt: today } },
@@ -344,7 +345,7 @@ export function createAllocationService({ city, routes }) {
     };
     const result = await r.listPage(actor.models.SeatAllocation, {
       match: {
-        ...r.ofSchool(schoolId),
+        ...schoolFilter,
         ...(direction && { direction }),
         ...(routeId && { routeId: r.toId(routeId) }),
         ...STATES[state],

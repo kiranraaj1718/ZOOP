@@ -155,13 +155,14 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
 
   async function options(actor, { schoolId, direction }) {
     const { models } = actor;
-    const school = await r.resolveSchool(models, schoolId);
+    const activeCity = r.activeCityOf(actor, city);
+    const school = await r.resolveSchool(models, schoolId, null, activeCity?.key);
     const day = tomorrow();
     const { vehicles, settings, unusable } = await vehiclesOf(models, school, direction, day);
     const riders = await studentsOf(models, school, direction, day);
     const onVehicle = (vehicle) => riders.filter((item) => item.seat && same(item.seat.routeId, vehicle.routeId)).length;
     return {
-      city: city.name,
+      city: activeCity?.name ?? city.name,
       school: { id: String(school._id), name: school.name },
       direction,
       vehicles: vehicles.map((vehicle) => ({
@@ -320,8 +321,16 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
 
   async function start(actor, body) {
     const { models } = actor;
+    const activeCity = r.activeCityOf(actor, city);
+    if (activeCity.key !== city.key) {
+      throw refuse(
+        'OSRM_CITY_MISMATCH',
+        `AI route optimisation is not available for ${activeCity.name} yet because road routing (OSRM) is running for ${city.name}.`,
+        409,
+      );
+    }
     await recover(models);
-    const school = await r.resolveSchool(models, body.schoolId);
+    const school = await r.resolveSchool(models, body.schoolId, null, activeCity.key);
     const settings = { ...body, schoolId: String(school._id) };
     if (settings.effectiveFrom && settings.effectiveFrom < tomorrow())
       throw refuse(
@@ -613,8 +622,8 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
   async function list(actor, { schoolId, direction }) {
     const { models } = actor;
     await recover(models);
-    // Only the configured city: the simulated data of a computer can hold runs of another city.
-    const filter = { city: city.key, ...(schoolId && { schoolId: r.toId(schoolId) }), ...(direction && { direction }) };
+    const activeCity = r.activeCityOf(actor, city);
+    const filter = { city: activeCity.key, ...(schoolId && { schoolId: r.toId(schoolId) }), ...(direction && { direction }) };
     const runs = await models.OptimisationRun.find(filter, {
       request: 0,
       'result.shapes': 0,
@@ -646,8 +655,9 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
   /** One run, with names of stops and students for the office. Names come from the records, not from the run. */
   async function get(actor, id) {
     const { models } = actor;
+    const activeCity = r.activeCityOf(actor, city);
     const run = await models.OptimisationRun.findById(id).lean();
-    if (!run) throw notFound('This optimisation was not found.');
+    if (!run || (activeCity?.key && run.city !== activeCity.key)) throw notFound('This optimisation was not found.');
     const answer = brief(run);
     if (!run.result || !run.request)
       return { ...answer, vehicles: run.vehicles, result: run.result && { status: run.result.status } };
@@ -730,9 +740,10 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
   // Deciding
 
   async function reject(actor, id, { reason }, request) {
+    const activeCity = r.activeCityOf(actor, city);
     await r.transact(actor, request, async (session, models) => {
       const run = await models.OptimisationRun.findOneAndUpdate(
-        { _id: id, 'decision.status': 'pending' },
+        { _id: id, ...(activeCity?.key && { city: activeCity.key }), 'decision.status': 'pending' },
         { $set: { decision: { status: 'rejected', reason, byId: actor.id, byName: actor.name, at: new Date() } } },
         { session, returnDocument: 'after' },
       ).lean();
@@ -755,8 +766,9 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
    */
   async function approve(actor, id, { reason, effectiveFrom, rank = 1 }, request) {
     const { models } = actor;
+    const activeCity = r.activeCityOf(actor, city);
     const run = await models.OptimisationRun.findById(id).lean();
-    if (!run) throw notFound('This optimisation was not found.');
+    if (!run || (activeCity?.key && run.city !== activeCity.key)) throw notFound('This optimisation was not found.');
     if (run.decision?.status !== 'pending')
       throw refuse('NOT_PENDING', 'This optimisation has no proposal waiting for a decision.');
     const from = effectiveFrom ?? tomorrow();

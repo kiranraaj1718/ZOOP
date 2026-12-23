@@ -54,6 +54,7 @@
         }
       } else {
         error = failure.message;
+        last = '';
       }
     } finally {
       busy = false;

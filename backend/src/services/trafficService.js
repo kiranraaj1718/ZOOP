@@ -89,7 +89,7 @@ function summarize(roads = [], incidents = []) {
     (worst, road) => ((SEVERITY[road.level] ?? 0) > (SEVERITY[worst] ?? 0) ? road.level : worst),
     roads.length ? 'free' : 'unknown',
   );
-  const level = closedIncidents > 0 ? 'closed' : worstRoad;
+  const level = worstRoad;
   const maxDelaySeconds = Math.max(
     0,
     ...roads.map((road) => road.delaySeconds ?? 0),
@@ -97,6 +97,7 @@ function summarize(roads = [], incidents = []) {
   );
   return {
     level,
+    hasClosures: closedRoads.length > 0 || closedIncidents > 0,
     closures: Math.max(closedRoads.length, closedIncidents),
     slowRoads,
     delaySeconds: maxDelaySeconds,
@@ -106,6 +107,44 @@ function summarize(roads = [], incidents = []) {
 }
 
 export function createTrafficService({
+  city,
+  apiKey = null,
+  cache = null,
+  quotaStore = null,
+  quotaStoreFor = null,
+  logger,
+  fetchJson = requestJson,
+  now = Date.now,
+  dailyLimit = TOMTOM.dailyFreeLimit,
+}) {
+  const services = new Map();
+  function forCity(targetCity) {
+    const slug = String(targetCity.key ?? targetCity.name ?? 'city')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-');
+    let entry = services.get(slug);
+    if (!entry) {
+      const store = quotaStoreFor ? quotaStoreFor(targetCity) : quotaStore;
+      entry = createSingleCityTrafficService({
+        city: targetCity,
+        apiKey,
+        cache,
+        quotaStore: store,
+        logger,
+        fetchJson,
+        now,
+        dailyLimit,
+      });
+      services.set(slug, entry);
+    }
+    return entry;
+  }
+  return {
+    current: (requestedCity = city) => forCity(requestedCity ?? city).current(),
+  };
+}
+
+function createSingleCityTrafficService({
   city,
   apiKey = null,
   cache = null,
@@ -150,8 +189,15 @@ export function createTrafficService({
   async function addQuota(day, count) {
     if (quotaState.day !== day) quotaState = { day, used: count };
     else quotaState = { day, used: quotaState.used + count };
+    if (quotaStore?.increment) {
+      const persisted = await Promise.resolve(quotaStore.increment(day, count)).catch(() => null);
+      if (typeof persisted === 'number' && Number.isFinite(persisted)) {
+        quotaState = { day, used: Math.max(quotaState.used, persisted) };
+      }
+    } else {
+      await Promise.resolve(quotaStore?.write?.(day, quotaState.used)).catch(() => {});
+    }
     await cache?.setJson(`traffic:quota:${slug}:${day}`, quotaState, QUOTA_TTL_SECONDS);
-    await Promise.resolve(quotaStore?.write(day, quotaState.used)).catch(() => {});
   }
 
   const quotaView = (state) => ({
@@ -200,7 +246,7 @@ export function createTrafficService({
       await cache?.setJson(cacheKey, last, FRESH_MS / 1000);
     } catch (error) {
       failedAt = fetchedAt;
-      lastError = 'TomTom did not answer. Check TOMTOM_API_KEY and the quota.';
+      lastError = 'Live traffic is temporarily unavailable.';
       // The URL holds the key, so only the status is logged.
       logger?.warn({ status: error.upstreamStatus ?? null }, 'traffic not available');
     }
@@ -212,7 +258,7 @@ export function createTrafficService({
       const quota = quotaView(await readQuota(at));
       const base = { ...TOMTOM, city: city.name, dataKind: 'real_traffic', quota };
       if (!apiKey) {
-        return { ...base, available: false, reason: 'No TomTom API key is set (TOMTOM_API_KEY).' };
+        return { ...base, available: false, reason: 'Live traffic is not configured for this environment.' };
       }
       if (!points.length) {
         return { ...base, available: false, reason: 'No sample roads are set for this city.' };

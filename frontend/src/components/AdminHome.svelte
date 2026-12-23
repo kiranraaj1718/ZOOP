@@ -36,7 +36,8 @@
   });
 
   const number = (value) => value.toLocaleString('en-IN');
-  const of = $derived(schoolId ? `&schoolId=${schoolId}` : '');
+  const onlySchool = $derived(schoolId ? `?schoolId=${schoolId}` : '');
+  const andSchool = $derived(schoolId ? `&schoolId=${schoolId}` : '');
   const documentLink = ({ kind, id }) => (kind === 'licence' ? `#/drivers/${id}` : `#/buses/${id}`);
   const actions = $derived(
     [
@@ -75,13 +76,13 @@
                 label="Registered students"
                 value={number(students.registered)}
                 detail="{number(students.inactive)} more are inactive"
-                href="#/students?{of}"
+                href="#/students{onlySchool}"
               />
               <StatCard
                 label="Students who need transport"
                 value={number(students.wanted)}
                 detail="{number(students.ready)} have all stops, {number(students.stopMissing)} miss a stop"
-                href="#/students?transport=wanted{of}"
+                href="#/students?transport=wanted{andSchool}"
               />
             {/if}
             {#if buses}
@@ -89,7 +90,7 @@
                 label="Buses"
                 value={number(buses.total)}
                 detail="{number(buses.available + buses.assigned)} available, {number(buses.assigned)} of them with a driver"
-                href="#/buses?{of}"
+                href="#/buses{onlySchool}"
               />
               <StatCard
                 label="Seats"
@@ -183,7 +184,7 @@
             {#if expiring.total > expiring.items.length}
               <p class="mt-3 text-sm text-muted">
                 {expiring.items.length} of {expiring.total} shown. See all for
-                <a class="text-brand-700 underline" href="#/buses?attention=true{of}">buses</a> and
+                <a class="text-brand-700 underline" href="#/buses?attention=true{andSchool}">buses</a> and
                 <a class="text-brand-700 underline" href="#/drivers?attention=true">drivers</a>.
               </p>
             {/if}
@@ -232,11 +233,13 @@
             {:else}<li class="text-muted">Nothing yet.</li>{/each}
           </ul>
         </Card>
-        <div class="space-y-6">
-          <WeatherCard />
-          <TrafficCard />
-          <SystemSummary />
-        </div>
+        {#if session.can('system.read')}
+          <div class="space-y-6">
+            <WeatherCard />
+            <TrafficCard />
+            <SystemSummary />
+          </div>
+        {/if}
       </div>
 
       {#if !students && !buses && !parents}

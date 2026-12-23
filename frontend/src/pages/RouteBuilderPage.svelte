@@ -35,9 +35,12 @@
     const loaded = await api.route(id);
     const { direction, schoolId } = loaded;
     const seesFleet = session.can('drivers.read');
+    const canReadSystem = session.can('system.read');
     const [places, settings, buses, drivers] = await Promise.all([
       api.routeStops({ direction, schoolId }),
-      api.settings(),
+      canReadSystem
+        ? api.settings()
+        : Promise.resolve({ defaultDwellSeconds: 45, maxRouteMinutes: 90, defaultBufferPercent: 25 }),
       seesFleet ? readAll((number) => api.buses({ schoolId, page: number, limit: 100 })) : [],
       seesFleet ? readAll((number) => api.drivers({ page: number, limit: 100 })) : [],
     ]);

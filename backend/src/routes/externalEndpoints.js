@@ -18,20 +18,20 @@ export function createExternalEndpoints({ weather, geocoding, traffic }) {
   return [
     get('/weather', 'system.read', tag, 'Current weather and the next hours for the city, from Open-Meteo, with its source', {
       response: anything.openapi('Weather'),
-      handler: () => weather.current(),
+      handler: ({ actor }) => weather.current(actor?.city),
     }),
     get('/traffic', 'system.read', tag, 'Traffic on the main roads from TomTom, when a key is set; otherwise how to set one', {
       response: anything.openapi('Traffic'),
-      handler: () => traffic.current(),
+      handler: ({ actor }) => traffic.current(actor?.city),
     }),
     // Only for people who add or change locations: the search goes to a public service.
     get('/places/search', 'students.manage', tag, 'Public places in the city by name, from Nominatim (OpenStreetMap)', {
       ...{ query: searchQuery, response: anything.openapi('PlaceSearch') },
-      handler: ({ query }) => geocoding.search(query.q),
+      handler: ({ actor, query }) => geocoding.search(query.q, actor?.city),
     }),
     get('/places/reverse', 'students.manage', tag, 'The address at a position, from Nominatim (OpenStreetMap)', {
       ...{ query: reverseQuery, response: anything.openapi('PlaceAddress') },
-      handler: ({ query }) => geocoding.reverse(query.latitude, query.longitude),
+      handler: ({ actor, query }) => geocoding.reverse(query.latitude, query.longitude, actor?.city),
     }),
   ];
 }

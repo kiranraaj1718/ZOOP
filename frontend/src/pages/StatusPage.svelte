@@ -12,6 +12,7 @@
   import StatusBadge from '../components/StatusBadge.svelte';
   import { api } from '../services/api.js';
   import { createResource } from '../stores/resource.svelte.js';
+  import { session } from '../stores/session.svelte.js';
   import { formatTime } from '../utils/format.js';
 
   const REFRESH_MS = 15_000;
@@ -117,13 +118,15 @@
     {/each}
   </ul>
 
-  <a
-    href="/api/v1/docs/"
-    target="_blank"
-    rel="noopener"
-    class="mt-6 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-brand-700 underline-offset-4 hover:underline"
-  >
-    <BookOpen size={16} aria-hidden="true" />
-    API documentation<span class="sr-only"> (opens in a new tab)</span>
-  </a>
+  {#if session.can('settings.manage')}
+    <a
+      href="/api/v1/docs/"
+      target="_blank"
+      rel="noopener"
+      class="mt-6 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-brand-700 underline-offset-4 hover:underline"
+    >
+      <BookOpen size={16} aria-hidden="true" />
+      API documentation<span class="sr-only"> (opens in a new tab)</span>
+    </a>
+  {/if}
 {/if}

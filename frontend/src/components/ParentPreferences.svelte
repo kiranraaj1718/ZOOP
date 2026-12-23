@@ -8,14 +8,23 @@
   import Field from './Field.svelte';
   import Notice from './Notice.svelte';
 
-  const CHANNELS = { app: 'In this application', email: 'By email', push: 'On my phone' };
+  const CHANNELS = {
+    app: { label: 'In this application', disabled: true, checked: true },
+    email: { label: 'By email (coming soon)', disabled: true },
+    push: { label: 'On my phone (coming soon)', disabled: true },
+  };
   const { profile } = session.user;
   let contact = $state({ ...profile.secondaryContact });
-  let chosen = $state(Object.fromEntries(Object.keys(CHANNELS).map((key) => [key, profile.notifyBy.includes(key)])));
+  let chosen = $state({
+    app: true,
+    email: profile.notifyBy.includes('email'),
+    push: profile.notifyBy.includes('push'),
+  });
   let saved = $state(false);
   const save = createAction(async () => {
     saved = false;
-    const notifyBy = Object.keys(CHANNELS).filter((key) => chosen[key]);
+    // In-app delivery stays on so important bus alerts are never silently dropped.
+    const notifyBy = ['app', ...['email', 'push'].filter((key) => chosen[key])];
     session.update(await api.updateParent({ secondaryContact: contact, notifyBy }));
     saved = true;
   });
@@ -36,11 +45,13 @@
     <fieldset>
       <legend class="mb-2 text-sm font-medium">How do you want to be told about the bus?</legend>
       <div class="grid gap-2 sm:grid-cols-3">
-        {#each Object.entries(CHANNELS) as [key, label] (key)}<CheckboxField {label} bind:checked={chosen[key]} />{/each}
+        {#each Object.entries(CHANNELS) as [key, channel] (key)}
+          <CheckboxField label={channel.label} disabled={channel.disabled} bind:checked={chosen[key]} />
+        {/each}
       </div>
       <p class="mt-2 text-sm text-muted">
-        Messages in this application are sent now. Email and phone messages are not sent yet; your choice is kept for when they
-        are.
+        In-app notifications are always active so trip and safety alerts are not missed. Email and phone push notifications are
+        not available yet.
       </p>
     </fieldset>
     {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}

@@ -40,21 +40,23 @@
 
   let now = $state(Date.now());
   const clock = setInterval(() => (now = Date.now()), 5000);
-  let unsubscribe = [];
   $effect(() => {
-    if (!canTrack || !['in_progress', 'interrupted'].includes(trip.data?.status) || unsubscribe.length > 0) return;
-    unsubscribe = [
-      subscribe('trip:subscribe', { tripId: id }),
+    const activeId = id;
+    if (!canTrack || !['in_progress', 'interrupted'].includes(trip.data?.status)) return;
+    const stops = [
+      subscribe('trip:subscribe', { tripId: activeId }),
       onMessage((event, payload) => {
-        if (payload?.tripId !== id && event !== 'resync') return;
+        if (payload?.tripId !== activeId && event !== 'resync') return;
         // A position arrives about every 10 seconds per bus: one page reads its trip again at that pace.
         trip.reload();
       }),
     ];
+    return () => {
+      for (const stop of stops) stop();
+    };
   });
   onDestroy(() => {
     clearInterval(clock);
-    for (const stop of unsubscribe) stop();
   });
 
   // Playback of the recorded track.
@@ -63,8 +65,11 @@
 
   let dialog = $state(null);
   let form = $state({});
-  const buses = createResource(() => api.buses({ limit: 100, sort: 'name' }));
-  const drivers = createResource(() => api.drivers({ limit: 100, sort: 'user.name' }));
+  const canReadFleet = session.can('drivers.read');
+  const buses = createResource(() => (canReadFleet ? api.buses({ limit: 100, sort: 'name' }) : Promise.resolve({ items: [] })));
+  const drivers = createResource(() =>
+    canReadFleet ? api.drivers({ limit: 100, sort: 'user.name' }) : Promise.resolve({ items: [] }),
+  );
   function open(name) {
     form = { reason: '', busId: '', driverId: '', actualStart: '', actualEnd: '' };
     if (name === 'correct' && trip.data) {
@@ -73,7 +78,7 @@
       form.actualStart = local(trip.data.actualStart);
       form.actualEnd = local(trip.data.actualEnd);
     }
-    if (name === 'assign') {
+    if (name === 'assign' && canReadFleet) {
       buses.reload();
       drivers.reload();
     }
@@ -245,16 +250,26 @@
               {#if data.tracking.clock}· Simulated trip clock{/if}
             </span>{/if}
         {/snippet}
-        {#if traffic.data?.available && traffic.data.summary}
+        {#if traffic.data}
           <p class="mb-3 rounded-lg bg-canvas px-3 py-2 text-xs text-muted">
-            <span class="font-medium text-ink">Real TomTom road traffic ({traffic.data.city}):</span>
-            {#if traffic.data.summary.closures > 0}
-              {traffic.data.summary.closures} road {traffic.data.summary.closures === 1 ? 'closure' : 'closures'} ·
+            {#if traffic.data.available && traffic.data.summary}
+              <span class="font-medium text-ink">Real TomTom road traffic ({traffic.data.city}):</span>
+              {#if traffic.data.summary.closures > 0}
+                {traffic.data.summary.closures} road {traffic.data.summary.closures === 1 ? 'closure' : 'closures'} ·
+              {/if}
+              {traffic.data.summary.slowRoads.length
+                ? `Congestion on ${traffic.data.summary.slowRoads.join(', ')}${traffic.data.summary.delayMinutes ? ` (~+${traffic.data.summary.delayMinutes} min)` : ''}`
+                : 'Main corridors moving freely'}
+              {#if data.tracking.eta}
+                · ETAs below use {data.tracking.eta.method === 'model' ? 'AI model' : 'OSRM baseline'} (not altered by simulator faults).
+              {/if}
+            {:else}
+              <span class="font-medium text-ink">Real road traffic:</span>
+              {traffic.data.reason}
+              {#if data.tracking.eta}
+                · ETAs below use {data.tracking.eta.method === 'model' ? 'AI model' : 'route baseline'}.
+              {/if}
             {/if}
-            {traffic.data.summary.slowRoads.length
-              ? `Congestion on ${traffic.data.summary.slowRoads.join(', ')}${traffic.data.summary.delayMinutes ? ` (~+${traffic.data.summary.delayMinutes} min)` : ''}`
-              : 'Main corridors moving freely'}
-            · ETAs below use {data.tracking.eta?.method === 'model' ? 'AI model' : 'OSRM baseline'} (not altered by simulator faults).
           </p>
         {/if}
         <TripPoints trip={data} />

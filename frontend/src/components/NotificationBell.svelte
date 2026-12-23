@@ -36,7 +36,7 @@
   const item = 'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm hover:bg-brand-50';
 </script>
 
-<Popover label={unread ? `Notifications, ${unread} not read` : 'Notifications'}>
+<Popover label={unread ? `Notifications, ${unread > 99 ? `99+ (${unread})` : unread} not read` : 'Notifications'}>
   {#snippet button()}
     <span class="relative">
       <Bell size={20} aria-hidden="true" />
@@ -45,7 +45,7 @@
           class="absolute -top-2 -right-2 min-w-5 rounded-full bg-bad-700 px-1 text-center text-xs font-semibold text-white"
           data-testid="unread"
         >
-          {unread}
+          {unread > 99 ? '99+' : unread}
         </span>
       {/if}
     </span>

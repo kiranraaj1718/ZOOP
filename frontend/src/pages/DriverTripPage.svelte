@@ -87,10 +87,12 @@
   let message = $state(null);
   const act = createAction(async (action, body) => {
     message = null;
-    if (action === 'ready') {
+    if (action === 'ready' || (action === 'start' && permission !== 'ok')) {
       permission = await checkGps();
       if (permission === 'denied')
         throw new Error('Location is blocked for this site. Allow it in the browser settings, then try again.');
+      if (permission === 'unavailable')
+        message = 'Could not verify your GPS signal yet. Check that device location is turned on.';
     }
     if (action === 'complete') {
       if (tracker) {
@@ -122,6 +124,7 @@
   function open(name, fields = {}) {
     form = { reason: '', minutes: 10, type: 'breakdown', description: '', interrupt: false, anyway: false, ...fields };
     act.clear();
+    pointAct.clear();
     dialog = name;
   }
   async function confirm() {
@@ -234,7 +237,7 @@
         </section>
       {/if}
 
-      {#if data.status === 'in_progress' && !moving}
+      {#if ['in_progress', 'interrupted'].includes(data.status) && !moving}
         <Attendance tripId={data.id} title="Students" onpendingchange={(count) => (pendingAttendance = count)} />
       {/if}
 
@@ -322,7 +325,8 @@
       {#if dialog === 'complete'}
         <p>Position sharing ends. Stops not confirmed stay as they are.</p>
         {#if tracker?.waiting > 0 || pendingAttendance > 0}<CheckboxField
-            label="Complete even if offline positions or attendance updates are still waiting"
+            label="Complete anyway and discard unsent offline positions or attendance updates"
+            hint="Waiting offline data on this device will be permanently cleared when you complete this trip."
             bind:checked={form.anyway}
           />{/if}
       {:else if dialog === 'delay'}

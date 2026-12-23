@@ -105,9 +105,15 @@ const stopIds = (fields) =>
 
 export function createStudentService({ city }) {
   async function list(actor, { search, schoolId, class: className, section, status, transport, stopId, ...paging }) {
+    const activeCity = r.activeCityOf(actor, city);
+    const schoolFilter = schoolId
+      ? await r.citySchoolFilter(actor.models, activeCity?.key, schoolId)
+      : activeCity?.key
+        ? { schoolId: r.ids([...(await r.schoolIdsOfCity(actor.models, activeCity.key)), null]) }
+        : {};
     const conditions = [
       r.searchIn(search, ['name', 'studentCode', 'admissionNumber']),
-      r.ofSchool(schoolId),
+      schoolFilter,
       className && { class: className },
       section && { section },
       status && { status },
@@ -126,6 +132,11 @@ export function createStudentService({ city }) {
   async function get(actor, id) {
     const { Parent, User } = actor.models;
     const found = await studentForActor(actor, id);
+    const activeCity = r.activeCityOf(actor, city);
+    if (actor.permissions.has('students.read') && activeCity?.key && found.schoolId) {
+      const school = await actor.models.School.findById(found.schoolId, { city: 1 }).lean();
+      if (school && school.city !== activeCity.key) throw new AppError(404, 'NOT_FOUND', 'This student was not found.');
+    }
     const [student] = await studentsById(actor.models, [found._id]);
     const assistance = student.assistance ?? '';
     // A parent does not see who else is linked to the child, nor the notes of the office.
@@ -151,8 +162,9 @@ export function createStudentService({ city }) {
   }
 
   async function create(actor, { schoolId, studentCode, ...fields }, request) {
+    const activeCity = r.activeCityOf(actor, city);
     const id = await r.transact(actor, request, async (session, models) => {
-      const school = await r.resolveSchool(models, schoolId, session);
+      const school = await r.resolveSchool(models, schoolId, session, activeCity?.key);
       assertClass(school, fields);
       await assertStops(models, school, stopIds(fields), session);
       const code = studentCode ?? (await r.nextCodes(models, 'STU', models.Student, 'studentCode', 1, session))[0];
@@ -163,10 +175,11 @@ export function createStudentService({ city }) {
   }
 
   async function update(actor, id, { version, ...fields }, request) {
+    const activeCity = r.activeCityOf(actor, city);
     await r.transact(actor, request, async (session, models) => {
       const student = await r.load(models.Student, id, 'student', session);
       r.assertVersion(student, version);
-      const school = await r.resolveSchool(models, student.schoolId, session);
+      const school = await r.resolveSchool(models, student.schoolId, session, activeCity?.key);
       // An old class or stop that is not being changed must not block other changes.
       const changedClass = Object.fromEntries(
         ['class', 'section']
@@ -194,12 +207,16 @@ export function createStudentService({ city }) {
 
   /** One change for many students. Either all of them change or none. */
   async function updateMany(actor, { ids, ...change }, request) {
+    const activeCity = r.activeCityOf(actor, city);
     return r.transact(actor, request, async (session, models) => {
       const unique = [...new Set(ids)];
       const students = await models.Student.find({ _id: r.ids(unique) }).session(session);
       if (students.length !== unique.length)
         throw new AppError(400, 'UNKNOWN_STUDENT', 'One of the students does not exist. Reload the list.');
       const schools = [...new Set(students.map((student) => String(student.schoolId)))];
+      if (activeCity?.key) {
+        for (const schoolId of schools) await r.assertSchoolInCity(models, schoolId, activeCity.key, session);
+      }
       const { action, direction, stopId, enabled, status } = change;
       if (action === 'stop') {
         if (schools.length > 1) throw new AppError(400, 'DIFFERENT_SCHOOLS', 'Choose students of one school only.');

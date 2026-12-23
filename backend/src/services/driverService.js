@@ -1,8 +1,11 @@
+import mongoose from 'mongoose';
 import { toCsv } from '../utils/csv.js';
 import { AppError, notFound } from '../utils/errors.js';
 import { driverProblems, expiryState } from './eligibility.js';
 import * as r from './records.js';
 import { readSettings } from './settingsService.js';
+
+const { trusted } = mongoose;
 
 const JOIN = [...r.lookup('users', 'userId', 'user'), ...r.lookup('buses', '_id', 'bus', 'driverId')];
 const target = (driver, user) => ({ type: 'driver', id: driver._id, name: user?.name });
@@ -37,18 +40,45 @@ export function createDriverService({ users, city }) {
     problems: driverProblems({ ...driver, availability: driver.availability ?? 'available' }, driver.user, now()),
   });
 
+  async function cityDriverFilter(models, cityKey) {
+    if (!cityKey) return null;
+    const [citySchools, otherSchools, otherCities] = await Promise.all([
+      r.schoolIdsOfCity(models, cityKey),
+      models.School.distinct('_id', { city: r.not(cityKey) }),
+      models.School.distinct('city', { city: r.not(cityKey) }),
+    ]);
+    const [inCityBusDrivers, otherBusDrivers] = await Promise.all([
+      models.Bus.distinct('driverId', { schoolId: r.ids(citySchools), driverId: r.trustedNotNull }),
+      models.Bus.distinct('driverId', { schoolId: r.ids(otherSchools), driverId: r.trustedNotNull }),
+    ]);
+    const inCitySet = new Set(inCityBusDrivers.map(String));
+    const excludeDriverIds = otherBusDrivers.filter((id) => !inCitySet.has(String(id)));
+    const cleanOthers = otherCities.filter(Boolean);
+    const otherDomain = cleanOthers.length
+      ? new RegExp(`@(${cleanOthers.map((c) => RegExp.escape(c)).join('|')})\\.example\\.com$`, 'i')
+      : null;
+    return { inCityBusDrivers, excludeDriverIds, otherDomain };
+  }
+
   async function list(actor, { search, status, availability, assigned, attention, ...paging }) {
     const settings = await readSettings(actor.models);
+    const activeCity = r.activeCityOf(actor, city);
+    const scope = await cityDriverFilter(actor.models, activeCity?.key);
     const match = {
       // Records made before this field existed count as available.
       ...(availability && { availability: availability === 'available' ? { $in: ['available', null] } : availability }),
       ...(attention && { licenceExpiry: { $lte: r.toDate(r.addDays(now(), settings.licenceWarningDays)) } }),
+      ...(scope?.excludeDriverIds.length && { _id: r.notIn(scope.excludeDriverIds) }),
     };
+    const searchCond = r.searchIn(search, ['user.name', 'user.email', 'user.phone', 'licenceNumber']);
+    const domainCond = scope?.otherDomain
+      ? { $or: [{ _id: r.ids(scope.inCityBusDrivers) }, { 'user.email': trusted({ $not: scope.otherDomain }) }] }
+      : null;
     const matchJoined = {
-      ...r.searchIn(search, ['user.name', 'user.email', 'user.phone', 'licenceNumber']),
       ...(status && { 'user.status': status }),
       ...(attention && !status && { 'user.status': { $ne: 'inactive' } }),
       ...(assigned !== undefined && { bus: { $exists: assigned } }),
+      ...((search || domainCond) && { $and: [searchCond, domainCond].filter(Boolean) }),
     };
     const result = await r.listPage(actor.models.Driver, { match, join: JOIN, matchJoined, ...paging });
     return { ...result, items: result.items.map((driver) => toDriver(driver, settings)) };
@@ -69,9 +99,20 @@ export function createDriverService({ users, city }) {
 
   /** Login accounts with a driver role that have no driver record yet. */
   async function accountsWithoutDriver(actor) {
+    const activeCity = r.activeCityOf(actor, city);
     const roles = await actor.models.Role.distinct('key', { portal: 'driver' });
     const taken = await actor.models.Driver.distinct('userId');
-    const filter = { role: r.ids(roles), status: r.not('inactive'), _id: r.notIn(taken) };
+    const otherCities = activeCity?.key
+      ? (await actor.models.School.distinct('city', { city: r.not(activeCity.key) })).filter(Boolean)
+      : [];
+    const filter = {
+      role: r.ids(roles),
+      status: r.not('inactive'),
+      _id: r.notIn(taken),
+      ...(otherCities.length && {
+        email: trusted({ $not: new RegExp(`@(${otherCities.map((c) => RegExp.escape(c)).join('|')})\\.example\\.com$`, 'i') }),
+      }),
+    };
     const found = await actor.models.User.find(filter).sort({ name: 1 }).limit(200).lean();
     return { items: found.map((user) => ({ id: String(user._id), name: user.name, email: user.email })) };
   }

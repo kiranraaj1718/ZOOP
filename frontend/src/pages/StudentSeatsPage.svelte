@@ -27,6 +27,12 @@
     void id;
     chosen = {};
     searching = {};
+    from = todayIso();
+    to = '';
+    separate = false;
+    overrideReason = '';
+    message = null;
+    give.clear();
     page.reload();
   });
   const canAllocate = session.can('allocations.manage');

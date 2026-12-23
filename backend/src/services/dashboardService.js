@@ -122,16 +122,39 @@ export function createDashboardService({ city }) {
     };
   }
 
-  async function fleetFigures(models, ofSchool, settings) {
-    const { Bus, Driver, User, Maintenance, Role } = models;
-    const now = r.today(city.timeZone);
+  async function fleetFigures(models, ofSchool, settings, activeCity) {
+    const { Bus, Driver, User, Maintenance, Role, School } = models;
+    const now = r.today(activeCity.timeZone);
     const statuses = Object.keys(STATUS_FILTER);
     const driverRoles = await Role.distinct('key', { portal: 'driver' });
-    const [accounts, busIds] = await Promise.all([
+    const [rawAccounts, busIds, cityBusDrivers, otherBusDrivers, otherCities] = await Promise.all([
       User.distinct('_id', { role: r.ids(driverRoles), status: r.not('inactive') }),
       ofSchool.schoolId ? Bus.distinct('_id', ofSchool) : Promise.resolve(null),
+      Bus.distinct('driverId', { ...ofSchool, driverId: r.trustedNotNull }),
+      Bus.distinct('driverId', {
+        schoolId: r.ids(await School.distinct('_id', { city: r.not(activeCity.key) })),
+        driverId: r.trustedNotNull,
+      }),
+      School.distinct('city', { city: r.not(activeCity.key) }),
     ]);
-    const working = { userId: r.ids(accounts) };
+    const cleanOthers = otherCities.filter(Boolean);
+    const accounts = cleanOthers.length
+      ? await User.distinct('_id', {
+          _id: r.ids(rawAccounts),
+          email: r.notIn(
+            await User.distinct('email', {
+              role: r.ids(driverRoles),
+              email: new RegExp(`@(${cleanOthers.map((c) => RegExp.escape(c)).join('|')})\\.example\\.com$`, 'i'),
+            }),
+          ),
+        })
+      : rawAccounts;
+    const cityDriverSet = new Set(cityBusDrivers.map(String));
+    const excludeDriverIds = otherBusDrivers.filter((id) => !cityDriverSet.has(String(id)));
+    const working = {
+      $or: [{ _id: r.ids(cityBusDrivers) }, { userId: r.ids(accounts) }],
+      ...(excludeDriverIds.length && { _id: r.notIn(excludeDriverIds) }),
+    };
     const soon = r.atMost(r.toDate(r.addDays(now, settings.maintenanceWarningDays)));
     const ofBuses = busIds ? { busId: r.ids(busIds) } : {};
     const open = { ...ofBuses, $or: [{ status: 'in_progress' }, { status: 'scheduled', startDate: soon }] };
@@ -180,32 +203,55 @@ export function createDashboardService({ city }) {
     };
   }
 
-  async function parentFigures({ User, Role, Parent }) {
+  async function parentFigures({ User, Role, Parent, Student, School }, activeCity, schoolId) {
     const role = r.ids(await Role.distinct('key', { portal: 'parent' }));
-    const accounts = await User.distinct('_id', { role, status: r.not('inactive') });
+    const schoolIds = schoolId ? [r.toId(schoolId)] : await School.distinct('_id', { city: activeCity.key });
+    const inCityStudents = await Student.distinct('_id', { schoolId: r.ids(schoolIds) });
+    const inCityUsers = await Parent.distinct('userId', { 'children.studentId': r.ids(inCityStudents) });
+    let scoped = inCityUsers;
+    if (!schoolId) {
+      const otherSchools = await School.distinct('_id', { city: r.not(activeCity.key) });
+      const otherStudents = await Student.distinct('_id', { schoolId: r.ids(otherSchools) });
+      const otherUsers = new Set((await Parent.distinct('userId', { 'children.studentId': r.ids(otherStudents) })).map(String));
+      const otherCities = (await School.distinct('city', { city: r.not(activeCity.key) })).filter(Boolean);
+      const allAccounts = await User.find({ role, status: r.not('inactive') }, { _id: 1, email: 1 }).lean();
+      const inCitySet = new Set(inCityUsers.map(String));
+      const otherRe = otherCities.length
+        ? new RegExp(`@(${otherCities.map((c) => RegExp.escape(c)).join('|')})\\.example\\.com$`, 'i')
+        : null;
+      scoped = allAccounts
+        .filter((u) => {
+          const id = String(u._id);
+          if (inCitySet.has(id)) return true;
+          if (otherUsers.has(id)) return false;
+          return !otherRe || !otherRe.test(u.email ?? '');
+        })
+        .map((u) => u._id);
+    }
+    const accounts = await User.distinct('_id', { _id: r.ids(scoped), role, status: r.not('inactive') });
     const [active, linked] = await Promise.all([
-      User.countDocuments({ role, status: 'active' }),
+      User.countDocuments({ _id: r.ids(accounts), role, status: 'active' }),
       Parent.countDocuments({ userId: r.ids(accounts), 'children.0': r.exists }),
     ]);
     return { registered: accounts.length, active, linked };
   }
 
   return {
-    /** Drivers and parents belong to no single school, so their figures are always complete (all cities). */
+    /** Figures scoped to the active city (or chosen school within it). */
     async get(actor, { schoolId } = {}) {
       const { models, permissions } = actor;
+      const activeCity = r.activeCityOf(actor, city);
       const settings = await readSettings(models);
-      // Without a chosen school: the schools of the city this platform runs for, as in analytics, and students
-      // not yet given a school (null). Other cities' data in the same database (kept, not used) stays out.
+      const citySchoolIds = await models.School.distinct('_id', { city: activeCity.key });
       const ofSchool = schoolId
-        ? r.ofSchool(schoolId)
-        : { schoolId: r.ids([...(await models.School.distinct('_id', { city: city.key })), null]) };
+        ? await r.citySchoolFilter(models, activeCity.key, schoolId)
+        : { schoolId: r.ids(activeCity.key === city.key ? [...citySchoolIds, null] : citySchoolIds) };
       const only = (permission, read) => (permissions.has(permission) ? read() : null);
       const everyone = permissions.has('audit.read');
       const [students, fleet, parents, activity] = await Promise.all([
         only('students.read', () => studentFigures(models, ofSchool)),
-        only('drivers.read', () => fleetFigures(models, ofSchool, settings)),
-        only('users.read', () => parentFigures(models)),
+        only('drivers.read', () => fleetFigures(models, ofSchool, settings, activeCity)),
+        only('users.read', () => parentFigures(models, activeCity, schoolId)),
         // Without the right to read the audit log, people see their own activity.
         listAudit(models, everyone ? {} : activityFilter(actor.id), { page: 1, limit: LIST }),
       ]);

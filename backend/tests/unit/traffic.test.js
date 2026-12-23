@@ -83,7 +83,7 @@ describe('Traffic from TomTom', () => {
     expect(answer).toMatchObject({
       available: false,
       dataKind: 'real_traffic',
-      reason: expect.stringMatching(/TOMTOM_API_KEY/),
+      reason: expect.stringMatching(/not configured/i),
       quota: { dailyLimit: 2500, usedToday: 0, remainingToday: 2500 },
     });
     expect(answer.setup.join(' ')).toMatch(/developer\.tomtom\.com/);
@@ -117,7 +117,14 @@ describe('Traffic from TomTom', () => {
   it('reads city incidents and road closures alongside flow data without failing on incident errors', async () => {
     const { service, state } = world({ serviceArea: [76.845, 10.905, 77.075, 11.13] });
     const answer = await service.current();
-    expect(answer.summary).toMatchObject({ level: 'closed', closures: 1, delaySeconds: 420, delayMinutes: 7, incidentCount: 1 });
+    expect(answer.summary).toMatchObject({
+      level: 'heavy',
+      hasClosures: true,
+      closures: 1,
+      delaySeconds: 420,
+      delayMinutes: 7,
+      incidentCount: 1,
+    });
     expect(answer.incidents[0]).toMatchObject({ id: 'inc-1', roadClosure: true, delaySeconds: 420 });
     expect(answer.quota.usedToday).toBe(3);
     const incidentCall = state.calls.find((url) => url.includes('incidentDetails'));
@@ -167,7 +174,7 @@ describe('Traffic from TomTom', () => {
     state.now += 2 * 60_000;
     state.fail = true;
     const old = await service.current();
-    expect(old).toMatchObject({ available: true, stale: true, problem: expect.stringMatching(/TOMTOM_API_KEY/i) });
+    expect(old).toMatchObject({ available: true, stale: true, problem: expect.stringMatching(/unavailable/i) });
     expect(JSON.stringify(state.logged)).not.toContain('secret-key');
     expect(state.calls).toHaveLength(3); // Failed on 1st point (used = 3); did not call 2nd point.
 
@@ -198,5 +205,16 @@ describe('Traffic from TomTom', () => {
         ],
       }).map((i) => i.id),
     ).toEqual(['a']);
+  });
+
+  it('keeps city traffic states separate and reports unavailable for cities without trafficPoints', async () => {
+    const cache = memoryCache();
+    const { service, state } = world({ cache });
+    const coimbatore = await service.current(city);
+    expect(coimbatore.available).toBe(true);
+    const chennai = await service.current({ key: 'chennai', name: 'Chennai', trafficPoints: [] });
+    expect(chennai.available).toBe(false);
+    expect(chennai.city).toBe('Chennai');
+    expect(state.calls).toHaveLength(2);
   });
 });

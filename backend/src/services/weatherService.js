@@ -82,57 +82,81 @@ export function readForecast(body, fetchedAt) {
   };
 }
 
-export function createWeatherService({ city, enabled = true, cache = null, logger, fetchJson = requestJson, now = Date.now }) {
-  const [longitude, latitude] = city.center;
-  const place = { name: city.name, latitude, longitude };
-  const url =
-    `${OPEN_METEO.forecastUrl}?latitude=${latitude}&longitude=${longitude}` +
-    '&current=temperature_2m,precipitation,rain,weather_code' +
-    `&hourly=temperature_2m,precipitation_probability,precipitation,weather_code&forecast_hours=${HOURS + 1}` +
-    '&timeformat=unixtime&timezone=GMT';
-  let last = null; // { reading, fetchedAt }
-  let failedAt = -Infinity;
-  let lastError = null;
-  let inFlight = null;
+const slugOf = (target) =>
+  String(target?.key ?? target?.name ?? 'city')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-');
 
-  const answer = (entry, extra = {}) => ({
+export function createWeatherService({ city, enabled = true, cache = null, logger, fetchJson = requestJson, now = Date.now }) {
+  const states = new Map();
+
+  function stateFor(targetCity) {
+    const slug = slugOf(targetCity);
+    let state = states.get(slug);
+    if (!state) {
+      const [longitude, latitude] = targetCity.center;
+      const place = { name: targetCity.name, latitude, longitude };
+      const url =
+        `${OPEN_METEO.forecastUrl}?latitude=${latitude}&longitude=${longitude}` +
+        '&current=temperature_2m,precipitation,rain,weather_code' +
+        `&hourly=temperature_2m,precipitation_probability,precipitation,weather_code&forecast_hours=${HOURS + 1}` +
+        '&timeformat=unixtime&timezone=GMT';
+      state = { cacheKey: `${CACHE_KEY}:${slug}`, place, url, last: null, failedAt: -Infinity, lastError: null, inFlight: null };
+      states.set(slug, state);
+    }
+    return state;
+  }
+
+  const answer = (state, entry, extra = {}) => ({
     available: true,
     ...OPEN_METEO,
-    place,
+    place: state.place,
     fetchedAt: new Date(entry.fetchedAt).toISOString(),
     stale: now() - entry.fetchedAt > FRESH_MS,
     ...entry.reading,
     ...extra,
   });
 
-  async function refresh() {
+  async function refresh(state) {
     const fetchedAt = now();
     try {
-      const body = await fetchJson('Weather', url, { timeout: 5000, headers: { 'User-Agent': 'bell-school-transport' } });
-      last = { reading: readForecast(body, fetchedAt), fetchedAt };
-      lastError = null;
-      await cache?.setJson(CACHE_KEY, last, FRESH_MS / 1000);
+      const body = await fetchJson('Weather', state.url, { timeout: 5000, headers: { 'User-Agent': 'bell-school-transport' } });
+      state.last = { reading: readForecast(body, fetchedAt), fetchedAt };
+      state.lastError = null;
+      await cache?.setJson(state.cacheKey, state.last, FRESH_MS / 1000);
     } catch (error) {
-      failedAt = fetchedAt;
-      lastError = 'Open-Meteo did not answer';
+      state.failedAt = fetchedAt;
+      state.lastError = 'Open-Meteo did not answer';
       logger?.warn({ reason: error.message }, 'weather not available; showing the last reading');
     }
   }
 
   return {
-    async current() {
-      if (!enabled) return { available: false, ...OPEN_METEO, place, reason: 'Weather is switched off (WEATHER_ENABLED=false).' };
-      if (!last && cache) last = (await cache.getJson(CACHE_KEY)) ?? null;
-      const fresh = last && now() - last.fetchedAt <= FRESH_MS;
-      const waiting = now() - failedAt < RETRY_AFTER_FAILURE_MS;
+    async current(requestedCity = city) {
+      const state = stateFor(requestedCity ?? city);
+      if (!enabled)
+        return {
+          available: false,
+          ...OPEN_METEO,
+          place: state.place,
+          reason: 'Weather updates are currently switched off.',
+        };
+      if (!state.last && cache) state.last = (await cache.getJson(state.cacheKey)) ?? null;
+      const fresh = state.last && now() - state.last.fetchedAt <= FRESH_MS;
+      const waiting = now() - state.failedAt < RETRY_AFTER_FAILURE_MS;
       if (!fresh && !waiting) {
-        inFlight ??= refresh().finally(() => {
-          inFlight = null;
+        state.inFlight ??= refresh(state).finally(() => {
+          state.inFlight = null;
         });
-        await inFlight;
+        await state.inFlight;
       }
-      if (!last) return { available: false, ...OPEN_METEO, place, reason: lastError ?? 'No weather reading yet.' };
-      return answer(last, lastError && now() - last.fetchedAt > FRESH_MS ? { problem: lastError } : {});
+      if (!state.last)
+        return { available: false, ...OPEN_METEO, place: state.place, reason: state.lastError ?? 'No weather reading yet.' };
+      return answer(
+        state,
+        state.last,
+        state.lastError && now() - state.last.fetchedAt > FRESH_MS ? { problem: state.lastError } : {},
+      );
     },
   };
 }

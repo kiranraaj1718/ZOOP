@@ -13,7 +13,10 @@
    */
   let { params } = $props();
   const card = createResource(() => api.studentCard(params.id));
-  card.reload();
+  $effect(() => {
+    void params.id;
+    card.reload();
+  });
   const svgOf = (text) => {
     const qr = qrcode(0, 'M');
     qr.addData(text);

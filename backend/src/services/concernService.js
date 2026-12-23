@@ -10,7 +10,7 @@ const MOST_OPEN = 5;
  * parent who raised it is told of every office reply in the app. Other guardians do not see it: it is that
  * parent's conversation with the school.
  */
-export function createConcernService({ family, notifications = null }) {
+export function createConcernService({ family, notifications = null, city = null }) {
   const toResponse = (concern, students = new Map()) => ({
     id: String(concern._id),
     studentId: String(concern.studentId),
@@ -53,6 +53,7 @@ export function createConcernService({ family, notifications = null }) {
         occurredAt: new Date(),
         title: `Reply about "${concern.subject}"`,
         text: text.slice(0, 380),
+        studentIds: [concern.studentId],
       })
       .catch(() => {});
   }
@@ -99,7 +100,9 @@ export function createConcernService({ family, notifications = null }) {
     },
 
     async list(actor, { status, schoolId }) {
-      const filter = { ...r.ofSchool(schoolId), ...(status && { status }) };
+      const activeCity = r.activeCityOf(actor, city);
+      const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
+      const filter = { ...schoolFilter, ...(status && { status }) };
       const concerns = await actor.models.Concern.find(filter).sort({ updatedAt: -1 }).limit(200).lean();
       const names = await namesOf(actor.models, concerns);
       return { items: concerns.map((one) => toResponse(one, names)) };
@@ -107,10 +110,15 @@ export function createConcernService({ family, notifications = null }) {
 
     /** The office replies, and may resolve it at the same time. The parent is told. */
     async reply(actor, id, { message, resolve = false }, request) {
+      const activeCity = r.activeCityOf(actor, city);
       let updated;
       await r.transact(actor, request, async (session, models) => {
         const concern = await models.Concern.findById(r.toId(id)).session(session).lean();
         if (!concern) throw notFound('This concern was not found.');
+        if (activeCity?.key && concern.schoolId) {
+          const school = await models.School.findById(concern.schoolId, { city: 1 }).session(session).lean();
+          if (school && school.city !== activeCity.key) throw notFound('This concern was not found.');
+        }
         if (concern.status === 'resolved') throw new AppError(409, 'RESOLVED', 'This concern is already resolved.');
         updated = await models.Concern.findOneAndUpdate(
           { _id: concern._id, status: r.not('resolved') },

@@ -33,7 +33,7 @@
     <form class="space-y-4 p-6" onsubmit={submit}>
       <h2 {id} class="text-lg font-semibold">{title}</h2>
       {@render children()}
-      {#if error}<Notice tone="bad">{error.message}</Notice>{/if}
+      {#if error}<Notice tone="bad">{typeof error === 'string' ? error : error.message}</Notice>{/if}
       <div class="flex flex-wrap justify-end gap-3 pt-2">
         <Button onclick={() => (open = false)}>Cancel</Button>
         <Button type="submit" {kind} {busy}>{confirmLabel}</Button>

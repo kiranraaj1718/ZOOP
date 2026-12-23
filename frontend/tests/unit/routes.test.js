@@ -123,8 +123,8 @@ describe('navigation modules', () => {
     expect(quickFor(parent).map((entry) => entry.path)).toEqual(['/', '/track', '/children', '/schedule', '/history']);
 
     const student = user(['own.transport'], 'student');
-    expect(labels(student)).toEqual(['Dashboard', 'My Bus & Live', 'Schedule', 'Attendance', 'My Account']);
-    expect(quickFor(student).map((entry) => entry.path)).toEqual(['/', '/my-bus', '/my-schedule', '/my-attendance', '/account']);
+    expect(labels(student)).toEqual(['Dashboard', 'My Bus & Live', 'Schedule', 'Attendance']);
+    expect(quickFor(student).map((entry) => entry.path)).toEqual(['/', '/my-bus', '/my-schedule', '/my-attendance']);
   });
 
   it('finds the active module and tab for nested pages and direct addresses', () => {

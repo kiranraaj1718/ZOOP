@@ -35,13 +35,17 @@ const toSchool = (school) => ({
 
 export function createSchoolService({ city }) {
   async function list(actor) {
-    const schools = await actor.models.School.find().sort({ createdAt: 1, _id: 1 }).lean();
+    const activeCity = r.activeCityOf(actor, city);
+    const filter = activeCity?.key ? { city: activeCity.key } : {};
+    const schools = await actor.models.School.find(filter).sort({ createdAt: 1, _id: 1 }).lean();
     return { items: schools.map(toSchool) };
   }
 
   async function get(actor, id) {
     const { School, Student, Stop, Bus } = actor.models;
     const school = await r.load(School, id, 'school');
+    const activeCity = r.activeCityOf(actor, city);
+    if (activeCity?.key && school.city !== activeCity.key) throw new AppError(404, 'NOT_FOUND', 'This school was not found.');
     const of = { schoolId: school._id };
     const [students, stops, buses] = await Promise.all([
       Student.countDocuments({ ...of, status: 'active' }),
@@ -63,8 +67,9 @@ export function createSchoolService({ city }) {
   }
 
   async function create(actor, input, request) {
+    const activeCity = r.activeCityOf(actor, city);
     const id = await r.transact(actor, request, async (session, models) => {
-      const school = new models.School(fieldsOf({ city: city.key, timeZone: city.timeZone, ...input }));
+      const school = new models.School(fieldsOf({ city: activeCity.key, timeZone: activeCity.timeZone, ...input }));
       check(school);
       await school.save({ session });
       return { audit: { action: 'school.created', target: target(school) }, result: school._id };
@@ -73,8 +78,10 @@ export function createSchoolService({ city }) {
   }
 
   async function update(actor, id, { version, ...input }, request) {
+    const activeCity = r.activeCityOf(actor, city);
     await r.transact(actor, request, async (session, models) => {
       const school = await r.load(models.School, id, 'school', session);
+      if (activeCity?.key && school.city !== activeCity.key) throw new AppError(404, 'NOT_FOUND', 'This school was not found.');
       r.assertVersion(school, version);
       const changed = r.apply(school, fieldsOf(input));
       check(school);
