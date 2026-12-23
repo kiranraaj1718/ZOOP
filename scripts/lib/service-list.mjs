@@ -48,7 +48,7 @@ logfile ../logs/redis.log
 }
 
 /** Every service the project runs, in start order. They are stopped in reverse order. */
-export function serviceList(env) {
+export function serviceList(env, { includeDisabled = false } = {}) {
   const city = selectedCity(env);
   const { cities: allCities } = readJson('config', 'cities.json');
   const mapDir = path.join(DATA, 'maps', city.key);
@@ -195,6 +195,6 @@ export function serviceList(env) {
       ready: () => httpOk(`http://127.0.0.1:${env.FRONTEND_PORT}/`),
     },
   ]
-    .filter((service) => service.enabled !== false)
+    .filter((service) => includeDisabled || service.enabled !== false)
     .map((service) => ({ timeout: 30_000, ...service }));
 }

@@ -203,11 +203,17 @@ export async function status(services) {
 if (import.meta.main) {
   const [action = 'status', ...names] = process.argv.slice(2);
   try {
-    const all = serviceList(loadEnv());
-    const unknown = names.filter((name) => !all.some((service) => service.name === name));
+    const env = loadEnv();
+    const all = serviceList(env);
+    // With MONGODB_TARGET=atlas the local MongoDB is not part of "start" and "stop", but the automated tests still
+    // use its isolated test databases: naming it ("start mongo") starts it on its own.
+    const every = serviceList(env, { includeDisabled: true }).filter(
+      (service) => service.enabled !== false || service.name === 'mongo',
+    );
+    const unknown = names.filter((name) => !every.some((service) => service.name === name));
     if (unknown.length > 0)
-      throw new Error(`Unknown service: ${unknown.join(', ')}. Choose from: ${all.map((s) => s.name).join(', ')}`);
-    const services = names.length > 0 ? all.filter((service) => names.includes(service.name)) : all;
+      throw new Error(`Unknown service: ${unknown.join(', ')}. Choose from: ${every.map((s) => s.name).join(', ')}`);
+    const services = names.length > 0 ? every.filter((service) => names.includes(service.name)) : all;
     if (action !== 'status') journal(`${action} ${services.map((service) => service.name).join(', ')}`);
 
     if (action === 'start') {
