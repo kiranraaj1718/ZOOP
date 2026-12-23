@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, expectGoodLayout, expectHeading, login, passwordFor, PEOPLE, test, unique } from './helpers.js';
+import { expect, expectGoodLayout, expectHeading, login, passwordFor, PEOPLE, test, unique, withoutSecrets } from './helpers.js';
 
 const OFFICE_MENU = [
   ...['Dashboard', 'Schools', 'Fleet', 'People', 'Routes & Stops', 'Seat Management'],
@@ -140,7 +140,7 @@ test('an ended session leads to the login page and back to the same place', asyn
   await expectHeading(page, 'Dashboard');
   const [cookie] = await page.context().cookies('http://127.0.0.1/api/v1/auth');
   const headers = { 'X-Requested-With': 'bell', Cookie: `${cookie.name}=${cookie.value}` };
-  expect((await request.post('/api/v1/auth/logout', { headers })).status()).toBe(204);
+  expect((await withoutSecrets(request.post('/api/v1/auth/logout', { headers }))).status()).toBe(204);
   await page.goto('/#/users');
   await expect(page.getByText('Your session has ended. Please log in again.')).toBeVisible();
   await login(page, PEOPLE.admin, { path: '/users' });
@@ -279,7 +279,8 @@ test('a Super Admin sees open sessions and ends one session of a driver', async 
   });
   expect(answer.ok()).toBe(true);
   const { accessToken, user } = await answer.json();
-  const asDriver = () => request.get('/api/v1/me', { headers: { ...headers, Authorization: `Bearer ${accessToken}` } });
+  const asDriver = () =>
+    withoutSecrets(request.get('/api/v1/me', { headers: { ...headers, Authorization: `Bearer ${accessToken}` } }));
   expect((await asDriver()).status()).toBe(200);
 
   await login(page, PEOPLE.superAdmin, { path: '/sessions' });

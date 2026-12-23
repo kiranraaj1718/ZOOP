@@ -124,6 +124,28 @@ export async function chooseSchool(page) {
   if (await school.isVisible()) await school.selectOption({ label: city.demoSchool.name });
 }
 
+/**
+ * When a request fails, Playwright prints its headers in the error. Tokens and cookies must not end up in the test
+ * output, so they are replaced before the error is reported.
+ */
+export function hideSecrets(error) {
+  for (const key of ['message', 'stack'])
+    if (typeof error?.[key] === 'string')
+      error[key] = error[key]
+        .replace(/(Bearer\s+)[\w.~+/=-]+/gi, '$1<hidden>')
+        .replace(/((?:^|\s|-\s)(?:cookie|set-cookie):\s*)[^\n]+/gim, '$1<hidden>');
+  return error;
+}
+
+/** Runs a request that carries a token or cookie, keeping them out of the error if it fails. */
+export async function withoutSecrets(call) {
+  try {
+    return await call;
+  } catch (error) {
+    throw hideSecrets(error);
+  }
+}
+
 /** Calls the API directly, to prepare records that a test needs but does not test. */
 export async function apiOf(request, email) {
   const headers = { 'X-Requested-With': 'bell' };
@@ -133,10 +155,12 @@ export async function apiOf(request, email) {
   });
   const { accessToken } = await login.json();
   return async (method, path, data) => {
-    const answer = await request.fetch(`/api/v1${path}`, {
-      ...{ method, data },
-      headers: { ...headers, Authorization: `Bearer ${accessToken}` },
-    });
+    const answer = await withoutSecrets(
+      request.fetch(`/api/v1${path}`, {
+        ...{ method, data },
+        headers: { ...headers, Authorization: `Bearer ${accessToken}` },
+      }),
+    );
     if (!answer.ok()) throw new Error(`${method} ${path}: ${await answer.text()}`);
     return answer.status() === 204 ? null : answer.json();
   };

@@ -70,6 +70,10 @@ export async function prepareTrip(request, info) {
 
 /** A running trip with one or two children of one parent on it, and a stranger's child at another stop. */
 export async function prepareFamily(request, info, { children = 1 } = {}) {
+  const started = Date.now();
+  const budget = info.timeout;
+  // Preparation gets a ceiling of its own; the steps under test get their budget once it is done (below).
+  info.setTimeout(budget + 120_000);
   const world = await prepareTrip(request, info);
   const { api, id, school, stops, trip } = world;
   const own = [];
@@ -121,5 +125,11 @@ export async function prepareFamily(request, info, { children = 1 } = {}) {
     await driver('POST', `/trips/${trip.id}/ready`);
     await driver('POST', `/trips/${trip.id}/start`);
   };
+  // Preparing a family takes about 20 API calls in a row: well under a second locally, 23 to 30 seconds from this
+  // computer to Atlas. That is preparation, not the behaviour under test: it may take up to 2 minutes, and the steps
+  // under test then keep the budget they had. The time is written to the output so that it stays visible.
+  const preparation = Date.now() - started;
+  info.setTimeout(budget + preparation);
+  console.log(`Family prepared in ${preparation} ms`);
   return { ...world, own, neighbour, parentEmail, parentId: created.user.id, driver, send, start };
 }

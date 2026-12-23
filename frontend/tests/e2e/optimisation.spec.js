@@ -60,7 +60,19 @@ test('the office optimises a route, compares it on two maps and approves it from
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('First day')).toHaveValue(inDays(1));
   await dialog.getByLabel('Reason').fill('Shorter morning route');
+  // Approving rebuilds the request to check that nothing changed, then writes every changed seat, route version
+  // and trip in one transaction, one database round trip after another. Locally that takes well under a second;
+  // from this computer to Atlas (about 100 ms a round trip) it took 5 to 6 seconds. Wait for the answer itself
+  // rather than a fixed time, and keep a ceiling of 30 seconds so that a hung approval still fails. The time is
+  // written to the test output so that a slow approval stays visible.
+  const answer = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && /\/optimisations\/[^/]+\/approve$/.test(response.url()),
+    { timeout: 30_000 },
+  );
+  const started = Date.now();
   await dialog.getByRole('button', { name: 'Approve' }).click();
+  expect((await answer).status()).toBe(200);
+  console.log(`Approval answered after ${Date.now() - started} ms`);
   await expect(result.getByText('Approved', { exact: true })).toBeVisible();
   await expect(page.getByTestId('history').getByText('Approved', { exact: true }).first()).toBeVisible();
 
