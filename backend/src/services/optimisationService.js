@@ -322,7 +322,8 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
   async function start(actor, body) {
     const { models } = actor;
     const activeCity = r.activeCityOf(actor, city);
-    if (activeCity.key !== city.key) {
+    const hasCity = osrmClient.hasCity ? osrmClient.hasCity(activeCity.key) : activeCity.key === city.key;
+    if (!hasCity) {
       throw refuse(
         'OSRM_CITY_MISMATCH',
         `AI route optimisation is not available for ${activeCity.name} yet because road routing (OSRM) is running for ${city.name}.`,
@@ -348,7 +349,14 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
     let run;
     try {
       run = await models.OptimisationRun.create({
-        ...{ schoolId: school._id, city: city.key, direction: body.direction, status: 'running', phase: 'matrix', active: true },
+        ...{
+          schoolId: school._id,
+          city: activeCity.key,
+          direction: body.direction,
+          status: 'running',
+          phase: 'matrix',
+          active: true,
+        },
         ...{ settings, startedById: actor.id, startedByName: actor.name },
       });
     } catch (error) {

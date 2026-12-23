@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createAiClient } from '../../src/services/aiClient.js';
-import { createOsrmClient } from '../../src/services/osrmClient.js';
+import { createOsrmClient, createOsrmRouter } from '../../src/services/osrmClient.js';
 import { captureLogs } from '../helpers/app.js';
 
 const servers = [];
@@ -59,6 +59,37 @@ describe('road routing client', () => {
 
   it('reports a refused connection as unavailable', async () => {
     await expect(createOsrmClient({ baseUrl: 'http://127.0.0.1:9' }).nearest([76, 11])).rejects.toMatchObject(unavailable);
+  });
+
+  it('routes requests to the matching city OSRM service by coordinate or explicit city key', async () => {
+    const calls = [];
+    const cbeUrl = await serve((req, res) => {
+      calls.push({ city: 'coimbatore', url: req.url });
+      res.end(JSON.stringify({ waypoints: [{ location: [76.95, 11.01], name: 'Avinashi Road', distance: 5 }] }));
+    });
+    const chnUrl = await serve((req, res) => {
+      calls.push({ city: 'chennai', url: req.url });
+      res.end(JSON.stringify({ waypoints: [{ location: [80.23, 13.06], name: 'Anna Salai', distance: 4 }] }));
+    });
+    const router = createOsrmRouter({
+      cities: {
+        coimbatore: { key: 'coimbatore', name: 'Coimbatore', serviceArea: [76.845, 10.905, 77.075, 11.13] },
+        chennai: { key: 'chennai', name: 'Chennai', serviceArea: [80.1, 12.94, 80.33, 13.165] },
+      },
+      defaultCity: 'coimbatore',
+      clientsByCity: {
+        coimbatore: createOsrmClient({ baseUrl: cbeUrl }),
+        chennai: createOsrmClient({ baseUrl: chnUrl }),
+      },
+    });
+    expect(router.hasCity('coimbatore')).toBe(true);
+    expect(router.hasCity('chennai')).toBe(true);
+    expect(router.hasCity('madurai')).toBe(false);
+    expect((await router.nearest([76.9558, 11.0168])).road).toBe('Avinashi Road');
+    expect((await router.nearest([80.2302, 13.0604])).road).toBe('Anna Salai');
+    expect((await router.forCity('chennai').nearest([80.2302, 13.0604])).road).toBe('Anna Salai');
+    expect(() => router.forCity('madurai')).toThrow(/madurai/i);
+    expect(calls.map((c) => c.city)).toEqual(['coimbatore', 'chennai', 'chennai']);
   });
 });
 

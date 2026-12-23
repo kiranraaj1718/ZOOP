@@ -83,3 +83,51 @@ export function createOsrmClient({ baseUrl, timeout = 5000, maxTableSize = MAX_T
     },
   };
 }
+
+/**
+ * Routes OSRM calls to the matching city's osrm-routed instance automatically, either by explicit city key
+ * (forCity / options.city) or by matching the requested coordinate against each city's service area.
+ */
+export function createOsrmRouter({ cities, defaultCity, clientsByCity }) {
+  const defaultClient = clientsByCity[defaultCity];
+  if (!defaultClient) throw new Error(`Missing OSRM client for default city "${defaultCity}".`);
+
+  const cityEntries = Object.values(cities);
+  const insideArea = ([lon, lat], area) =>
+    Array.isArray(area) && area.length === 4 && lon >= area[0] && lon <= area[2] && lat >= area[1] && lat <= area[3];
+
+  const hasCity = (cityKey) => Boolean(cityKey && Object.hasOwn(clientsByCity, cityKey));
+
+  function forCity(cityKey) {
+    if (!cityKey) return defaultClient;
+    if (!hasCity(cityKey)) {
+      const label = cities[cityKey]?.name ?? cityKey;
+      const fallbackLabel = cities[defaultCity]?.name ?? defaultCity;
+      throw new AppError(
+        409,
+        'OSRM_CITY_MISMATCH',
+        `Road routing is not running for ${label} yet (configured for ${fallbackLabel}).`,
+      );
+    }
+    return clientsByCity[cityKey];
+  }
+
+  function resolveForCoordinate(location, cityKey) {
+    if (cityKey) return forCity(cityKey);
+    if (Array.isArray(location) && location.length === 2) {
+      const match = cityEntries.find((entry) => insideArea(location, entry.serviceArea));
+      if (match) return forCity(match.key);
+    }
+    return defaultClient;
+  }
+
+  return {
+    hasCity,
+    forCity,
+    clients: () => ({ ...clientsByCity }),
+    nearest: (location, { city, ...options } = {}) => resolveForCoordinate(location, city).nearest(location, options),
+    departure: (from, to, { city, ...options } = {}) => resolveForCoordinate(from, city).departure(from, to, options),
+    route: (locations, { city, ...options } = {}) => resolveForCoordinate(locations?.[0], city).route(locations, options),
+    table: (locations, { city, ...options } = {}) => resolveForCoordinate(locations?.[0], city).table(locations, options),
+  };
+}

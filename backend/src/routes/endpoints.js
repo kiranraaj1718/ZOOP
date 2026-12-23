@@ -29,6 +29,7 @@ export function createEndpoints({
   config,
   city,
   allCities = city ? { [city.key]: city } : {},
+  osrmClient = null,
   auth,
   users,
   roles,
@@ -36,7 +37,7 @@ export function createEndpoints({
 }) {
   const describeCity = (entry) => ({
     ...entry,
-    osrmAvailable: entry.key === city.key,
+    osrmAvailable: osrmClient?.hasCity ? osrmClient.hasCity(entry.key) : entry.key === city.key,
     trafficAvailable: Boolean(config.TOMTOM_API_KEY && entry.trafficPoints?.length > 0),
     weatherAvailable: Boolean(config.WEATHER_ENABLED),
   });

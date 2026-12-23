@@ -5,7 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { portOf, redisEnabled, selectedCity } from './env.mjs';
 import { connectMongo, findMongod, MONGO_CONFIG, MONGO_PREPARED, writeMongoConfig } from './mongo.mjs';
-import { backgroundPython, DATA, fromRoot, programs } from './paths.mjs';
+import { backgroundPython, DATA, fromRoot, programs, readJson } from './paths.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -50,11 +50,26 @@ logfile ../logs/redis.log
 /** Every service the project runs, in start order. They are stopped in reverse order. */
 export function serviceList(env) {
   const city = selectedCity(env);
+  const { cities: allCities } = readJson('config', 'cities.json');
   const mapDir = path.join(DATA, 'maps', city.key);
   const backend = `http://${env.BACKEND_HOST}:${env.BACKEND_PORT}`;
   const osrmPort = portOf(env.OSRM_URL);
   const aiPort = portOf(env.AI_SERVICE_URL);
-  const appEnv = Object.fromEntries(Object.entries(env).filter(([key]) => key !== 'FRONTEND_PORT'));
+  const extraOsrm = Object.entries(allCities)
+    .filter(([key]) => key !== city.key && existsSync(path.join(DATA, 'maps', key, 'build.json')))
+    .map(([key, entry], index) => {
+      const explicit = env[`OSRM_${key.toUpperCase()}_URL`];
+      const url = explicit || `http://127.0.0.1:${osrmPort + index + 1}`;
+      return { key, entry, url, port: portOf(url), mapDir: path.join(DATA, 'maps', key) };
+    });
+  const osrmCityUrls = {
+    [city.key]: env.OSRM_URL,
+    ...Object.fromEntries(extraOsrm.map(({ key, url }) => [key, url])),
+  };
+  const appEnv = {
+    ...Object.fromEntries(Object.entries(env).filter(([key]) => key !== 'FRONTEND_PORT')),
+    OSRM_CITY_URLS: JSON.stringify(osrmCityUrls),
+  };
 
   return [
     {
@@ -121,6 +136,18 @@ export function serviceList(env) {
       },
       ready: () => httpOk(`${env.OSRM_URL}/nearest/v1/driving/${city.center.join(',')}`),
     },
+    ...extraOsrm.map(({ key, entry, url, port, mapDir: extraMapDir }) => ({
+      name: `osrm-${key}`,
+      label: `OSRM (${entry.name})`,
+      port,
+      missing: () => !existsSync(path.join(extraMapDir, 'build.json')) && `The ${entry.name} map is not built`,
+      prepare: async () => ({
+        command: path.join(programs.osrmDir, 'osrm-routed.exe'),
+        args: ['--algorithm', 'mld', '--ip', '127.0.0.1', '--port', port, '--max-table-size', '400', 'map.osrm'],
+        cwd: extraMapDir,
+      }),
+      ready: () => httpOk(`${url}/nearest/v1/driving/${entry.center.join(',')}`),
+    })),
     {
       name: 'ai',
       label: 'AI service',

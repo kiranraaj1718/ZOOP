@@ -146,7 +146,7 @@ describe('multi-city support and isolation', () => {
     expect(cities.body.cities.find((c) => c.key === 'coimbatore').osrmAvailable).toBe(true);
     expect(cities.body.cities.find((c) => c.key === 'chennai')).toMatchObject({
       osrmAvailable: false,
-      trafficAvailable: false,
+      trafficAvailable: cities.body.cities.find((c) => c.key === 'coimbatore').trafficAvailable,
     });
 
     expect((await admin.send('get', '/city')).body.key).toBe('coimbatore');

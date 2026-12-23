@@ -275,15 +275,17 @@ export function createStopService({ city, osrmClient }) {
   async function roadDistance(actor, id) {
     const stop = await r.load(actor.models.Stop, id, 'stop');
     const school = await r.load(actor.models.School, stop.schoolId, 'school');
-    if (school.city && school.city !== city.key) {
+    const hasCity = osrmClient.hasCity ? osrmClient.hasCity(school.city) : !school.city || school.city === city.key;
+    if (!hasCity) {
       throw new AppError(
         409,
         'OSRM_CITY_MISMATCH',
         `Road distance is not available for ${school.city} yet because routing is configured for ${city.name}.`,
       );
     }
+    const client = osrmClient.forCity ? osrmClient.forCity(school.city) : osrmClient;
     const [from, to] = [stop.location.coordinates, school.location.coordinates];
-    const [morning, evening] = await Promise.all([osrmClient.route([from, to]), osrmClient.route([to, from])]);
+    const [morning, evening] = await Promise.all([client.route([from, to]), client.route([to, from])]);
     const brief = ({ distanceMeters, durationSeconds }) => ({ roadMeters: distanceMeters, driveSeconds: durationSeconds });
     return { school: school.name, toSchool: brief(morning), fromSchool: brief(evening) };
   }

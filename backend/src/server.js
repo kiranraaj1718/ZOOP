@@ -1,13 +1,13 @@
 import { createServer } from 'node:http';
 import { createApp } from './app.js';
-import { loadCity } from './config/city.js';
+import { loadCities, loadCity } from './config/city.js';
 import { loadConfig } from './config/env.js';
 import { createAiClient } from './services/aiClient.js';
 import { createCache } from './services/cache.js';
 import { createDatabase } from './services/database.js';
 import { createHealthService } from './services/healthService.js';
 import { createServices } from './services/index.js';
-import { createOsrmClient } from './services/osrmClient.js';
+import { createOsrmClient, createOsrmRouter } from './services/osrmClient.js';
 import { createSocketServer } from './sockets/index.js';
 import { createLogger } from './utils/logger.js';
 
@@ -26,12 +26,19 @@ try {
 const logger = createLogger({ level: config.LOG_LEVEL });
 const database = createDatabase(config, logger);
 const cache = createCache(config, logger);
-const osrmClient = createOsrmClient({ baseUrl: config.OSRM_URL });
+const allCities = loadCities();
+const clientsByCity = { [city.key]: createOsrmClient({ baseUrl: config.OSRM_URL }) };
+for (const [cityKey, url] of Object.entries(config.OSRM_CITY_URLS ?? {})) {
+  if (Object.hasOwn(allCities, cityKey) && cityKey !== city.key) {
+    clientsByCity[cityKey] = createOsrmClient({ baseUrl: url });
+  }
+}
+const osrmClient = createOsrmRouter({ cities: allCities, defaultCity: city.key, clientsByCity });
 const aiClient = createAiClient({ baseUrl: config.AI_SERVICE_URL, internalKey: config.AI_INTERNAL_KEY, logger });
-const healthService = createHealthService({ database, cache, aiClient, osrmClient, city, logger });
+const healthService = createHealthService({ database, cache, aiClient, osrmClient, city, cities: allCities, logger });
 const services = createServices({ config, city, database, osrmClient, aiClient, logger, cache });
 
-const server = createServer(createApp({ config, logger, city, healthService, ...services }));
+const server = createServer(createApp({ config, logger, city, osrmClient, healthService, ...services }));
 const environments = Object.values(database.environments).filter(({ name }) => name === 'live' || config.SIMULATION_ENABLED);
 const io = createSocketServer(server, {
   config,

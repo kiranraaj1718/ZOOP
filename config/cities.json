@@ -57,7 +57,30 @@
       "demoSchool": {
         "name": "Coral Bay Demo School",
         "location": [80.230239, 13.082984]
-      }
+      },
+      "trafficPoints": [
+        {
+          "name": "Anna Salai",
+          "location": [80.2699028, 13.0667011]
+        },
+        {
+          "name": "GST Road",
+          "location": [80.1742744, 12.986067]
+        },
+        {
+          "name": "Poonamallee High Road",
+          "location": [80.2423493, 13.0776771]
+        },
+        {
+          "name": "Rajiv Gandhi Salai (OMR)",
+          "location": [80.2487696, 12.9685277]
+        },
+        {
+          "name": "Jawaharlal Nehru Road (100 Feet Road)",
+          "location": [80.2113828, 13.0564279]
+        }
+      ],
+      "trafficPointsSource": "OpenStreetMap via Nominatim, looked up and verified against TomTom Flow v4 on 2026-12-23; [longitude, latitude]"
     }
   }
 }

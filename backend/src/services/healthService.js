@@ -20,7 +20,7 @@ function rootCause(error) {
  * Checks every service the platform depends on. Only MongoDB is essential. The others have a
  * fallback, so losing one means "degraded", not "unavailable".
  */
-export function createHealthService({ database, cache, aiClient, osrmClient, city, logger }) {
+export function createHealthService({ database, cache, aiClient, osrmClient, city, cities = null, logger }) {
   const checks = [
     { name: 'database', required: true, run: () => database.check() },
     { name: 'cache', required: false, off: cache.enabled === false, run: () => cache.check() },
@@ -28,9 +28,22 @@ export function createHealthService({ database, cache, aiClient, osrmClient, cit
       name: 'routing',
       required: false,
       run: async () => {
-        const { distanceMeters } = await osrmClient.nearest(city.center, { timeout: 2000 });
-        if (distanceMeters > MAX_ROAD_DISTANCE_METERS) throw new Error(`the loaded map does not cover ${city.name}`);
-        return { city: city.name };
+        const configured = osrmClient.clients?.();
+        if (!configured || !cities) {
+          const { distanceMeters } = await osrmClient.nearest(city.center, { timeout: 2000 });
+          if (distanceMeters > MAX_ROAD_DISTANCE_METERS) throw new Error(`the loaded map does not cover ${city.name}`);
+          return { city: city.name };
+        }
+        const entries = Object.entries(configured).filter(([key]) => Object.hasOwn(cities, key));
+        const results = await Promise.all(
+          entries.map(async ([key, client]) => {
+            const target = cities[key];
+            const { distanceMeters } = await client.nearest(target.center, { timeout: 2000 });
+            if (distanceMeters > MAX_ROAD_DISTANCE_METERS) throw new Error(`the loaded map does not cover ${target.name}`);
+            return target.name;
+          }),
+        );
+        return { city: results.join(', ') };
       },
     },
     {
