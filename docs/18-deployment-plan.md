@@ -225,3 +225,57 @@ The Atlas Free tier has no automatic backups. Run `npm run backup` nightly from 
 ### Still to verify on the server
 
 Official Redis 8 on Linux (only Memurai on Windows was tested); OSRM map build on Linux; real Atlas latency from Mumbai; full browser suite against Atlas; HTTPS cookie and WebSocket behaviour behind Caddy.
+
+## 8. Final deployment checklist (23 December 2026)
+
+Each step needs the owner's approval where marked. Nothing here has been bought or deployed.
+
+### Before buying anything
+
+- [ ] Atlas reachable from this computer (current IP in Atlas → Network Access); `npm run check-atlas` passes.
+- [ ] Super Admin removes "View the audit log" from Transport Admin on the Roles page in the simulated (and, once it has users, live) data on Atlas.
+- [ ] The ten earlier Atlas browser failures rerun (list in the final report).
+- [ ] Owner approves: hosting provider, server size, domain name, demo or real mode (`SIMULATION_ENABLED`).
+
+### Server (approval: purchase)
+
+- [ ] Ubuntu 24.04 LTS, **2 vCPU / 4 GB RAM / 80 GB SSD**, Mumbai region (AWS Lightsail `ap-south-1` recommended, same region as Atlas). About **USD 24 a month**; 2 GB (about USD 10–12) only for a short demo.
+- [ ] Fixed public IP; SSH key login only, no password login; firewall allows 22 (admin IPs), 80 and 443 only.
+- [ ] Automatic security updates (`unattended-upgrades`).
+
+### Domain and HTTPS
+
+- [ ] Domain bought (about USD 10–15 a year) or a subdomain of an existing one.
+- [ ] DNS `A` record → server IP (and `AAAA` if IPv6 is used); wait until it resolves.
+- [ ] Caddy obtains the Let's Encrypt certificate automatically; HTTP redirects to HTTPS.
+- [ ] `CORS_ORIGINS=https://<domain>`; `NODE_ENV=production` (secure cookies).
+
+### Database (MongoDB Atlas, existing cluster)
+
+- [ ] Server IP added in Atlas → Network Access; this computer's IP removed when no longer needed.
+- [ ] Atlas user limited to `bell`, `bell_sim` (and test databases only if tests run from the server).
+- [ ] `MONGODB_TARGET=atlas`, `MONGODB_ATLAS_URI` only in the server's `.env` (mode 600).
+- [ ] Free tier 512 MB: today about 84 MB; watch storage; plan a paid tier (M10, about USD 57 a month) before real GPS history accumulates.
+
+### Services
+
+- [ ] Node 24 LTS backend, systemd unit with `Restart=always`.
+- [ ] Python AI service (uv, Python 3.13), internal only, `AI_INTERNAL_KEY` shared with the backend only.
+- [ ] OSRM 26.10: Coimbatore map built on Linux (`osrm-extract`, `osrm-partition`, `osrm-customize`), internal port 5001.
+- [ ] Redis 8 from the distribution (not Memurai): `bind 127.0.0.1`, password, `maxmemory 128mb`, `allkeys-lru`, no persistence. If it fails, `REDIS_ENABLED=false` keeps the app working (verified by tests).
+- [ ] Frontend built (`npm run build -w frontend`) and served by Caddy with `/api` and `/socket.io` proxied.
+
+### Backups and recovery
+
+- [ ] Nightly `npm run backup` (systemd timer), 14 days kept on the server, weekly copy off the server.
+- [ ] Monthly `npm run restore-check`.
+- [ ] Rollback steps (section 7) tested once: previous commit and previous `frontend/dist`.
+
+### Go-live checks
+
+- [ ] `https://<domain>/api/v1/health/ready` shows database, cache, routing and AI `up`.
+- [ ] Log in as each demo role; Super Admin sees Audit Logs and User Sessions, Transport Admin does not.
+- [ ] Full browser suite from a test machine against the server with `E2E_ON_ATLAS=true` (demo data only), and measured page times recorded.
+- [ ] Logs: `journalctl -u bell-backend` shows no errors; log rotation enabled.
+
+**Estimated time once approved and the server exists:** 3–4 hours (setup 1.5 h, map build and services 1 h, checks 1 h).

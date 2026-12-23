@@ -11,7 +11,7 @@ Everything in this section was run on 23 December 2026 against `main` at `7dd136
 | Features (all portals and workflows) | **Complete and verified locally**: see the test results and coverage below |
 | MongoDB Atlas | **Migrated and connected** (`MONGODB_TARGET=atlas`, approved 23 December). 108,248 documents in 63 collections copied; counts, `_id` hashes, index names, 21 relations and full document contents verified. The app read and wrote Atlas with local MongoDB stopped. **Open:** after the computer slept (12:26–17:43 IST) its public IP changed and Atlas refuses the new address, so the app cannot start until that IP is allowed. Details in "Atlas migration record" below |
 | Deployment | **Not deployed.** Plan updated: [18 Deployment plan](18-deployment-plan.md) |
-| Git | `main`, local commits only, never pushed: `c051504` (code fixes) and the documentation/restore-check commit of 23 December |
+| Git | `main`, local commits only, never pushed: `c051504`, `12fc25a`, `4ed53bf`, `d8f71aa`, `b114e78`, `0def337`, `f6bd5e2` and the final documentation commit |
 
 ### Faults found today and fixed
 
@@ -62,7 +62,7 @@ Browser coverage of the requested workflows: login of all six roles and student 
 
 ### Evening, 23 December 2026: audit log, user sessions, Atlas performance
 
-**Audit log and session monitoring.** Analysis found most of it already built (logins and failures with reasons, logout, session end, token reuse, access denials, about 70 change events written in the same transaction as the change, own-session list, "end all sessions", Audit Logs page, 365-day expiry, network cut to /24, no GPS or read logging). Missing and now added under `openspec/changes/add-audit-session-monitoring/` (validated with `openspec validate --strict`): role and city on each entry, search by person, role and record-type filters, CSV download (newest 10,000, itself audited), **Administration → User Sessions** (open sessions of everybody, login counts for 24 hours and 7 days, end one session with confirmation), the session's network, and `AUDIT_RETENTION_DAYS`. Details: [09 Authentication](09-authentication.md). Not changed (owner decision): Transport Admin keeps `audit.read`, so it sees the whole log; people have no school, so a per-school log would be a larger change.
+**Audit log and session monitoring.** Analysis found most of it already built (logins and failures with reasons, logout, session end, token reuse, access denials, about 70 change events written in the same transaction as the change, own-session list, "end all sessions", Audit Logs page, 365-day expiry, network cut to /24, no GPS or read logging). Missing and now added under `openspec/changes/add-audit-session-monitoring/` (validated with `openspec validate --strict`): role and city on each entry, search by person, role and record-type filters, CSV download (newest 10,000, itself audited), **Administration → User Sessions** (open sessions of everybody, login counts for 24 hours and 7 days, end one session with confirmation), the session's network, and `AUDIT_RETENTION_DAYS`. Details: [09 Authentication](09-authentication.md). Later the same night the owner decided that global audit access is Super Admin only by default (see below).
 
 **Atlas performance.** Measured with the real backend against a copy of the data behind a proxy that adds 100 ms per round trip (as measured from this computer to Atlas), 5 runs per page, median:
 
@@ -87,6 +87,30 @@ Changes: every signed-in request now checks its session, person and role in one 
 **Atlas access (open):** this computer's public IP changed again (mobile network) and Atlas refuses it (TLS alert 80), so the ten earlier Atlas browser failures could not be rerun yet. Nothing on Atlas was changed in the evening.
 
 **Tests (evening, after all changes):** backend **1,690 passed** (44 files, full run) plus the 2 tests added afterwards to the audit file (file rerun: 13 of 13 passed); frontend **70 passed**; scripts **38 passed**; Python **70 passed** (morning, AI code unchanged since); lint clean; build succeeds; browser (local, isolated copy `bell_test`/`bell_test_sim` restored from the verified backup) **207 passed, 8 skipped, 1 failed** on the first run. The failure was a real accessibility fault on the new Sessions page (invalid list markup and a button name not matching its text); after the fix the accounts suite passed **65 of 65** (4 skipped). The rest of the suite was not affected by that fix.
+
+### Final verification, 23 December 2026 (night)
+
+**Access control (owner decision, commit `f6bd5e2`):** `audit.read` was removed from the default Transport Admin role, and ending a single session now needs `audit.read` as well as `users.manage`. Audit Logs, per-user activity, who-viewed-locations and User Sessions are Super Admin only; Transport Admin keeps account management, including "end all sessions" of an account. Verified:
+- **Backend:** default Transport Admin gets 403 on `/audit-logs`, `/audit-logs/export`, `/sessions`, `DELETE /sessions/:id`, `/users/:id/activity` and `/tracking/access`; a custom role holding both permissions still cannot end a Super Admin's session; drivers and staff are refused.
+- **Frontend:** a Transport Admin sees no Audit Logs or User Sessions tab and gets "No access" on both addresses; the user page shows no Activity card.
+- **Existing databases:** roles are only inserted when missing, so stored roles keep `audit.read` until a Super Admin removes it on the Roles page. Rehearsed on the isolated copy through the Roles API (HTTP 200, audited); **not yet applied on Atlas** because Atlas is unreachable (below).
+
+**Results (this computer, after all changes):**
+
+| Suite | Result |
+|---|---|
+| Backend (Vitest, real MongoDB, Redis) | **1,693 passed**, 0 failed (44 files) |
+| Frontend unit | **70 passed** |
+| Scripts | **38 passed** (evening; scripts unchanged since) |
+| Python AI/ML | **70 passed** (morning; AI code unchanged since) |
+| Lint, production build | Clean; build succeeds |
+| Browser, full suite, 3 screen sizes, local isolated copy `bell_test`/`bell_test_sim` restored from the verified backup | **211 passed, 0 failed, 8 skipped** (5.3 min; skips by design). Includes the accessibility fix on the Sessions page, audit search/filter/CSV download, ending a session, and the Transport Admin refusal. axe-core scans: 0 violations |
+| Audit retention | Integration test: entries expire after the configured `AUDIT_RETENTION_DAYS` (90 tested; default 365) |
+| Session revocation | Integration tests: one session ends (401 on that token), the other keeps working, live connection closed, audited, second attempt NOT_FOUND |
+
+**Atlas: not verified tonight.** This computer's public IP is 106.192.173.207; Atlas refused it at every attempt (TLS alert 80 = not on the IP Access List), so the entry added in Atlas does not match this address. Consequently **not done**: Atlas connectivity and document-count check, rerun of the ten Atlas browser failures, audit/session smoke tests on Atlas, and removing `audit.read` from the stored Transport Admin role on Atlas. Nothing on Atlas was changed after the verified migration. The ten tests to rerun (desktop, `E2E_ON_ATLAS=true`): management.spec.js lines 64, 129, 236; optimisation.spec.js 8; parent.spec.js 55, 72, 89; planning.spec.js 218; tracking.spec.js 42, 105.
+
+Development is frozen at `f6bd5e2` plus documentation.
 
 ### Demonstration logins
 
