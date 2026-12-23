@@ -114,9 +114,114 @@ The AI service itself needs `AI_INTERNAL_KEY` and `LOG_LEVEL`. The frontend is a
 
 ## 6. Remaining blockers and decisions
 
-- Atlas credentials are in `.env` since 23 December, but `npm run check-atlas` and the real transfer dry run fail until this computer's current public IP is added in Atlas → Network Access (TLS alert 80 on all three nodes).
-- Migration requires explicit user approval after the real dry-run results are reviewed.
+- Migration to Atlas is done and verified (23 December, approved). Atlas accepts only allowed IPs: this computer's mobile-network IP changes, so it must be re-added after every change; the server will have a fixed IP.
 - Deployment requires approval, a server/domain (or other hosting choice), production secrets, and a decision on real vs demo mode (`SIMULATION_ENABLED`).
 - Containerisation files are not present; Docker is not installed locally. Either add/test them in CI or use systemd services on the VPS.
 - The local Memurai Developer Edition must be replaced by official Redis 8 on Linux (or Redis disabled) in production.
 - ETA-4 remains statistically uncertain on real roads; the registered model is used with baseline fallback. Optional features (TomTom key, email/phone delivery, real-device tests, browser push) stay deferred.
+
+## 7. Mumbai deployment: concrete plan (added 23 December 2026, evening; not provisioned)
+
+**Why Mumbai:** the Atlas cluster is in AWS `ap-south-1` (Mumbai). From this computer each database round trip takes 80–150 ms, and some pages make about 20 sequential calls, which is the cause of the slow Atlas browser runs. A server in or near Mumbai should bring that to a few milliseconds. This is expected, not measured: rerun the browser tests with `E2E_ON_ATLAS=true` on the server before go-live.
+
+### Server options (prices approximate, check before buying)
+
+| Option | Region | Size | Approximate cost |
+|---|---|---|---|
+| AWS Lightsail | Mumbai (`ap-south-1`, same as Atlas) | 2 vCPU / 4 GB / 80 GB | about USD 24 a month |
+| DigitalOcean Droplet | Bangalore (`BLR1`) | 2 vCPU / 4 GB | about USD 24 a month |
+| Vultr | Mumbai or Bangalore | 2 vCPU / 4 GB | about USD 20–24 a month |
+| Oracle Cloud Always Free (Ampere) | Mumbai | up to 4 OCPU / 24 GB | USD 0, but capacity and eligibility are not guaranteed |
+
+A 2 GB server (about USD 10–12) runs the demo but is tight during route optimisation (OR-Tools) and OSRM together. **Recommendation:** AWS Lightsail Mumbai, 4 GB, because it sits in the same AWS region as Atlas. Total: about USD 24 a month, plus a domain (about USD 10–15 a year). Atlas Free tier and Let's Encrypt certificates cost nothing.
+
+### Additional environment variables since 21 December
+
+| Variable | Value | Notes |
+|---|---|---|
+| `MONGODB_TARGET` | `atlas` | Uses `MONGODB_ATLAS_URI` (secret, server only) |
+| `AUDIT_RETENTION_DAYS` | `365` | 30 to 3,650; MongoDB deletes older audit entries itself |
+| `CORS_ORIGINS` | `https://<domain>` | Must be the public HTTPS origin; the API refuses requests from other origins |
+
+### Services and automatic recovery (systemd)
+
+Each process gets one unit with `Restart=always`, `RestartSec=5`, its own system user, and logs to journald (`journalctl -u bell-backend -f`). Sketch of the backend unit:
+
+```ini
+[Unit]
+Description=Bell backend
+After=network-online.target redis-server.service bell-ai.service bell-osrm.service
+
+[Service]
+User=bell
+WorkingDirectory=/opt/bell/backend
+EnvironmentFile=/opt/bell/.env
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+- `bell-ai`: `uv run python -m uvicorn api.main:app --host 127.0.0.1 --port 8000 --no-access-log` in `/opt/bell/ai-ml`.
+- `bell-osrm`: `osrm-routed --algorithm mld --ip 127.0.0.1 --port 5001 --max-table-size 400 /opt/bell/osrm/coimbatore/map.osrm`.
+- Redis: the distribution's official `redis-server` (Redis 8), `bind 127.0.0.1`, `requirepass`, `maxmemory 128mb`, `maxmemory-policy allkeys-lru`, `save ""`.
+- Caddy (`/etc/caddy/Caddyfile`):
+
+```
+<domain> {
+  encode zstd gzip
+  root * /opt/bell/frontend/dist
+  handle /api/* { reverse_proxy 127.0.0.1:4100 }
+  handle /socket.io/* { reverse_proxy 127.0.0.1:4100 }
+  handle { try_files {path} /index.html
+           file_server }
+}
+```
+
+### Commands (after approval; run on the server as the admin user)
+
+```bash
+# 1. Base system (Ubuntu 24.04 LTS)
+sudo apt update && sudo apt -y upgrade
+sudo apt -y install git caddy redis-server ufw
+sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw enable
+# Node 24 LTS and uv from their official installers; OSRM 26.10 from its release or build
+
+# 2. Code (from the approved commit; the repository has no remote yet, so copy a git bundle)
+sudo useradd --system --create-home --home-dir /opt/bell bell
+sudo -u bell git clone /tmp/bell.bundle /opt/bell && cd /opt/bell && sudo -u bell git checkout <approved-commit>
+sudo -u bell npm ci && sudo -u bell npm run build -w frontend
+cd ai-ml && sudo -u bell uv sync --frozen && cd ..
+
+# 3. Secrets: write /opt/bell/.env on the server (chmod 600, owner bell). Never copy it through Git.
+
+# 4. Atlas: add the server's fixed public IP in Atlas → Network Access, then
+sudo -u bell npm run check-atlas
+sudo -u bell npm run prepare-database
+
+# 5. Map, services, HTTPS
+# scripts/setup-map.mjs calls Windows .exe tools; on Linux run the same three steps by hand:
+sudo -u bell osrm-extract -p /usr/share/osrm/profiles/car.lua coimbatore.osm.pbf   # the pinned, clipped extract
+sudo -u bell osrm-partition coimbatore.osrm && sudo -u bell osrm-customize coimbatore.osrm
+sudo systemctl enable --now redis-server bell-osrm bell-ai bell-backend caddy
+
+# 6. Checks
+curl -fsS https://<domain>/api/v1/health/ready
+E2E_ON_ATLAS=true npx playwright test --project=desktop   # from a test machine, demo data only
+```
+
+### Backups
+
+The Atlas Free tier has no automatic backups. Run `npm run backup` nightly from the server with a systemd timer (or cron), keep 14 days on the server and copy them off the server weekly. Run `npm run restore-check` monthly.
+
+### Rollback
+
+- **Application:** `git checkout <previous-commit>`, `npm ci`, rebuild the frontend, `sudo systemctl restart bell-backend bell-ai`. Keep the previous `frontend/dist` folder for an instant switch.
+- **Database:** restore the latest backup into new databases and check it, then switch `MONGODB_DB_LIVE`/`MONGODB_DB_SIMULATION` to them. Never restore over the running databases without approval.
+- **Whole server:** DNS back to the demo computer (`MONGODB_TARGET=local` keeps the 23 December local copy available).
+
+### Still to verify on the server
+
+Official Redis 8 on Linux (only Memurai on Windows was tested); OSRM map build on Linux; real Atlas latency from Mumbai; full browser suite against Atlas; HTTPS cookie and WebSocket behaviour behind Caddy.

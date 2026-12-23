@@ -82,6 +82,26 @@ sequenceDiagram
 - **Data environment separation:** `environment: 'live'` (`bell`) vs `environment: 'simulation'` (`bell_sim`) is baked into the session at login and cannot be switched mid-session.
 - **Privacy purge:** approved student deletion requests also delete any linked student-portal `User`, its `Session`s, and direct notifications.
 
+### Audit log and user sessions (added 23 December 2026)
+
+Change: `openspec/changes/add-audit-session-monitoring/`. It extends the existing `auditLogs` and `sessions` collections; there is no second log and no second session store.
+
+| Need | Where |
+|---|---|
+| Logins (success and failure with reason), logout, session ended, token reuse, access denied | `backend/src/services/authService.js`, `backend/src/middleware/access.js` → `auditLogs` (`auth.*`, `access.denied`) |
+| About 70 change events (users, roles, schools, students, guardians, drivers, buses, stops, routes, seats, waiting list, trips, attendance, settings, imports, exports, privacy) | `recordAudit` in each service, written in the same transaction as the change |
+| Role and city of the person acting | `auditLogs.actorRole`, `auditLogs.city` (entries from 23 December 2026 on) |
+| Search by person; filters by event, result, role, record type, date; pages | `GET /audit-logs`, page **Administration → Audit Logs** (`frontend/src/pages/AuditPage.svelte`) |
+| CSV download | `GET /audit-logs/export`: newest 10,000 matching entries; the download itself is audited (`list.exported`) |
+| Open sessions of everybody, login counts (24 hours, 7 days) | `GET /sessions`, page **Administration → User Sessions** (`frontend/src/pages/SessionsPage.svelte`) |
+| End one session | `DELETE /sessions/:id` (`users.manage`, same rank rules as other account changes; own sessions end on My account). Audited as `user.session_ended`; the session's live connection closes |
+| Retention | `AUDIT_RETENTION_DAYS` (default 365, 30 to 3650); MongoDB deletes expired entries itself (TTL on `expireAt`) |
+
+- **Not recorded:** passwords, tokens, keys, request bodies, GPS points, ordinary reads. The network is stored cut to /24 (`203.0.113.0`), the device as the browser's description.
+- **An open session is not proof that someone is online**: it only means the login has not ended or expired. The page says so.
+- **Entries cannot be changed or deleted through the app.** The only exception is an approved privacy deletion, which replaces the person's name.
+- **Owner decision:** Transport Admin also holds `audit.read` and so sees the whole log. People have no school, so a per-school log would be a larger change; a Super Admin can take the permission away on the Roles page.
+
 ## 5. Multi-city scoping
 
 - Admins (`portal === 'admin'`) may pass `X-Bell-City: coimbatore` or `X-Bell-City: chennai` (defaulting to `CITY` in `.env`, `coimbatore`). Unknown city headers return `400 UNKNOWN_CITY`.

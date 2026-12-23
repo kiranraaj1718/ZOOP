@@ -60,6 +60,34 @@ Browser coverage of the requested workflows: login of all six roles and student 
 
 **Rollback:** set `MONGODB_TARGET=local` and `npm restart`. The local copy lacks only what was written on Atlas after 12:07 IST (test sessions and audit records).
 
+### Evening, 23 December 2026: audit log, user sessions, Atlas performance
+
+**Audit log and session monitoring.** Analysis found most of it already built (logins and failures with reasons, logout, session end, token reuse, access denials, about 70 change events written in the same transaction as the change, own-session list, "end all sessions", Audit Logs page, 365-day expiry, network cut to /24, no GPS or read logging). Missing and now added under `openspec/changes/add-audit-session-monitoring/` (validated with `openspec validate --strict`): role and city on each entry, search by person, role and record-type filters, CSV download (newest 10,000, itself audited), **Administration → User Sessions** (open sessions of everybody, login counts for 24 hours and 7 days, end one session with confirmation), the session's network, and `AUDIT_RETENTION_DAYS`. Details: [09 Authentication](09-authentication.md). Not changed (owner decision): Transport Admin keeps `audit.read`, so it sees the whole log; people have no school, so a per-school log would be a larger change.
+
+**Atlas performance.** Measured with the real backend against a copy of the data behind a proxy that adds 100 ms per round trip (as measured from this computer to Atlas), 5 runs per page, median:
+
+| Page request | Before (time, DB messages) | After | Change |
+|---|---|---|---|
+| `/me` | 372 ms, 5 | 248 ms, 3 | −33 % |
+| `/dashboard` | 1992 ms, 53 | 1242 ms, 47 | −38 % |
+| `/trips` | 995 ms, 13 | 868 ms, 10 | −13 % |
+| `/trips/summary` | 746 ms, 11 | 618 ms, 7 | −17 % |
+| `/schedules` | 1124 ms, 22 | 995 ms, 20 | −11 % |
+| `/allocations/students` | 1244 ms, 29 | 1122 ms, 26 | −10 % |
+| `/waiting-list` | 1366 ms, 25 | 1239 ms, 22 | −9 % |
+| `/buses` | 621 ms, 8 | 500 ms, 6 | −19 % |
+| `/students` | 621 ms, 9 | 497 ms, 6 | −20 % |
+| `/routes` | 1121 ms, 21 | 995 ms, 19 | −11 % |
+| `/notifications` | 497 ms, 7 | 371 ms, 5 | −25 % |
+| `/audit-logs` | 372 ms, 7 | 249 ms, 3 | −33 % |
+| `/sessions` | 559 ms, 13 | 434 ms, 9 | −22 % |
+
+Changes: every signed-in request now checks its session, person and role in one database call instead of two in a row (`authService.loadActor`, `$lookup`); the dashboard runs independent counts together and replaced two dependent driver lookups with one; planning a day writes its trips together instead of one by one (`tripPlanner.planDay`). Indexes were not changed and not exhaustively reviewed: the time is set by the number of sequential round trips (the message counts above), not by slow queries. The connection pool is the driver default (up to 100 connections); requests here wait on round trips, not on free connections. No time limit or assertion was changed. Planning, seats and waiting-list pages still need about 20 sequential calls; that costs about 1 s at 100 ms and about 40 ms at the 1–2 ms expected on a Mumbai server. **That server figure is an expectation, not a measurement:** rerun `E2E_ON_ATLAS=true` browser tests on the server before go-live.
+
+**Atlas access (open):** this computer's public IP changed again (mobile network) and Atlas refuses it (TLS alert 80), so the ten earlier Atlas browser failures could not be rerun yet. Nothing on Atlas was changed in the evening.
+
+**Tests (evening, after all changes):** backend **1,690 passed** (44 files, full run) plus the 2 tests added afterwards to the audit file (file rerun: 13 of 13 passed); frontend **70 passed**; scripts **38 passed**; Python **70 passed** (morning, AI code unchanged since); lint clean; build succeeds; browser (local, isolated copy `bell_test`/`bell_test_sim` restored from the verified backup) **207 passed, 8 skipped, 1 failed** on the first run. The failure was a real accessibility fault on the new Sessions page (invalid list markup and a button name not matching its text); after the fix the accounts suite passed **65 of 65** (4 skipped). The rest of the suite was not affected by that fix.
+
 ### Demonstration logins
 
 Open <http://127.0.0.1:5273> after `npm start`, tick **Use simulated data**, and log in. Office accounts use email (`superadmin1@example.com`, `admin1@example.com`, `staff1@example.com`); drivers, parents and students also accept their demo username. All share one password, kept in the gitignored `.env.demo`; the full account list is in the gitignored `docs/demo-credentials.md`. The live database (`bell`) has no users yet and refuses demo accounts: create the first real administrator with `npm run create-admin`.
