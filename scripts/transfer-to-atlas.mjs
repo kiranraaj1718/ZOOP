@@ -80,6 +80,7 @@ async function fingerprint(db) {
       .map((one) => String(one._id))
       .sort();
     result[name] = { count: ids.length, ids: createHash('sha256').update(ids.join('\n')).digest('hex').slice(0, 16) };
+    result[`indexes ${name}`] = (await db.collection(name).indexes()).map((index) => index.name).sort();
   }
   for (const [from, field, to] of RELATIONS) {
     if (!result[from] || !result[to]) continue;
@@ -137,6 +138,17 @@ for (const name of NAMES) {
     // Keep an empty collection that is not one of the models (for example a leftover) so both sides match.
     const present = (await targetDb.listCollections({ name: collection }, { nameOnly: true }).toArray()).length > 0;
     if (!present) await targetDb.createCollection(collection);
+    // Indexes the models did not create (collections outside the models, such as externalDataCache with its
+    // unique key and expiry index) are copied from the source before the documents, so they are enforced too.
+    const targetIndexes = new Set((await targetDb.collection(collection).indexes()).map((index) => index.name));
+    for (const index of await source.collection(collection).indexes()) {
+      if (targetIndexes.has(index.name)) continue;
+      const { key, ...indexOptions } = index;
+      // The index version and namespace belong to the source server.
+      delete indexOptions.v;
+      delete indexOptions.ns;
+      await targetDb.collection(collection).createIndex(key, indexOptions);
+    }
     let copied = 0;
     let batch = [];
     const flush = async () => {

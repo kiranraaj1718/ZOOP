@@ -62,11 +62,6 @@ const schema = z
       },
       z.record(z.string().min(1), httpUrl).optional(),
     ),
-    /** Optional JSON map of city slug -> OSRM URL for additional city routing services (e.g. {"chennai":"http://127.0.0.1:5002"}). */
-    OSRM_CITY_URLS: z.preprocess((value) => {
-      if (value === undefined || value === '') return undefined;
-      return typeof value === 'string' ? JSON.parse(value) : value;
-    }, z.record(z.string().min(1), httpUrl).optional()),
     /** Public services (docs/16-atlas-and-public-apis.md). Weather and place search need no key. */
     WEATHER_ENABLED: z.stringbool().default(true),
     GEOCODING_ENABLED: z.stringbool().default(true),
