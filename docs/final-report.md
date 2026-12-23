@@ -9,7 +9,7 @@ Everything in this section was run on 23 December 2026 against `main` at `7dd136
 | Area | State |
 |---|---|
 | Features (all portals and workflows) | **Complete and verified locally**: see the test results and coverage below |
-| MongoDB Atlas | **Migrated and connected** (`MONGODB_TARGET=atlas`, approved 23 December). 108,248 documents in 63 collections copied; counts, `_id` hashes, index names, 21 relations and full document contents verified. The app read and wrote Atlas with local MongoDB stopped. **Open:** after the computer slept (12:26–17:43 IST) its public IP changed and Atlas refuses the new address, so the app cannot start until that IP is allowed. Details in "Atlas migration record" below |
+| MongoDB Atlas | **Migrated and connected** (`MONGODB_TARGET=atlas`, approved 23 December). 108,248 documents in 63 collections copied; counts, `_id` hashes, index names, 21 relations and full document contents verified. The app read and wrote Atlas with local MongoDB stopped. Reverified the night of 23 December (0 records missing, indexes and relations identical) and the app runs on it. This computer's mobile IP changes, so a temporary `0.0.0.0/0` access entry is in place for 6 hours: remove it afterwards |
 | Deployment | **Not deployed.** Plan updated: [18 Deployment plan](18-deployment-plan.md) |
 | Git | `main`, local commits only, never pushed: `c051504`, `12fc25a`, `4ed53bf`, `d8f71aa`, `b114e78`, `0def337`, `f6bd5e2` and the final documentation commit |
 
@@ -93,7 +93,7 @@ Changes: every signed-in request now checks its session, person and role in one 
 **Access control (owner decision, commit `f6bd5e2`):** `audit.read` was removed from the default Transport Admin role, and ending a single session now needs `audit.read` as well as `users.manage`. Audit Logs, per-user activity, who-viewed-locations and User Sessions are Super Admin only; Transport Admin keeps account management, including "end all sessions" of an account. Verified:
 - **Backend:** default Transport Admin gets 403 on `/audit-logs`, `/audit-logs/export`, `/sessions`, `DELETE /sessions/:id`, `/users/:id/activity` and `/tracking/access`; a custom role holding both permissions still cannot end a Super Admin's session; drivers and staff are refused.
 - **Frontend:** a Transport Admin sees no Audit Logs or User Sessions tab and gets "No access" on both addresses; the user page shows no Activity card.
-- **Existing databases:** roles are only inserted when missing, so stored roles keep `audit.read` until a Super Admin removes it on the Roles page. Rehearsed on the isolated copy through the Roles API (HTTP 200, audited); **not yet applied on Atlas** because Atlas is unreachable (below).
+- **Existing databases:** roles are only inserted when missing, so stored roles keep `audit.read` until a Super Admin removes it on the Roles page. Rehearsed on the isolated copy through the Roles API (HTTP 200, audited); applied on Atlas (`bell_sim`) the same night, see the Atlas verification below.
 
 **Results (this computer, after all changes):**
 
@@ -108,7 +108,20 @@ Changes: every signed-in request now checks its session, person and role in one 
 | Audit retention | Integration test: entries expire after the configured `AUDIT_RETENTION_DAYS` (90 tested; default 365) |
 | Session revocation | Integration tests: one session ends (401 on that token), the other keeps working, live connection closed, audited, second attempt NOT_FOUND |
 
-**Atlas: not verified tonight.** This computer's public IP is 106.192.173.207; Atlas refused it at every attempt (TLS alert 80 = not on the IP Access List), so the entry added in Atlas does not match this address. Consequently **not done**: Atlas connectivity and document-count check, rerun of the ten Atlas browser failures, audit/session smoke tests on Atlas, and removing `audit.read` from the stored Transport Admin role on Atlas. Nothing on Atlas was changed after the verified migration. The ten tests to rerun (desktop, `E2E_ON_ATLAS=true`): management.spec.js lines 64, 129, 236; optimisation.spec.js 8; parent.spec.js 55, 72, 89; planning.spec.js 218; tracking.spec.js 42, 105.
+**Atlas verification (23 December, 19:13–20:25 IST).** The owner added this computer's IPv4 address, and later, because the mobile network switches between 106.192.173.207 and 27.61.52.86, a temporary `0.0.0.0/0` entry for 6 hours (remove it when no longer needed).
+
+| Check | Result |
+|---|---|
+| Connectivity | DNS, TCP and TLS to all three nodes; ping 54–119 ms. Before the allow-list fix the TLS handshake was refused (alert 80) although DNS and TCP worked |
+| Data integrity, read-only against the preserved local copy | **0 migrated records missing** on Atlas; index names identical in all 67 collections; orphan counts identical for all 42 relation checks. Differences are only records written since the switch: auditLogs +528, locationAccessLogs +35, notifications +15, sessions 129 (local sessions are not copied by design). Atlas total 108,955 documents |
+| App on Atlas | Started with local MongoDB stopped (port 27018 closed); health `ready`: database `up` on replica set `atlas-6lusae-shard-0`, cache, routing and AI `up`. Reconnected by itself after the IP change |
+| Approved role change | Transport Admin in `bell_sim` on Atlas: `audit.read` removed through the Roles API as Super Admin (HTTP 200, 15 permissions remain). Audit entry `role.updated`, success, by `super_admin`, 14:04:25 UTC. Live `bell` has no users yet, so its stored role still has `audit.read`: remove it on the Roles page after creating the first real Super Admin |
+| Access (API smoke test on Atlas) | **17 of 17 checks passed**: Super Admin reads the audit log, downloads CSV, sees sessions (124 open; 1,817 successful and 13 failed logins in 24 h, mostly test runs) and per-user activity; Transport Admin gets 403 on `/audit-logs`, `/audit-logs/export`, `/sessions`, `/users/:id/activity`, `/tracking/access` and on ending a session, and still manages users |
+| Session ending on Atlas | Super Admin ends one of two sessions of a demo driver: that token 401, the other 200, `user.session_ended` recorded, a second attempt 404; no password or token in audit output. One failed driver login (wrong password in the first smoke script) is recorded in the audit log |
+| The ten earlier Atlas browser failures (desktop, `E2E_ON_ATLAS=true`) | **7 passed, 3 failed** with 4 workers; the 3 rerun one at a time: **2 passed, 1 failed**. In total 9 of 10 have passed on Atlas |
+| Remaining failure | `optimisation.spec.js:8`: the approval succeeded (audited `optimisation.approved`), and the failure screenshot shows the "Approved" badge, but it appeared after the 5-second assertion limit. Cause: about 100 ms per database round trip from this computer; not changed in the test |
+| Found during the Atlas run | `management.spec.js:64` failed once: the maintenance dialog's Save was clicked while the bus list was still loading, so the required Bus field held only "Choose a bus" and the browser blocked the save (nothing sent, no data affected; saving again works). Appears only with slow loading. Not fixed because development is frozen; small fix (keep Save disabled until the bus list has loaded) proposed for approval |
+| Test leftovers | E2E cleanup ran: 0 E2E schools, routes, stops, buses, students or users remain on Atlas. Their audit entries stay, by design |
 
 Development is frozen at `f6bd5e2` plus documentation.
 
