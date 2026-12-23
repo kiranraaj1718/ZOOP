@@ -1,4 +1,5 @@
-import { expect, expectGoodLayout, expectHeading, login, PEOPLE, test, unique } from './helpers.js';
+import { readFile } from 'node:fs/promises';
+import { expect, expectGoodLayout, expectHeading, login, passwordFor, PEOPLE, test, unique } from './helpers.js';
 
 const OFFICE_MENU = [
   ...['Dashboard', 'Schools', 'Fleet', 'People', 'Routes & Stops', 'Seat Management'],
@@ -244,6 +245,59 @@ test('the audit log can be filtered', async ({ page }) => {
   await page.getByLabel('Result').selectOption({ label: 'Done' });
   await expect(page.getByText(/^1 to /)).toBeVisible();
   await expectGoodLayout(page);
+});
+
+test('the audit log finds one person and downloads the filtered log', async ({ page }) => {
+  await login(page, PEOPLE.superAdmin, { path: '/audit' });
+  await page.getByLabel('Search a person').fill('admin1@');
+  await page.getByLabel('Person', { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel('Event').selectOption({ label: 'Login' });
+  await expect(page.getByText(/^1 to /)).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download CSV' }).click();
+  const text = await readFile(await (await download).path(), 'utf8');
+  const [header, ...rows] = text
+    .replace(/^\ufeff/, '')
+    .trim()
+    .split('\r\n');
+  expect(header).toContain('"Time (UTC)","Event","Result","Person"');
+  expect(rows.length).toBeGreaterThan(0);
+  expect(rows.every((row) => row.includes('"auth.login"'))).toBe(true);
+  await expectGoodLayout(page);
+});
+
+test('a Super Admin sees open sessions and ends one session of a driver', async ({ page, request }) => {
+  test.skip(test.info().project.name !== 'desktop', 'One session change at a time');
+  // A driver account no other browser test uses, so no other test loses its session.
+  const driver = `driver9@${PEOPLE.driver.split('@')[1]}`;
+  const headers = { 'X-Requested-With': 'bell' };
+  const answer = await request.post('/api/v1/auth/login', {
+    headers,
+    data: { email: driver, password: passwordFor(driver), environment: 'simulation' },
+  });
+  expect(answer.ok()).toBe(true);
+  const { accessToken, user } = await answer.json();
+  const asDriver = () => request.get('/api/v1/me', { headers: { ...headers, Authorization: `Bearer ${accessToken}` } });
+  expect((await asDriver()).status()).toBe(200);
+
+  await login(page, PEOPLE.superAdmin, { path: '/sessions' });
+  await expectHeading(page, 'User sessions');
+  await expect(page.getByText('Open sessions', { exact: true })).toBeVisible();
+  await expect(page.getByText('Logins in the last 24 hours')).toBeVisible();
+  await expectGoodLayout(page);
+  // The newest session of this driver is the one just opened: the list is ordered by last activity.
+  await page
+    .getByRole('button', { name: new RegExp(`^End session of ${user.name} `) })
+    .first()
+    .click();
+  await page.getByRole('dialog').getByRole('button', { name: 'End session' }).click();
+  await expect(page.getByText(new RegExp(`^The session of ${user.name} on .+ has ended\\.$`))).toBeVisible();
+  expect((await asDriver()).status()).toBe(401);
+});
+
+test('staff without account management do not get the sessions page', async ({ page }) => {
+  await login(page, PEOPLE.staff, { path: '/sessions' });
+  await expect(page.getByRole('heading', { name: 'User sessions' })).toBeHidden();
 });
 
 test('the notification panel and account menu work with the keyboard', async ({ page }) => {

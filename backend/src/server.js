@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { loadCities, loadCity } from './config/city.js';
 import { loadConfig } from './config/env.js';
 import { createAiClient } from './services/aiClient.js';
+import { configureAudit } from './services/auditService.js';
 import { createCache } from './services/cache.js';
 import { createDatabase } from './services/database.js';
 import { createHealthService } from './services/healthService.js';
@@ -24,6 +25,7 @@ try {
 }
 
 const logger = createLogger({ level: config.LOG_LEVEL });
+configureAudit({ retentionDays: config.AUDIT_RETENTION_DAYS });
 const database = createDatabase(config, logger);
 const cache = createCache(config, logger);
 const allCities = loadCities();

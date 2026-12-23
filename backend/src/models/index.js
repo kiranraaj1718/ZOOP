@@ -70,6 +70,8 @@ const sessionSchema = new Schema(
     rotatedAt: { type: Date, required: true },
     previousHash: String,
     device: { type: String, maxlength: 200 },
+    /** Truncated network of the login (IPv4 /24), as in the audit log; never the full address. */
+    network: { type: String, maxlength: 60 },
     lastUsedAt: { type: Date, required: true },
     /** Ends earlier than absoluteExpiresAt when the session is not used. */
     expiresAt: { type: Date, required: true },
@@ -80,6 +82,8 @@ const sessionSchema = new Schema(
   options,
 );
 sessionSchema.index({ userId: 1, revokedAt: 1 });
+// The administrators' overview of open sessions, most recently used first.
+sessionSchema.index({ revokedAt: 1, expiresAt: 1, lastUsedAt: -1 });
 // Kept for a week after they end, so it stays clear why a session stopped.
 sessionSchema.index({ absoluteExpiresAt: 1 }, { expireAfterSeconds: 7 * 24 * 3600 });
 
@@ -340,6 +344,10 @@ const auditSchema = new Schema(
     outcome: { type: String, enum: ['success', 'failure'], required: true },
     actorId: { type: ObjectId, default: null },
     actorName: String,
+    /** Role key of the actor at the time of the action (entries from 23 December 2026 on). */
+    actorRole: String,
+    /** City key the request worked in, when known. */
+    city: String,
     targetType: String,
     targetId: String,
     targetName: String,
@@ -355,6 +363,7 @@ auditSchema.index({ at: -1, _id: -1 });
 auditSchema.index({ actorId: 1, at: -1, _id: -1 });
 auditSchema.index({ targetId: 1, at: -1, _id: -1 });
 auditSchema.index({ action: 1, at: -1, _id: -1 });
+auditSchema.index({ actorRole: 1, at: -1, _id: -1 });
 auditSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
 
 const rateLimitSchema = new Schema(

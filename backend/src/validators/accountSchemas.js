@@ -116,8 +116,7 @@ export const parentBody = z.strictObject({
     .optional(),
 });
 export const pageQuery = z.strictObject(page);
-export const auditQuery = z.strictObject({
-  ...page,
+const auditFilters = {
   action: z
     .string()
     .regex(/^[a-z._]{1,50}$/)
@@ -125,7 +124,16 @@ export const auditQuery = z.strictObject({
   outcome: z.enum(['success', 'failure']).optional(),
   from: date.optional(),
   to: date.optional(),
-});
+  /** Entries by or about this user. */
+  user: id.optional(),
+  role: key.optional(),
+  targetType: z
+    .string()
+    .regex(/^[a-z_]{1,40}$/)
+    .optional(),
+};
+export const auditQuery = z.strictObject({ ...page, ...auditFilters });
+export const auditExportQuery = z.strictObject(auditFilters);
 
 // What the server answers. Fields that are not listed here are removed before sending.
 const roleName = z.object({ key: z.string(), name: z.string() });
@@ -230,8 +238,25 @@ export const auditResponse = pageOf(
     changes: z.record(z.string(), z.any()).nullable(),
     reason: z.string().nullable(),
     network: z.string().nullable(),
+    role: z.string().nullable(),
+    city: z.string().nullable(),
   }),
 ).openapi('AuditLog');
+const loginCounts = z.object({ succeeded: z.number().int(), failed: z.number().int() });
+export const openSessionsResponse = pageOf(
+  z.object({
+    id,
+    user: z.object({ id, name: z.string(), role: z.string() }),
+    device: z.string().nullable(),
+    network: z.string().nullable(),
+    startedAt: time,
+    lastUsedAt: time,
+    expiresAt: time,
+    current: z.boolean(),
+  }),
+)
+  .extend({ summary: z.object({ open: z.number().int(), last24Hours: loginCounts, last7Days: loginCounts }) })
+  .openapi('OpenSessions');
 export const activityResponse = pageOf(
   z.object({ id, at: time, action: z.string(), outcome: z.string(), reason: z.string().nullable(), byMe: z.boolean() }),
 ).openapi('MyActivity');

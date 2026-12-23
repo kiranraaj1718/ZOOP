@@ -12,7 +12,7 @@ import { createOperationEndpoints } from './operationEndpoints.js';
 import { createSimulationEndpoints } from './simulationEndpoints.js';
 import { createExternalEndpoints } from './externalEndpoints.js';
 import { createConcernEndpoints } from './concernEndpoints.js';
-import { activityFilter, listAudit } from '../services/auditService.js';
+import { activityFilter, auditFilter, exportAudit, listAudit, recordAudit } from '../services/auditService.js';
 import mongoose from 'mongoose';
 
 const { trusted } = mongoose;
@@ -25,6 +25,17 @@ const { trusted } = mongoose;
  * The router, the API description and the access tests are all made from this list, so a new address
  * cannot be added without a rule, and cannot be left out of the tests.
  */
+/** The audit filter from a query: days are calendar days in the time zone of the city, not in UTC. */
+function auditFilterWith(timeZone) {
+  return ({ from, to, ...filters }) => {
+    const at = {
+      ...(from && { $gte: startOfDay(from, timeZone) }),
+      ...(to && { $lt: startOfDay(nextDay(to), timeZone) }),
+    };
+    return auditFilter({ ...filters, ...((from || to) && { at: trusted(at) }) });
+  };
+}
+
 export function createEndpoints({
   config,
   city,
@@ -58,6 +69,8 @@ export function createEndpoints({
     res.cookie(COOKIE.name, result.refreshToken, { ...COOKIE.options, expires: result.refreshExpiresAt });
     return { accessToken: result.accessToken, user: await users.me(result.actor) };
   }
+  // Read when a request comes in: the endpoint list is also built without a city (API description, access tests).
+  const auditFilterOf = (filters) => auditFilterWith(city.timeZone)(filters);
 
   return [
     {
@@ -278,15 +291,31 @@ export function createEndpoints({
     {
       ...{ method: 'get', path: '/audit-logs', access: 'audit.read', tag: 'Audit', summary: 'Audit log, newest first' },
       ...{ query: s.auditQuery, response: s.auditResponse },
-      handler: ({ actor, query: { from, to, action, outcome, ...page } }) => {
-        // Days are calendar days in the time zone of the school, not in UTC.
-        const at = {
-          ...(from && { $gte: startOfDay(from, city.timeZone) }),
-          ...(to && { $lt: startOfDay(nextDay(to), city.timeZone) }),
-        };
-        const filter = { ...(action && { action }), ...(outcome && { outcome }), ...((from || to) && { at: trusted(at) }) };
-        return listAudit(actor.models, filter, page);
+      handler: ({ actor, query: { page, limit, ...filters } }) =>
+        listAudit(actor.models, auditFilterOf(filters), { page, limit }),
+    },
+    {
+      ...{ method: 'get', path: '/audit-logs/export', access: 'audit.read', tag: 'Audit' },
+      summary: 'The filtered audit log as a CSV file, newest first, at most 10,000 entries',
+      ...{ query: s.auditExportQuery, download: true },
+      handler: async ({ actor, query, req }) => {
+        const file = await exportAudit(actor.models, auditFilterOf(query));
+        // Taking the log away is itself recorded.
+        const target = { type: 'list', id: 'audit-logs', name: `${file.fileName} (${file.rows} entries)` };
+        await recordAudit(actor.models, req, { action: 'list.exported', actor, target });
+        return { fileName: file.fileName, text: file.text };
       },
+    },
+    {
+      ...{ method: 'get', path: '/sessions', access: 'audit.read', also: 'users.manage', tag: 'Audit' },
+      summary: 'Open sessions of all users and login counts. An open session does not mean the person is online',
+      ...{ query: s.pageQuery, response: s.openSessionsResponse },
+      handler: ({ actor, query }) => users.openSessions(actor, query),
+    },
+    {
+      ...{ method: 'delete', path: '/sessions/:id', access: 'users.manage', tag: 'Audit', summary: 'End one session of a user' },
+      params: s.idParams,
+      handler: ({ actor, params, req }) => users.endSession(actor, params.id, req),
     },
 
     ...createTransportEndpoints(transport),

@@ -1,15 +1,17 @@
 <script>
   import ActivityList from '../components/ActivityList.svelte';
   import Card from '../components/Card.svelte';
+  import ExportButton from '../components/ExportButton.svelte';
   import Field from '../components/Field.svelte';
   import Loadable from '../components/Loadable.svelte';
   import PageHeading from '../components/PageHeading.svelte';
   import Pages from '../components/Pages.svelte';
   import { api } from '../services/api.js';
   import { createResource } from '../stores/resource.svelte.js';
+  import { session } from '../stores/session.svelte.js';
   import { ACTION_OPTIONS } from '../utils/labels.js';
 
-  let filters = $state({ action: '', outcome: '', from: '', to: '' });
+  let filters = $state({ action: '', outcome: '', role: '', user: '', from: '', to: '' });
   let page = $state(1);
   const log = createResource(() => api.auditLogs({ ...filters, page, limit: 25 }));
   $effect(() => {
@@ -18,15 +20,46 @@
   });
   const first = () => (page = 1);
 
-  /** "Asha N changed Parent 4". Attempts without a login have no known person. */
-  function who({ actor, target, network }) {
-    const person = actor?.name ?? 'Not logged in';
+  // Roles come from the role list when the user may read it; the log itself stores role keys.
+  const roles = createResource(() => (session.can('roles.read') ? api.roles() : Promise.resolve({ items: [] })));
+  $effect(() => {
+    roles.reload();
+  });
+  const roleList = $derived(roles.data?.items ?? []);
+  const roleName = (key) => roleList.find((role) => role.key === key)?.name ?? key;
+
+  // Search for a person by name or email, then choose one: the log shows what they did and what was done to them.
+  let search = $state('');
+  let people = $state.raw([]);
+  let timer;
+  function findPeople() {
+    clearTimeout(timer);
+    const text = search.trim();
+    if (text.length < 2) {
+      people = [];
+      return;
+    }
+    timer = setTimeout(async () => {
+      try {
+        people = (await api.users({ search: text, limit: 10 })).items;
+      } catch {
+        people = [];
+      }
+    }, 300);
+  }
+
+  /** "Asha N (Transport Admin) changed Parent 4". Attempts without a login have no known person. */
+  function who({ actor, target, network, role }) {
+    const person = actor?.name ? `${actor.name}${role ? ` (${roleName(role)})` : ''}` : 'Not logged in';
     const about = target && target.id !== actor?.id ? `, about ${target.name || target.id}` : '';
     return `${person}${about}${network ? `, from network ${network}` : ''}`;
   }
 </script>
 
-<PageHeading title="Audit log" text="Who did what, newest first. Entries cannot be changed here and are kept for one year." />
+<PageHeading
+  title="Audit log"
+  text="Who did what, newest first. Entries cannot be changed here and are deleted automatically after the retention period."
+/>
 
 <div class="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
   <Field
@@ -47,6 +80,26 @@
   />
   <Field label="From" type="date" bind:value={filters.from} onchange={first} />
   <Field label="To" type="date" bind:value={filters.to} onchange={first} />
+  <Field
+    label="Role of the person acting"
+    hint="Recorded from 23 December 2026 on"
+    options={[{ value: '', label: 'All roles' }, ...roleList.map((role) => ({ value: role.key, label: role.name }))]}
+    bind:value={filters.role}
+    onchange={first}
+  />
+  <Field label="Search a person" type="search" placeholder="Name or email" bind:value={search} oninput={findPeople} />
+  <Field
+    label="Person"
+    options={[
+      { value: '', label: people.length ? 'Everybody' : 'Everybody (search first)' },
+      ...people.map((person) => ({ value: person.id, label: `${person.name}, ${person.email}` })),
+    ]}
+    bind:value={filters.user}
+    onchange={first}
+  />
+  <div class="flex items-end">
+    <ExportButton label="Download CSV" run={() => api.exportAuditLogs(filters)} />
+  </div>
 </div>
 
 <Loadable resource={log} rows={8}>

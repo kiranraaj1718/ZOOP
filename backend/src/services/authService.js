@@ -5,7 +5,7 @@ import { AppError } from '../utils/errors.js';
 import { createPasswords, randomToken, sameText, sha256, sign } from '../utils/secrets.js';
 import { effectivePermissions } from './accessService.js';
 import { createAttemptLimiter } from './attemptLimiter.js';
-import { recordAudit } from './auditService.js';
+import { networkOf, recordAudit } from './auditService.js';
 
 const { trusted } = mongoose;
 const HOUR_MS = 3600_000;
@@ -169,13 +169,15 @@ export function createAuthService({ config, environments }) {
             rotatedAt: now,
             lastUsedAt: now,
             device: request.get('user-agent')?.slice(0, 200),
+            network: networkOf(request.ip),
             expiresAt: idleEnd(now, absoluteExpiresAt),
             absoluteExpiresAt,
           },
         ],
         { session },
       );
-      await recordAudit(models, request, { action: 'auth.login', actor: { id: user._id, name: user.name }, target }, session);
+      const actor = { id: user._id, name: user.name };
+      await recordAudit(models, request, { action: 'auth.login', actor, actorRole: user.role, target }, session);
     });
     await succeeded();
     const actor = await loadActor(environment, user._id, sessionId);

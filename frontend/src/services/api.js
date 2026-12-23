@@ -218,6 +218,9 @@ export const api = {
   deleteRole: (key) => request(`/roles/${key}`, { method: 'DELETE' }),
 
   auditLogs: (values) => request(`/audit-logs${query(values)}`),
+  exportAuditLogs: (values) => download(`/audit-logs/export${query(values)}`),
+  openSessions: (values) => request(`/sessions${query(values)}`),
+  endSession: (id) => request(`/sessions/${id}`, { method: 'DELETE' }),
 
   schools: cachedSchools,
   school: (id) => request(`/schools/${id}`),

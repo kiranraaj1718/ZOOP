@@ -42,7 +42,7 @@ describe('navigation modules', () => {
     expect(tabsOf(who, 'Routes & Stops')).toEqual(['/routes', '/stops', '/route-builder', '/optimisation', '/route-versions']);
     expect(tabsOf(who, 'Seat Management')).toEqual(['/seats', '/waiting-list']);
     expect(tabsOf(who, 'Trips & Schedules')).toEqual(['/trips', '/schedules', '/attendance', '/simulator']);
-    expect(tabsOf(who, 'Administration')).toEqual(['/users', '/roles', '/audit', '/privacy-requests']);
+    expect(tabsOf(who, 'Administration')).toEqual(['/users', '/roles', '/audit', '/sessions', '/privacy-requests']);
     expect(tabsOf(who, 'Settings')).toEqual(['/settings', '/status', '/ai-performance']);
   });
 

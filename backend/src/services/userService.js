@@ -402,8 +402,77 @@ export function createUserService({ auth, city }) {
     auth.announce({ sessionId: id });
   }
 
+  /**
+   * Sessions that are neither ended nor past their idle end, across all users of this environment, most recently
+   * used first, with the login counts of the last day and week. An open session does not mean that the person is
+   * looking at the app now: it only means they could without logging in again.
+   */
+  async function openSessions(actor, { page, limit }) {
+    const { Session, User, AuditLog } = actor.models;
+    const now = new Date();
+    const filter = { revokedAt: null, expiresAt: trusted({ $gt: now }) };
+    const since = (days) => trusted({ $gte: new Date(now.getTime() - days * 24 * 3600 * 1000) });
+    const logins = (outcome, days) => AuditLog.countDocuments({ action: 'auth.login', at: since(days), outcome });
+    const [sessions, total, ok24, failed24, ok7, failed7] = await Promise.all([
+      Session.find(filter)
+        .sort({ lastUsedAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Session.countDocuments(filter),
+      logins('success', 1),
+      logins('failure', 1),
+      logins('success', 7),
+      logins('failure', 7),
+    ]);
+    const people = await User.find({ _id: trusted({ $in: sessions.map((session) => session.userId) }) })
+      .select('name role')
+      .lean();
+    const byId = new Map(people.map((user) => [String(user._id), user]));
+    return {
+      items: sessions.map((session) => {
+        const user = byId.get(String(session.userId));
+        return {
+          id: String(session._id),
+          user: { id: String(session.userId), name: user?.name ?? 'Removed account', role: user?.role ?? '' },
+          device: session.device ?? null,
+          network: session.network ?? null,
+          startedAt: session.createdAt.toISOString(),
+          lastUsedAt: session.lastUsedAt.toISOString(),
+          expiresAt: session.expiresAt.toISOString(),
+          current: String(session._id) === actor.sessionId,
+        };
+      }),
+      total,
+      page,
+      limit,
+      summary: {
+        open: total,
+        last24Hours: { succeeded: ok24, failed: failed24 },
+        last7Days: { succeeded: ok7, failed: failed7 },
+      },
+    };
+  }
+
+  /** Ends one session of another user, with the same rule as ending all of them. Own sessions end on the account page. */
+  async function endSession(actor, sessionId, request) {
+    const found = await actor.models.Session.findOne({ _id: sessionId, revokedAt: null }).select('userId').lean();
+    if (!found) throw notFound('This session was not found or has already ended.');
+    await change(actor, found.userId, request, async ({ user, models, session }) => {
+      const { modifiedCount } = await models.Session.updateOne(
+        { _id: sessionId, userId: user._id, revokedAt: null },
+        { $set: { revokedAt: new Date(), revokedReason: 'ended by an administrator' } },
+        { session },
+      );
+      if (modifiedCount === 0) throw notFound('This session was not found or has already ended.');
+      return { audit: { action: 'user.session_ended', changes: { session: String(sessionId) } } };
+    });
+    // Closes the real-time connections of this one session; the person's other sessions keep working.
+    auth.announce({ sessionId: String(sessionId) });
+  }
+
   return {
     ...{ list, summary, get, create, update, setRole, deactivate, reactivate, issueLink, endUserSessions, setChildren },
-    ...{ me, updateMe, mySessions, endMySession },
+    ...{ me, updateMe, mySessions, endMySession, openSessions, endSession },
   };
 }
