@@ -1,5 +1,88 @@
 # Final report: Phases 9–15 and the integration round
 
+## 0. Final verification, 23 December 2026 (read this first)
+
+Everything in this section was run on 23 December 2026 against `main` at `7dd1369` plus the fixes listed below. Coimbatore is the demonstration city; Chennai data and its OSRM router are kept and were not changed.
+
+### State
+
+| Area | State |
+|---|---|
+| Features (all portals and workflows) | **Complete and verified locally**: see the test results and coverage below |
+| MongoDB Atlas | **Migrated and connected** (`MONGODB_TARGET=atlas`, approved 23 December). 108,248 documents in 63 collections copied; counts, `_id` hashes, index names, 21 relations and full document contents verified. The app read and wrote Atlas with local MongoDB stopped. **Open:** after the computer slept (12:26–17:43 IST) its public IP changed and Atlas refuses the new address, so the app cannot start until that IP is allowed. Details in "Atlas migration record" below |
+| Deployment | **Not deployed.** Plan updated: [18 Deployment plan](18-deployment-plan.md) |
+| Git | `main`, local commits only, never pushed: `c051504` (code fixes) and the documentation/restore-check commit of 23 December |
+
+### Faults found today and fixed
+
+| # | Fault | Effect | Fix |
+|---|---|---|---|
+| 1 | `backend/src/config/env.js` defined `OSRM_CITY_URLS` twice (added by the 23 December Chennai OSRM commit) | `npm run lint` failed (`no-dupe-keys`); both definitions were identical, so runtime behaviour was unaffected | Duplicate removed |
+| 2 | `npm run restore-check` chose the newest backup folder by name, so the `demo-json-coimbatore-…` export folder won over timestamped backups | "No complete backup found" right after a successful backup: the restore proof could not run | Only folders containing an archive of every database are considered |
+| 3 | `transfer-to-atlas` created collections that are not application models without their indexes | On Atlas, `bell_sim.externalDataCache` would have lost its unique `key` index and its TTL expiry index | Missing source indexes are recreated on the target before documents are copied |
+| 4 | `transfer-to-atlas` verification compared counts, `_id` hashes and relations but not indexes | Index loss (fault 3) would have passed unnoticed | Index names of every collection are now compared too |
+| 5 | Uncommitted README/architecture text claimed "67 pages" and "frozen for submission" | Inaccurate documentation | Corrected to 64 pages and the verified status |
+
+No test was weakened, skipped or removed.
+
+### Test results (23 December 2026, this computer)
+
+| Suite | Result |
+|---|---|
+| Lint (ESLint + Prettier) | Clean (after fix 1) |
+| Scripts (`node --test`) | **38 passed**, 0 failed |
+| Backend (Vitest, real MongoDB test databases, Redis enabled) | **1,658 passed** (43 files), 0 failed, 270 s; includes multi-city isolation, RBAC/REST/Socket.IO permission, cache and Redis-fallback tests |
+| Frontend unit (Vitest) | **70 passed** (11 files) |
+| Python AI/ML (pytest) | **70 passed** |
+| Browser (Playwright, installed Chrome, mobile 390 px, tablet 820 px, desktop 1440 px) | **201 passed, 6 skipped, 0 failed** (5.3 min). The skips are by design: optimisation and the live simulator run on desktop only (one at a time); the quick-menu test is mobile only |
+| Accessibility | axe-core WCAG 2.0/2.1/2.2 A and AA scan plus horizontal-overflow check inside `expectGoodLayout`, called 84 times across the suites, on all three screen sizes: **0 violations**. The accessibility, notification-panel and offline-bar failures reported on 21 December no longer occur |
+| Production build (`npm run build -w frontend`) | Succeeds (1.7 s) |
+| Backup / restore | `npm run backup` then `npm run restore-check`: `bell` 33 collections / 270 documents, `bell_sim` 34 / 120,715, counts, `_id` checksums and indexes match |
+| Atlas transfer rehearsal (temporary empty local MongoDB) | 108,243 documents copied; counts, `_id` hashes, index names and 21 relations match |
+| Secrets | Atlas password and TomTom key appear in no tracked file and nowhere in Git history; `.env`, `.env.demo`, `.env.admin`, `docs/demo-credentials.md` are gitignored |
+
+Browser coverage of the requested workflows: login of all six roles and student portal (`student-portal.spec.js`), accounts, roles, sessions and audit (`accounts.spec.js`), school/bus/driver/student/parent management, CSV import and duplicate checks (`management.spec.js`), routes, versions, seat sharing and capacity (`planning.spec.js`), AI optimisation and approval (`optimisation.spec.js`), driver GPS through a lost connection, live map, delay contributors (`tracking.spec.js`), parent tracking, stale positions, two children, deactivation (`parent.spec.js`), attendance by hand, by QR card and offline queue sync, concerns, deletion requests, analytics and notifications (`operations.spec.js`), AI performance (`ai-performance.spec.js`), simulator (`simulator.spec.js`), and role refusals on typed addresses in every area.
+
+**Live public API checks (running app, simulated data, real network):** Open-Meteo weather for Coimbatore (26.2 °C) and Chennai; Nominatim found "Ukkadam Bus Stand"; TomTom traffic live for Coimbatore (5 roads, 10 incidents, 6 of 2,500 daily requests used). Chennai weather failed once (transient network delay) and recovered after the designed 2-minute back-off. Health: database, cache, routing (Coimbatore and Chennai) and AI all `up`.
+
+### Atlas migration record (23 December 2026, approved)
+
+1. **Preflight:** `npm run check-atlas` passed at 11:44 IST: connection, authentication, TLS, replica set `atlas-6lusae-shard-0` (MongoDB 8.0.40, AWS Mumbai `ap-south-1`), committed and rolled-back transactions, change stream.
+2. **Existing Atlas data found:** `bell` 210 and `bell_sim` 92,048 documents, an older copy whose newest record was from 21 December. Backed up to `.data/backups/atlas-snapshot-2026-12-23T06-16-17-720Z` and proven by restoring into scratch databases (identical to Atlas). Every Atlas document was classified: 68,970 identical to current local records, 4,023 older versions of local records, 19,265 identical in the preserved local backup of 21 December, **0 found nowhere else**.
+3. **Count discrepancy resolved:** the earlier 121,189 figure was MongoDB's *estimated* count from collection metadata, which drifted locally (for example `schools` estimated 64, actually 2), consistent with the unplanned power-offs. Exact counts are authoritative; no data was missing.
+4. **Local backup:** `.data/backups/2026-12-23T06-21-13-013Z` (`bell` 273, `bell_sim` 122,390 documents), restore-verified. `restore-check` was fixed again so it only considers timestamped backup folders (the Atlas snapshot folder had been picked as "newest").
+5. **Replacement:** with your approval, only the Atlas databases `bell` and `bell_sim` were dropped; then `node scripts/transfer-to-atlas.mjs --apply --confirm bell,bell_sim` ran with only local MongoDB running. Result: exit 0, 108,248 documents (sessions and login counters skipped by design), **all counts, `_id` hashes, index names and 21 relations match**; existing orphans preserved (6, 6, 27).
+6. **Full-content check:** a hash of every document, local against Atlas: all identical except the 6 `roles` documents per database, where only `updatedAt` differs (set by the role upsert that runs after the copy and at every start). Permissions are identical.
+7. **Switch:** `MONGODB_TARGET=atlas` in `.env`. Health: database `up`, replica set `atlas-6lusae-shard-0`. The project's local MongoDB (port 27018) was then shut down and the app stayed ready. Three office logins through the app added 3 audit records and 3 sessions on Atlas. First readiness after start takes about 50 s while collections and indexes are checked over the network.
+8. **Local databases and backups** are kept unchanged. Since the switch, new writes exist only on Atlas.
+
+**Browser tests against Atlas (desktop, `E2E_ON_ATLAS=true`): 58 passed, 10 failed, 1 skipped.** All ten pass against local MongoDB. The failures are 5-second assertion and 30-second test time limits: from this computer each Atlas round trip takes 80–150 ms and pages make 10–25 sequential queries, so idle API requests took 1–4 s (median 842 ms during the run). Rerun one at a time, 9 still failed in the same way. One failure ("0 of N routes on a Sunday") came from E2E routes that a timed-out optimisation test had not yet removed; no E2E records remained on Atlas afterwards. The rerun of the two suspicious tests alone was cut off when the computer slept. Nothing was changed in the tests. On a server in the same region as Atlas, round trips are about 1–2 ms; the full suite should be rerun there before go-live.
+
+**Rollback:** set `MONGODB_TARGET=local` and `npm restart`. The local copy lacks only what was written on Atlas after 12:07 IST (test sessions and audit records).
+
+### Demonstration logins
+
+Open <http://127.0.0.1:5273> after `npm start`, tick **Use simulated data**, and log in. Office accounts use email (`superadmin1@example.com`, `admin1@example.com`, `staff1@example.com`); drivers, parents and students also accept their demo username. All share one password, kept in the gitignored `.env.demo`; the full account list is in the gitignored `docs/demo-credentials.md`. The live database (`bell`) has no users yet and refuses demo accounts: create the first real administrator with `npm run create-admin`.
+
+### Viewing the databases (after the Atlas migration)
+
+- **Atlas Data Explorer:** cloud.mongodb.com → project **bell** → **Database** (Clusters) → cluster **bell** → **Browse Collections** → choose `bell` or `bell_sim` → a collection. Filters such as `{ "status": "in_progress" }` work in the filter box. Avoid editing records there: corrections go through the app or an approved script.
+- **MongoDB Compass:** install Compass, choose **New connection**, paste the same `mongodb+srv://…` string as in `.env` (do not save it in shared places), **Connect**, then open `bell` or `bell_sim`. Compass also shows indexes (**Indexes** tab) and sizes. Your current IP must be on the Atlas IP Access List for both.
+- **Local MongoDB (now):** Compass with `mongodb://127.0.0.1:27018/?directConnection=true` while `npm start` is running (port 27017 is another installation and is never used).
+
+### Additional known limitations (23 December)
+
+- **Redis in production is unverified.** Only Memurai Developer Edition 8.2.3 was tested on Windows (local/demo licence; automatic shutdown after 10 days, no production use). Official Redis 8 on Linux has not been run; the platform works with `REDIS_ENABLED=false`.
+- **Background GPS:** the browser stops sending GPS when the driver's phone locks or switches app. A native app or a background-location wrapper is needed for real operation; drivers must keep the trip screen open.
+- **Real-world testing:** no real phone, vehicle or road trip has been tested. A supervised pilot (one bus, one route, a few days) is required before real use, including GPS accuracy, geofence/dwell tuning and ETA accuracy on real roads.
+- The AI health line shows `etaMethod: baseline` until the first live prediction loads the model (models load lazily); it then shows `model`.
+- Atlas Free tier (512 MB) holds today's 84 MB; 90 days of real GPS history will not fit.
+- Test leftovers in `bell_sim` (9 E2E deletion requests, 6 orphan attendance records, 66 orphan notifications, 2 trips from 18 and 21 December still `in_progress`) are kept until you approve their removal.
+
+### Future enhancements (not in today's scope)
+
+SMS, email and mobile push notifications; native driver app with background GPS; real-vehicle pilot and ETA retraining on real trips; paid Atlas tier with backups and alerts; container images and CI deployment; parent complaint workflow extensions; further cities.
+
 Date: 21 December 2026. Demonstration city: **Coimbatore** only (Chennai data and earlier results kept, not used). All figures below were measured on this computer; nothing is estimated unless it says so.
 
 ## 1. Where the work is

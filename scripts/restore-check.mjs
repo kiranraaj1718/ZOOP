@@ -25,12 +25,13 @@ const names = [env.MONGODB_DB_LIVE || 'bell', env.MONGODB_DB_SIMULATION || 'bell
 const scratch = (name) => `${name}_restore_check`;
 const { values } = parseArgs({ options: { backup: { type: 'string' } } });
 const backups = fromRoot('.data', 'backups');
-// Only folders holding an archive of every database count: other folders (for example demo JSON exports)
-// would otherwise win the name sort and hide the newest real backup.
+// Only folders written by "npm run backup" (named by their time) and holding an archive of every database
+// count: other folders (demo JSON exports, copies of Atlas) would otherwise win the name sort.
 const newest = existsSync(backups)
   ? readdirSync(backups, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
+      .filter((name) => /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/.test(name))
       .filter((name) => names.every((db) => existsSync(path.join(backups, name, `${db}.archive.gz`))))
       .sort()
       .at(-1)

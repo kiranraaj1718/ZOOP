@@ -1,4 +1,4 @@
-# 18 Deployment plan (prepared 21 December 2026)
+# 18 Deployment plan (prepared 21 December 2026, updated 23 December 2026)
 
 This is a plan only. Nothing has been deployed, no cloud resources have been created, and no credentials are stored in this document. The demonstration city is **Coimbatore only**. MongoDB Atlas remains the database target; the local MongoDB stays as the rollback copy.
 
@@ -9,9 +9,9 @@ This is a plan only. Nothing has been deployed, no cloud resources have been cre
 | Frontend | Svelte 5 single-page app built by Vite (`npm run build -w frontend`), hash routing, calls `/api/v1` and `/socket.io` on the same origin |
 | Backend | Node.js 24.2+ (CI uses Node 26), Express, Socket.IO, background workers; one process is enough for this scale |
 | AI service | Python 3.13, FastAPI/uvicorn, OR-Tools + LightGBM; internal key only; no database access |
-| OSRM | Self-hosted `osrm-routed` MLD map for Coimbatore (about 74 MB of built map files; built from a pinned OpenStreetMap extract) |
+| OSRM | Self-hosted `osrm-routed` MLD map for Coimbatore (about 74 MB of built map files; built from a pinned OpenStreetMap extract). Since 23 December the backend can also route a second city through `OSRM_CITY_URLS` (locally Chennai on port 5002). For a Coimbatore-only deployment, run only the Coimbatore OSRM and leave `OSRM_CITY_URLS` unset |
 | Redis | Optional 15 s cache. Local Windows uses Memurai Developer Edition 8.2.3, which is **not licensed for production** and stops after 10 days |
-| MongoDB | Existing Atlas cluster is the intended target; credentials are not yet in `.env`; local MongoDB is the rollback |
+| MongoDB | Existing Atlas cluster is the intended target. On 23 December the connection string is in `.env` (`MONGODB_TARGET=local` still), but Atlas refuses this computer at the TLS handshake on all three nodes, which means its current public IP is not on the Atlas IP Access List. Local MongoDB is the rollback |
 | Deployment files | No Dockerfiles or Compose file exist yet; the Windows `npm start` scripts are for local development only |
 | Untracked runtime data | `ai-ml/artifacts/` (ETA model files) and `ai-ml/datasets/` are ignored by Git and must be copied to a server separately; `ai-ml/artifacts/eta-lgbm-1.0.0` is needed for the registered model and the registered dataset is needed for ETA-5 retraining |
 
@@ -76,7 +76,8 @@ Production values differ from local development. Never commit `.env` or print se
 | `REDIS_URL` | `redis://:<password>@<internal-host>:6379/0` | Required when Redis is enabled; use `rediss://` if TLS is used |
 | `AI_SERVICE_URL` | `http://127.0.0.1:8000` or internal container URL | Backend-to-AI only |
 | `AI_INTERNAL_KEY` | Random, at least 32 characters | Same value in backend and AI service; secret |
-| `OSRM_URL` | `http://127.0.0.1:5001` or internal container URL | Backend-to-OSRM only |
+| `OSRM_URL` | `http://127.0.0.1:5001` or internal container URL | Backend-to-OSRM only (the configured `CITY`) |
+| `OSRM_CITY_URLS` | Unset for Coimbatore only; otherwise JSON such as `{"chennai":"http://127.0.0.1:5002"}` | Optional extra city routers; a city with no router returns `409 OSRM_CITY_MISMATCH` |
 | `WEATHER_ENABLED` | `true` | Optional public service; no key needed |
 | `GEOCODING_ENABLED` | `true` | Optional public service; no key needed |
 | `TOMTOM_API_KEY` | Optional | Leave unset to keep traffic off |
@@ -96,7 +97,7 @@ The AI service itself needs `AI_INTERNAL_KEY` and `LOG_LEVEL`. The frontend is a
   - Use the existing cluster; do not create another one.
   - Database user needs read/write on `bell` and `bell_sim` (plus `bell_connection_check` only while running the preflight check); least privilege is preferred for production.
   - Network Access must allow the VPS public IP (and the admin IP only during setup). The developer machine IP can be removed after migration if no longer needed.
-  - Check capacity: current data is about 69 MB of the 512 MB Free tier. Real 90-day GPS history will exceed the Free tier; use a paid tier or reduce `gpsRetentionDays` before real operation.
+  - Check capacity: current data is about 84 MB (data plus indexes, 23 December) of the 512 MB Free tier. Real 90-day GPS history will exceed the Free tier; use a paid tier or reduce `gpsRetentionDays` before real operation.
 - **Database preparation:** in `NODE_ENV=production`, the backend refuses to start if collections, validators, indexes or standard roles are missing. Run `npm run prepare-database` (dry check) and then `npm run prepare-database -- --apply` against the intended target after a backup. The Atlas transfer script already creates collections/indexes/roles during migration; re-check after code upgrades.
 - **Backups and rollback:** `npm run backup` is local-only. With Atlas, use Atlas backup/export or `mongodump` with the Atlas connection string, store backups off the VPS, and test restore. Keep the local `bell` and `bell_sim` databases untouched; rollback is `MONGODB_TARGET=local` and `npm restart` on the local machine (or a local MongoDB accessible from the server).
 - **Secrets and logs:** keep `.env` at mode `600` owned by the service user; do not commit it; keep credentials out of process arguments and logs. The application logs redact cookies/authorization and scripts print only the Atlas hostname.
@@ -113,7 +114,7 @@ The AI service itself needs `AI_INTERNAL_KEY` and `LOG_LEVEL`. The frontend is a
 
 ## 6. Remaining blockers and decisions
 
-- Atlas credentials are not yet in `.env`; `npm run check-atlas` and the real transfer dry run cannot run until the user adds the existing cluster's connection string and allows this machine's IP in Atlas.
+- Atlas credentials are in `.env` since 23 December, but `npm run check-atlas` and the real transfer dry run fail until this computer's current public IP is added in Atlas → Network Access (TLS alert 80 on all three nodes).
 - Migration requires explicit user approval after the real dry-run results are reviewed.
 - Deployment requires approval, a server/domain (or other hosting choice), production secrets, and a decision on real vs demo mode (`SIMULATION_ENABLED`).
 - Containerisation files are not present; Docker is not installed locally. Either add/test them in CI or use systemd services on the VPS.

@@ -1,38 +1,36 @@
 # Installation guide
 
-## 1. What you need
+## 1. Prerequisites
 
 | Requirement | Notes |
-|---|---|
-| Windows 10 or 11, 64-bit | The downloaded programs are Windows versions |
-| Node.js 24.2 or later | Built and tested with 26.13.1 |
-| MongoDB 8 or later, installed | Only its program file is used. Built and tested with 9.0.8 |
-| Google Chrome | For the browser tests only |
-| 4 GB of free disk space and an internet connection | For setup |
+| --- | --- |
+| Windows 10 or 11 (64-bit) | Setup downloads Windows-compatible binaries into `.tools/` |
+| Node.js 24.2 or later | Tested with `26.13.1` |
+| MongoDB 8 or later, installed | Only `mongod.exe` / tools are used; tested with `9.0.8`. Port `27017` is never touched |
+| Google Chrome | Needed for Playwright browser tests (`npm run test:e2e`) and camera QR tests |
+| ~4 GB free disk + internet | For initial tool and regional OpenStreetMap download |
 
-You do not need to install Python, Redis, OSRM or k6. Setup downloads them into the project folder; Redis is the signed Memurai Developer Edition MSI, unpacked into `.tools/redis/` without a system install.
+Python, Memurai (Redis-compatible cache), OSRM, and k6 do not need to be installed globally; `npm run setup` keeps all downloaded tools inside `.tools/`.
 
 ## 2. First-time setup
-
-In the project folder, run:
 
 ```sh
 npm run setup
 ```
 
 | Step | What it does |
-|---|---|
-| 1 Programs | Downloads the tools into `.tools/` and checks each one |
-| 2 JavaScript packages | Installs the exact versions in `package-lock.json` |
-| 3 Python packages | Installs the exact versions in `ai-ml/uv.lock` |
-| 4 Settings | Creates `.env` and `.env.admin` with new random passwords |
-| 5 Maps | Downloads the regional map (562 MB) and builds the road network for each city |
-| 6 Database | Prepares the project's own MongoDB and its logins |
-| 7 Demonstration data | Creates the synthetic school, students, parents, drivers and buses |
+| --- | --- |
+| 1. Programs | Downloads and checksum-verifies tools into `.tools/` (incl. signed Memurai Developer Edition MSI extracted locally) |
+| 2. JS packages | Installs exact versions from `package-lock.json` |
+| 3. Python packages | Installs exact versions from `ai-ml/uv.lock` |
+| 4. Settings | Generates `.env` and `.env.admin` with random local passwords (adds missing keys on upgrade without overwriting values) |
+| 5. Maps | Downloads regional OSM extract and builds OSRM road networks under `.data/maps/coimbatore` and `.data/maps/chennai` |
+| 6. Database | Prepares the single-node MongoDB replica set on port `27018` (`bell` and `bell_sim`) |
+| 7. Demo data | Generates synthetic demonstration records under `data/demo/` |
 
-The map download takes most of the time. Setup can be run again at any point: it skips what is already done and never changes existing settings or data. Settings that a newer version needs are added to `.env`.
+Re-running `npm run setup` is safe: completed steps are skipped and existing settings/data are preserved.
 
-## 3. Start and stop
+## 3. Starting, checking, and stopping all 7 services
 
 ```sh
 npm start
@@ -40,67 +38,85 @@ npm run status
 npm stop
 ```
 
-`start.cmd` and `stop.cmd` do the same with a double-click. Services keep running after the window is closed, until you stop them.
+`start.cmd` and `stop.cmd` perform the same start/stop actions on double-click.
 
-| Service | Address |
-|---|---|
-| Web application | <http://127.0.0.1:5273> |
-| API documentation | <http://127.0.0.1:4100/api/v1/docs/> |
-| Python AI service | 127.0.0.1:8000 (internal) |
-| Road routing | 127.0.0.1:5001 (internal) |
-| MongoDB | 127.0.0.1:27018 (internal) |
-| Redis | 127.0.0.1:6379 (internal). Local/demo cache using signed Memurai Developer Edition 8.2.3, enabled with `REDIS_ENABLED=true`; its licence stops it after 10 days and forbids production use, see the [tool review](07-tool-review.md#redis-review) |
+| Service name | Label | Default Port | Address / Role |
+| --- | --- | --- | --- |
+| `mongo` | MongoDB | `27018` | Internal replica set (`bell` live, `bell_sim` simulation) |
+| `redis` | Redis (Memurai) | `6379` | Optional local/demo 15 s cache (Developer Edition: 10-day limit, no production use) |
+| `osrm` | OSRM (Coimbatore) | `5001` | Internal routing for `.data/maps/coimbatore` (`CITY=coimbatore` default) |
+| `osrm-chennai` | OSRM (Chennai) | `5002` | Automatically started when `.data/maps/chennai/build.json` exists |
+| `ai` | AI service | `8000` | Internal FastAPI service (OR-Tools optimiser + ETA endpoint) |
+| `backend` | Backend | `4100` | `http://127.0.0.1:4100/api/v1/docs/` (Swagger gated to `settings.manage`) |
+| `frontend` | Frontend | `5273` | `http://127.0.0.1:5273` (proxies `/api` and `/socket.io` to backend) |
 
-To start or stop one service, name it: `node scripts/services.mjs restart backend`. The names are `mongo`, `redis`, `osrm`, `ai`, `backend` and `frontend`.
+`scripts/lib/service-list.mjs` automatically builds and injects `OSRM_CITY_URLS` (mapping `coimbatore` → `:5001`, `chennai` → `:5002`) into the backend process — no manual `.env` change is required for dual-OSRM routing.
 
-### First login
+To manage a single service:
 
-- **To try it out:** run `npm run seed`, choose "Use simulated data" on the login page and log in as `admin1@example.com` with the password from `.env.demo`.
-- **For real data:** run `npm run create-admin -- --email you@school.example --name "Your Name"` and open the link it prints.
+```sh
+node scripts/services.mjs restart backend
+node scripts/services.mjs status
+```
 
-More accounts are listed in [09, section 8](09-authentication.md#8-accounts-for-trying-it-out).
+Valid service names: `mongo`, `redis`, `osrm`, `osrm-chennai`, `ai`, `backend`, `frontend`.
 
-## 4. Changing the city
+## 4. Seeding and logging in
 
-1. Set `CITY` in `.env` to a name from `config/cities.json`, for example `CITY=chennai`.
-2. Run `npm run demo-data` if this city has no demonstration data yet (road routing must run for the chosen city).
-3. Run `npm restart` and `npm run seed`.
+```sh
+npm run seed
+```
 
-To add a city, add an entry to `config/cities.json` with its centre, service area, time zone and map source. Then run `npm run setup`, select the city, restart, and run `npm run demo-data` and `npm run seed`.
+- **Simulated data (demo):** open <http://127.0.0.1:5273>, check **Use simulated data (for demonstrations)**, and sign in using the accounts in the local gitignored `docs/demo-credentials.md` (shared password in `.env.demo`).
+- **Real data (live):** run `npm run create-admin -- --email you@school.example --name "Your Name"` and open the one-time activation link printed by the script.
 
-### Demonstration routes in an older installation
+## 5. Multi-city operation (Coimbatore & Chennai)
 
-After updating from Phase 3, run `npm run demo-data` and `npm run seed` once for each city. This adds routes and seats to a school that has no routes. Existing records stay as they are.
+- **Default city:** `CITY=coimbatore` in `.env`.
+- **Admin switching:** Super Admin, Transport Admin, and Transport Staff switch between **Coimbatore** and **Chennai** directly from the **City** selector in the top header (`X-Bell-City` header). Backend services automatically filter records, Socket.IO fleet rooms, weather, traffic, and OSRM routing by the selected city.
+- **Non-admin isolation:** Drivers, Parents, and Students ignore `X-Bell-City` and stay locked to their own assigned records.
+- **Adding another city:** add its bounds, centre, `timeZone`, map source, and verified `trafficPoints` to `config/cities.json`, run `npm run setup`, `npm run demo-data`, `npm restart`, and `npm run seed`.
 
-After updating from Phase 4, run `npm run seed` once for each city. It adds the trips of the last two school days, with recorded GPS, and one trip of today whose driver never completed it. A school that already has trips of earlier days gets nothing. To see buses move, run `npm run gps-sender -- --buses 3 --minutes 15` while the office opens Live Tracking.
+## 6. Optional environment settings (`.env`)
 
-After updating from Phase 5, run `npm run seed` once for each city. It adds the account `family1@<city>.example.com`, which shows every situation of the parent portal.
+| Key | Purpose |
+| --- | --- |
+| `CITY` | Default city key (`coimbatore`) |
+| `REDIS_ENABLED` | `true` to use Memurai/Redis cache; `false` reads directly from MongoDB |
+| `WEATHER_ENABLED` | `true` to fetch Open-Meteo weather (no key needed) |
+| `GEOCODING_ENABLED` | `true` to enable Nominatim place search (1 req/s, cached 24 h) |
+| `TOMTOM_API_KEY` | Optional free TomTom API key for live traffic cards (Coimbatore & Chennai; display-only) |
+| `OSRM_CITY_URLS` | Optional JSON override (synthesised automatically by `npm start`) |
+| `MONGODB_TARGET` | `local` (default) or `atlas` (requires `MONGODB_ATLAS_URI`; see [16](16-atlas-and-public-apis.md)) |
 
-After updating from Phase 6, nothing needs to be run. `npm run dataset` writes the default training dataset when it is needed.
+## 7. Production PWA build & offline test
 
-## 5. Your other programs
+```sh
+npm run build -w frontend
+npx --workspace frontend vite preview --port 4180
+```
 
-- Nothing is installed outside the project folder. No services, registry entries or environment variables are added.
-- The MongoDB service on port 27017 is never contacted. The project refuses to start if its settings point to that port.
-- If another program uses one of the ports, nothing starts and a message names the program.
-- If another program uses one of the ports, the start stops with a message. The other program is left alone.
-- Before stopping anything, the scripts check that it is the same process they started.
+Open <http://localhost:4180> in Chrome/Edge to install the PWA and test offline reload (see [17 PWA and offline](17-pwa-and-offline.md)).
 
-To remove everything, run `npm stop` and delete the project folder. npm and Node.js may keep small log files of their own in your user folder.
+## 8. Backup & restore verification
 
-## 6. Problems
+```sh
+npm run backup           # creates .data/backups/<timestamp>/{bell,bell_sim}.archive.gz
+npm run restore-check    # restores into scratch DBs, verifies counts, ID hashes, indexes, then drops scratch DBs
+```
 
-| Message | What to do |
-|---|---|
-| "Port … is in use by …" | Close that program, or change the port in `.env`. If you change the port of a service, also change its address there |
-| "… map is not built" | Run `npm run setup` |
-| "Checksum mismatch" | Run setup again. If it repeats, do not bypass the check: the file at the source has changed |
-| "Download failed (404)" for the map | Geofabrik removes dated files after a while. Choose a newer date on their site and update `url` and `checksum` in `config/cities.json` |
-| "mongod.exe was not found" | Set the `MONGOD_PATH` environment variable for that window to the full path of the program |
-| "the live database is not prepared" (production only) | Make a backup, run `npm run prepare-database` to see what is missing, then add `-- --apply` |
-| "This request belongs to another application" | The backend was called from a web page that is not in `CORS_ORIGINS`, or under an unknown host name |
-| A service "was not ready" | Read its log in `.data/logs/` |
+## 9. Troubleshooting
 
-## 7. Other systems
+| Message | Resolution |
+| --- | --- |
+| `Port … is in use by …` | Stop the other program using that port, or change the port in `.env` (Bell never kills unrelated processes) |
+| `… map is not built` | Run `npm run setup` |
+| `Checksum mismatch` | Re-run setup; never bypass checksum verification |
+| `mongod.exe was not found` | Set `MONGOD_PATH` in the current shell to the full path of `mongod.exe` |
+| `This request belongs to another application` | Ensure the frontend origin is in `CORS_ORIGINS` |
+| Service `was not ready` | Inspect `.data/logs/<service>.log` |
+| Memurai stopped after 10 days | Developer Edition licence limit; restart locally for demos, use official Redis on Linux in production |
 
-The application code also runs on Linux, where the automated checks in `.github/workflows/ci.yml` are meant to run. The setup and start scripts are for Windows only. Deployment is covered in Phase 15.
+## 10. Other platforms
+
+Application code (Node.js, Svelte, Python, pytest, Vitest) runs on Linux as well (see `.github/workflows/ci.yml`). The Windows setup/service scripts target Windows 10/11 only; Linux production deployment guidance is in [18 Deployment plan](18-deployment-plan.md).
