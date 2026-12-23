@@ -60,10 +60,11 @@ export function createAuthService({ config, environments }) {
     new Date(Math.min(now.getTime() + config.SESSION_IDLE_HOURS * HOUR_MS, absoluteEnd.getTime()));
 
   /** Ends sessions inside a transaction. Call announce() after it has been saved. */
-  async function endSessions(models, filter, reason, session) {
+  /** `by` is the person who ended them, when a person did; kept so the session history says who. */
+  async function endSessions(models, filter, reason, session, by) {
     await models.Session.updateMany(
       { ...filter, revokedAt: null },
-      { $set: { revokedAt: new Date(), revokedReason: reason } },
+      { $set: { revokedAt: new Date(), revokedReason: reason, ...(by?.name && { revokedByName: by.name }) } },
       { session },
     );
   }
@@ -140,7 +141,10 @@ export function createAuthService({ config, environments }) {
       });
     } catch (error) {
       if (error.firstTime)
-        await recordAudit(models, request, { action: 'auth.login', outcome: 'failure', reason: 'too many attempts', target });
+        await recordAudit(models, request, {
+          ...{ action: 'auth.login', outcome: 'failure', reason: 'too many attempts', target },
+          actorRole: user?.role,
+        });
       throw error;
     }
     const demoPasswordBlocked = (name !== 'simulation' || config.isProduction) && DEMO_ONLY_PASSWORDS.has(password);
@@ -153,7 +157,8 @@ export function createAuthService({ config, environments }) {
           : matches
             ? `account ${user.status}`
             : 'wrong password';
-      await recordAudit(models, request, { action: 'auth.login', outcome: 'failure', reason, target });
+      // The role of the account that was tried, when it exists; never the email or password that was typed.
+      await recordAudit(models, request, { action: 'auth.login', outcome: 'failure', reason, target, actorRole: user?.role });
       throw wrongLogin();
     }
 
@@ -179,6 +184,7 @@ export function createAuthService({ config, environments }) {
             lastUsedAt: now,
             device: request.get('user-agent')?.slice(0, 200),
             network: networkOf(request.ip),
+            role: user.role,
             expiresAt: idleEnd(now, absoluteExpiresAt),
             absoluteExpiresAt,
           },
@@ -232,7 +238,10 @@ export function createAuthService({ config, environments }) {
       const user = await models.User.findById(latest.userId).lean();
       const target = { type: 'user', id: latest.userId, name: user?.name };
       await endSessions(models, { _id: sessionId }, 'token reused');
-      await recordAudit(models, request, { action: 'auth.token_reused', outcome: 'failure', reason: 'session ended', target });
+      await recordAudit(models, request, {
+        ...{ action: 'auth.token_reused', outcome: 'failure', reason: 'session ended', target },
+        actorRole: user?.role,
+      });
       announce({ sessionId });
       throw sessionEnded();
     }
@@ -256,7 +265,11 @@ export function createAuthService({ config, environments }) {
     ).lean();
     if (!ended) return;
     const user = await models.User.findById(ended.userId).lean();
-    await recordAudit(models, request, { action: 'auth.logout', actor: { id: ended.userId, name: user?.name } });
+    await recordAudit(models, request, {
+      action: 'auth.logout',
+      actor: { id: ended.userId, name: user?.name },
+      actorRole: user?.role,
+    });
     announce({ sessionId: read.sessionId });
   }
 
@@ -284,7 +297,7 @@ export function createAuthService({ config, environments }) {
       );
       if (matchedCount === 0)
         throw new AppError(409, 'CONFLICT', 'The password was changed at the same time. Please log in again.');
-      await endSessions(models, { userId: actor.id, _id: trusted({ $ne: actor.sessionId }) }, 'password changed', session);
+      await endSessions(models, { userId: actor.id, _id: trusted({ $ne: actor.sessionId }) }, 'password changed', session, actor);
       await recordAudit(models, request, { action: 'auth.password_changed', actor }, session);
     });
     await succeeded();

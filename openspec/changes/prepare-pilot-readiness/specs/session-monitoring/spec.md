@@ -22,7 +22,7 @@ Each view SHALL show person, role, device, truncated network, start, last activi
 
 ### Requirement: Session history window stated
 
-Session records SHALL be kept for `SESSION_HISTORY_DAYS` (default 90) after their final expiry, so ended and expired sessions stay listable for that period. The existing TTL index SHALL be changed in place without deleting or rewriting any document. The User Sessions page SHALL state the listing window and point to Audit Logs for the login and logout history.
+Session records SHALL be kept for 90 days after their final expiry, so ended and expired sessions stay listable for that period. The existing TTL index SHALL be changed in place without deleting or rewriting any document. The User Sessions page SHALL state the listing window and point to Audit Logs for the login and logout history.
 
 #### Scenario: History window text
 
@@ -45,7 +45,7 @@ Sessions and audit entries written before this change SHALL be shown with "Not r
 
 ### Requirement: Session search and filters
 
-Each session view SHALL be filterable by person (name or email search), role, device label text and date range (start or last activity). Filters SHALL be combined with AND, and the page SHALL show the number of matches.
+Each session view SHALL be filterable by person (name or email search), role, device system (Android, iPhone, iPad, Windows, Mac, Linux) and date range of the last activity. Filters SHALL be combined with AND, and the page SHALL show the number of matches.
 
 #### Scenario: Filter by role
 

@@ -2,6 +2,7 @@
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
   import Dialog from '../components/Dialog.svelte';
+  import Field from '../components/Field.svelte';
   import Loadable from '../components/Loadable.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeading from '../components/PageHeading.svelte';
@@ -10,38 +11,90 @@
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { session } from '../stores/session.svelte.js';
-  import { describeDevice, formatDateTime } from '../utils/format.js';
+  import { formatDateTime } from '../utils/format.js';
 
+  const VIEWS = [
+    { value: 'open', label: 'Open', title: 'Open sessions, most recently used first' },
+    { value: 'ended', label: 'Ended', title: 'Ended sessions, most recently used first' },
+    { value: 'expired', label: 'Expired', title: 'Expired sessions, most recently used first' },
+  ];
+  const DEVICES = [
+    { value: '', label: 'All devices' },
+    ...['Android', 'iPhone', 'iPad', 'Windows', 'Mac', 'Linux'].map((name) => ({ value: name.toLowerCase(), label: name })),
+  ];
+
+  let filters = $state({ status: 'open', search: '', role: '', device: '', from: '', to: '' });
   let page = $state(1);
-  const sessions = createResource(() => api.openSessions({ page, limit: 25 }));
+  const sessions = createResource(() => api.sessions({ ...filters, page, limit: 25 }));
+  // Typing waits a moment before asking, so a name is not searched letter by letter.
+  let timer;
   $effect(() => {
-    void page;
-    sessions.reload();
+    void [Object.values(filters), page];
+    clearTimeout(timer);
+    timer = setTimeout(() => sessions.reload(), 250);
+    return () => clearTimeout(timer);
   });
+  const first = () => (page = 1);
+  const choose = (status) => {
+    filters.status = status;
+    first();
+  };
+  const view = $derived(VIEWS.find((item) => item.value === filters.status));
 
   const roles = createResource(() => (session.can('roles.read') ? api.roles() : Promise.resolve({ items: [] })));
   $effect(() => {
     roles.reload();
   });
-  const roleName = (key) => roles.data?.items.find((role) => role.key === key)?.name ?? key;
+  const roleList = $derived(roles.data?.items ?? []);
+  const roleName = (key) => (key ? (roleList.find((role) => role.key === key)?.name ?? key) : 'role not recorded');
+  const deviceName = (device) => device ?? 'device not recorded';
 
   let chosen = $state(null);
   let ended = $state('');
   const end = createAction(async () => {
     await api.endSession(chosen.id);
-    ended = `The session of ${chosen.user.name} on ${describeDevice(chosen.device)} has ended.`;
+    ended = `The session of ${chosen.user.name} on ${deviceName(chosen.device)} has ended.`;
     chosen = null;
     await sessions.reload();
   });
   const isOwn = (item) => item.user.id === session.user?.id;
+
+  /** "ended by an administrator (Asha N)", "logout", "token reused". */
+  const howEnded = (item) => `${item.endedReason ?? 'ended'}${item.endedBy ? ` (${item.endedBy})` : ''}`;
 </script>
 
 <PageHeading
   title="User sessions"
-  text="Sessions that have not ended or expired. An open session means the person could use the app without logging in again; it does not show whether they are using it now."
+  text="An open session means the person could use the app without logging in again; it does not show whether they are using it now. Ended and expired sessions stay listed for 90 days after their last possible use. Every login, logout and ended session is also in the Audit log."
 />
 
 {#if ended}<div class="mb-4"><Notice tone="good">{ended}</Notice></div>{/if}
+
+<div class="mb-4 flex flex-wrap gap-2" role="group" aria-label="Which sessions">
+  {#each VIEWS as item (item.value)}
+    <Button
+      kind={filters.status === item.value ? 'primary' : 'plain'}
+      aria-pressed={filters.status === item.value}
+      onclick={() => choose(item.value)}
+    >
+      {item.label}
+    </Button>
+  {/each}
+</div>
+
+<div class="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+  <Field label="Search a person" type="search" placeholder="Name or email" bind:value={filters.search} oninput={first} />
+  <Field
+    label="Role"
+    hint="Recorded at login on newer sessions only"
+    options={[{ value: '', label: 'All roles' }, ...roleList.map((role) => ({ value: role.key, label: role.name }))]}
+    bind:value={filters.role}
+    onchange={first}
+  />
+  <Field label="Device" options={DEVICES} bind:value={filters.device} onchange={first} />
+  <Field label="Last activity from" type="date" bind:value={filters.from} onchange={first} />
+  <Field label="Last activity to" type="date" bind:value={filters.to} onchange={first} />
+</div>
 
 <Loadable resource={sessions} rows={6}>
   {#snippet children({ items, total, limit, summary })}
@@ -63,30 +116,33 @@
         </div>
       </dl>
 
-      <Card title="Open sessions, most recently used first">
+      <Card title={view.title}>
+        <p class="mb-2 text-sm text-muted" data-testid="session-count">{total} {total === 1 ? 'session' : 'sessions'} found</p>
         {#if items.length === 0}
-          <p class="text-sm text-muted">No open sessions.</p>
+          <p class="text-sm text-muted">No {view.label.toLowerCase()} sessions match.</p>
         {:else}
           <ul class="divide-y divide-line text-sm">
             {#each items as item (item.id)}
               <li class="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span>
-                  <span class="font-medium">{item.user.name}</span>, {roleName(item.user.role)}{item.current
-                    ? ' (this session)'
-                    : ''}
+                  <span class="font-medium">{item.user.name}</span>, {roleName(item.role)}{item.current ? ' (this session)' : ''}
                   <span class="block text-muted">
-                    {describeDevice(item.device)}{item.network ? `, network ${item.network}` : ''}. Started {formatDateTime(
+                    {deviceName(item.device)}{item.network ? `, network ${item.network}` : ''}. Started {formatDateTime(
                       item.startedAt,
-                    )}, last activity
-                    {formatDateTime(item.lastUsedAt)}, ends by {formatDateTime(item.expiresAt)}.
+                    )}, last activity {formatDateTime(item.lastUsedAt)}{#if item.status === 'open'}, ends by {formatDateTime(
+                        item.expiresAt,
+                      )}{:else if item.status === 'ended'}, ended {formatDateTime(item.endedAt)}: {howEnded(item)}{:else}, expired
+                      {formatDateTime(item.expiresAt)}{/if}.
                   </span>
                 </span>
-                {#if isOwn(item)}
+                {#if item.status !== 'open'}
+                  <!-- Nothing to do: the session can no longer be used. -->
+                {:else if isOwn(item)}
                   <span class="text-muted">Your own sessions end on My account</span>
                 {:else if session.can('users.manage')}
                   <Button
                     onclick={() => (chosen = item)}
-                    aria-label="End session of {item.user.name} on {describeDevice(item.device)}"
+                    aria-label="End session of {item.user.name} on {deviceName(item.device)}"
                   >
                     End session
                   </Button>
@@ -111,8 +167,8 @@
 >
   {#if chosen}
     <p>
-      {chosen.user.name} is logged out on {describeDevice(chosen.device)} at once. Their other sessions keep working, and they can log
-      in again.
+      {chosen.user.name} is logged out on {deviceName(chosen.device)} at once. Their other sessions keep working, and they can log in
+      again.
     </p>
   {/if}
 </Dialog>

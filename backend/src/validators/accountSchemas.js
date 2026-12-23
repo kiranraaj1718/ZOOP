@@ -133,6 +133,16 @@ const auditFilters = {
     .optional(),
 };
 export const auditQuery = z.strictObject({ ...page, ...auditFilters });
+export const sessionsQuery = z.strictObject({
+  ...page,
+  status: z.enum(['open', 'ended', 'expired']).default('open'),
+  search,
+  role: key.optional(),
+  device: z.enum(['android', 'iphone', 'ipad', 'windows', 'mac', 'linux']).optional(),
+  /** Calendar days of the last activity, in the city's time zone. */
+  from: date.optional(),
+  to: date.optional(),
+});
 export const auditExportQuery = z.strictObject(auditFilters);
 
 // What the server answers. Fields that are not listed here are removed before sending.
@@ -238,25 +248,33 @@ export const auditResponse = pageOf(
     changes: z.record(z.string(), z.any()).nullable(),
     reason: z.string().nullable(),
     network: z.string().nullable(),
+    device: z.string().nullable(),
     role: z.string().nullable(),
     city: z.string().nullable(),
   }),
-).openapi('AuditLog');
+)
+  .extend({ retentionDays: z.number().int() })
+  .openapi('AuditLog');
 const loginCounts = z.object({ succeeded: z.number().int(), failed: z.number().int() });
 export const openSessionsResponse = pageOf(
   z.object({
     id,
-    user: z.object({ id, name: z.string(), role: z.string() }),
+    user: z.object({ id, name: z.string() }),
+    role: z.string().nullable(),
     device: z.string().nullable(),
     network: z.string().nullable(),
+    status: z.enum(['open', 'ended', 'expired']),
     startedAt: time,
     lastUsedAt: time,
     expiresAt: time,
+    endedAt: time.nullable(),
+    endedReason: z.string().nullable(),
+    endedBy: z.string().nullable(),
     current: z.boolean(),
   }),
 )
   .extend({ summary: z.object({ open: z.number().int(), last24Hours: loginCounts, last7Days: loginCounts }) })
-  .openapi('OpenSessions');
+  .openapi('Sessions');
 export const activityResponse = pageOf(
   z.object({ id, at: time, action: z.string(), outcome: z.string(), reason: z.string().nullable(), byMe: z.boolean() }),
 ).openapi('MyActivity');

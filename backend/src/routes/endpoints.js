@@ -308,9 +308,12 @@ export function createEndpoints({
     },
     {
       ...{ method: 'get', path: '/sessions', access: 'audit.read', also: 'users.manage', tag: 'Audit' },
-      summary: 'Open sessions of all users and login counts. An open session does not mean the person is online',
-      ...{ query: s.pageQuery, response: s.openSessionsResponse },
-      handler: ({ actor, query }) => users.openSessions(actor, query),
+      summary: 'Open, ended or expired sessions of all users, and login counts. Open does not mean online',
+      ...{ query: s.sessionsQuery, response: s.openSessionsResponse },
+      handler: ({ actor, query: { from, to, ...query } }) => {
+        const used = (from || to) && auditFilterOf({ from, to }).at;
+        return users.sessionsList(actor, { ...query, ...(used && { used }) });
+      },
     },
     {
       ...{

@@ -12,7 +12,7 @@
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { session } from '../stores/session.svelte.js';
-  import { describeDevice, formatDateTime } from '../utils/format.js';
+  import { formatDateTime } from '../utils/format.js';
 
   const { user } = session;
   let name = $state(user.name);
@@ -100,7 +100,7 @@
           {#each items as item (item.id)}
             <li class="flex flex-wrap items-center justify-between gap-3 py-3">
               <span>
-                <span class="font-medium">{describeDevice(item.device)}</span>{item.current ? ' (this device)' : ''}
+                <span class="font-medium">{item.device ?? 'Device not recorded'}</span>{item.current ? ' (this device)' : ''}
                 <span class="block text-muted">Last used {formatDateTime(item.lastUsedAt)}</span>
               </span>
               {#if !item.current}<Button busy={endSession.busy} onclick={() => endSession.run(item.id)}>Log out</Button>{/if}

@@ -3,6 +3,7 @@ import { PROFILE_OF, SUPER_ADMIN } from '../config/permissions.js';
 import { AppError, notFound } from '../utils/errors.js';
 import { assertCanManage, assertGrants, canManage, effectivePermissions } from './accessService.js';
 import { recordAudit } from './auditService.js';
+import { DEVICE_SYSTEMS, deviceLabel } from '../utils/device.js';
 import { driverFields } from './driverService.js';
 import { contains, day, today as todayIn } from './records.js';
 import { driverTrips, seatsOfStudents } from './transportView.js';
@@ -291,7 +292,7 @@ export function createUserService({ auth, city }) {
       const changes = { status: { from: user.status, to: 'inactive' } };
       user.set({ status: 'inactive', link: undefined });
       await user.save({ session });
-      await auth.endSessions(models, { userId: user._id }, 'account deactivated', session);
+      await auth.endSessions(models, { userId: user._id }, 'account deactivated', session, actor);
       const bus = await releaseBus(models, user._id, session);
       if (bus) changes.busReleased = bus;
       return { audit: { action: 'user.deactivated', changes, reason }, endAccess: true };
@@ -306,7 +307,7 @@ export function createUserService({ auth, city }) {
       const status = user.passwordHash ? 'active' : 'invited';
       user.set({ status });
       await user.save({ session });
-      await auth.endSessions(models, { userId: user._id }, 'account reactivated', session);
+      await auth.endSessions(models, { userId: user._id }, 'account reactivated', session, actor);
       return { audit: { action: 'user.reactivated', changes: { status: { from: 'inactive', to: status } } } };
     });
     return get(actor, id);
@@ -321,14 +322,14 @@ export function createUserService({ auth, city }) {
       const link = auth.createLink(actor.environment, invited ? 'activate' : 'reset');
       user.set({ link: link.stored, passwordHash: undefined });
       await user.save({ session });
-      await auth.endSessions(models, { userId: user._id }, 'password reset', session);
+      await auth.endSessions(models, { userId: user._id }, 'password reset', session, actor);
       const action = invited ? 'user.invited_again' : 'user.password_reset_started';
       return { audit: { action }, endAccess: true, result: { link: link.given } };
     });
 
   const endUserSessions = (actor, id, request) =>
     change(actor, id, request, async ({ user, models, session }) => {
-      await auth.endSessions(models, { userId: user._id }, 'ended by an administrator', session);
+      await auth.endSessions(models, { userId: user._id }, 'ended by an administrator', session, actor);
       return { audit: { action: 'user.sessions_ended' }, endAccess: true };
     });
 
@@ -383,7 +384,7 @@ export function createUserService({ auth, city }) {
     return {
       items: sessions.map((session) => ({
         id: String(session._id),
-        device: session.device ?? null,
+        device: deviceLabel(session.device),
         startedAt: session.createdAt.toISOString(),
         lastUsedAt: session.lastUsedAt.toISOString(),
         expiresAt: session.expiresAt.toISOString(),
@@ -395,7 +396,7 @@ export function createUserService({ auth, city }) {
   async function endMySession(actor, id, request) {
     const { modifiedCount } = await actor.models.Session.updateOne(
       { _id: id, userId: actor.id, revokedAt: null },
-      { $set: { revokedAt: new Date(), revokedReason: 'ended by the user' } },
+      { $set: { revokedAt: new Date(), revokedReason: 'ended by the user', revokedByName: actor.name } },
     );
     if (modifiedCount === 0) throw notFound('This session was not found.');
     await recordAudit(actor.models, request, { action: 'auth.session_ended', actor });
@@ -403,51 +404,81 @@ export function createUserService({ auth, city }) {
   }
 
   /**
-   * Sessions that are neither ended nor past their idle end, across all users of this environment, most recently
-   * used first, with the login counts of the last day and week. An open session does not mean that the person is
-   * looking at the app now: it only means they could without logging in again.
+   * Sessions of all users of this environment, most recently used first, with the login counts of the last day and
+   * week. "open": neither ended nor past its idle end; "ended": ended by a logout, a person or a rule; "expired":
+   * never ended but past its end. The status is worked out from the stored times, so nothing is written when a
+   * session expires. An open session does not mean that the person is looking at the app now.
+   * `used` is a date range on the last activity, already turned into a trusted query by the caller.
    */
-  async function openSessions(actor, { page, limit }) {
+  async function sessionsList(actor, { status = 'open', search, role, device, used, page, limit }) {
     const { Session, User, AuditLog } = actor.models;
     const now = new Date();
-    const filter = { revokedAt: null, expiresAt: trusted({ $gt: now }) };
+    const openFilter = { revokedAt: null, expiresAt: trusted({ $gt: now }) };
+    const byStatus = {
+      open: openFilter,
+      ended: { revokedAt: trusted({ $ne: null }) },
+      expired: { revokedAt: null, expiresAt: trusted({ $lte: now }) },
+    }[status];
+    let people = null;
+    if (search) {
+      const found = await User.find({ $or: [{ name: contains(search) }, { email: contains(search) }] })
+        .select('_id')
+        .limit(1000)
+        .lean();
+      people = found.map((user) => user._id);
+    }
+    const filter = {
+      ...byStatus,
+      ...(people && { userId: trusted({ $in: people }) }),
+      // Role and device as recorded at login; sessions from before that was recorded do not match.
+      ...(role && { role }),
+      // The text browsers send for the chosen system, from a fixed list: never what the person typed.
+      ...(device && { device: contains(DEVICE_SYSTEMS[device]) }),
+      ...(used && { lastUsedAt: used }),
+    };
     const since = (days) => trusted({ $gte: new Date(now.getTime() - days * 24 * 3600 * 1000) });
     const logins = (outcome, days) => AuditLog.countDocuments({ action: 'auth.login', at: since(days), outcome });
-    const [sessions, total, ok24, failed24, ok7, failed7] = await Promise.all([
+    const [sessions, total, open, ok24, failed24, ok7, failed7] = await Promise.all([
       Session.find(filter)
         .sort({ lastUsedAt: -1, _id: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
       Session.countDocuments(filter),
+      // Without filters the open view's own total is the number of open sessions.
+      status === 'open' && Object.keys(filter).length === 2 ? null : Session.countDocuments(openFilter),
       logins('success', 1),
       logins('failure', 1),
       logins('success', 7),
       logins('failure', 7),
     ]);
-    const people = await User.find({ _id: trusted({ $in: sessions.map((session) => session.userId) }) })
-      .select('name role')
+    const users = await User.find({ _id: trusted({ $in: sessions.map((session) => session.userId) }) })
+      .select('name')
       .lean();
-    const byId = new Map(people.map((user) => [String(user._id), user]));
+    const byId = new Map(users.map((user) => [String(user._id), user]));
+    const stateOf = (session) => (session.revokedAt ? 'ended' : session.expiresAt > now ? 'open' : 'expired');
     return {
-      items: sessions.map((session) => {
-        const user = byId.get(String(session.userId));
-        return {
-          id: String(session._id),
-          user: { id: String(session.userId), name: user?.name ?? 'Removed account', role: user?.role ?? '' },
-          device: session.device ?? null,
-          network: session.network ?? null,
-          startedAt: session.createdAt.toISOString(),
-          lastUsedAt: session.lastUsedAt.toISOString(),
-          expiresAt: session.expiresAt.toISOString(),
-          current: String(session._id) === actor.sessionId,
-        };
-      }),
+      items: sessions.map((session) => ({
+        id: String(session._id),
+        user: { id: String(session.userId), name: byId.get(String(session.userId))?.name ?? 'Removed account' },
+        // Null means "not recorded": older sessions have no role, and a browser may send no description.
+        role: session.role ?? null,
+        device: deviceLabel(session.device),
+        network: session.network ?? null,
+        status: stateOf(session),
+        startedAt: session.createdAt.toISOString(),
+        lastUsedAt: session.lastUsedAt.toISOString(),
+        expiresAt: session.expiresAt.toISOString(),
+        endedAt: session.revokedAt?.toISOString() ?? null,
+        endedReason: session.revokedReason ?? null,
+        endedBy: session.revokedByName ?? null,
+        current: String(session._id) === actor.sessionId,
+      })),
       total,
       page,
       limit,
       summary: {
-        open: total,
+        open: open ?? total,
         last24Hours: { succeeded: ok24, failed: failed24 },
         last7Days: { succeeded: ok7, failed: failed7 },
       },
@@ -461,7 +492,7 @@ export function createUserService({ auth, city }) {
     await change(actor, found.userId, request, async ({ user, models, session }) => {
       const { modifiedCount } = await models.Session.updateOne(
         { _id: sessionId, userId: user._id, revokedAt: null },
-        { $set: { revokedAt: new Date(), revokedReason: 'ended by an administrator' } },
+        { $set: { revokedAt: new Date(), revokedReason: 'ended by an administrator', revokedByName: actor.name } },
         { session },
       );
       if (modifiedCount === 0) throw notFound('This session was not found or has already ended.');
@@ -473,6 +504,6 @@ export function createUserService({ auth, city }) {
 
   return {
     ...{ list, summary, get, create, update, setRole, deactivate, reactivate, issueLink, endUserSessions, setChildren },
-    ...{ me, updateMe, mySessions, endMySession, openSessions, endSession },
+    ...{ me, updateMe, mySessions, endMySession, sessionsList, endSession },
   };
 }

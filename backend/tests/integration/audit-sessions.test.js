@@ -3,6 +3,7 @@ import { io as connect } from 'socket.io-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { configureAudit, EXPORT_LIMIT, recordAudit } from '../../src/services/auditService.js';
 import { PASSWORD, startTestSystem } from '../helpers/accounts.js';
+import { prepareDatabase } from '../../src/models/prepare.js';
 
 let system;
 let admin;
@@ -146,7 +147,7 @@ describe('open sessions', () => {
     expect(status).toBe(200);
     const driverSessions = body.items.filter((item) => item.user.id === driverUser.id);
     expect(driverSessions).toHaveLength(1); // The logged-out session is not listed.
-    expect(driverSessions[0]).toMatchObject({ user: { role: 'driver' }, network: '127.0.0.0', current: false });
+    expect(driverSessions[0]).toMatchObject({ role: 'driver', status: 'open', network: '127.0.0.0', current: false });
     expect(body.items.find((item) => item.user.id === adminUser.id).current).toBe(true);
     expect(body.summary).toMatchObject({
       open: 2,
@@ -227,5 +228,134 @@ describe('open sessions', () => {
     expect(await system.models.Session.countDocuments({ revokedAt: mongoose.trusted({ $ne: null }) })).toBe(0);
     // Ending all sessions of an account stays part of account management.
     expect((await transportAdmin.send('get', `/users/${driverUser.id}`)).status).toBe(200);
+  });
+});
+
+const ANDROID =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+const loginWith = (browser, email, password, agent) =>
+  browser.send('post', '/auth/login', { email, password, environment: 'live' }, { 'User-Agent': agent });
+const view = async (query) => (await admin.send('get', `/sessions?${new URLSearchParams(query)}`)).body;
+
+describe('login history', () => {
+  it('records role and device on logins, failures and logouts, never the browser text or a secret', async () => {
+    const parent = await system.addUser('parent');
+    const phone = system.client();
+    expect((await loginWith(system.client(), parent.email, 'Wrong-Password-1', ANDROID)).status).toBe(401);
+    expect((await loginWith(phone, parent.email, PASSWORD, ANDROID)).status).toBe(200);
+    expect((await phone.send('post', '/auth/logout', undefined, { 'User-Agent': ANDROID })).status).toBe(204);
+
+    const mine = await entries({ action: 'auth.login', targetId: parent.id });
+    const logout = (await entries({ action: 'auth.logout', actorId: new mongoose.Types.ObjectId(parent.id) }))[0];
+    for (const entry of [...mine, logout]) expect(entry).toMatchObject({ actorRole: 'parent', device: 'Chrome on Android' });
+    expect(mine.map((entry) => entry.outcome).sort()).toEqual(['failure', 'success']);
+    const all = JSON.stringify(await entries());
+    expect(all).not.toContain('Pixel 8');
+    expect(all).not.toContain('Wrong-Password-1');
+    expect(all).not.toContain(PASSWORD);
+    expect(all).not.toContain(phone.state.token);
+
+    // The role filter of the audit log now finds logouts and failures too.
+    const byRole = (await admin.send('get', '/audit-logs?role=parent')).body.items.map((item) => item.action);
+    expect(byRole).toEqual(expect.arrayContaining(['auth.logout', 'auth.login']));
+    const csv = (await admin.send('get', '/audit-logs/export?role=parent')).text;
+    expect(csv).toContain('Chrome on Android');
+  });
+
+  it('records no role for an unknown account and never the address that was tried', async () => {
+    expect((await loginWith(system.client(), 'nobody.here@example.com', 'Wrong-Password-1', WINDOWS)).status).toBe(401);
+    const [failed] = await entries({ action: 'auth.login', outcome: 'failure' });
+    expect(failed.actorRole).toBeUndefined();
+    expect(failed.device).toBe('Chrome on Windows');
+    expect(JSON.stringify(failed)).not.toContain('nobody.here');
+  });
+});
+
+describe('session views', () => {
+  it('lists ended sessions with who ended them, and expired ones without writing anything at expiry', async () => {
+    const driverUser = await system.addUser('driver');
+    const first = system.client();
+    await loginWith(first, driverUser.email, PASSWORD, ANDROID);
+    await loginWith(system.client(), driverUser.email, PASSWORD, WINDOWS);
+    const open = (await view({ status: 'open' })).items.filter((item) => item.user.id === driverUser.id);
+    expect(open.map((item) => item.device).sort()).toEqual(['Chrome on Android', 'Chrome on Windows']);
+    const android = open.find((item) => item.device === 'Chrome on Android');
+    expect((await admin.send('delete', `/sessions/${android.id}`)).status).toBe(204);
+
+    const ended = (await view({ status: 'ended' })).items;
+    expect(ended).toHaveLength(1);
+    expect(ended[0]).toMatchObject({
+      id: android.id,
+      status: 'ended',
+      role: 'driver',
+      endedReason: 'ended by an administrator',
+      endedBy: (await system.models.User.findById(adminUser.id).lean()).name,
+    });
+    expect(ended[0].endedAt).toBeTruthy();
+
+    // Past its idle end: listed as expired, with no audit entry for the expiry.
+    const before = await system.models.AuditLog.countDocuments();
+    const windows = open.find((item) => item.device === 'Chrome on Windows');
+    await system.models.Session.updateOne({ _id: windows.id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    const expired = (await view({ status: 'expired' })).items;
+    expect(expired.map((item) => [item.id, item.status])).toEqual([[windows.id, 'expired']]);
+    expect((await view({ status: 'open' })).items.some((item) => item.id === windows.id)).toBe(false);
+    expect(await system.models.AuditLog.countDocuments()).toBe(before);
+    expect(first.state.token).toBeTruthy();
+  });
+
+  it('filters by person, role, device and day, and says how many match', async () => {
+    const driverUser = await system.addUser('driver');
+    const parentUser = await system.addUser('parent');
+    await loginWith(system.client(), driverUser.email, PASSWORD, ANDROID);
+    await loginWith(system.client(), parentUser.email, PASSWORD, WINDOWS);
+
+    const drivers = await view({ role: 'driver' });
+    expect(drivers.total).toBe(1);
+    expect(drivers.items[0].user.id).toBe(driverUser.id);
+    expect((await view({ device: 'android' })).items.map((item) => item.user.id)).toEqual([driverUser.id]);
+    expect((await view({ search: parentUser.email })).items.map((item) => item.user.id)).toEqual([parentUser.id]);
+    expect((await view({ role: 'driver', device: 'windows' })).total).toBe(0);
+    const today = new Date().toISOString().slice(0, 10);
+    expect((await view({ from: '2020-01-01', to: '2020-01-02' })).total).toBe(0);
+    expect((await view({ from: today })).total).toBeGreaterThanOrEqual(3);
+    // The summary still counts every open session, whatever the filter.
+    expect(drivers.summary.open).toBe(3);
+    for (const query of ['status=all', 'device=nokia', 'role[$ne]=x'])
+      expect((await admin.send('get', `/sessions?${query}`)).status).toBe(400);
+  });
+
+  it('shows "not recorded" for sessions from before role and device were kept, and never invents them', async () => {
+    const driverUser = await system.addUser('driver');
+    await system.loginAs(driverUser);
+    await system.models.Session.updateMany({ userId: driverUser.id }, { $unset: { role: 1, device: 1 } });
+    const [old] = (await view({})).items.filter((item) => item.user.id === driverUser.id);
+    expect(old).toMatchObject({ role: null, device: null });
+    expect((await view({ role: 'driver' })).total).toBe(0);
+  });
+
+  it('refuses every view to every role but Super Admin', async () => {
+    for (const role of ['transport_admin', 'transport_staff', 'driver', 'parent', 'student']) {
+      const user = await system.loginAs(await system.addUser(role));
+      for (const status of ['open', 'ended', 'expired'])
+        expect((await user.send('get', `/sessions?status=${status}&role=driver`)).status).toBe(403);
+      expect((await user.send('get', '/audit-logs?role=parent')).status).toBe(403);
+    }
+  });
+
+  it('keeps session history 90 days, changing a shorter expiry rule in place without deleting anything', async () => {
+    const { Session } = system.models;
+    await system.loginAs(await system.addUser('driver'));
+    const ttl = async () => (await Session.listIndexes()).find((index) => index.key.absoluteExpiresAt).expireAfterSeconds;
+    const name = (await Session.listIndexes()).find((index) => index.key.absoluteExpiresAt).name;
+    await Session.db.db.command({ collMod: 'sessions', index: { name, expireAfterSeconds: 7 * 24 * 3600 } });
+    const count = await Session.countDocuments();
+    const ids = (await Session.find().select('_id').lean()).map((item) => String(item._id)).sort();
+
+    await prepareDatabase(system.models);
+    expect(await ttl()).toBe(90 * 24 * 3600);
+    expect(await Session.countDocuments()).toBe(count);
+    expect((await Session.find().select('_id').lean()).map((item) => String(item._id)).sort()).toEqual(ids);
   });
 });

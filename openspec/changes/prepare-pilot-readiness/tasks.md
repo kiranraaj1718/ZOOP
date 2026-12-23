@@ -12,13 +12,13 @@ Rollback baseline: commit `398a941`. Each section is committed separately. No ex
 
 ## 1. Audit and sessions (about 1 day)
 
-- [ ] 1.1 One backend helper `deviceLabel(userAgent)`; the frontend uses the label from the API
-- [ ] 1.2 `auditSchema.device` (optional, at most 60 characters); role and device on `auth.login` (success and failure), `auth.logout`, `auth.token_reused` and the three session-end events
-- [ ] 1.3 `GET /sessions?status=open|ended|expired&q=&role=&device=&from=&to=` with counts; index `{revokedAt: 1, lastUsedAt: -1}`
-- [ ] 1.3a `SESSION_HISTORY_DAYS` (default 90); start-up preparation changes the session TTL in place with `collMod` when it differs
-- [ ] 1.4 Sessions page: three views, filters, match count, and the history-window text
-- [ ] 1.5 Audit Logs: show the retention in force and the date from which the role and device filters apply
-- [ ] 1.6 Tests: unit (status derivation, device label); integration (each view, each filter, role and device on logout and failure, no secret in entries or CSV); generated endpoint-by-role test includes the new query forms; browser test for each view
+- [x] 1.1 One backend helper `deviceLabel(userAgent)`; the frontend uses the label from the API
+- [x] 1.2 `auditSchema.device` (optional, at most 60 characters); role and device on `auth.login` (success and failure), `auth.logout`, `auth.token_reused` and the three session-end events
+- [x] 1.3 `GET /sessions?status=open|ended|expired&q=&role=&device=&from=&to=` with counts; index `{revokedAt: 1, lastUsedAt: -1}`
+- [x] 1.3a 90 days of session history (fixed in the schema, owner decision); start-up preparation changes the session TTL in place with `collMod` when it differs
+- [x] 1.4 Sessions page: three views, filters, match count, and the history-window text
+- [x] 1.5 Audit Logs: show the retention in force and the date from which the role and device filters apply
+- [x] 1.6 Tests: unit (status derivation, device label); integration (each view, each filter, role and device on logout and failure, no secret in entries or CSV); generated endpoint-by-role test includes the new query forms; browser test for each view
 
 ## 2. Transport Admin usability (about 1.5 days)
 
@@ -42,7 +42,7 @@ Rollback baseline: commit `398a941`. Each section is committed separately. No ex
 ## 4. Retention and storage (about 0.5 day)
 
 - [ ] 4.1 `scripts/storage-report.mjs` and `npm run storage-report` (read-only, no connection string in output)
-- [ ] 4.2 Defaults: `AUDIT_RETENTION_DAYS` 90, `gpsRetentionDays` 30, `SESSION_HISTORY_DAYS` 90; `.env.example` and the deployment plan (Railway with Atlas)
+- [ ] 4.2 Defaults: `AUDIT_RETENTION_DAYS` 90, `gpsRetentionDays` 30 (session history is fixed at 90 days); `.env.example` and the deployment plan (Railway with Atlas)
 - [ ] 4.3 Test: before and after counts and `expireAt` of existing audit entries are unchanged after starting with 90 days (isolated database); the report makes no writes (checked by count and content hash)
 
 ## 5. Regression, documentation and commits (about 1 day)

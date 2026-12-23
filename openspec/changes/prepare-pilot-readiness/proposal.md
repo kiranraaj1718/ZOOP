@@ -54,7 +54,7 @@ Not changed: audit entries can still not be changed or deleted, no audit entry i
 
 - **GPS retention:** 30 days for new GPS history (default `gpsRetentionDays` 30), staying on the free Atlas tier. Existing points keep their stored expiry.
 - **Audit retention:** 90 days for new entries (`AUDIT_RETENTION_DAYS` default 90). Existing entries keep their stored expiry.
-- **Session history:** ended and expired sessions stay listable for 90 days (`SESSION_HISTORY_DAYS`, default 90). The existing TTL index on `sessions.absoluteExpiresAt` is changed in place from 7 to 90 days with `collMod`, which deletes nothing. Approved, including applying it on Atlas.
+- **Session history:** ended and expired sessions stay listable for 90 days (90 days, fixed in the schema). The existing TTL index on `sessions.absoluteExpiresAt` is changed in place from 7 to 90 days with `collMod`, which deletes nothing. Approved, including applying it on Atlas.
 - **Existing records:** no existing document is deleted, rewritten or re-expired. Demo audit entries and sessions are not cleared.
 - **Missing history:** entries written before this change are never back-filled. Where the role or device was not recorded the app shows "Not recorded".
 - **Family contact:** the school's phone and email, plus an optional separate transport office phone on the school record. Driver personal numbers are never shown.

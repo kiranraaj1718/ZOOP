@@ -1,5 +1,6 @@
 import { isIPv4 } from 'node:net';
 import { toCsv } from '../utils/csv.js';
+import { deviceLabel } from '../utils/device.js';
 
 const DAY_MS = 24 * 3600 * 1000;
 let keepMs = 365 * DAY_MS;
@@ -37,6 +38,8 @@ export async function recordAudit(models, request, entry, session) {
     targetId: target?.id && String(target.id),
     targetName: target?.name,
     network: networkOf(request?.ip),
+    // Only the short label: the full browser text could single a person out.
+    device: deviceLabel(request?.get?.('user-agent')) ?? undefined,
     requestId: request?.id,
     expireAt: new Date(Date.now() + keepMs),
   };
@@ -55,6 +58,7 @@ const toEntry = (entry) => ({
   changes: entry.changes ?? null,
   reason: entry.reason ?? null,
   network: entry.network ?? null,
+  device: entry.device ?? null,
 });
 
 export async function listAudit(models, filter, { page, limit }) {
@@ -68,7 +72,7 @@ export async function listAudit(models, filter, { page, limit }) {
       .lean(),
     count,
   ]);
-  return { items: items.map(toEntry), total, page, limit };
+  return { items: items.map(toEntry), total, page, limit, retentionDays: Math.round(keepMs / DAY_MS) };
 }
 
 /** Everything a person did, and everything done to their account. */
@@ -103,6 +107,7 @@ export async function exportAudit(models, filter) {
       ['Record', (entry) => entry.targetName ?? entry.targetId],
       ['Reason', (entry) => entry.reason],
       ['Network', (entry) => entry.network],
+      ['Device', (entry) => entry.device ?? 'Not recorded'],
     ],
     items,
   );

@@ -48,11 +48,17 @@
     }, 300);
   }
 
-  /** "Asha N (Transport Admin) changed Parent 4". Attempts without a login have no known person. */
-  function who({ actor, target, network, role }) {
-    const person = actor?.name ? `${actor.name}${role ? ` (${roleName(role)})` : ''}` : 'Not logged in';
+  /**
+   * "Asha N (Transport Admin), about Parent 4, from network 10.1.2.0, on Chrome on Windows". Attempts without a login
+   * have no known person. Older entries never had a role or device: they say "not recorded" instead of guessing.
+   */
+  function who({ actor, target, network, role, device, action }) {
+    const roleText = role ? roleName(role) : 'role not recorded';
+    const person = actor?.name ? `${actor.name} (${roleText})` : `Not logged in${role ? ` (account: ${roleText})` : ''}`;
     const about = target && target.id !== actor?.id ? `, about ${target.name || target.id}` : '';
-    return `${person}${about}${network ? `, from network ${network}` : ''}`;
+    const login = action.startsWith('auth.');
+    const deviceText = device ? `, on ${device}` : login ? ', device not recorded' : '';
+    return `${person}${about}${network ? `, from network ${network}` : ''}${deviceText}`;
   }
 </script>
 
@@ -60,6 +66,11 @@
   title="Audit log"
   text="Who did what, newest first. Entries cannot be changed here and are deleted automatically after the retention period."
 />
+{#if log.data?.retentionDays}
+  <p class="-mt-3 mb-4 text-sm text-muted" data-testid="retention">
+    New entries are kept for {log.data.retentionDays} days. Older entries keep the period they were written with.
+  </p>
+{/if}
 
 <div class="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
   <Field
@@ -82,7 +93,7 @@
   <Field label="To" type="date" bind:value={filters.to} onchange={first} />
   <Field
     label="Role of the person acting"
-    hint="Recorded from 23 December 2026 on"
+    hint="Older entries without a role are not matched"
     options={[{ value: '', label: 'All roles' }, ...roleList.map((role) => ({ value: role.key, label: role.name }))]}
     bind:value={filters.role}
     onchange={first}

@@ -33,31 +33,6 @@ export const toSeconds = (text) => Number(text.slice(0, 2)) * 3600 + Number(text
 
 export const formatMoney = (value) => `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
-const BROWSERS = [
-  ['Edg/', 'Edge'],
-  ['OPR/', 'Opera'],
-  ['SamsungBrowser/', 'Samsung Internet'],
-  ['Chrome/', 'Chrome'],
-  ['Firefox/', 'Firefox'],
-  ['Safari/', 'Safari'],
-];
-const SYSTEMS = [
-  ['Android', 'Android'],
-  ['iPhone', 'iPhone'],
-  ['iPad', 'iPad'],
-  ['Windows', 'Windows'],
-  ['Mac OS', 'Mac'],
-  ['Linux', 'Linux'],
-];
-const find = (list, text) => list.find(([part]) => text.includes(part))?.[1];
-
-/** "Chrome on Windows" instead of the long technical text that browsers send. */
-export function describeDevice(text) {
-  const [browser, system] = [find(BROWSERS, text ?? ''), find(SYSTEMS, text ?? '')];
-  if (!browser && !system) return 'Unknown device';
-  return [browser ?? 'Browser', system].filter(Boolean).join(' on ');
-}
-
 /** A moment as 08:12, for times of a trip. */
 export const formatHour = (iso) =>
   iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';

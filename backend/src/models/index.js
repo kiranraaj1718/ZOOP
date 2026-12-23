@@ -78,14 +78,23 @@ const sessionSchema = new Schema(
     absoluteExpiresAt: { type: Date, required: true },
     revokedAt: { type: Date, default: null },
     revokedReason: String,
+    /** Who ended the session, when a person did (recorded since the pilot readiness update). */
+    revokedByName: { type: String, maxlength: 100 },
+    /** Role key at login (recorded since the pilot readiness update); older sessions show "Not recorded". */
+    role: { type: String, maxlength: 60 },
   },
   options,
 );
 sessionSchema.index({ userId: 1, revokedAt: 1 });
 // The administrators' overview of open sessions, most recently used first.
 sessionSchema.index({ revokedAt: 1, expiresAt: 1, lastUsedAt: -1 });
-// Kept for a week after they end, so it stays clear why a session stopped.
-sessionSchema.index({ absoluteExpiresAt: 1 }, { expireAfterSeconds: 7 * 24 * 3600 });
+// Ended and expired sessions of all users, most recently used first.
+sessionSchema.index({ revokedAt: 1, lastUsedAt: -1 });
+/** Days a session stays listable after its final end (owner decision of 23 December 2026). */
+export const SESSION_HISTORY_DAYS = 90;
+// Kept after they end, so it stays clear who used which device and why a session stopped. An existing index with
+// another period is changed in place by prepareDatabase (collMod), which deletes nothing.
+sessionSchema.index({ absoluteExpiresAt: 1 }, { expireAfterSeconds: SESSION_HISTORY_DAYS * 24 * 3600 });
 
 /** GeoJSON point: [longitude, latitude]. */
 const pointSchema = new Schema(
@@ -354,6 +363,8 @@ const auditSchema = new Schema(
     changes: Schema.Types.Mixed,
     reason: String,
     network: String,
+    /** "Chrome on Windows", never the full browser text (recorded since the pilot readiness update). */
+    device: { type: String, maxlength: 60 },
     requestId: String,
     expireAt: { type: Date, required: true },
   },

@@ -296,6 +296,39 @@ test('a Super Admin sees open sessions and ends one session of a driver', async 
   await page.getByRole('dialog').getByRole('button', { name: 'End session' }).click();
   await expect(page.getByText(new RegExp(`^The session of ${user.name} on .+ has ended\\.$`))).toBeVisible();
   expect((await asDriver()).status()).toBe(401);
+
+  // The ended session stays listed, with who ended it.
+  await page.getByRole('button', { name: 'Ended', exact: true }).click();
+  await page.getByLabel('Search a person').fill(driver);
+  await expect(page.getByText(/^Ended sessions/)).toBeVisible();
+  await expect(page.getByText(/ended by an administrator \(.+\)\./).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: new RegExp(`^End session of ${user.name} `) })).toHaveCount(0);
+  await expectGoodLayout(page);
+});
+
+test('the sessions page filters each view and says how many match', async ({ page }) => {
+  await login(page, PEOPLE.superAdmin, { path: '/sessions' });
+  await expect(page.getByTestId('session-count')).toHaveText(/^\d+ sessions? found$/);
+  await page.getByLabel('Role', { exact: true }).selectOption({ label: 'Super Admin' });
+  await page.getByLabel('Device', { exact: true }).selectOption({ label: 'Windows' });
+  // This very session was opened with role and device recorded, so the filters find it.
+  await expect(page.getByText(/\(this session\)/)).toBeVisible();
+  await page.getByLabel('Last activity from').fill('2020-01-01');
+  await page.getByLabel('Last activity to').fill('2020-01-02');
+  await expect(page.getByTestId('session-count')).toHaveText('0 sessions found');
+  await expect(page.getByText('No open sessions match.')).toBeVisible();
+  for (const name of ['Expired', 'Open']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  }
+  await expectGoodLayout(page);
+});
+
+test('the audit log states the retention of new entries and the device of logins', async ({ page }) => {
+  await login(page, PEOPLE.superAdmin, { path: '/audit' });
+  await expect(page.getByTestId('retention')).toHaveText(/^New entries are kept for \d+ days\./);
+  await page.getByLabel('Event').selectOption({ label: 'Login' });
+  await expect(page.getByText(/, on Chrome on Windows$/).first()).toBeVisible();
 });
 
 test('a Transport Admin gets neither the audit log nor the sessions overview by default', async ({ page }) => {
@@ -309,6 +342,16 @@ test('a Transport Admin gets neither the audit log nor the sessions overview by 
     await expectHeading(page, 'No access');
   }
 });
+
+for (const who of ['driver', 'parent', 'student']) {
+  test(`a ${who} gets neither the audit log nor the sessions page`, async ({ page }) => {
+    await login(page, PEOPLE[who]);
+    for (const path of ['/audit', '/sessions']) {
+      await page.goto(`/#${path}`);
+      await expectHeading(page, 'No access');
+    }
+  });
+}
 
 test('staff without account management do not get the sessions page', async ({ page }) => {
   await login(page, PEOPLE.staff, { path: '/sessions' });
