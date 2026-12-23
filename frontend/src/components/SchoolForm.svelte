@@ -19,6 +19,13 @@
       <Field label="Address" required maxlength="300" bind:value={form.address} error={action.field('address')} />
     </div>
     <Field label="Phone (optional)" type="tel" bind:value={form.phone} error={action.field('phone')} />
+    <Field
+      label="Transport office phone (optional)"
+      type="tel"
+      hint="Shown to families. Without it they see the school's phone."
+      bind:value={form.transportPhone}
+      error={action.field('transportPhone')}
+    />
     <Field label="Email (optional)" type="email" bind:value={form.email} error={action.field('email')} />
     {#if !isNew}
       <Field

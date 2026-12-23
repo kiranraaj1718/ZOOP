@@ -19,6 +19,7 @@ const toSchool = (school) => ({
   address: school.address,
   city: school.city,
   phone: school.phone,
+  transportPhone: school.transportPhone ?? '',
   email: school.email,
   location: school.location.coordinates,
   timeZone: school.timeZone,

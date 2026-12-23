@@ -360,6 +360,13 @@ export const api = {
   recordAttendance: (id, body) => post(`/trips/${id}/attendance`, body),
   dayAttendance: (values) => request(`/attendance${query(values)}`),
   childAttendance: (id) => request(`/parent/children/${id}/attendance`),
+  childAbsences: (id) => request(`/parent/children/${id}/absences`),
+  reportAbsence: (id, body) => post(`/parent/children/${id}/absences`, body),
+  cancelAbsence: (id, noticeId, direction) =>
+    request(`/parent/children/${id}/absences/${noticeId}${query({ direction })}`, { method: 'DELETE' }),
+  confirmNotices: (tripId) => post(`/trips/${tripId}/attendance/confirm-notices`),
+  parentContacts: () => request('/parent/contacts'),
+  studentContacts: () => request('/student-portal/contacts'),
   requestDeletion: (id, body) => post(`/parent/children/${id}/deletion-request`, body),
   ownDeletionRequests: () => request('/parent/deletion-requests'),
   deletionRequests: (values) => request(`/privacy/requests${query(values)}`),

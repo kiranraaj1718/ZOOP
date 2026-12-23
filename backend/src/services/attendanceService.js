@@ -26,7 +26,7 @@ export const stateOf = (row) =>
  * keep it consistent: absent only if not boarded, dropped off only after boarding. Recording the same thing
  * twice changes nothing and tells nobody twice. The child's parents are told.
  */
-export function createAttendanceService({ notifications = null, cardSecret = null, city = null }) {
+export function createAttendanceService({ notifications = null, cardSecret = null, city = null, absence = null }) {
   async function load(actor, id) {
     const trip = await actor.models.Trip.findById(r.toId(id)).lean();
     if (!trip) throw notFound('This trip was not found.');
@@ -41,10 +41,11 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
   async function list(actor, id) {
     const { trip, mayRecord } = await load(actor, id);
     const { models } = actor;
-    const [students, rows, seats] = await Promise.all([
+    const [students, rows, seats, notices] = await Promise.all([
       models.Student.find({ _id: r.ids(trip.studentIds ?? []) }, { name: 1, class: 1, section: 1 }).lean(),
       models.Attendance.find({ tripId: trip._id }).lean(),
       travellersOn(models, [trip.routeId], r.day(trip.serviceDate)),
+      absence ? absence.forTrip(models, trip) : new Set(),
     ]);
     const byStudent = new Map(rows.map((row) => [String(row.studentId), row]));
     const stopOf = new Map(seats.map((seat) => [String(seat.studentId), seat.stopId]));
@@ -64,6 +65,8 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
           boarded: markOf(row?.boarded),
           droppedOff: markOf(row?.droppedOff),
           absent: markOf(row?.absent),
+          // The parent said the child will not travel. Only a tag: the reason stays with the office.
+          notTravelling: notices.has(key),
         };
       })
       .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
@@ -167,7 +170,30 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
           (a.route ?? '').localeCompare(b.route ?? '') || a.direction.localeCompare(b.direction) || a.name.localeCompare(b.name),
       );
     const count = (state) => items.filter((item) => item.state === state).length;
-    return { date, totals: { boarded: count('boarded'), droppedOff: count('dropped_off'), absent: count('absent') }, items };
+    const notices = absence ? await absence.ofDay(actor, { date, schoolId }) : [];
+    return {
+      date,
+      totals: { boarded: count('boarded'), droppedOff: count('dropped_off'), absent: count('absent') },
+      items,
+      notices,
+    };
+  }
+
+  /**
+   * Records as absent every child of the trip whose parent said they will not travel and who has neither boarded
+   * nor been marked yet. A child who boarded anyway is left as boarded. The parents are told as for any absence.
+   */
+  async function confirmNotices(actor, id, request) {
+    const { trip, mayRecord } = await load(actor, id);
+    if (!mayRecord) throw forbidden('Only the driver of this trip or the office can record attendance.');
+    if (trip.status !== 'in_progress')
+      throw new AppError(409, 'WRONG_STATUS', 'Attendance is recorded while the trip is in progress.');
+    const announced = absence ? await absence.forTrip(actor.models, trip) : new Set();
+    const rows = await actor.models.Attendance.find({ tripId: trip._id, studentId: r.ids([...announced].map(r.toId)) }).lean();
+    const marked = new Set(rows.filter((row) => row.boarded || row.absent).map((row) => String(row.studentId)));
+    for (const studentId of announced)
+      if (!marked.has(studentId)) await record(actor, id, { studentId, event: 'absent' }, request, 'parent_notice');
+    return list(actor, id);
   }
 
   /** The code to print on a student's card. Only for the office (checked by the endpoint). */
@@ -201,5 +227,5 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
     return { ...result, scanned: { studentId, event } };
   }
 
-  return { list, record, ofStudent, ofDay, card, scan };
+  return { list, record, confirmNotices, ofStudent, ofDay, card, scan };
 }

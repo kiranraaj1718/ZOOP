@@ -5,6 +5,8 @@
   import PageHeading from '../components/PageHeading.svelte';
   import ParentMap from '../components/ParentMap.svelte';
   import Skeleton from '../components/Skeleton.svelte';
+  import TransportContact from '../components/TransportContact.svelte';
+  import { api } from '../services/api.js';
   import { student } from '../stores/student.svelte.js';
   import { mainDirection } from '../utils/family.js';
   import { DIRECTION } from '../utils/labels.js';
@@ -77,3 +79,4 @@
     {#if entry.transport !== 'not_used'}<ChildTrip {entry} part="details" />{/if}
   </div>
 {/if}
+<div class="mt-6"><TransportContact load={api.studentContacts} /></div>

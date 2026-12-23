@@ -128,6 +128,30 @@
     };
   });
   const at = (mark) => (mark ? formatHour(mark.at) : '');
+
+  /** Children whose parent said they will not travel, not boarded or marked yet, and with no mark waiting offline. */
+  const announced = $derived(
+    data?.items.filter(
+      (student) => student.notTravelling && student.state === 'not_recorded' && !pendingFor(student.studentId),
+    ) ?? [],
+  );
+  let confirming = $state(false);
+  async function confirmNotices() {
+    if (confirming) return;
+    confirming = true;
+    error = null;
+    notice = null;
+    try {
+      if (globalThis.navigator?.onLine === false) throw new Error('This needs a connection. Mark each child as absent instead.');
+      const count = announced.length;
+      data = await api.confirmNotices(tripId);
+      notice = `${count} ${count === 1 ? 'child' : 'children'} recorded as absent from the parents' notices.`;
+    } catch (reason) {
+      error = reason.message;
+    } finally {
+      confirming = false;
+    }
+  }
 </script>
 
 <Card {title}>
@@ -158,18 +182,30 @@
       </p>
     {/if}
     {#if data.mayRecord}<CardScanner {tripId} onrecorded={(answer) => (data = answer)} onqueued={refreshPending} />{/if}
+    {#if data.mayRecord && announced.length > 0}
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-canvas p-3">
+        <p class="text-sm">
+          {announced.length === 1 ? '1 parent says their child is' : `${announced.length} parents say their child is`} not travelling.
+        </p>
+        <Button busy={confirming} onclick={confirmNotices}>Confirm as absent ({announced.length})</Button>
+      </div>
+    {/if}
     <ul class="divide-y divide-line" aria-label="Students of this trip">
       {#each data.items as student (student.studentId)}
         {@const queued = pendingFor(student.studentId)}
         {@const displayState = queued?.event ?? student.state}
         <li class="flex flex-wrap items-center justify-between gap-3 py-3">
           <div>
-            <p class="font-medium">{student.name} <span class="text-sm font-normal text-muted">{student.class}</span></p>
+            <p class="font-medium">
+              {student.name} <span class="text-sm font-normal text-muted">{student.class}</span>
+              {#if student.notTravelling}<span class="ml-1"><StatusBadge tone="warn" label="Parent: not travelling" /></span>{/if}
+            </p>
             <p class="text-sm text-muted">
               {student.stop ?? 'Stop not on this trip'}
               {#if student.boarded}· boarded {at(student.boarded)}{/if}
               {#if student.droppedOff}· got off {at(student.droppedOff)}{/if}
-              {#if student.absent}· absent, recorded {at(student.absent)}{/if}
+              {#if student.absent}· absent{student.absent.source === 'parent_notice' ? ' (parent notice)' : ''}, recorded
+                {at(student.absent)}{/if}
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">

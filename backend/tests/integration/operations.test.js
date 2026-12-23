@@ -194,6 +194,11 @@ describe('Deletion requests: asked by the parent, decided by the office, scoped 
     await mark(driver, trip, a.child, 'boarded');
     await mark(driver, trip, b.child, 'boarded');
     await a.parent.send('get', `/parent/children/${a.child}/live`);
+    const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('sv-SE', { timeZone: system.city.timeZone });
+    for (const { parent, child } of [a, b])
+      expect(
+        (await parent.send('post', `/parent/children/${child}/absences`, { date: tomorrow, directions: ['evening'] })).status,
+      ).toBe(200);
 
     // Only for an own child, and only once while waiting.
     expect((await a.parent.send('post', `/parent/children/${b.child}/deletion-request`, {})).status).toBe(404);
@@ -216,7 +221,11 @@ describe('Deletion requests: asked by the parent, decided by the office, scoped 
     expect(done.body.student).toBe('Removed student');
     expect(done.body.verification.passed).toBe(true);
     expect(Object.values(done.body.verification.remaining).every((count) => count === 0)).toBe(true);
-    expect(done.body.removed).toMatchObject({ students: 1, parentLinks: 1, seats: 1, attendance: 1, tripLists: 1 });
+    expect(done.body.removed).toMatchObject({
+      ...{ students: 1, parentLinks: 1, seats: 1, attendance: 1, tripLists: 1, absenceNotices: 1 },
+    });
+    expect(done.body.verification.remaining.absenceNotices).toBe(0);
+    expect(await system.models.AbsenceNotice.countDocuments({ studentId: b.child })).toBe(1);
     expect(done.body.kept).toMatchObject({ trips: 1, otherStudentsOnThoseTrips: 1, busPositionsOfThoseTrips: positions });
 
     // Nothing of the child is left; everything of the other child and of the bus is.

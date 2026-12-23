@@ -31,13 +31,13 @@ Rollback baseline: commit `398a941`. Each section is committed separately. No ex
 
 ## 3. Parent absence notice and contact (about 1.5 days)
 
-- [ ] 3.1 `absenceNotices` model and indexes; `absenceService` (create, cancel, list own; list by school and date for the office; list for a trip)
-- [ ] 3.2 Endpoints: `GET/POST /children/:id/absences`, `DELETE /children/:id/absences/:noticeId` (`own.children` and the ownership check); trip and attendance responses carry the tag; `POST /trips/:id/attendance/confirm-notices` (driver of the trip, or office with `attendance.manage`)
-- [ ] 3.3 Audit `absence.reported` and `absence.cancelled`; rate limit of 20 a day per parent
-- [ ] 3.4 Parent UI: "Not travelling" on Home and My Children (date, direction, optional reason, list with Cancel); the message after the trip has started shows the office number
-- [ ] 3.5 Driver trip list: "Parent: not travelling" tag and the one-tap confirmation; office Attendance page: tag column and filter
-- [ ] 3.6 Optional `transportPhone` on schools (form and API); "Transport office" contact card on parent and student Home and Live Tracking
-- [ ] 3.7 Tests: unit (time rules: 14 days, trip started); integration (ownership, other roles refused, cancel, confirmation skips boarded children, existing absent notification sent, audit entries); browser test of the parent → driver → office flow on desktop and phone sizes
+- [x] 3.1 `absenceNotices` model and indexes; `absenceService` (create, cancel, list own; list by school and date for the office; list for a trip)
+- [x] 3.2 Endpoints: `GET/POST /children/:id/absences`, `DELETE /children/:id/absences/:noticeId` (`own.children` and the ownership check); trip and attendance responses carry the tag; `POST /trips/:id/attendance/confirm-notices` (driver of the trip, or office with `attendance.manage`)
+- [x] 3.3 Audit `absence.reported` and `absence.cancelled`; rate limit of 20 a day per parent
+- [x] 3.4 Parent UI: "Not travelling" on Home and My Children (date, direction, optional reason, list with Cancel); the message after the trip has started shows the office number
+- [x] 3.5 Driver trip list: "Parent: not travelling" tag and the one-tap confirmation; office Attendance page: tag column and filter
+- [x] 3.6 Optional `transportPhone` on schools (form and API); "Transport office" contact card on parent and student Home and Live Tracking
+- [x] 3.7 Tests: unit (time rules: 14 days, trip started); integration (ownership, other roles refused, cancel, confirmation skips boarded children, existing absent notification sent, audit entries); browser test of the parent → driver → office flow on desktop and phone sizes
 
 ## 4. Retention and storage (about 0.5 day)
 

@@ -54,10 +54,16 @@ test('the dashboard shows real figures and charts with tables', async ({ page })
   await expect(page.getByRole('link', { name: /^Registered students/ })).toContainText(
     `students ${students.registered.toLocaleString('en-IN')}`,
   );
-  await expect(page.locator('canvas')).toHaveCount(2);
-  await page.getByText('Show as a table').first().click();
+  // Since the pilot readiness changes, the charts are a section that is drawn only when opened.
+  const charts = page.locator('[data-section="charts"]');
+  await expect(charts.locator('canvas')).toHaveCount(0);
+  await charts.locator(':scope > summary').click();
+  await expect(charts.locator('canvas')).toHaveCount(2);
+  await charts.getByText('Show as a table').first().click();
   await expect(page.getByRole('columnheader', { name: 'With transport' })).toBeVisible();
-  await expect(page.getByText('Road routing')).toBeVisible();
+  const conditions = page.locator('[data-section="conditions"]');
+  await conditions.locator(':scope > summary').click();
+  await expect(conditions.getByText('Road routing')).toBeVisible();
   await expectGoodLayout(page);
 });
 

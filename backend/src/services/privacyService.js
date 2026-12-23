@@ -42,6 +42,7 @@ export function referencesOf(studentId, student) {
     seats: ['SeatAllocation', { studentId: id }],
     waitingList: ['Waiting', { studentId: id }],
     attendance: ['Attendance', { studentId: id }],
+    absenceNotices: ['AbsenceNotice', { studentId: id }],
     concerns: ['Concern', { studentId: id }],
     notifications: ['Notification', { studentIds: id }],
     tripLists: ['Trip', { $or: [{ studentIds: id }, { trackingEndedFor: id }] }],
@@ -261,6 +262,7 @@ async function purge(models, studentId, student, session) {
   removed.seats = count(await models.SeatAllocation.deleteMany({ studentId: id }, { session }));
   removed.waitingList = count(await models.Waiting.deleteMany({ studentId: id }, { session }));
   removed.attendance = count(await models.Attendance.deleteMany({ studentId: id }, { session }));
+  removed.absenceNotices = count(await models.AbsenceNotice.deleteMany({ studentId: id }, { session }));
   removed.concerns = count(await models.Concern.deleteMany({ studentId: id }, { session }));
   // A notification about this child only goes; one about several children loses this child.
   removed.notifications = count(await models.Notification.deleteMany({ studentIds: [id] }, { session }));

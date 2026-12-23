@@ -1,5 +1,5 @@
 const EMPTY = {
-  ...{ code: '', name: '', address: '', phone: '', email: '', status: 'active', location: ['', ''] },
+  ...{ code: '', name: '', address: '', phone: '', transportPhone: '', email: '', status: 'active', location: ['', ''] },
   ...{ openingTime: '08:30', closingTime: '15:30', morningArrival: '08:15', eveningDeparture: '15:45' },
   ...{ operatingDays: [1, 2, 3, 4, 5], holidays: [], classes: [], sections: [] },
 };

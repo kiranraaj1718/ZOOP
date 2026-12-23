@@ -1,9 +1,12 @@
 <script>
   import { family } from '../stores/family.svelte.js';
   import { mainDirection } from '../utils/family.js';
+  import { api } from '../services/api.js';
+  import AbsenceNotices from './AbsenceNotices.svelte';
   import Button from './Button.svelte';
   import ChildTrip from './ChildTrip.svelte';
   import FamilyPage from './FamilyPage.svelte';
+  import TransportContact from './TransportContact.svelte';
 
   const other = (child) => child.directions.find((entry) => entry.direction !== mainDirection(child.directions).direction);
 </script>
@@ -27,8 +30,10 @@
             {/snippet}
           </ChildTrip>
           <ChildTrip entry={other(child)} />
+          <AbsenceNotices {child} />
         </div>
       </li>
     {/each}
   </ul>
+  <div class="mt-8"><TransportContact load={api.parentContacts} /></div>
 </FamilyPage>

@@ -1,0 +1,53 @@
+<script>
+  import Phone from '@lucide/svelte/icons/phone';
+  import Mail from '@lucide/svelte/icons/mail';
+
+  /**
+   * How a family reaches the transport office of the school: its own number when the school gave one, otherwise
+   * the school's. A driver's own number is never shown. "load" is the request for the person's schools.
+   */
+  let { load } = $props();
+  let items = $state(null);
+  let failed = $state(false);
+  $effect(() => {
+    load()
+      .then((answer) => (items = answer.items))
+      .catch(() => (failed = true));
+  });
+</script>
+
+{#if failed || (items && items.length > 0)}
+  <section class="rounded-xl border border-line bg-white p-5" aria-label="Transport office" data-testid="transport-contact">
+    <h2 class="font-semibold">Transport office</h2>
+    {#if failed}
+      <p class="mt-2 text-sm text-muted">The contact details could not be loaded. Please contact the school.</p>
+    {:else}
+      <ul class="mt-2 space-y-3 text-sm">
+        {#each items as office (office.schoolId)}
+          {@const phone = office.transportPhone || office.phone}
+          <li>
+            {#if items.length > 1}<p class="font-medium">{office.school}</p>{/if}
+            {#if phone}
+              <a
+                class="flex min-h-11 items-center gap-2 font-medium text-brand-700 underline"
+                href={`tel:${phone.replace(/[^\d+]/g, '')}`}
+              >
+                <Phone size={16} aria-hidden="true" />
+                {office.transportPhone ? 'Transport office' : 'School office'}: {phone}
+              </a>
+            {/if}
+            {#if office.email}
+              <a class="flex min-h-11 items-center gap-2 text-brand-700 underline" href={`mailto:${office.email}`}>
+                <Mail size={16} aria-hidden="true" />
+                {office.email}
+              </a>
+            {/if}
+            {#if !phone && !office.email}
+              <p class="text-muted">{office.school} has not given a phone number or email yet. Please contact the school.</p>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
+{/if}

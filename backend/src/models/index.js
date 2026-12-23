@@ -10,7 +10,7 @@ import {
   tripSchema,
 } from './tracking.js';
 import { modelVersionSchema } from './ml.js';
-import { attendanceSchema, concernSchema, deletionRequestSchema, notificationSchema } from './operations.js';
+import { absenceNoticeSchema, attendanceSchema, concernSchema, deletionRequestSchema, notificationSchema } from './operations.js';
 import { optimisationRunSchema } from './optimisation.js';
 import { routeSchema, routeVersionSchema, seatAllocationSchema, waitingSchema } from './transport.js';
 
@@ -121,6 +121,8 @@ const schoolSchema = new Schema(
     city: text(40),
     phone: optionalText(20),
     email: optionalText(254),
+    /** Phone of the transport office, shown to families; optional (pilot readiness). */
+    transportPhone: optionalText(20),
     location: { type: pointSchema, required: true },
     timeZone: text(60),
     openingTime: time,
@@ -406,6 +408,7 @@ const SCHEMAS = {
   ModelVersion: [modelVersionSchema, 'modelVersions'],
   Notification: [notificationSchema, 'notifications'],
   Attendance: [attendanceSchema, 'attendance'],
+  AbsenceNotice: [absenceNoticeSchema, 'absenceNotices'],
   DeletionRequest: [deletionRequestSchema, 'deletionRequests'],
   Concern: [concernSchema, 'concerns'],
   Import: [importSchema, 'importHistory'],

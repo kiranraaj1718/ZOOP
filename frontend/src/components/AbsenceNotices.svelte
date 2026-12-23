@@ -1,0 +1,143 @@
+<script>
+  import Button from './Button.svelte';
+  import CheckboxField from './CheckboxField.svelte';
+  import Field from './Field.svelte';
+  import Notice from './Notice.svelte';
+  import { api } from '../services/api.js';
+  import { formatDate, todayIso } from '../utils/format.js';
+  import { DIRECTION } from '../utils/labels.js';
+
+  /**
+   * "Not travelling" notices of one child: the parent tells the transport office ahead that the child will not
+   * take the bus. A notice is no attendance: the driver still confirms it on the trip.
+   */
+  let { child } = $props();
+  let items = $state(null);
+  let daysAhead = $state(14);
+  let failed = $state(null);
+  let open = $state(false);
+  let busy = $state('');
+  let error = $state(null);
+  let done = $state(null);
+  const fresh = () => ({ date: todayIso(), morning: true, evening: true, reason: '' });
+  let form = $state(fresh());
+
+  // Noon, so that the step over a change of clock never lands on another day.
+  const lastDay = $derived(new Date(Date.parse(`${todayIso()}T12:00:00`) + daysAhead * 86_400_000).toLocaleDateString('sv-SE'));
+  const directions = $derived(['morning', 'evening'].filter((direction) => form[direction]));
+  const both = (list) => list.map((direction) => DIRECTION[direction].long.toLowerCase()).join(' and ');
+
+  async function load() {
+    try {
+      const answer = await api.childAbsences(child.id);
+      items = answer.items;
+      daysAhead = answer.daysAhead;
+      failed = null;
+    } catch (reason) {
+      failed = reason.message;
+    }
+  }
+  $effect(() => {
+    void child.id;
+    load();
+  });
+
+  async function send(event) {
+    event.preventDefault();
+    if (busy || directions.length === 0) return;
+    busy = 'report';
+    error = null;
+    done = null;
+    try {
+      const body = { date: form.date, directions, ...(form.reason.trim() && { reason: form.reason.trim() }) };
+      items = (await api.reportAbsence(child.id, body)).items;
+      done = `The transport office knows that ${child.name} is not travelling on ${formatDate(form.date)} (${both(directions)}).`;
+      form = fresh();
+      open = false;
+    } catch (reason) {
+      error = reason.message;
+    } finally {
+      busy = '';
+    }
+  }
+
+  async function takeBack(notice, direction) {
+    if (busy) return;
+    busy = `${notice.id}-${direction}`;
+    error = null;
+    done = null;
+    try {
+      items = (await api.cancelAbsence(child.id, notice.id, direction)).items;
+      done = `Taken back: ${child.name} travels on ${formatDate(notice.date)} (${both([direction])}).`;
+    } catch (reason) {
+      error = reason.message;
+    } finally {
+      busy = '';
+    }
+  }
+</script>
+
+<section class="rounded-xl border border-line bg-white p-5" aria-label="Not travelling: {child.name}">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h3 class="font-semibold">Not travelling</h3>
+    {#if items && !open}
+      <Button onclick={() => ((open = true), (done = null))}>Tell the office</Button>
+    {/if}
+  </div>
+  <p class="mt-1 text-sm text-muted">
+    Tell the transport office ahead if {child.name} will not take the bus, up to {daysAhead} days ahead. Once the trip has started,
+    please call the office instead.
+  </p>
+  {#if failed}
+    <div class="mt-3"><Notice tone="bad">The notices could not be loaded. {failed}</Notice></div>
+  {:else if !items}
+    <p class="mt-3 text-sm text-muted">Loading…</p>
+  {:else}
+    {#if error}<div class="mt-3"><Notice tone="bad">{error}</Notice></div>{/if}
+    {#if done}<div class="mt-3"><Notice tone="good">{done}</Notice></div>{/if}
+    {#if open}
+      <form class="mt-4 grid gap-3 sm:grid-cols-2" onsubmit={send}>
+        <Field label="Day" type="date" required min={todayIso()} max={lastDay} bind:value={form.date} />
+        <div class="grid gap-2">
+          <CheckboxField label={DIRECTION.morning.long} bind:checked={form.morning} />
+          <CheckboxField label={DIRECTION.evening.long} bind:checked={form.evening} />
+        </div>
+        <div class="sm:col-span-2">
+          <Field label="Reason (optional, only the office sees it)" maxlength="200" bind:value={form.reason} />
+        </div>
+        {#if directions.length === 0}
+          <p class="text-sm font-medium text-bad-700 sm:col-span-2">Choose the morning, the evening or both.</p>
+        {/if}
+        <div class="flex flex-wrap gap-2 sm:col-span-2">
+          <Button kind="primary" type="submit" busy={busy === 'report'} disabled={directions.length === 0}>Send</Button>
+          <Button onclick={() => ((open = false), (error = null), (form = fresh()))}>Cancel</Button>
+        </div>
+      </form>
+    {/if}
+    {#if items.length === 0}
+      <p class="mt-3 text-sm text-muted">No notice given.</p>
+    {:else}
+      <ul class="mt-3 divide-y divide-line text-sm" aria-label="Notices given for {child.name}">
+        {#each items as notice (notice.id)}
+          <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+            <div>
+              <p class="font-medium">{formatDate(notice.date)}: {both(notice.directions)}</p>
+              {#if notice.reason}<p class="text-muted">{notice.reason}</p>{/if}
+            </div>
+            <div class="flex flex-wrap gap-2">
+              {#each notice.directions as direction (direction)}
+                <Button
+                  aria-label={`Take back ${DIRECTION[direction].label.toLowerCase()} notice of ${formatDate(notice.date)}`}
+                  busy={busy === `${notice.id}-${direction}`}
+                  onclick={() => takeBack(notice, direction)}
+                >
+                  Take back {DIRECTION[direction].label.toLowerCase()}
+                </Button>
+              {/each}
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  {/if}
+</section>

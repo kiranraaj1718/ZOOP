@@ -3,6 +3,8 @@
   import FamilyPage from '../components/FamilyPage.svelte';
   import PageHeading from '../components/PageHeading.svelte';
   import ParentMap from '../components/ParentMap.svelte';
+  import TransportContact from '../components/TransportContact.svelte';
+  import { api } from '../services/api.js';
   import { mainDirection } from '../utils/family.js';
   import { DIRECTION } from '../utils/labels.js';
 
@@ -54,3 +56,4 @@
     </div>
   {/snippet}
 </FamilyPage>
+<div class="mt-6"><TransportContact load={api.parentContacts} /></div>

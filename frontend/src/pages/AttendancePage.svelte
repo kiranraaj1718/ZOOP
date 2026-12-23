@@ -15,6 +15,10 @@
   $effect(() => {
     if (date) day.reload();
   });
+  let only = $state('all');
+  const announcedOf = (data) =>
+    new Set(data.notices.flatMap((notice) => notice.directions.map((direction) => `${notice.studentId}-${direction}`)));
+  const directionsText = (list) => list.map((direction) => DIRECTION[direction].label.toLowerCase()).join(' and ');
   const STATE = {
     boarded: { tone: 'good', label: 'On the bus' },
     dropped_off: { tone: 'good', label: 'Got off' },
@@ -27,11 +31,50 @@
   title="Attendance"
   text="Boarding, drop-off and absence recorded by the drivers. A location never counts as boarding."
 />
-<div class="mb-5 w-44"><Field label="Day" type="date" bind:value={date} /></div>
+<div class="mb-5 flex flex-wrap gap-4">
+  <div class="w-44"><Field label="Day" type="date" bind:value={date} /></div>
+  <div class="w-64">
+    <Field
+      label="Show"
+      options={[
+        { value: 'all', label: 'All children' },
+        { value: 'notice', label: 'Only with a parent notice' },
+      ]}
+      bind:value={only}
+    />
+  </div>
+</div>
 <Loadable resource={day} rows={5}>
   {#snippet children(data)}
-    {#if data.items.length === 0}
-      <Message title="Nothing recorded" text="Drivers record attendance on their trips." />
+    {@const announced = announcedOf(data)}
+    {@const rows =
+      only === 'notice' ? data.items.filter((row) => announced.has(`${row.studentId}-${row.direction}`)) : data.items}
+    <section class="mb-6 rounded-xl border border-line bg-white p-4" aria-label="Parent notices" data-testid="parent-notices">
+      <h2 class="font-semibold">Parent notices: not travelling</h2>
+      {#if data.notices.length === 0}
+        <p class="mt-1 text-sm text-muted">No parent has said their child will not travel on this day.</p>
+      {:else}
+        <p class="mt-1 text-sm text-muted">
+          What parents told ahead. The driver confirms each child as absent on the trip; until then it is not attendance.
+        </p>
+        <ul class="mt-2 divide-y divide-line text-sm">
+          {#each data.notices as notice (notice.id)}
+            <li class="py-2">
+              <span class="font-medium">{notice.name}</span>: {directionsText(notice.directions)}
+              {#if notice.reason}<span class="text-muted"> · {notice.reason}</span>{/if}
+              {#if notice.reportedBy}<span class="text-muted"> · told by {notice.reportedBy}</span>{/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+    {#if rows.length === 0}
+      <Message
+        title="Nothing recorded"
+        text={only === 'notice'
+          ? 'No child with a parent notice was on a trip of this day.'
+          : 'Drivers record attendance on their trips.'}
+      />
     {:else}
       <p class="mb-3 text-sm" data-testid="day-totals">
         {data.totals.boarded} on the bus · {data.totals.droppedOff} got off · {data.totals.absent} absent
@@ -48,9 +91,14 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-line">
-            {#each data.items as row (`${row.tripId}-${row.studentId}`)}
+            {#each rows as row (`${row.tripId}-${row.studentId}`)}
               <tr>
-                <td class="px-4 py-2">{row.name}</td>
+                <td class="px-4 py-2">
+                  {row.name}
+                  {#if announced.has(`${row.studentId}-${row.direction}`)}<span class="ml-1">
+                      <StatusBadge tone="warn" label="Parent notice" />
+                    </span>{/if}
+                </td>
                 <td class="px-4 py-2">
                   {#if row.route}<a class="text-brand-700 underline" href={`#/trips/${row.tripId}`}>{row.route}</a>
                   {:else}<span class="text-muted">Trip removed</span>{/if}

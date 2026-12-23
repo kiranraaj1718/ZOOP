@@ -5,6 +5,7 @@ import { createDashboardService } from './dashboardService.js';
 import { createDriverService } from './driverService.js';
 import { createLatestPositionCache } from './latestPositionCache.js';
 import { createFamilyService } from './familyService.js';
+import { createAbsenceService } from './absenceService.js';
 import { createSimulationService } from '../simulation/runner.js';
 import { createFleetService } from './fleetService.js';
 import { createImportService } from './importService.js';
@@ -53,6 +54,7 @@ export function createServices({
   const tracking = createTrackService({ osrmClient, trips, etaModels, city, notifications, latestPositions });
   const routes = createRouteService({ city, osrmClient, onChange: () => trips.forgetPlans() });
   const family = createFamilyService({ city, trips, latestPositions });
+  const absence = createAbsenceService({ family, city });
   const settingModel = database?.environments?.live?.models?.Setting ?? null;
   const slugOf = (target) =>
     String(target?.key ?? target?.name ?? 'city')
@@ -133,7 +135,8 @@ export function createServices({
     optimisation: createOptimisationService({ city, routes, osrmClient, aiClient, logger }),
     etaModels,
     notifications,
-    attendance: createAttendanceService({ notifications, cardSecret: config.JWT_SECRET, city }),
+    attendance: createAttendanceService({ notifications, cardSecret: config.JWT_SECRET, city, absence }),
+    absence,
     privacy: createPrivacyService({ family, notifications, city }),
     concerns: createConcernService({ family, notifications, city }),
     analytics: createAnalyticsService({ etaModels, city }),

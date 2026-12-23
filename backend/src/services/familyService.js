@@ -188,6 +188,30 @@ export function createFamilyService({ city, trips, latestPositions = null }) {
     });
   }
 
+  /**
+   * How to reach the transport office of each linked child's school, as the office entered it. Never a driver's
+   * own number. Parents see their children's schools; a student their own school.
+   */
+  async function contacts(actor) {
+    const links = await linksOf(actor);
+    const students = await actor.models.Student.find({ _id: r.ids(links.map((link) => link.studentId)) }, { schoolId: 1 }).lean();
+    const schools = await actor.models.School.find(
+      { _id: r.ids(students.map((student) => student.schoolId)) },
+      { name: 1, transportPhone: 1, phone: 1, email: 1 },
+    )
+      .sort({ name: 1 })
+      .lean();
+    return {
+      items: schools.map((school) => ({
+        schoolId: String(school._id),
+        school: school.name,
+        transportPhone: school.transportPhone || null,
+        phone: school.phone || null,
+        email: school.email || null,
+      })),
+    };
+  }
+
   /** All children with today's state, without positions. */
   async function children(actor) {
     const links = await linksOf(actor);
@@ -326,6 +350,7 @@ export function createFamilyService({ city, trips, latestPositions = null }) {
 
   return {
     children,
+    contacts,
     live,
     watch,
     schedule,

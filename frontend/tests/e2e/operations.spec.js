@@ -1,4 +1,4 @@
-import { expect, expectGoodLayout, expectHeading, login, PEOPLE, test } from './helpers.js';
+import { apiOf, expect, expectGoodLayout, expectHeading, login, PEOPLE, test } from './helpers.js';
 import { prepareFamily } from './trip.js';
 
 /**
@@ -177,6 +177,13 @@ test('the office pages for attendance, analytics and notifications open with rea
   await expect(page.getByRole('button', { name: 'Print reports' })).toBeHidden();
   await expect(page.getByRole('heading', { name: 'GPS connectivity' })).toBeVisible();
   await page.emulateMedia({ media: 'screen' });
+  // The charts were drawn at the width of the printed page. Chart.js redraws them at the screen width once it sees
+  // the change (a real browser also fires "afterprint", which emulation does not), so the layout is checked after that.
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), {
+      timeout: 5_000,
+    })
+    .toBe(0);
   await expectGoodLayout(page);
   await page.goto('/#/attendance');
   await expectHeading(page, 'Attendance');
@@ -208,4 +215,73 @@ test('driver attendance marks made offline are queued and synced on reconnection
   await context.setOffline(false);
   await expect(row.getByText('On the bus', { exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/offline attendance update/)).toBeHidden({ timeout: 20_000 });
+});
+
+test('a parent says a child is not travelling; the driver confirms it as absent; the office sees the notice', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  test.setTimeout(150_000);
+  const world = await prepareFamily(request, info);
+  const { email, trip, own, neighbour, parentEmail, school, start } = world;
+  const child = own[0];
+  const officePhone = '+91 422 000 2222';
+  const superAdmin = await apiOf(request, PEOPLE.superAdmin);
+  await superAdmin('PATCH', `/schools/${school.id}`, { version: school.version, transportPhone: officePhone });
+
+  // The parent tells the office ahead, with a reason only the office sees, and takes the evening back.
+  const parentContext = await browser.newContext();
+  const parent = await parentContext.newPage();
+  await login(parent, parentEmail);
+  const notices = parent.getByRole('region', { name: `Not travelling: ${child.name}` });
+  await notices.getByRole('button', { name: 'Tell the office' }).click();
+  await notices.getByLabel(/^Reason/).fill('Dentist');
+  await notices.getByRole('button', { name: 'Send' }).click();
+  await expect(notices.getByRole('status')).toContainText(`${child.name} is not travelling`);
+  const given = notices.getByRole('list', { name: `Notices given for ${child.name}` });
+  await expect(given.getByText(/morning pickup and evening drop-off/)).toBeVisible();
+  await given.getByRole('button', { name: /^Take back evening notice/ }).click();
+  await expect(given.getByText(/: morning pickup$/)).toBeVisible();
+  const contact = parent.getByRole('region', { name: 'Transport office' });
+  await expect(contact.getByRole('link', { name: `Transport office: ${officePhone}` })).toHaveAttribute(
+    'href',
+    'tel:+914220002222',
+  );
+  await expectGoodLayout(parent);
+
+  // Once the trip runs, the notice can no longer be taken back: the parent is given the office's number.
+  await start();
+  await given.getByRole('button', { name: /^Take back morning notice/ }).click();
+  await expect(notices.getByRole('alert')).toContainText(officePhone);
+  await parentContext.close();
+
+  // The driver sees the tag, not the reason, and confirms the notice in one tap; the neighbour is untouched.
+  await login(page, email, { path: `/drive/${trip.id}` });
+  const students = page.getByRole('list', { name: 'Students of this trip' });
+  const row = students.getByRole('listitem').filter({ hasText: child.name });
+  const other = students.getByRole('listitem').filter({ hasText: neighbour.name });
+  await expect(row.getByText('Parent: not travelling')).toBeVisible();
+  await expect(other.getByText('Parent: not travelling')).toHaveCount(0);
+  await expect(page.getByText('Dentist')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Confirm as absent (1)' }).click();
+  await expect(row.getByText('Absent', { exact: true })).toBeVisible();
+  await expect(row.getByText(/absent \(parent notice\)/)).toBeVisible();
+  await expect(other.getByText('Not recorded', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Confirm as absent/ })).toHaveCount(0);
+  await expectGoodLayout(page);
+
+  // The office sees the notice with its reason, and can show only the children with a notice.
+  const officeContext = await browser.newContext();
+  const office = await officeContext.newPage();
+  await login(office, PEOPLE.admin, { path: '/attendance' });
+  await expectHeading(office, 'Attendance');
+  await expect(office.getByTestId('parent-notices').getByText(child.name)).toBeVisible();
+  await expect(office.getByTestId('parent-notices')).toContainText('Dentist');
+  await office.getByLabel('Show').selectOption('notice');
+  const table = office.getByRole('table');
+  await expect(table.getByRole('row').filter({ hasText: child.name })).toContainText('Parent notice');
+  await expect(table.getByRole('row').filter({ hasText: neighbour.name })).toHaveCount(0);
+  await expectGoodLayout(office);
+  await officeContext.close();
 });

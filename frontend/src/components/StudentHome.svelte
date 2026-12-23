@@ -10,6 +10,8 @@
   import Message from './Message.svelte';
   import Notice from './Notice.svelte';
   import Skeleton from './Skeleton.svelte';
+  import TransportContact from './TransportContact.svelte';
+  import { api } from '../services/api.js';
 
   $effect(() => student.use());
 
@@ -80,5 +82,6 @@
       {/if}
       {#if other}<ChildTrip entry={other} />{/if}
     </div>
+    <TransportContact load={api.studentContacts} />
   </div>
 {/if}

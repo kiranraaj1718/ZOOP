@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { ATTENDANCE_EVENTS } from '../services/attendanceService.js';
 import { idParams } from '../validators/accountSchemas.js';
-import { get, post } from './transportEndpoints.js';
+import { get, post, remove } from './transportEndpoints.js';
+import { DAYS_AHEAD } from '../services/absenceService.js';
 
 const objectId = z.string().regex(/^[0-9a-f]{24}$/, 'Not a valid ID');
 const day = z.iso.date();
@@ -17,6 +18,7 @@ const attendanceRow = z.object({
   boarded: mark,
   droppedOff: mark,
   absent: mark,
+  notTravelling: z.boolean(),
 });
 const tripAttendance = z
   .object({
@@ -36,6 +38,40 @@ const studentCard = z
   .openapi('StudentCard');
 const recordBody = z.strictObject({ studentId: objectId, event: z.enum(ATTENDANCE_EVENTS) });
 const dayQuery = z.strictObject({ date: day, schoolId: objectId.optional() });
+const direction = z.enum(['morning', 'evening']);
+const absenceNotice = z.object({
+  id: z.string(),
+  date: z.string(),
+  directions: z.array(direction),
+  reason: z.string(),
+  reportedBy: z.string(),
+  reportedAt: z.string(),
+});
+const absenceList = z.object({ items: z.array(absenceNotice), daysAhead: z.number().int() }).openapi('AbsenceNotices');
+const absenceBody = z.strictObject({
+  date: day,
+  directions: z
+    .array(direction)
+    .min(1)
+    .max(2)
+    .refine((list) => new Set(list).size === list.length, 'must not repeat a direction'),
+  reason: z.string().trim().max(200).default(''),
+});
+const cancelParams = z.strictObject({ id: objectId, noticeId: objectId });
+const cancelQuery = z.strictObject({ direction: direction.optional() });
+const contactList = z
+  .object({
+    items: z.array(
+      z.object({
+        schoolId: z.string(),
+        school: z.string(),
+        transportPhone: z.string().nullable(),
+        phone: z.string().nullable(),
+        email: z.string().nullable(),
+      }),
+    ),
+  })
+  .openapi('TransportContacts');
 export const childHistory = z
   .object({
     items: z.array(
@@ -80,7 +116,7 @@ const analyticsQuery = z.strictObject({
  * Attendance and analytics (Phase 11), deletion requests (Phase 13). Each service checks again who may see or
  * change the record: a driver only the own trip, a parent only an own child.
  */
-export function createOperationEndpoints({ attendance, privacy, analytics, family }) {
+export function createOperationEndpoints({ attendance, privacy, analytics, family, absence }) {
   return [
     get('/trips/:id/attendance', 'authenticated', 'Attendance', 'Students of the trip and what the driver recorded', {
       ...{ params: idParams, response: tripAttendance },
@@ -93,6 +129,42 @@ export function createOperationEndpoints({ attendance, privacy, analytics, famil
     post('/trips/:id/attendance/scan', 'authenticated', 'Attendance', "A scanned transport card: the student's next step", {
       ...{ params: idParams, body: scanBody, response: scanned },
       handler: ({ actor, params, body, req }) => attendance.scan(actor, params.id, body, req),
+    }),
+    post(
+      '/trips/:id/attendance/confirm-notices',
+      'authenticated',
+      'Attendance',
+      'Record as absent the children whose parents said they will not travel and who have not boarded',
+      {
+        ...{ params: idParams, response: tripAttendance },
+        handler: ({ actor, params, req }) => attendance.confirmNotices(actor, params.id, req),
+      },
+    ),
+    get('/parent/children/:id/absences', 'own.children', 'Parents', "An own child's notices of not travelling, from today on", {
+      ...{ params: idParams, response: absenceList },
+      handler: ({ actor, params }) => absence.list(actor, params.id),
+    }),
+    post(
+      '/parent/children/:id/absences',
+      'own.children',
+      'Parents',
+      `Tell the school that an own child will not travel on a day, up to ${DAYS_AHEAD} days ahead, until the trip starts`,
+      {
+        ...{ params: idParams, body: absenceBody, response: absenceList },
+        handler: ({ actor, params, body, req }) => absence.report(actor, params.id, body, req),
+      },
+    ),
+    remove('/parent/children/:id/absences/:noticeId', 'own.children', 'Parents', 'Take back a notice, or one direction of it', {
+      ...{ params: cancelParams, query: cancelQuery, response: absenceList },
+      handler: ({ actor, params, query, req }) => absence.cancel(actor, params.id, params.noticeId, query, req),
+    }),
+    get('/parent/contacts', 'own.children', 'Parents', "The transport office of each own child's school", {
+      response: contactList,
+      handler: ({ actor }) => family.contacts(actor),
+    }),
+    get('/student-portal/contacts', 'own.transport', 'Student', 'The transport office of the own school', {
+      response: contactList,
+      handler: ({ actor }) => family.contacts(actor),
     }),
     get('/students/:id/card', 'students.read', 'Attendance', "The code for a student's transport card (QR)", {
       ...{ params: idParams, response: studentCard },

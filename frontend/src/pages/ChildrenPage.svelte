@@ -1,4 +1,5 @@
 <script>
+  import AbsenceNotices from '../components/AbsenceNotices.svelte';
   import Card from '../components/Card.svelte';
   import FamilyPage from '../components/FamilyPage.svelte';
   import PageHeading from '../components/PageHeading.svelte';
@@ -33,6 +34,7 @@
             </section>
           {/each}
         </div>
+        <div class="mt-5"><AbsenceNotices {child} /></div>
       </Card>
     {/each}
   </div>

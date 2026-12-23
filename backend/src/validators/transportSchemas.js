@@ -47,6 +47,8 @@ const schoolFields = {
   name: text(120),
   address: text(300),
   phone: phoneOrEmpty,
+  /** Optional number of the transport office, shown to families instead of the school's main number. */
+  transportPhone: phoneOrEmpty,
   email: z.union([z.literal(''), email]),
   location: coordinates,
   openingTime: clock,
@@ -58,11 +60,14 @@ const schoolFields = {
   classes: z.array(className).min(1).max(40).refine(unique, 'must not repeat a class'),
   sections: z.array(text(5)).min(1).max(30).refine(unique, 'must not repeat a section'),
 };
-export const createSchoolBody = z.strictObject(withDefaults(schoolFields, { phone: '', email: '', holidays: [] }));
+export const createSchoolBody = z.strictObject(
+  withDefaults(schoolFields, { phone: '', transportPhone: '', email: '', holidays: [] }),
+);
 export const updateSchoolBody = changeOf({ ...schoolFields, status: activity });
 const school = z.object({
   ...schoolFields,
   ...{ id, version, city: z.string(), timeZone: z.string(), phone: z.string(), email: z.string(), status: activity },
+  transportPhone: z.string(),
   holidays: z.array(z.object({ date, name: z.string() })),
 });
 export const schoolsResponse = z.object({ items: z.array(school) }).openapi('Schools');

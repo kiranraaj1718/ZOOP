@@ -278,4 +278,28 @@ describe('multi-city support and isolation', () => {
       cbeScreen.socket.close();
     }
   });
+
+  it('shows each city office only the absence notices of its own schools', async () => {
+    const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('sv-SE', { timeZone: system.city.timeZone });
+    for (const [parent, child] of [
+      [cbeParent, cbeStudent],
+      [chnParent, chnStudent],
+    ]) {
+      const browser = await system.loginAs(parent);
+      const sent = await browser.send('post', `/parent/children/${child}/absences`, { date: tomorrow, directions: ['morning'] });
+      expect(sent.status).toBe(200);
+    }
+    const seen = async (cityKey) =>
+      (await admin.send('get', `/attendance?date=${tomorrow}`, undefined, withCity(cityKey))).body.notices.map(
+        (notice) => notice.studentId,
+      );
+    expect(await seen('coimbatore')).toEqual([cbeStudent]);
+    expect(await seen('chennai')).toEqual([chnStudent]);
+    // A parent cannot give a notice for the other city's child.
+    const cbeBrowser = await system.loginAs(cbeParent);
+    expect(
+      (await cbeBrowser.send('post', `/parent/children/${chnStudent}/absences`, { date: tomorrow, directions: ['morning'] }))
+        .status,
+    ).toBe(404);
+  });
 });

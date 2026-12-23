@@ -85,6 +85,31 @@ attendanceSchema.index({ studentId: 1, serviceDate: -1 });
 attendanceSchema.index({ schoolId: 1, serviceDate: -1 });
 
 /**
+ * A parent's notice that a child will not travel on a day (pilot readiness). One document per child and day; the
+ * directions that are still announced are listed, and a cancelled notice keeps its history. It is not attendance:
+ * only the driver or the office confirms absence, and a notice changes nothing on its own.
+ */
+export const absenceNoticeSchema = new Schema(
+  {
+    studentId: { type: ObjectId, required: true },
+    schoolId: { type: ObjectId, required: true },
+    /** Calendar day, stored as midnight UTC like every service date. */
+    serviceDate: { type: Date, required: true },
+    directions: { type: [{ type: String, enum: ['morning', 'evening'] }], default: [] },
+    reason: { type: String, default: '', maxlength: 200 },
+    reportedBy: { type: ObjectId, required: true },
+    reportedByName: { type: String, required: true, maxlength: 100 },
+    cancelledAt: { type: Date, default: null },
+    /** Removed 90 days after the day it was about. */
+    expireAt: { type: Date, required: true },
+  },
+  { strict: 'throw', versionKey: false, timestamps: true },
+);
+absenceNoticeSchema.index({ studentId: 1, serviceDate: 1 }, { unique: true });
+absenceNoticeSchema.index({ schoolId: 1, serviceDate: 1 });
+absenceNoticeSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
+/**
  * A parent's request to delete a child's data (Phase 13). The record stays after the deletion as proof, with
  * the counts of what was removed and the check that nothing is left; it holds no personal data of the child.
  */
