@@ -135,16 +135,22 @@ export async function planDay(models, date, options) {
     ...(options.schoolIds && { schoolId: r.ids(options.schoolIds) }),
   }).lean();
   const byRoute = new Map(existing.map((trip) => [String(trip.routeId), trip]));
-  let created = 0;
+  // Each write concerns a different trip and is guarded by that trip's own status and version, so they do not
+  // depend on each other and are sent together: one after the other, a day with 36 changed routes took 36 trips
+  // to the database.
+  const writes = [];
   for (const plan of planned) {
     const trip = byRoute.get(String(plan.routeId));
     if (!trip) {
-      try {
-        await models.Trip.create({ ...plan, history: [event('planned', `Version ${plan.versionNumber}`)] });
-        created += 1;
-      } catch (error) {
-        if (error.code !== 11000) throw error;
-      }
+      writes.push(
+        models.Trip.create({ ...plan, history: [event('planned', `Version ${plan.versionNumber}`)] }).then(
+          () => 1,
+          (error) => {
+            if (error.code !== 11000) throw error;
+            return 0;
+          },
+        ),
+      );
       continue;
     }
     if (!['scheduled', 'ready'].includes(trip.status)) continue;
@@ -158,20 +164,23 @@ export async function planDay(models, date, options) {
     if (!changed && sameDetails(trip, fields)) continue;
     const update = { $set: fields, $inc: { __v: 1 } };
     if (changed) update.$push = { history: event('replanned', `Version ${plan.versionNumber}`, trip.status, 'scheduled') };
-    await models.Trip.updateOne({ _id: trip._id, status: trip.status, __v: trip.__v }, update);
+    writes.push(models.Trip.updateOne({ _id: trip._id, status: trip.status, __v: trip.__v }, update).then(() => 0));
   }
   for (const route of notRunning) {
     const trip = byRoute.get(String(route._id));
     if (!trip || !['scheduled', 'ready'].includes(trip.status)) continue;
-    await models.Trip.updateOne(
-      { _id: trip._id, status: trip.status, __v: trip.__v },
-      {
-        $set: { status: 'cancelled', reason: 'The route no longer runs on this day' },
-        $push: { history: event('cancelled', 'The route no longer runs on this day', trip.status, 'cancelled') },
-        $inc: { __v: 1 },
-      },
+    writes.push(
+      models.Trip.updateOne(
+        { _id: trip._id, status: trip.status, __v: trip.__v },
+        {
+          $set: { status: 'cancelled', reason: 'The route no longer runs on this day' },
+          $push: { history: event('cancelled', 'The route no longer runs on this day', trip.status, 'cancelled') },
+          $inc: { __v: 1 },
+        },
+      ).then(() => 0),
     );
   }
+  const created = (await Promise.all(writes)).reduce((sum, count) => sum + count, 0);
   return { created };
 }
 

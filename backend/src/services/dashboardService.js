@@ -126,29 +126,26 @@ export function createDashboardService({ city }) {
     const { Bus, Driver, User, Maintenance, Role, School } = models;
     const now = r.today(activeCity.timeZone);
     const statuses = Object.keys(STATUS_FILTER);
-    const driverRoles = await Role.distinct('key', { portal: 'driver' });
-    const [rawAccounts, busIds, cityBusDrivers, otherBusDrivers, otherCities] = await Promise.all([
-      User.distinct('_id', { role: r.ids(driverRoles), status: r.not('inactive') }),
+    // Independent reads run together; over the internet every sequential trip to the database adds up.
+    const [driverRoles, busIds, cityBusDrivers, otherBusDrivers, otherCities] = await Promise.all([
+      Role.distinct('key', { portal: 'driver' }),
       ofSchool.schoolId ? Bus.distinct('_id', ofSchool) : Promise.resolve(null),
       Bus.distinct('driverId', { ...ofSchool, driverId: r.trustedNotNull }),
-      Bus.distinct('driverId', {
-        schoolId: r.ids(await School.distinct('_id', { city: r.not(activeCity.key) })),
-        driverId: r.trustedNotNull,
-      }),
+      School.distinct('_id', { city: r.not(activeCity.key) }).then((otherSchools) =>
+        Bus.distinct('driverId', { schoolId: r.ids(otherSchools), driverId: r.trustedNotNull }),
+      ),
       School.distinct('city', { city: r.not(activeCity.key) }),
     ]);
+    // Driver accounts that are not inactive, without those whose address belongs to another city's demonstration
+    // data: one read, then the same address test as before in memory.
     const cleanOthers = otherCities.filter(Boolean);
-    const accounts = cleanOthers.length
-      ? await User.distinct('_id', {
-          _id: r.ids(rawAccounts),
-          email: r.notIn(
-            await User.distinct('email', {
-              role: r.ids(driverRoles),
-              email: new RegExp(`@(${cleanOthers.map((c) => RegExp.escape(c)).join('|')})\\.example\\.com$`, 'i'),
-            }),
-          ),
-        })
-      : rawAccounts;
+    const otherCityAddress = cleanOthers.length
+      ? new RegExp(`@(${cleanOthers.map((c) => RegExp.escape(c)).join('|')})\\.example\\.com$`, 'i')
+      : null;
+    const driverAccounts = await User.find({ role: r.ids(driverRoles), status: r.not('inactive') }, { _id: 1, email: 1 }).lean();
+    const accounts = driverAccounts
+      .filter((account) => !otherCityAddress || !otherCityAddress.test(account.email ?? ''))
+      .map((account) => account._id);
     const cityDriverSet = new Set(cityBusDrivers.map(String));
     const excludeDriverIds = otherBusDrivers.filter((id) => !cityDriverSet.has(String(id)));
     const working = {
@@ -204,17 +201,26 @@ export function createDashboardService({ city }) {
   }
 
   async function parentFigures({ User, Role, Parent, Student, School }, activeCity, schoolId) {
-    const role = r.ids(await Role.distinct('key', { portal: 'parent' }));
-    const schoolIds = schoolId ? [r.toId(schoolId)] : await School.distinct('_id', { city: activeCity.key });
-    const inCityStudents = await Student.distinct('_id', { schoolId: r.ids(schoolIds) });
-    const inCityUsers = await Parent.distinct('userId', { 'children.studentId': r.ids(inCityStudents) });
+    // Independent reads run together; over the internet every sequential trip to the database adds up.
+    const parentsOf = async (schools) =>
+      Parent.distinct('userId', {
+        'children.studentId': r.ids(await Student.distinct('_id', { schoolId: r.ids(schools) })),
+      });
+    const ofCity = schoolId ? Promise.resolve([r.toId(schoolId)]) : School.distinct('_id', { city: activeCity.key });
+    const [roleKeys, inCityUsers] = await Promise.all([
+      Role.distinct('key', { portal: 'parent' }),
+      ofCity.then((schoolIds) => parentsOf(schoolIds)),
+    ]);
+    const role = r.ids(roleKeys);
     let scoped = inCityUsers;
     if (!schoolId) {
-      const otherSchools = await School.distinct('_id', { city: r.not(activeCity.key) });
-      const otherStudents = await Student.distinct('_id', { schoolId: r.ids(otherSchools) });
-      const otherUsers = new Set((await Parent.distinct('userId', { 'children.studentId': r.ids(otherStudents) })).map(String));
-      const otherCities = (await School.distinct('city', { city: r.not(activeCity.key) })).filter(Boolean);
-      const allAccounts = await User.find({ role, status: r.not('inactive') }, { _id: 1, email: 1 }).lean();
+      const [otherUserIds, rawCities, allAccounts] = await Promise.all([
+        School.distinct('_id', { city: r.not(activeCity.key) }).then((otherSchools) => parentsOf(otherSchools)),
+        School.distinct('city', { city: r.not(activeCity.key) }),
+        User.find({ role, status: r.not('inactive') }, { _id: 1, email: 1 }).lean(),
+      ]);
+      const otherUsers = new Set(otherUserIds.map(String));
+      const otherCities = rawCities.filter(Boolean);
       const inCitySet = new Set(inCityUsers.map(String));
       const otherRe = otherCities.length
         ? new RegExp(`@(${otherCities.map((c) => RegExp.escape(c)).join('|')})\\.example\\.com$`, 'i')
@@ -241,8 +247,10 @@ export function createDashboardService({ city }) {
     async get(actor, { schoolId } = {}) {
       const { models, permissions } = actor;
       const activeCity = r.activeCityOf(actor, city);
-      const settings = await readSettings(models);
-      const citySchoolIds = await models.School.distinct('_id', { city: activeCity.key });
+      const [settings, citySchoolIds] = await Promise.all([
+        readSettings(models),
+        models.School.distinct('_id', { city: activeCity.key }),
+      ]);
       const ofSchool = schoolId
         ? await r.citySchoolFilter(models, activeCity.key, schoolId)
         : { schoolId: r.ids(activeCity.key === city.key ? [...citySchoolIds, null] : citySchoolIds) };

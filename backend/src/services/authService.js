@@ -71,16 +71,25 @@ export function createAuthService({ config, environments }) {
 
   async function loadActor(environment, userId, sessionId) {
     const { models } = environment;
-    const [session, user] = await Promise.all([models.Session.findById(sessionId).lean(), models.User.findById(userId).lean()]);
+    // One round trip for the session, its account and the account's role: this runs for every request, and over
+    // the internet (Atlas) each extra trip to the database costs about a tenth of a second. Everything is still
+    // read fresh each time, so a changed role or a deactivated account applies at once.
+    const [found] = await models.Session.aggregate([
+      { $match: { _id: new mongoose.Types.ObjectId(sessionId) } },
+      { $limit: 1 },
+      { $lookup: { from: models.User.collection.collectionName, localField: 'userId', foreignField: '_id', as: 'user' } },
+      { $lookup: { from: models.Role.collection.collectionName, localField: 'user.role', foreignField: 'key', as: 'role' } },
+    ]);
+    const { user: [user] = [], role: [role] = [], ...session } = found ?? {};
     const valid =
-      session &&
+      found &&
       user &&
       !session.revokedAt &&
       session.expiresAt > new Date() &&
       String(session.userId) === String(user._id) &&
+      String(user._id) === String(userId) &&
       user.status === 'active';
-    const role = valid && (await models.Role.findOne({ key: user.role }).lean());
-    if (!role) throw sessionEnded();
+    if (!valid || !role) throw sessionEnded();
     return {
       id: String(user._id),
       name: user.name,
