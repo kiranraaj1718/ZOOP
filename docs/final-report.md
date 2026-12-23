@@ -123,7 +123,32 @@ Changes: every signed-in request now checks its session, person and role in one 
 | Found during the Atlas run | `management.spec.js:64` failed once: the maintenance dialog's Save was clicked while the bus list was still loading, so the required Bus field held only "Choose a bus" and the browser blocked the save (nothing sent, no data affected; saving again works). Appears only with slow loading. Not fixed because development is frozen; small fix (keep Save disabled until the bus list has loaded) proposed for approval |
 | Test leftovers | E2E cleanup ran: 0 E2E schools, routes, stops, buses, students or users remain on Atlas. Their audit entries stay, by design |
 
-Development is frozen at `f6bd5e2` plus documentation.
+### Final correction phase (23 December 2026, late night; approved)
+
+| # | Change | Commit | Verified by |
+|---|---|---|---|
+| 1 | Maintenance dialog: Save stays disabled until the bus list has loaded and a listed bus is chosen; "Loading buses…" while loading; an error with "Try again" if loading fails | `d725983` | 4 unit tests; new browser test (failure, retry, choose, save enabled) on 3 screen sizes |
+| 2 | **Defect found while investigating:** every office page was built and loaded twice after login or refresh when `/cities` answered after the page had mounted (any remote database; with a saved non-default city the first load came from the wrong city). Pages now render once the city is known | `8cbb6cf` | On Atlas: bus-list requests per page load 2 → 1 (5 of 5 runs each); "a list is loaded once" passes on Atlas |
+| 3 | **Defect found while investigating:** a bus position stored while a parent's connection subscribed to a child (after the view was read, before the trip's room was joined) was lost, so the child showed "GPS signal lost" until the next position. The view is read again after joining | `1605ece` | New integration test that stores a position exactly in that gap: fails without the fix ("expected null not to be null"), passes with it |
+| 4 | Optimisation test waits for the approval response (status 200, ceiling 30 s) instead of a fixed 5 s, and prints the time. Family preparation (about 20 API calls) gets its own 2-minute ceiling, the steps under test keep their budget, and the time is printed. No assertion was removed or loosened | `5009b50` | Measured on Atlas: approval 5.0–6.5 s; family preparation 23–31 s (locally well under 1 s) |
+| 5 | Tokens kept out of test output: requests carrying a token or cookie strip them from Playwright's error | `5009b50` | Simulated Playwright error redacted; 0 tokens in all later logs |
+
+**Exposed tokens.** Five access tokens were found in local Playwright logs (one from the failure reported earlier, four from the morning's Atlas runs). All five were already refused by the API (401, expired). The session behind the evening token no longer existed (its E2E user was deleted); the four morning sessions of the demo Transport Admin were still open and were ended through `DELETE /sessions/:id` as Super Admin (204 each, audited). The tokens were replaced in the three logs, the Playwright trace archive was deleted, and a temporary copy of `.env` in the scratch folder was removed. Backend logs contain no tokens (the logger hides sensitive fields). Remaining: Playwright traces (kept on failure, local, gitignored, overwritten each run) still record request headers.
+
+**Live `bell` role (proposal, not applied).** Why it still grants the audit log: `prepareDatabase` inserts a system role only when it is missing (`$setOnInsert`), so that changes made on the Roles page are never overwritten; the live roles were inserted on 17 December with the old default. The default itself is correct since `f6bd5e2` (a new database gets Transport Admin without `audit.read`, covered by integration tests). Live has **0 users**, so nobody holds the permission today. Proposed correction, for approval: after the first real Super Admin is created with `npm run create-admin`, that person removes "View the audit log" from Transport Admin on the Roles page (validated and audited, as was done in the demo data). Not recommended: editing `bell.roles` directly, which would bypass validation and the audit log.
+
+**Results after the corrections**
+
+| Suite | Result |
+|---|---|
+| Backend | **1,694 passed**, 0 failed (44 files) |
+| Frontend unit | **74 passed** |
+| Lint, production build | Clean; succeeds |
+| Browser, full local suite (isolated `bell_test`/`bell_test_sim`) | **214 passed, 0 failed, 8 skipped** |
+| The ten earlier Atlas failures (desktop, `E2E_ON_ATLAS=true`, 4 workers) | **10 of 10 passed** |
+| Data integrity, local copy against Atlas | 0 migrated records missing; 42 of 42 relation checks identical; index differences only the two indexes added by the audit feature (`actorRole_1_at_-1__id_-1`, `revokedAt_1_expiresAt_1_lastUsedAt_-1`). Changed fields explained: the approved Transport Admin edit; `updatedAt` from start-up; demo logins (`lastLoginAt`); code counters for stops, students and routes and two role `guard` counters advanced by test records; one demo parent's version number. No E2E records left |
+
+Development is frozen at `5009b50` plus documentation.
 
 ### Demonstration logins
 

@@ -234,7 +234,9 @@ Each step needs the owner's approval where marked. Nothing here has been bought 
 
 - [x] Atlas reachable from this computer (verified 23 December night; the temporary `0.0.0.0/0` entry must be removed afterwards).
 - [x] Super Admin removed "View the audit log" from Transport Admin in the simulated data on Atlas (audited). Live data: do the same after creating the first real Super Admin.
-- [x] The ten earlier Atlas browser failures rerun from this computer: 9 of 10 passed; the optimisation approval is correct but appears after the 5-second limit. Rerun on the Mumbai server.
+- [x] The ten earlier Atlas browser failures rerun from this computer after the final corrections: **10 of 10 passed**. Rerun the full suite on the Mumbai server.
+- [ ] Live data: after the first real Super Admin exists, remove "View the audit log" from Transport Admin on the Roles page (proposal in the final report).
+- [ ] Remove the temporary `0.0.0.0/0` entry from Atlas Network Access.
 - [ ] Owner approves: hosting provider, server size, domain name, demo or real mode (`SIMULATION_ENABLED`).
 
 ### Server (approval: purchase)
