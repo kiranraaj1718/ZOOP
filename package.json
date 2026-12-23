@@ -27,6 +27,7 @@
     "backup": "node scripts/backup.mjs",
     "restore-check": "node scripts/restore-check.mjs",
     "test-records-report": "node scripts/test-records-report.mjs",
+    "storage-report": "node scripts/storage-report.mjs",
     "test": "npm run test:scripts && npm run test:backend && npm run test:frontend && npm run test:ai",
     "test:scripts": "node --test \"scripts/tests/*.test.mjs\"",
     "test:backend": "npm test -w backend",

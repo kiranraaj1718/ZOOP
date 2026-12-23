@@ -28,7 +28,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   /** Points taken during a trip may still arrive this long after it ended, for example after a lost connection. */
   lateAfterEndMinutes: 30,
   /** GPS history and ETA estimates are deleted automatically after this many days. */
-  gpsRetentionDays: 90,
+  gpsRetentionDays: 30,
   /** Further than this from the road shape counts as away from the route. */
   offRouteMeters: 200,
   /**

@@ -97,7 +97,7 @@ The AI service itself needs `AI_INTERNAL_KEY` and `LOG_LEVEL`. The frontend is a
   - Use the existing cluster; do not create another one.
   - Database user needs read/write on `bell` and `bell_sim` (plus `bell_connection_check` only while running the preflight check); least privilege is preferred for production.
   - Network Access must allow the VPS public IP (and the admin IP only during setup). The developer machine IP can be removed after migration if no longer needed.
-  - Check capacity: current data is about 84 MB (data plus indexes, 23 December) of the 512 MB Free tier. Real 90-day GPS history will exceed the Free tier; use a paid tier or reduce `gpsRetentionDays` before real operation.
+  - Check capacity: current data is about 84 MB (data plus indexes, 23 December) of the 512 MB Free tier. Since the pilot readiness changes, new GPS history is kept 30 days and new audit entries 90 days; `npm run storage-report` shows the projection against the Free tier.
 - **Database preparation:** in `NODE_ENV=production`, the backend refuses to start if collections, validators, indexes or standard roles are missing. Run `npm run prepare-database` (dry check) and then `npm run prepare-database -- --apply` against the intended target after a backup. The Atlas transfer script already creates collections/indexes/roles during migration; re-check after code upgrades.
 - **Backups and rollback:** `npm run backup` is local-only. With Atlas, use Atlas backup/export or `mongodump` with the Atlas connection string, store backups off the VPS, and test restore. Keep the local `bell` and `bell_sim` databases untouched; rollback is `MONGODB_TARGET=local` and `npm restart` on the local machine (or a local MongoDB accessible from the server).
 - **Secrets and logs:** keep `.env` at mode `600` owned by the service user; do not commit it; keep credentials out of process arguments and logs. The application logs redact cookies/authorization and scripts print only the Atlas hostname.
@@ -281,3 +281,46 @@ Each step needs the owner's approval where marked. Nothing here has been bought 
 - [ ] Logs: `journalctl -u bell-backend` shows no errors; log rotation enabled.
 
 **Estimated time once approved and the server exists:** 3–4 hours (setup 1.5 h, map build and services 1 h, checks 1 h).
+
+## 9. Railway with the existing Atlas cluster (owner decision, 23 December 2026; not provisioned)
+
+The owner chose Railway for the application services and the existing MongoDB Atlas cluster, without a purchased domain and without Vercel. This section replaces the server choice of sections 7 and 8; their checks (secrets, Atlas preparation, backups, go-live) still apply. Railway facts below were checked on 23 December 2026 in Railway's documentation; check them again before buying.
+
+### Services
+
+| Railway service | Built from | Exposed | Notes |
+|---|---|---|---|
+| `web` | Node backend, also serving `frontend/dist` | Public HTTPS on the free `*.up.railway.app` address | One origin for the pages, `/api/v1` and `/socket.io`, as the app expects (relative URLs, no CORS change) |
+| `ai` | `ai-ml` (Python 3.13, uv, one uvicorn worker) | Private network only | Needs the model files of `ai-ml/artifacts/` in the image or a volume |
+| `osrm` | Official OSRM 26.10 image with the Coimbatore map | Private network only | Map built on Linux from the pinned extract (about 74 MB) on a volume |
+| `redis` | Official Redis 8 image | Private network only | Password, `maxmemory 128mb`, `allkeys-lru`, no persistence. Optional: `REDIS_ENABLED=false` works |
+| MongoDB | Existing Atlas cluster (`bell`, `bell_sim`) | Outside Railway | Not moved; the local copy stays the rollback |
+
+### Decisions and limits to settle before deploying
+
+- **Region:** Railway's only Asia region is Singapore. There is no Mumbai region. Pages make several database requests in a row, so the distance between Singapore and the Atlas cluster's region matters: measure page times after deployment (the browser suite and `npm run storage-report` both run against the deployed setup) rather than assuming.
+- **Atlas network access:** static outbound IPs are a Pro plan feature (a stable set of shared IPv4 addresses per service; all must be allowed in Atlas). On the Hobby plan there is no fixed address, and Atlas would have to allow `0.0.0.0/0`, protected only by the database password and TLS. Recommended: Pro plan with the static addresses allowed as `/32` entries, and the temporary `0.0.0.0/0` entry removed.
+- **Proxy addresses:** the backend trusts forwarded client addresses only from loopback. Behind Railway's edge proxy, the trusted proxy setting must be configured so that login limits count per client and the audit log records the right network. This is a small configuration change to make and test in the deployment phase.
+- **Production mode and data:** `NODE_ENV=production` refuses to start until the database is prepared. Run `npm run prepare-database` against Atlas from the developer machine first, after a backup. Decide demo mode (`SIMULATION_ENABLED=true`) or real mode.
+- **Not verified yet:** official Redis on Linux, the OSRM map built on Linux, background GPS on locked phones, and real vehicles.
+
+### Estimated monthly cost (USD, usage-based; verify before buying)
+
+Railway charges a plan fee that includes the same amount of usage, then about 10 per GB of RAM, 20 per vCPU, 0.15 per GB of volume and 0.05 per GB of egress each month.
+
+| Plan | Expected memory | Estimate |
+|---|---|---|
+| Hobby (5, includes 5 of usage) | web about 0.5 GB, ai about 0.5 GB, osrm about 0.3 GB, redis 0.1 GB, light CPU | about 15 to 30 a month; no static outbound IPs |
+| Pro (20, includes 20 of usage) | the same | about 20 to 40 a month; static outbound IPs for Atlas |
+
+Atlas stays on the Free tier (0). With the new retention (audit 90 days, GPS 30 days, ended sessions 90 days), `npm run storage-report` gives the projection against its 512 MB; GPS from a full fleet may still need a paid tier later.
+
+### Sequence (after approval)
+
+1. `npm run backup` and an Atlas export; `npm run storage-report -- --target atlas`.
+2. Create the Railway project and the four services in Singapore; set variables in Railway (never in Git): `NODE_ENV`, `JWT_SECRET`, `MONGODB_TARGET=atlas`, `MONGODB_ATLAS_URI`, `AI_INTERNAL_KEY`, `AI_SERVICE_URL` and `OSRM_URL` as private addresses, `REDIS_URL`, `CORS_ORIGINS` with the `*.up.railway.app` address, `AUDIT_RETENTION_DAYS=90`.
+3. Allow the static outbound addresses in Atlas (Pro), then `npm run prepare-database` against Atlas.
+4. Deploy; check `/api/v1/health/ready`, the role logins, a trip with GPS, an optimisation and the ETA; run the browser suite against the address and record the page times.
+5. Remove the temporary `0.0.0.0/0` Atlas entry.
+
+**Rollback:** redeploy the previous Railway deployment (Railway keeps earlier deployments), or stop the services and keep using the local setup at commit `398a941` with `MONGODB_TARGET=local`. Atlas data is not changed by a rollback; the new `absenceNotices` collection and indexes are ignored by the older code.

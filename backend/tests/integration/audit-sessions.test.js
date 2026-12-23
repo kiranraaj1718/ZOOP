@@ -51,14 +51,14 @@ describe('audit entries', () => {
 
   it('expire after the configured number of days', async () => {
     try {
-      configureAudit({ retentionDays: 90 });
+      configureAudit({ retentionDays: 120 });
       await recordAudit(system.models, null, { action: 'settings.updated' });
       const [entry] = await entries({ action: 'settings.updated' });
       const days = (entry.expireAt - entry.at) / (24 * 3600 * 1000);
-      expect(days).toBeGreaterThan(89.99);
-      expect(days).toBeLessThan(90.01);
+      expect(days).toBeGreaterThan(119.99);
+      expect(days).toBeLessThan(120.01);
     } finally {
-      configureAudit({ retentionDays: 365 });
+      configureAudit({ retentionDays: 90 });
     }
   });
 });

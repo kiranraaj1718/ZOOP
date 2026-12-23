@@ -3,7 +3,7 @@ import { toCsv } from '../utils/csv.js';
 import { deviceLabel } from '../utils/device.js';
 
 const DAY_MS = 24 * 3600 * 1000;
-let keepMs = 365 * DAY_MS;
+let keepMs = 90 * DAY_MS;
 
 /** How long new entries are kept (AUDIT_RETENTION_DAYS). The expiry index deletes each entry at its own expireAt. */
 export function configureAudit({ retentionDays }) {

@@ -41,9 +41,9 @@ Rollback baseline: commit `398a941`. Each section is committed separately. No ex
 
 ## 4. Retention and storage (about 0.5 day)
 
-- [ ] 4.1 `scripts/storage-report.mjs` and `npm run storage-report` (read-only, no connection string in output)
-- [ ] 4.2 Defaults: `AUDIT_RETENTION_DAYS` 90, `gpsRetentionDays` 30 (session history is fixed at 90 days); `.env.example` and the deployment plan (Railway with Atlas)
-- [ ] 4.3 Test: before and after counts and `expireAt` of existing audit entries are unchanged after starting with 90 days (isolated database); the report makes no writes (checked by count and content hash)
+- [x] 4.1 `scripts/storage-report.mjs` and `npm run storage-report` (read-only, no connection string in output)
+- [x] 4.2 Defaults: `AUDIT_RETENTION_DAYS` 90, `gpsRetentionDays` 30 (session history is fixed at 90 days); `.env.example` and the deployment plan (Railway with Atlas)
+- [x] 4.3 Test: before and after counts and `expireAt` of existing audit entries are unchanged after starting with 90 days (isolated database); the report makes no writes (checked by count and content hash)
 
 ## 5. Regression, documentation and commits (about 1 day)
 

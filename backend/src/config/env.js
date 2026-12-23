@@ -63,7 +63,7 @@ const schema = z
       z.record(z.string().min(1), httpUrl).optional(),
     ),
     /** Days new audit entries are kept before the expiry index deletes them. */
-    AUDIT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(365),
+    AUDIT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(90),
     /** Public services (docs/16-atlas-and-public-apis.md). Weather and place search need no key. */
     WEATHER_ENABLED: z.stringbool().default(true),
     GEOCODING_ENABLED: z.stringbool().default(true),
