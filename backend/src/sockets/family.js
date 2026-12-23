@@ -55,12 +55,20 @@ export function handleFamily(socket, { family }) {
     const open = new Map(legs.filter((leg) => leg.tracking).map((leg) => [leg.key, leg]));
     for (const key of [...held.keys()])
       if (!open.has(key)) await leave(held, key, legs.find((leg) => leg.key === key)?.trackingReason ?? 'assignment_changed');
+    let joined = false;
     for (const [key, leg] of open)
       if (!held.has(key)) {
         held.set(key, null);
         await socket.join(legRoom(env, key));
+        joined = true;
         held.set(key, await family.log(actor, { method: 'subscription', studentId: childId, tripId: leg.tripId, open: true }));
       }
+    // A position stored after the view was read but before the room was joined reached neither: read the view
+    // again now that the room is joined. Later positions arrive as messages, earlier ones are in this view.
+    if (joined) {
+      const again = await family.watch(actor, childId, { first });
+      if (again) return childDirections.parse(again.directions);
+    }
     return childDirections.parse(view.directions);
   }
 

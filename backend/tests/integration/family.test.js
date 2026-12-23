@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetTracks } from '../../src/services/routeTrack.js';
 import { startTestSystem } from '../helpers/accounts.js';
 import { fakeRoads } from '../helpers/roads.js';
@@ -198,6 +198,37 @@ describe('what a parent sees', () => {
     });
     await old(400, 400);
     expect((await live(parent, child)).leg).toMatchObject({ status: 'offline', estimated: null, estimateQuality: 'unavailable' });
+  });
+});
+
+describe('while a child is being subscribed', () => {
+  it('a position stored between reading the view and joining its room is not lost', async () => {
+    const main = await route();
+    const { child, parent } = await family(main);
+    const { trip, driver } = await world.running(admin, main);
+    const screen = await openSocket(system, parent);
+    const { family: service } = system.accounts;
+    const read = service.watch;
+    // The bus reports right after the view was read, before the connection has joined the room of the trip.
+    let before;
+    const spy = vi.spyOn(service, 'watch').mockImplementationOnce(async (...args) => {
+      const view = await read(...args);
+      before = view.directions[0].leg;
+      expect((await send(driver, trip, gps(places[0], { north: 10, secondsAgo: 2 }))).status).toBe(200);
+      return view;
+    });
+    try {
+      const answer = await screen.ask('child:subscribe', { childId: child });
+      expect(answer.ok).toBe(true);
+      const leg = answer.directions[0].leg;
+      // The answer holds the position sent in between, not the older one that was read first.
+      expect(leg.tracking).toBe(true);
+      expect(leg.freshness.recordedAt).not.toBe(before.freshness?.recordedAt ?? null);
+      expect(leg.position.location).not.toEqual(before.position?.location ?? null);
+    } finally {
+      spy.mockRestore();
+      screen.socket.close();
+    }
   });
 });
 
