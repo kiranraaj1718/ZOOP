@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { session } from '../stores/session.svelte.js';
 
   /**
@@ -28,7 +29,7 @@
     class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl border border-line bg-white px-5 py-3"
   >
     <h2 class="font-semibold">{title}</h2>
-    <span class="text-sm font-medium text-brand-700" aria-hidden="true">{open ? 'Hide' : 'Show'}</span>
+    <span class="text-sm font-medium text-brand-700" aria-hidden="true">{open ? t('Hide') : t('Show')}</span>
   </summary>
   {#if open}
     <div class="mt-4">{@render children()}</div>

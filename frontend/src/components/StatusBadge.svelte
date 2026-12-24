@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import CircleMinus from '@lucide/svelte/icons/circle-minus';
   import CircleX from '@lucide/svelte/icons/circle-x';
@@ -18,5 +19,5 @@
 
 <span class={['inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-medium whitespace-nowrap', style]}>
   <Icon size={15} aria-hidden="true" />
-  {label}
+  {t(label)}
 </span>

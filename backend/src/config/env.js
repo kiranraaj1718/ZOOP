@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 const port = z.coerce.number().int().min(1).max(65535);
 const httpUrl = z.url({ protocol: /^https?$/ });
+/** An empty value in .env means "not set". */
+const optional = (type) => z.preprocess((value) => (value === '' ? undefined : value), type.optional());
 
 /** True if any server in a MongoDB address uses port 27017, either written out or by leaving the port off. */
 function usesDefaultMongoPort(uri) {
@@ -117,6 +119,21 @@ const schema = z
      * phone alerts are "not configured" and alerts still reach open apps (add-student-safety-alerts).
      */
     FCM_SERVICE_ACCOUNT_JSON: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(40).optional()),
+    /**
+     * Email through any SMTP provider (add-notification-channels): off without SMTP_HOST. Used for office roles only:
+     * urgent alerts and password recovery. Port 465 uses TLS from the start; any other port must offer STARTTLS.
+     */
+    SMTP_HOST: optional(z.string().min(3).max(255)),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_USER: optional(z.string().min(1).max(255)),
+    SMTP_PASSWORD: optional(z.string().min(1).max(500)),
+    MAIL_FROM: optional(z.email()),
+    /** The address people open Bell at, for links in emails. */
+    PUBLIC_APP_URL: optional(z.url({ protocol: /^https?$/ })),
+    /** SMS through a provider's HTTP API: off unless SMS_ENABLED=true, and then only for SOS and unaccounted children. */
+    SMS_ENABLED: z.stringbool().default(false),
+    SMS_API_URL: optional(z.url({ protocol: /^https$/ })),
+    SMS_API_KEY: optional(z.string().min(8).max(500)),
     /** How often the safety sweep looks for GPS loss, offline phones and unanswered urgent alerts. */
     SAFETY_SWEEP_SECONDS: z.coerce.number().int().min(5).max(300).default(30),
   })
@@ -161,6 +178,14 @@ const schema = z
         message: 'must be "loopback", a number of proxies, or proxy addresses (never "true")',
       });
     }
+    if (env.SMTP_HOST)
+      for (const name of ['SMTP_USER', 'SMTP_PASSWORD', 'MAIL_FROM', 'PUBLIC_APP_URL'])
+        if (!env[name]) context.addIssue({ code: 'custom', path: [name], message: 'is needed when SMTP_HOST is set' });
+    if (env.NODE_ENV === 'production' && env.PUBLIC_APP_URL?.startsWith('http:'))
+      context.addIssue({ code: 'custom', path: ['PUBLIC_APP_URL'], message: 'must use https in production' });
+    if (env.SMS_ENABLED)
+      for (const name of ['SMS_API_URL', 'SMS_API_KEY'])
+        if (!env[name]) context.addIssue({ code: 'custom', path: [name], message: 'is needed when SMS_ENABLED is true' });
     if (env.REDIS_ENABLED && !env.REDIS_URL) {
       context.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'is needed when REDIS_ENABLED is true' });
     }

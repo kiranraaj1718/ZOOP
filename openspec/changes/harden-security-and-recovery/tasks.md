@@ -7,7 +7,7 @@ Rollback baseline: `4c6f185`. All tests run on the isolated MongoDB of this work
 - [x] 1.1 `totpService` (RFC 6238 vectors), encrypted secret, replay protection, hashed recovery codes
 - [x] 1.2 Login challenge and `POST /auth/mfa`; attempt limiter for codes; enrolment-only session for unenrolled Super Admin
 - [x] 1.3 Account security page: enrol, recovery codes once, disable (not for Super Admin); Super Admin reset of another user's factor
-- [ ] 1.4 Recovery rules: office-assisted link as today; Super Admin only by another Super Admin; self-service only with a configured channel (adapter interface, disabled). Done: office link, reset of a second factor only by another Super Admin with a reason. Open: the self-service channel adapter (waits for add-notification-channels)
+- [x] 1.4 Recovery rules: office-assisted link as today; Super Admin only by another Super Admin; self-service only with a configured channel (adapter interface, disabled). Done: office link, reset of a second factor only by another Super Admin with a reason. Self-service: built in add-notification-channels 4.1 (email to office accounts, not activated until an SMTP account exists)
 - [x] 1.5 Only one Super Admin: `npm run create-admin -- --reset-second-factor --reason` resets the factor from the server console when no other active Super Admin exists; ends sessions; audited; tested
 
 ## 2. Sessions (0.5 d)

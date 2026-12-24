@@ -44,6 +44,26 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...unitEnv, NODE_ENV: 'development', MONGODB_URI })).toThrow(/other than 27017/);
   });
 
+  it('turns email and SMS on only with all their settings, and never shows a value', () => {
+    const off = loadConfig({ ...unitEnv, SMTP_HOST: '', SMS_ENABLED: 'false' });
+    expect(off.SMTP_HOST).toBeUndefined();
+    expect(off.SMTP_PORT).toBe(587);
+    expect(() => loadConfig({ ...unitEnv, SMTP_HOST: 'smtp.example.org', SMTP_PASSWORD: 'hidden-value-1' })).toThrow(
+      /SMTP_USER: is needed[\s\S]*MAIL_FROM[\s\S]*PUBLIC_APP_URL/,
+    );
+    try {
+      loadConfig({ ...unitEnv, SMTP_HOST: 'smtp.example.org', SMTP_PASSWORD: 'hidden-value-1' });
+    } catch (error) {
+      expect(error.message).not.toContain('hidden-value-1');
+    }
+    const mail = { SMTP_HOST: 'smtp.example.org', SMTP_USER: 'u', SMTP_PASSWORD: 'p', MAIL_FROM: 'bell@example.org' };
+    expect(loadConfig({ ...unitEnv, ...mail, PUBLIC_APP_URL: 'https://bell.example.org' }).SMTP_HOST).toBe('smtp.example.org');
+    expect(() => loadConfig({ ...unitEnv, SMS_ENABLED: 'true' })).toThrow(/SMS_API_URL[\s\S]*SMS_API_KEY/);
+    expect(() =>
+      loadConfig({ ...unitEnv, SMS_ENABLED: 'true', SMS_API_URL: 'http://sms.example.org', SMS_API_KEY: 'k'.repeat(10) }),
+    ).toThrow('SMS_API_URL');
+  });
+
   it('refuses weak password hashing in production', () => {
     expect(() => loadConfig({ ...unitEnv, NODE_ENV: 'production' })).toThrow('BCRYPT_COST');
   });

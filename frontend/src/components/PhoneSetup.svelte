@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from './Button.svelte';
   import Card from './Card.svelte';
 
@@ -12,13 +13,14 @@
 
 <Card title="Phone setup for sharing the bus location">
   <ol class="list-decimal space-y-2 pl-5 text-sm">
-    <li>Location: allow it <strong>while using the app</strong>, with <strong>precise location</strong> on.</li>
-    <li>Notifications: allow them. The notice "Bell: trip running" shows that sharing is on.</li>
+    <li>{t('Location: allow it while using the app, with precise location on.')}</li>
+    <li>{t('Notifications: allow them. The notice "Bell: trip running" shows that sharing is on.')}</li>
     <li>
-      Battery: set Bell Driver to <strong>Unrestricted</strong> (Settings → Apps → Bell Driver → Battery). On Xiaomi, Redmi and
-      Poco also turn on <strong>Autostart</strong>; on Oppo, Realme and Vivo allow <strong>background activity</strong>.
+      {t(
+        'Battery: set Bell Driver to Unrestricted (Settings → Apps → Bell Driver → Battery). On Xiaomi, Redmi and Poco also turn on Autostart; on Oppo, Realme and Vivo allow background activity.',
+      )}
     </li>
-    <li>Do not close the app from the recent apps list during a trip: that ends the sharing.</li>
+    <li>{t('Do not close the app from the recent apps list during a trip: that ends the sharing.')}</li>
   </ol>
-  <div class="mt-4"><Button onclick={() => native.openSettings()}>Open app settings</Button></div>
+  <div class="mt-4"><Button onclick={() => native.openSettings()}>{t('Open app settings')}</Button></div>
 </Card>

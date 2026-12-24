@@ -24,6 +24,12 @@ test('the login page explains a wrong password without saying what was wrong', a
   await expectGoodLayout(page);
 });
 
+test('without email on the server, the login page sends people to the transport office for a new password', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText("Forgot your password, or no account yet? Ask your school's transport office.")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Forgot your password?' })).toHaveCount(0);
+});
+
 test('simulated accounts cannot log in to real data', async ({ page }) => {
   await login(
     page,

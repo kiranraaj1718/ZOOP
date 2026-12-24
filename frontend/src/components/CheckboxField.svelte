@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   let { label, checked = $bindable(false), hint, error, disabled = false, ...rest } = $props();
   const id = $props.id();
   const described = $derived([hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined);
@@ -16,8 +17,8 @@
       {disabled}
       {...rest}
     />
-    <span class="text-sm font-medium">{label}</span>
+    <span class="text-sm font-medium">{t(label)}</span>
   </label>
-  {#if hint}<p id="{id}-hint" class="mt-1 text-sm text-muted">{hint}</p>{/if}
-  {#if error}<p id="{id}-error" class="mt-1 text-sm text-bad-700">{label} {error}</p>{/if}
+  {#if hint}<p id="{id}-hint" class="mt-1 text-sm text-muted">{t(hint)}</p>{/if}
+  {#if error}<p id="{id}-error" class="mt-1 text-sm text-bad-700">{t(label)} {error}</p>{/if}
 </div>

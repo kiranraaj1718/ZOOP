@@ -28,6 +28,8 @@
   import { createTracker, gpsQueue } from '../stores/tracker.svelte.js';
   import { nativeGeolocation } from '../services/nativeLocation.js';
   import PhoneSetup from '../components/PhoneSetup.svelte';
+  import { t } from '../i18n/index.svelte.js';
+  import { createMovingGuard } from '../stores/movingGuard.js';
   import { formatAgo, formatDate, formatDelay, formatHour } from '../utils/format.js';
   import { DIRECTION, ETA_METHOD, ETA_QUALITY, INCIDENT_TYPES, TRACKING_STATE, TRIP_STATUS } from '../utils/labels.js';
 
@@ -106,26 +108,31 @@
       if (permission === 'denied')
         throw new Error(
           native
-            ? 'Location is not allowed for Bell Driver. Open app settings, allow location, then try again.'
-            : 'Location is blocked for this site. Allow it in the browser settings, then try again.',
+            ? t('Location is not allowed for Bell Driver. Open app settings, allow location, then try again.')
+            : t('Location is blocked for this site. Allow it in the browser settings, then try again.'),
         );
       if (permission === 'approximate')
         message = native
-          ? 'Your location is only approximate. Open app settings and turn on Precise location.'
-          : 'Your location is only approximate. Turn on precise location for this browser.';
+          ? t('Your location is only approximate. Open app settings and turn on Precise location.')
+          : t('Your location is only approximate. Turn on precise location for this browser.');
       if (permission === 'unavailable')
-        message = 'Could not verify your GPS signal yet. Check that device location is turned on.';
+        message = t('Could not verify your GPS signal yet. Check that device location is turned on.');
     }
     if (action === 'complete') {
       if (tracker) {
         const left = await tracker.finish();
         if (left > 0 && !body?.anyway)
-          throw new Error(`${left} positions could not be sent yet. Wait for the connection, or complete anyway.`);
+          throw new Error(t('{left} positions could not be sent yet. Wait for the connection, or complete anyway.', { left }));
       }
       const queuedAttendance = await attendanceQueue.list(id).catch(() => []);
       if (queuedAttendance.length > 0)
         throw new Error(
-          `${queuedAttendance.length} attendance updates are still on this phone. Connect to the internet so they are sent, then complete the trip.`,
+          t(
+            '{count} attendance updates are still on this phone. Connect to the internet so they are sent, then complete the trip.',
+            {
+              count: queuedAttendance.length,
+            },
+          ),
         );
     }
     try {
@@ -178,21 +185,28 @@
     }[dialog];
     refused = false;
     const done = await work();
-    if (done) message = { delay: 'The delay was reported.', incident: 'The report was sent to the office.' }[dialog] ?? null;
+    if (done)
+      message = { delay: t('The delay was reported.'), incident: t('The report was sent to the office.') }[dialog] ?? null;
     // The dialog stays open when completion was refused for a child not accounted for.
     return refused ? false : done;
   }
 
-  const moving = $derived((tracker?.lastFix?.speed ?? 0) > 4);
+  // Reports and the student list wait until the bus has stopped; SOS and the emergency numbers never do.
+  const guard = createMovingGuard();
+  let moving = $state(false);
+  $effect(() => {
+    const fix = tracker?.lastFix;
+    if (fix) moving = guard.update(fix.speed, Date.now());
+  });
   const GPS_TEXT = $derived({
-    starting: 'Looking for your position…',
-    ok: 'Your position is being shared.',
+    starting: t('Looking for your position…'),
+    ok: t('Your position is being shared.'),
     denied: native
-      ? 'Location is blocked. Open the app settings and allow location, or the office cannot see the bus.'
-      : 'Location is blocked. Allow it for this site in the browser settings, or the office cannot see the bus.',
-    unavailable: 'This phone cannot find its position at the moment.',
-    inaccurate: 'The position is not precise. Stay in the open if you can.',
-    waiting: 'Waiting for the GPS…',
+      ? t('Location is blocked. Open the app settings and allow location, or the office cannot see the bus.')
+      : t('Location is blocked. Allow it for this site in the browser settings, or the office cannot see the bus.'),
+    unavailable: t('This phone cannot find its position at the moment.'),
+    inaccurate: t('The position is not precise. Stay in the open if you can.'),
+    waiting: t('Waiting for the GPS…'),
   });
 </script>
 
@@ -202,9 +216,9 @@
     {@const eta = data.tracking.eta}
     <a href="#/" class="mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-brand-700 underline">
       <ArrowLeft size={16} aria-hidden="true" />
-      Back to my trips
+      {t('Back to my trips')}
     </a>
-    <PageHeading title={data.route.name} text="{DIRECTION[data.direction].long}, {formatDate(data.date)} · {data.bus.name}">
+    <PageHeading title={data.route.name} text="{t(DIRECTION[data.direction].long)}, {formatDate(data.date)} · {data.bus.name}">
       <StatusBadge {...TRIP_STATUS[data.status]} />
     </PageHeading>
 
@@ -219,43 +233,54 @@
       {#if data.status === 'scheduled'}
         <Card>
           <p class="mb-4">
-            Starts at <strong>{formatHour(data.plannedStart)}</strong> with {data.students} students. Check the bus, then confirm.
+            {t('Starts at {time} with {count} students. Check the bus, then confirm.', {
+              time: formatHour(data.plannedStart),
+              count: data.students,
+            })}
           </p>
           <p class="mb-4 text-sm text-muted">
-            Your position is shared only while the trip runs. {native ? 'The app' : 'The browser'} will ask for permission.
+            {native
+              ? t('Your position is shared only while the trip runs. The app will ask for permission.')
+              : t('Your position is shared only while the trip runs. The browser will ask for permission.')}
           </p>
-          <Button kind="primary" icon={CircleCheck} busy={act.busy} onclick={() => act.run('ready')}>The bus is ready</Button>
+          <Button size="large" kind="primary" icon={CircleCheck} busy={act.busy} onclick={() => act.run('ready')}>
+            {t('The bus is ready')}
+          </Button>
         </Card>
       {:else if data.status === 'ready'}
         <Card>
-          <p class="mb-4">Start when the bus leaves for its first stop.</p>
-          <Button kind="primary" icon={CirclePlay} busy={act.busy} onclick={() => act.run('start')}>Start trip</Button>
+          <p class="mb-4">{t('Start when the bus leaves for its first stop.')}</p>
+          <Button size="large" kind="primary" icon={CirclePlay} busy={act.busy} onclick={() => act.run('start')}>
+            {t('Start trip')}
+          </Button>
         </Card>
       {/if}
 
       {#if native && ['scheduled', 'ready'].includes(data.status)}<PhoneSetup {native} />{/if}
 
       {#if running && tracker}
-        <section aria-label="Position sharing" class="rounded-xl border border-line bg-white p-4 text-sm">
+        <section aria-label={t('Position sharing')} class="rounded-xl border border-line bg-white p-4 text-sm">
           <div class="flex flex-wrap items-center gap-3">
             <StatusBadge {...TRACKING_STATE[data.tracking.state]} />
             {#if tracker.connection === 'offline'}<StatusBadge tone="bad" label="No connection" />{/if}
-            {#if tracker.waiting > 0}<span>{tracker.waiting} positions waiting to be sent</span>{/if}
+            {#if tracker.waiting > 0}<span>{t('{count} positions waiting to be sent', { count: tracker.waiting })}</span>{/if}
           </div>
           <p class="mt-2">{GPS_TEXT[tracker.gps]}</p>
           {#if tracker.connection === 'offline'}
-            <p class="mt-1">No connection to the office. Positions are kept on this phone and sent later.</p>
+            <p class="mt-1">{t('No connection to the office. Positions are kept on this phone and sent later.')}</p>
           {/if}
-          {#if tracker.dropped > 0}<p class="mt-1 text-bad-700">{tracker.dropped} old positions had to be dropped.</p>{/if}
+          {#if tracker.dropped > 0}<p class="mt-1 text-bad-700">
+              {t('{count} old positions had to be dropped.', { count: tracker.dropped })}
+            </p>{/if}
           {#if tracker.screen === 'background_service'}
             <p class="mt-1 text-muted">
-              Sharing goes on with the screen locked, as long as the notification "Bell: trip running" is shown.
+              {t('Sharing goes on with the screen locked, as long as the notification "Bell: trip running" is shown.')}
             </p>
           {:else if tracker.screen !== 'kept_on'}
-            <p class="mt-1 text-muted">Keep this page open and the screen on: a locked phone stops sharing.</p>
+            <p class="mt-1 text-muted">{t('Keep this page open and the screen on: a locked phone stops sharing.')}</p>
           {/if}
           {#if native && tracker.gps === 'denied'}
-            <Button onclick={() => native.openSettings()}>Open app settings</Button>
+            <Button size="large" onclick={() => native.openSettings()}>{t('Open app settings')}</Button>
           {/if}
         </section>
       {/if}
@@ -266,31 +291,45 @@
       <EmergencyPanel onoffice={(phone) => (officePhone = phone)} />
 
       {#if data.status === 'in_progress' && next}
-        <section aria-label="Next stop" class="rounded-xl border-2 border-brand-600 bg-white p-5">
-          <p class="text-sm font-semibold text-brand-700 uppercase">{next.state === 'arrived' ? 'At the stop' : 'Next stop'}</p>
+        <section aria-label={t('Next stop')} class="rounded-xl border-2 border-brand-600 bg-white p-5">
+          <p class="text-sm font-semibold text-brand-700 uppercase">
+            {next.state === 'arrived' ? t('At the stop') : t('Next stop')}
+          </p>
           <p class="mt-1 text-2xl font-semibold">{next.name}</p>
           <p class="mt-2 text-lg">
-            Planned {formatHour(next.plannedArrival)}
+            {t('Planned {time}', { time: formatHour(next.plannedArrival) })}
             {#if next.estimated && next.state !== 'arrived'}
               · <span title={`${ETA_QUALITY[eta?.quality] ?? 'Estimate'} (${ETA_METHOD[eta?.method] ?? 'estimate'})`}>
-                about {formatHour(next.estimated)}
+                {t('about {time}', { time: formatHour(next.estimated) })}
               </span>
               <span class="text-muted">({formatDelay(eta?.delaySeconds)})</span>
             {/if}
           </p>
-          {#if next.kind === 'stop'}<p class="text-muted">{next.students} students</p>{/if}
+          {#if next.kind === 'stop'}<p class="text-muted">{t('{count} students', { count: next.students })}</p>{/if}
           <div class="mt-4 grid gap-3 sm:grid-cols-2">
             {#if next.state === 'pending'}
-              <Button kind="primary" icon={MapPin} busy={pointAct.busy} onclick={() => pointAct.run(next.index, 'arrive')}>
-                Arrived at {next.kind === 'school' ? 'school' : 'stop'}
+              <Button
+                size="large"
+                kind="primary"
+                icon={MapPin}
+                busy={pointAct.busy}
+                onclick={() => pointAct.run(next.index, 'arrive')}
+              >
+                {next.kind === 'school' ? t('Arrived at school') : t('Arrived at stop')}
               </Button>
             {:else}
-              <Button kind="primary" icon={CirclePlay} busy={pointAct.busy} onclick={() => pointAct.run(next.index, 'depart')}>
-                Leaving now
+              <Button
+                size="large"
+                kind="primary"
+                icon={CirclePlay}
+                busy={pointAct.busy}
+                onclick={() => pointAct.run(next.index, 'depart')}
+              >
+                {t('Leaving now')}
               </Button>
             {/if}
             {#if next.state === 'pending' && next.kind === 'stop' && !moving}
-              <Button onclick={() => open('skip', { index: next.index })}>Skip this stop</Button>
+              <Button size="large" onclick={() => open('skip', { index: next.index })}>{t('Skip this stop')}</Button>
             {/if}
           </div>
         </section>
@@ -302,21 +341,29 @@
 
       {#if data.status === 'interrupted'}
         <Card>
-          <p class="mb-4">The trip is interrupted: {data.reason}. Resume when the bus can go on. The office can end the trip.</p>
-          <Button kind="primary" icon={CirclePlay} busy={act.busy} onclick={() => act.run('resume')}>Resume trip</Button>
+          <p class="mb-4">
+            {t('The trip is interrupted: {reason}. Resume when the bus can go on. The office can end the trip.', {
+              reason: data.reason,
+            })}
+          </p>
+          <Button size="large" kind="primary" icon={CirclePlay} busy={act.busy} onclick={() => act.run('resume')}>
+            {t('Resume trip')}
+          </Button>
         </Card>
       {/if}
 
       {#if running}
         {#if moving}
-          <Notice>Reports are hidden while the bus is moving. Stop safely first.</Notice>
+          <Notice>{t('Reports are hidden while the bus is moving. Stop safely first.')}</Notice>
         {:else}
           <div class="grid gap-3 sm:grid-cols-2">
-            <Button icon={TriangleAlert} onclick={() => open('incident')}>Report a problem</Button>
-            <Button icon={Flag} onclick={() => open('delay')}>Report a delay</Button>
+            <Button size="large" icon={TriangleAlert} onclick={() => open('incident')}>{t('Report a problem')}</Button>
+            <Button size="large" icon={Flag} onclick={() => open('delay')}>{t('Report a delay')}</Button>
             {#if data.status === 'in_progress'}
-              <Button icon={CirclePause} onclick={() => open('interrupt')}>Interrupt trip</Button>
-              <Button kind="primary" icon={CircleCheck} onclick={() => open('complete')}>Complete trip</Button>
+              <Button size="large" icon={CirclePause} onclick={() => open('interrupt')}>{t('Interrupt trip')}</Button>
+              <Button size="large" kind="primary" icon={CircleCheck} onclick={() => open('complete')}>
+                {t('Complete trip')}
+              </Button>
             {/if}
           </div>
         {/if}
@@ -326,26 +373,31 @@
         <Card>
           <p>
             {#if data.status === 'closed'}
-              Closed by the transport office{data.closure?.byName ? ` (${data.closure.byName})` : ''}: this trip was not
-              completed.
+              {data.closure?.byName
+                ? t('Closed by the transport office ({name}): this trip was not completed.', { name: data.closure.byName })
+                : t('Closed by the transport office: this trip was not completed.')}
+            {:else if data.actualEnd}
+              {data.status === 'completed'
+                ? t('Completed at {time}.', { time: formatHour(data.actualEnd) })
+                : t('Cancelled at {time}.', { time: formatHour(data.actualEnd) })}
             {:else}
-              {data.status === 'completed' ? 'Completed' : 'Cancelled'}{data.actualEnd
-                ? ` at ${formatHour(data.actualEnd)}`
-                : ''}.
+              {data.status === 'completed' ? t('Completed.') : t('Cancelled.')}
             {/if}
-            {#if data.actualStart}Started at {formatHour(data.actualStart)}.{/if}
+            {#if data.actualStart}{t('Started at {time}.', { time: formatHour(data.actualStart) })}{/if}
             {#if data.reason}{data.reason}.{/if}
           </p>
-          <p class="mt-2 text-sm text-muted">Your position is no longer shared.</p>
+          <p class="mt-2 text-sm text-muted">{t('Your position is no longer shared.')}</p>
           {#if data.closure?.kind === 'exception'}
-            <p class="mt-2 text-sm">Closed by the office ({data.closure.byName}): not every child had a drop-off.</p>
+            <p class="mt-2 text-sm">
+              {t('Closed by the office ({name}): not every child had a drop-off.', { name: data.closure.byName })}
+            </p>
           {/if}
         </Card>
       {/if}
 
       <Card title="Stops">
         {#snippet action()}
-          {#if eta}<span class="text-sm text-muted">Times marked "Estimated" are estimates.</span>{/if}
+          {#if eta}<span class="text-sm text-muted">{t('Times marked "Estimated" are estimates.')}</span>{/if}
         {/snippet}
         <TripPoints trip={data} />
       </Card>
@@ -355,7 +407,7 @@
         ontoggle={(event) => event.currentTarget.open && !shape.data && shape.reload()}
       >
         <summary class="flex cursor-pointer items-center gap-2 font-medium">
-          <MapIcon size={18} aria-hidden="true" />Route map
+          <MapIcon size={18} aria-hidden="true" />{t('Route map')}
         </summary>
         <div class="mt-4">
           {#if shape.data}
@@ -366,10 +418,10 @@
               live={['live', 'delayed'].includes(data.tracking.state)}
             />
             {#if data.tracking.recordedAt}
-              <p class="mt-2 text-sm text-muted">Last position {formatAgo(data.tracking.ageSeconds)}.</p>
+              <p class="mt-2 text-sm text-muted">{t('Last position {ago}.', { ago: formatAgo(data.tracking.ageSeconds) })}</p>
             {/if}
           {:else}
-            <p class="text-sm text-muted">Loading the map…</p>
+            <p class="text-sm text-muted">{t('Loading the map…')}</p>
           {/if}
         </div>
       </details>
@@ -399,37 +451,49 @@
       onconfirm={confirm}
     >
       {#if dialog === 'complete'}
-        <p>Position sharing ends. Stops not confirmed stay as they are.</p>
+        <p>{t('Position sharing ends. Stops not confirmed stay as they are.')}</p>
         {#if tracker?.waiting > 0}<CheckboxField
             label="Complete anyway and discard the positions not sent yet"
             hint="The positions still on this phone are cleared. Attendance is never discarded."
             bind:checked={form.anyway}
           />{/if}
       {:else if dialog === 'unaccounted'}
-        <p>These children got on the bus and have no drop-off. For each child, say what happened.</p>
+        <p>{t('These children got on the bus and have no drop-off. For each child, say what happened.')}</p>
         {#if childAct.error}<Notice tone="bad">{childAct.error.message}</Notice>{/if}
         <ul class="space-y-3">
           {#each unaccounted as child (child.studentId)}
             <li class="rounded-lg border border-line p-3">
               <p class="text-lg font-semibold">{child.name}</p>
               {#if child.done === 'got_off'}
-                <p class="text-good-700">Marked as got off.</p>
+                <p class="text-good-700">{t('Marked as got off.')}</p>
               {:else if child.done === 'still_on_bus'}
-                <p class="font-semibold text-bad-700">The office was alerted. Keep the child with you and wait for the office.</p>
+                <p class="font-semibold text-bad-700">
+                  {t('The office was alerted. Keep the child with you and wait for the office.')}
+                </p>
               {:else}
                 <div class="mt-2 grid gap-2 sm:grid-cols-2">
-                  <Button kind="primary" busy={childAct.busy} onclick={() => childAct.run(child.studentId, 'got_off')}>
-                    Got off
+                  <Button
+                    size="large"
+                    kind="primary"
+                    busy={childAct.busy}
+                    onclick={() => childAct.run(child.studentId, 'got_off')}
+                  >
+                    {t('Got off')}
                   </Button>
-                  <Button kind="danger" busy={childAct.busy} onclick={() => childAct.run(child.studentId, 'still_on_bus')}>
-                    Still on the bus
+                  <Button
+                    size="large"
+                    kind="danger"
+                    busy={childAct.busy}
+                    onclick={() => childAct.run(child.studentId, 'still_on_bus')}
+                  >
+                    {t('Still on the bus')}
                   </Button>
                 </div>
               {/if}
             </li>
           {/each}
         </ul>
-        <p class="text-sm text-muted">Only the transport office can close a trip with a child not accounted for.</p>
+        <p class="text-sm text-muted">{t('Only the transport office can close a trip with a child not accounted for.')}</p>
       {:else if dialog === 'delay'}
         <Field label="Minutes late" type="number" min="1" max="240" required bind:value={form.minutes} />
         <Field label="Reason" required maxlength="300" bind:value={form.reason} />

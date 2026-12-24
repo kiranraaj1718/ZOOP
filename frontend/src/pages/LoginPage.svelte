@@ -1,8 +1,10 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Field from '../components/Field.svelte';
   import Notice from '../components/Notice.svelte';
   import EntryLayout from '../layouts/EntryLayout.svelte';
+  import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
   import { session } from '../stores/session.svelte.js';
 
@@ -13,6 +15,17 @@
   let challenge = $state(null);
   let code = $state('');
   let useRecovery = $state(false);
+  // "Forgot password": offered only when the server can send email; null while unknown.
+  let canRecover = $state(null);
+  let forgot = $state(null);
+  api
+    .forgotPasswordState()
+    .then((answer) => (canRecover = answer.available))
+    .catch(() => (canRecover = false));
+  const recover = createAction(async () => {
+    await api.forgotPassword({ email, environment: simulated ? 'simulation' : 'live' });
+    forgot = 'sent';
+  });
 
   const login = createAction(async () => {
     try {
@@ -35,8 +48,34 @@
   });
 </script>
 
-<EntryLayout title={challenge ? 'Enter your code' : 'Log in'}>
-  {#if challenge}
+<EntryLayout title={challenge ? 'Enter your code' : forgot ? 'Reset your password' : 'Log in'}>
+  {#if forgot === 'sent'}
+    <div class="space-y-4">
+      <Notice tone="good">
+        {t('If this address belongs to a school office account, a link is on its way. It works for 30 minutes.')}
+      </Notice>
+      <p class="text-sm text-muted">
+        {t(
+          "Parents, students and drivers: your school's transport office gives you a new link. Nothing changes until the link is used.",
+        )}
+      </p>
+      <Button kind="primary" style="width: 100%" onclick={() => (forgot = null)}>{t('Back to log in')}</Button>
+    </div>
+  {:else if forgot === 'form'}
+    <form
+      class="space-y-4"
+      onsubmit={(event) => {
+        event.preventDefault();
+        recover.run();
+      }}
+    >
+      {#if recover.error}<Notice tone="bad">{recover.error.message}</Notice>{/if}
+      <p class="text-sm">{t('Type the email address of your account. Office staff get a link by email.')}</p>
+      <Field label="Email" type="email" autocomplete="username" required bind:value={email} error={recover.field('email')} />
+      <Button type="submit" kind="primary" busy={recover.busy} style="width: 100%">{t('Send the link')}</Button>
+      <button type="button" class="min-h-11 text-sm text-brand-700 underline" onclick={() => (forgot = null)}>{t('Back')}</button>
+    </form>
+  {:else if challenge}
     <form
       class="space-y-4"
       onsubmit={(event) => {
@@ -47,8 +86,8 @@
       {#if second.error}<Notice tone="bad">{second.error.message}</Notice>{/if}
       <p class="text-sm">
         {useRecovery
-          ? 'Type one of your recovery codes. Each code works once.'
-          : 'Open the authenticator app on your phone and type the 6-digit code shown for School Transport.'}
+          ? t('Type one of your recovery codes. Each code works once.')
+          : t('Open the authenticator app on your phone and type the 6-digit code shown for School Transport.')}
       </p>
       {#if useRecovery}
         <Field label="Recovery code" autocomplete="off" required minlength="10" maxlength="20" bind:value={code} />
@@ -63,10 +102,10 @@
           bind:value={code}
         />
       {/if}
-      <Button type="submit" kind="primary" busy={second.busy} style="width: 100%">Continue</Button>
+      <Button type="submit" kind="primary" busy={second.busy} style="width: 100%">{t('Continue')}</Button>
       <div class="flex flex-wrap justify-between gap-2 text-sm">
         <button type="button" class="min-h-11 text-brand-700 underline" onclick={() => (useRecovery = !useRecovery)}>
-          {useRecovery ? 'Use the code from the app' : 'Lost your phone? Use a recovery code'}
+          {useRecovery ? t('Use the code from the app') : t('Lost your phone? Use a recovery code')}
         </button>
         <button
           type="button"
@@ -76,7 +115,7 @@
             second.clear();
           }}
         >
-          Back
+          {t('Back')}
         </button>
       </div>
     </form>
@@ -111,10 +150,26 @@
       />
       <label class="flex min-h-11 items-center gap-3 text-sm">
         <input type="checkbox" class="size-5 accent-brand-700" bind:checked={simulated} />
-        Use simulated data (for demonstrations)
+        {t('Use simulated data (for demonstrations)')}
       </label>
-      <Button type="submit" kind="primary" busy={login.busy} style="width: 100%">Log in</Button>
-      <p class="text-sm text-muted">Forgot your password, or no account yet? Ask your school's transport office.</p>
+      <Button type="submit" kind="primary" busy={login.busy} style="width: 100%">{t('Log in')}</Button>
+      {#if canRecover}
+        <p class="text-sm text-muted">
+          <button
+            type="button"
+            class="min-h-11 text-brand-700 underline"
+            onclick={() => {
+              forgot = 'form';
+              recover.clear();
+            }}
+          >
+            {t('Forgot your password?')}
+          </button>
+          {t("No account yet? Ask your school's transport office.")}
+        </p>
+      {:else}
+        <p class="text-sm text-muted">{t("Forgot your password, or no account yet? Ask your school's transport office.")}</p>
+      {/if}
     </form>
   {/if}
 </EntryLayout>

@@ -1,7 +1,9 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import ActivityList from '../components/ActivityList.svelte';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
+  import LanguageSwitch from '../components/LanguageSwitch.svelte';
   import Field from '../components/Field.svelte';
   import Loadable from '../components/Loadable.svelte';
   import NewPassword from '../components/NewPassword.svelte';
@@ -61,14 +63,18 @@
 <PageHeading title={user.portal === 'parent' ? 'Profile' : 'My account'} text="{user.email}, {user.role.name}" />
 
 <div class="grid items-start gap-5 lg:grid-cols-2">
+  <Card title="Language">
+    <p class="mb-3 text-sm text-muted">{t('The screens and your notifications use this language.')}</p>
+    <LanguageSwitch />
+  </Card>
   <Card title="Profile">
     <form class="space-y-4" onsubmit={submit(saveProfile)}>
       <Field label="Name" required maxlength="100" autocomplete="name" bind:value={name} error={saveProfile.field('name')} />
       <Field label="Phone (optional)" type="tel" autocomplete="tel" bind:value={phone} error={saveProfile.field('phone')} />
-      {#if saved}<Notice tone="good">Your profile is saved.</Notice>{/if}
+      {#if saved}<Notice tone="good">{t('Your profile is saved.')}</Notice>{/if}
       {#if saveProfile.error && !saveProfile.error.details}<Notice tone="bad">{saveProfile.error.message}</Notice>{/if}
-      <Button type="submit" kind="primary" busy={saveProfile.busy}>Save profile</Button>
-      <p class="text-sm text-muted">Your email address and role can be changed by an administrator.</p>
+      <Button type="submit" kind="primary" busy={saveProfile.busy}>{t('Save profile')}</Button>
+      <p class="text-sm text-muted">{t('Your email address and role can be changed by an administrator.')}</p>
     </form>
   </Card>
 
@@ -87,9 +93,9 @@
       {#key formVersion}
         <NewPassword bind:value={passwords.next} bind:valid={passwords.valid} error={savePassword.field('newPassword')} />
       {/key}
-      {#if changed}<Notice tone="good">Your password is changed. Your other sessions have ended.</Notice>{/if}
+      {#if changed}<Notice tone="good">{t('Your password is changed. Your other sessions have ended.')}</Notice>{/if}
       {#if savePassword.error && !savePassword.error.details}<Notice tone="bad">{savePassword.error.message}</Notice>{/if}
-      <Button type="submit" kind="primary" busy={savePassword.busy} disabled={!passwords.valid}>Change password</Button>
+      <Button type="submit" kind="primary" busy={savePassword.busy} disabled={!passwords.valid}>{t('Change password')}</Button>
     </form>
   </Card>
 
@@ -106,7 +112,9 @@
                 <span class="font-medium">{item.device ?? 'Device not recorded'}</span>{item.current ? ' (this device)' : ''}
                 <span class="block text-muted">Last used {formatDateTime(item.lastUsedAt)}</span>
               </span>
-              {#if !item.current}<Button busy={endSession.busy} onclick={() => endSession.run(item.id)}>Log out</Button>{/if}
+              {#if !item.current}<Button busy={endSession.busy} onclick={() => endSession.run(item.id)}>
+                  {t('Log out')}
+                </Button>{/if}
             </li>
           {/each}
         </ul>

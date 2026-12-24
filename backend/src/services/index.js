@@ -26,6 +26,8 @@ import { createGeocodingService } from './geocodingService.js';
 import { createTrafficService } from './trafficService.js';
 import { createAttendanceService } from './attendanceService.js';
 import { createFcmService, readServiceAccount } from './fcmService.js';
+import { createMailService } from './mailService.js';
+import { createSmsService } from './smsService.js';
 import { createNotificationService } from './notificationService.js';
 import { createRecoveryService } from './recoveryService.js';
 import { createHealthHistory } from './healthHistory.js';
@@ -49,21 +51,33 @@ export function createServices({
   importHooks,
   simulatorOptions,
   cache = null,
+  /** Tests give a fake mail server here. */
+  mail: givenMail = null,
 }) {
   // The second factor needs the auth service (passwords, sessions) and the login needs it back: wired lazily.
   let mfa = null;
   const privacyNotices = createPrivacyNoticeService({ city });
+  // Email and SMS (add-notification-channels): off until configured; no provider is part of the project.
+  const mail =
+    givenMail ??
+    createMailService({
+      ...{ host: config.SMTP_HOST, port: config.SMTP_PORT, user: config.SMTP_USER, password: config.SMTP_PASSWORD },
+      ...{ from: config.MAIL_FROM, logger },
+    });
   const auth = createAuthService({
     config,
     environments: database.environments,
     mfa: () => mfa,
     privacyNotices: () => privacyNotices,
+    mail,
   });
   mfa = createMfaService({ config, auth });
   const users = createUserService({ auth, city, mfa });
   const notifications = createNotificationService({ logger });
   // Phone alerts (FCM) and urgent safety alerts (add-student-safety-alerts). Without a key FCM is "not configured".
   const fcm = createFcmService({ serviceAccount: readServiceAccount(config.FCM_SERVICE_ACCOUNT_JSON), logger });
+  const sms = createSmsService({ enabled: config.SMS_ENABLED, url: config.SMS_API_URL, apiKey: config.SMS_API_KEY });
+  const channels = { push: fcm, email: mail, sms };
   const safety = createSafetyService({ notifications, logger });
   const latestPositions = createLatestPositionCache(cache);
   const trips = createTripService({ city, osrmClient, notifications, latestPositions, safety });
@@ -155,6 +169,8 @@ export function createServices({
     etaModels,
     notifications,
     fcm,
+    mail,
+    channels,
     safety,
     recovery: createRecoveryService({ config, database, notifications, logger }),
     healthHistory: createHealthHistory({ database, days: config.HEALTH_HISTORY_DAYS ?? 7 }),

@@ -2,6 +2,7 @@ import { api, clearApiCache, renew, setAccessToken, whenSessionEnds } from '../s
 import { attendanceQueue } from '../services/attendanceQueue.js';
 import { cityStore } from './city.svelte.js';
 import { gpsQueue } from './tracker.svelte.js';
+import { language, languageChoice, setLanguage } from '../i18n/index.svelte.js';
 
 /** Remembers only that somebody logged in here, so a first visit does not ask the server in vain. */
 const HINT = 'bell.logged-in';
@@ -37,6 +38,22 @@ function becomeUser(answer) {
   status = 'user';
   notice = null;
   cityStore.load(answer.user?.portal);
+  adoptLanguage(answer.user);
+}
+
+/** The account's language, unless the person chose another one on the login page just now: then the account keeps that. */
+function adoptLanguage(person) {
+  if (!person?.language) return;
+  if (languageChoice.beforeLogin && person.language !== language.current) {
+    languageChoice.beforeLogin = false;
+    api
+      .updateMe({ language: language.current })
+      .then((changed) => (user = changed))
+      .catch(() => {});
+    return;
+  }
+  languageChoice.beforeLogin = false;
+  setLanguage(person.language);
 }
 
 export const session = {

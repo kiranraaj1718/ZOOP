@@ -79,7 +79,8 @@ export const notificationSchema = new Schema(
     /** The phone alert of this notification, when one was attempted. */
     fcm: {
       type: sub({
-        state: { type: String, enum: ['not_configured', 'no_device', 'sent', 'failed'] },
+        // queued: a retry is due; muted: the person chose not to get this kind on the phone.
+        state: { type: String, enum: ['not_configured', 'no_device', 'queued', 'sent', 'failed', 'muted'] },
         at: Date,
         sent: { type: Number, default: 0 },
         failed: { type: Number, default: 0 },
@@ -211,6 +212,51 @@ concernSchema.index({ schoolId: 1, status: 1 });
  * A phone or browser that can receive phone alerts through Firebase Cloud Messaging. Registered by its own user
  * only; a token that FCM reports as no longer registered is removed. Unused tokens expire after 60 days.
  */
+/** Parent kinds a parent may mute for push. Safety, cancellations and absences always go (add-notification-channels). */
+export const MUTABLE_KINDS = [
+  'trip_started',
+  'trip_completed',
+  'approaching',
+  'arrived',
+  'delayed',
+  'delay_recovered',
+  'early_arrival',
+  'boarded',
+  'dropped_off',
+  'deletion_decided',
+  'concern_answered',
+];
+
+/**
+ * One notification on one channel to one target (add-notification-channels): a phone (push), an email address or
+ * a phone number (SMS). The _id "<notification>:<channel>:<target>" makes each delivery happen at most once.
+ *
+ * queued: waiting for a send or a retry. accepted: the provider took it (FCM, the mail server or the SMS provider);
+ * that is not proof the person saw it. failed: refused after the last try. expired: the phone is no longer
+ * registered. skipped: not sent by the person's choice (muted kind or quiet hours).
+ */
+export const channelDeliverySchema = new Schema(
+  {
+    _id: String,
+    notificationId: { type: String, required: true },
+    userId: { type: ObjectId, required: true },
+    channel: { type: String, enum: ['push', 'email', 'sms'], required: true },
+    /** The device token's id for push; for email and SMS the address is read from the account when sending. */
+    deviceId: { type: ObjectId, default: null },
+    state: { type: String, enum: ['queued', 'accepted', 'failed', 'expired', 'skipped'], required: true },
+    attempts: { type: Number, default: 0 },
+    nextAttemptAt: { type: Date, default: Date.now },
+    acceptedAt: { type: Date, default: null },
+    providerId: { type: String, default: null, maxlength: 200 },
+    error: { type: String, default: null, maxlength: 200 },
+    expireAt: { type: Date, required: true },
+  },
+  { strict: 'throw', versionKey: false, timestamps: true },
+);
+channelDeliverySchema.index({ state: 1, nextAttemptAt: 1 });
+channelDeliverySchema.index({ notificationId: 1 });
+channelDeliverySchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
 export const deviceTokenSchema = new Schema(
   {
     userId: { type: ObjectId, required: true },

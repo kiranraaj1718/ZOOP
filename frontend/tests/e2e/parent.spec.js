@@ -162,3 +162,22 @@ test('a new privacy notice is read once before the app opens, and the office see
   await expect(card.getByText(/accepted by\s+1\s+parent\b/)).toBeVisible();
   await other.close();
 });
+
+test('a parent chooses which messages may reach the phone, and quiet hours', async ({ page, request }, info) => {
+  const { parentEmail } = await prepareFamily(request, info);
+  await login(page, parentEmail, { path: '/preferences' });
+  const card = page.getByRole('group', { name: 'Phone messages' });
+  await expect(card.getByText('Safety alerts, cancelled trips and absences always reach you')).toBeVisible();
+  await card.getByLabel('The bus is close').uncheck();
+  await card.getByLabel('Quiet hours: no phone messages for these at night').check();
+  await card.getByLabel('From').fill('21:30');
+  await card.getByLabel('Until').fill('06:00');
+  await page.getByRole('button', { name: 'Save choices' }).click();
+  await expect(page.getByText('Your choices are saved.')).toBeVisible();
+  await expectGoodLayout(page);
+  await page.reload();
+  await expect(card.getByLabel('The bus is close')).not.toBeChecked();
+  await expect(card.getByLabel('The bus is late')).toBeChecked();
+  await expect(card.getByLabel('From')).toHaveValue('21:30');
+  await expect(card.getByLabel('Until')).toHaveValue('06:00');
+});

@@ -12,7 +12,18 @@ const LONGEST_TIMER_MS = 2 ** 31 - 1;
  */
 export function createSocketServer(
   httpServer,
-  { config, auth, tracking, family, environments = [], logger, fcm = null, safety = null },
+  {
+    config,
+    auth,
+    tracking,
+    family,
+    environments = [],
+    logger,
+    fcm = null,
+    channels = null,
+    timeZone = 'Asia/Kolkata',
+    safety = null,
+  },
 ) {
   const isOwn = ownClient(config);
   const io = new Server(httpServer, {
@@ -56,7 +67,13 @@ export function createSocketServer(
   // Live tracking: changes in the database reach the rooms that may hear them.
   const watcher = tracking && environments.length > 0 ? watchChanges(io, environments, logger, family) : null;
   // Notifications from the outbox reach the person's open apps (Phase 10).
-  const dispatcher = environments.length > 0 ? startDispatcher(io, environments, logger, { fcm }) : null;
+  const dispatcher =
+    environments.length > 0
+      ? startDispatcher(io, environments, logger, {
+          ...{ fcm, channels: channels ?? { push: fcm } },
+          ...{ timeZone, appUrl: config?.PUBLIC_APP_URL ?? null },
+        })
+      : null;
   io.dispatchNotifications = () => dispatcher?.round();
   io.dispatcherState = () => (dispatcher ? dispatcher.state() : 'off');
   // GPS loss, offline phones and unanswered urgent alerts (add-student-safety-alerts).

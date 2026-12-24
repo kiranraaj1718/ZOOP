@@ -1,4 +1,5 @@
 import { CONCERN_CATEGORIES } from '../models/operations.js';
+import { concernReplyTa } from './wordsTa.js';
 import { AppError, notFound } from '../utils/errors.js';
 import * as r from './records.js';
 
@@ -53,6 +54,7 @@ export function createConcernService({ family, notifications = null, city = null
         occurredAt: new Date(),
         title: `Reply about "${concern.subject}"`,
         text: text.slice(0, 380),
+        ta: concernReplyTa(concern.subject, text.slice(0, 380)),
         studentIds: [concern.studentId],
       })
       .catch(() => {});

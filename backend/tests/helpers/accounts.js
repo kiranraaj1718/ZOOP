@@ -12,7 +12,15 @@ export const PASSWORD = 'Correct-Horse-Battery-9';
 export const ORIGIN = 'http://127.0.0.1:5273';
 
 /** The complete application on the test databases, with one account for each role. */
-export async function startTestSystem({ osrmClient, aiClient, importHooks, simulatorOptions, cache = null, ...settings } = {}) {
+export async function startTestSystem({
+  osrmClient,
+  aiClient,
+  importHooks,
+  simulatorOptions,
+  cache = null,
+  mail = null,
+  ...settings
+} = {}) {
   // The safety sweep runs only when a test asks for a round (io.sweepSafety), so timing stays in the test's hands.
   const config = {
     ...integrationConfig(),
@@ -31,7 +39,9 @@ export async function startTestSystem({ osrmClient, aiClient, importHooks, simul
     throw new Error('MongoDB is not running. Start it with: node scripts/services.mjs start mongo');
 
   const city = loadCity(config.CITY);
-  const accounts = createServices({ config, city, database, osrmClient, aiClient, logger, importHooks, simulatorOptions, cache });
+  const accounts = createServices({
+    ...{ config, city, database, osrmClient, aiClient, logger, importHooks, simulatorOptions, cache, mail },
+  });
   const app = createApp({ config, logger, city, ...accounts });
   const server = createServer(app);
   const environments = Object.values(database.environments);

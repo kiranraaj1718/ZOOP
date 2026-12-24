@@ -107,6 +107,21 @@ export function createEndpoints({
       },
     },
     {
+      ...{ method: 'get', path: '/auth/forgot-password', access: 'public', tag: 'Login' },
+      summary: 'Whether "Forgot password" can send an email on this server',
+      response: s.forgotPasswordState,
+      handler: () => ({ available: Boolean(transport.mail?.configured) }),
+    },
+    {
+      ...{ method: 'post', path: '/auth/forgot-password', access: 'public', tag: 'Login', status: 202 },
+      summary: 'Email a reset link to an office account. The answer is the same for every address',
+      ...{ body: s.recoveryBody, response: s.recoveryAccepted },
+      handler: async ({ body, req }) => {
+        await auth.requestRecovery(body, req);
+        return { ok: true };
+      },
+    },
+    {
       ...{
         method: 'post',
         path: '/auth/set-password',

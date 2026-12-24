@@ -13,6 +13,8 @@ const HOUR_MS = 3600_000;
 /** Two browser tabs can renew at the same moment. Within this time the second one is told to retry. */
 const RENEW_OVERLAP_MS = 10_000;
 const LINK_HOURS = { activate: 72, reset: 24 };
+/** A link asked for on the login page lasts 30 minutes. */
+const RECOVERY_MINUTES = 30;
 const TOKEN = { algorithm: 'HS256', issuer: 'bell', audience: 'bell-api' };
 /** The second step of a login with a second factor: proves the password was right, gives no access. */
 const CHALLENGE = { algorithm: 'HS256', issuer: 'bell', audience: 'bell-mfa' };
@@ -26,7 +28,7 @@ export const unauthenticated = (code = 'UNAUTHENTICATED', message = 'Please log 
 const sessionEnded = () => unauthenticated('SESSION_ENDED', 'Your session has ended. Please log in again.');
 const wrongLogin = () => unauthenticated('INVALID_CREDENTIALS', 'The email or password is wrong, or the account is not active.');
 
-export function createAuthService({ config, environments, mfa: mfaOf = null, privacyNotices: privacyOf = null }) {
+export function createAuthService({ config, environments, mfa: mfaOf = null, privacyNotices: privacyOf = null, mail = null }) {
   const passwords = createPasswords(config.BCRYPT_COST);
   const limiters = Object.fromEntries(
     Object.values(environments).map(({ name, models }) => [name, createAttemptLimiter(models)]),
@@ -488,9 +490,79 @@ export function createAuthService({ config, environments, mfa: mfaOf = null, pri
     await succeeded();
   }
 
+  /**
+   * "Forgot password" on the login page (add-notification-channels 4.1). The answer is the same whatever the
+   * address, and the work runs after the answer, so neither the words nor the time tell whether an account exists.
+   * A link is emailed only to an active office account other than Super Admin, when email is configured. The old
+   * password keeps working until the link is used, so asking for someone else's link locks nobody out.
+   */
+  const recoveries = new Set();
+  async function requestRecovery({ email, environment: name }, request) {
+    const environment = environmentOf(name);
+    if (!environment) return;
+    const address = email.trim().toLowerCase();
+    await limiters[name]({ [`recover:${address}`]: 3, [`recover-from:${request.ip}`]: 20 });
+    // What the audit entry needs of the request, kept for after the answer.
+    const userAgent = request.get?.('user-agent');
+    const facts = { ip: request.ip, id: request.id, get: (header) => (header === 'user-agent' ? userAgent : undefined) };
+    const job = recover(environment, address, facts).catch((error) =>
+      request.log?.warn?.({ reason: error.message }, 'password recovery not completed'),
+    );
+    recoveries.add(job);
+    job.finally(() => recoveries.delete(job));
+  }
+
+  async function recover({ name, models }, address, facts) {
+    const now = Date.now();
+    const user = await models.User.findOne({ email: address }, { role: 1, status: 1, name: 1, email: 1 }).select('+link').lean();
+    const role = user && (await models.Role.findOne({ key: user.role }, { portal: 1 }).lean());
+    const pending = user?.link?.expiresAt > new Date(now);
+    let outcome = 'sent';
+    if (!mail?.configured) outcome = 'not configured';
+    else if (!user) outcome = 'unknown account';
+    else if (user.status !== 'active') outcome = 'not active';
+    else if (role?.portal !== 'admin' || user.role === 'super_admin') outcome = 'not eligible';
+    // An office-issued link is never replaced; a link asked for in the last 15 minutes is not sent again.
+    else if (pending && user.link.purpose !== 'recover') outcome = 'office link pending';
+    else if (pending && user.link.expiresAt - now > (RECOVERY_MINUTES - 15) * 60_000) outcome = 'recently sent';
+    let reason = null;
+    if (outcome === 'sent') {
+      const token = `${name}.${randomToken()}`;
+      const expiresAt = new Date(now + RECOVERY_MINUTES * 60_000);
+      await models.User.updateOne(
+        { _id: user._id, status: 'active' },
+        { $set: { link: { hash: sha256(token), purpose: 'recover', expiresAt } } },
+      );
+      const answer = await mail.send(user.email, {
+        subject: 'Reset your Bell password',
+        text: [
+          `Hello ${user.name},`,
+          '',
+          'Someone asked to reset the password of your Bell account. If it was you, open this link within 30 minutes:',
+          '',
+          `${String(config.PUBLIC_APP_URL).replace(/\/$/, '')}/#/set-password?token=${token}`,
+          '',
+          'If it was not you, ignore this email: your password stays as it is.',
+        ].join('\n'),
+      });
+      if (!answer.ok) {
+        outcome = 'send failed';
+        reason = answer.error;
+      }
+    }
+    const target = user && { type: 'user', id: user._id, name: user.name };
+    // Never the token or the link: only what happened.
+    await recordAudit(models, facts, {
+      ...{ action: 'auth.recovery_requested', outcome: outcome === 'sent' ? 'success' : 'failure' },
+      ...{ reason: reason ? `${outcome}: ${reason}` : outcome, target, actorRole: user?.role },
+    });
+  }
+
   const limiterOf = (name) => limiters[name];
   return {
-    ...{ authenticate, login, completeMfa, refresh, logout, changePassword, createLink, useLink },
+    ...{ authenticate, login, completeMfa, refresh, logout, changePassword, createLink, useLink, requestRecovery },
+    /** Finished recoveries, for tests: the work runs after the answer. */
+    recoveriesDone: () => Promise.all([...recoveries]),
     ...{ endSessions, announce, events, passwords, limiterOf },
   };
 }

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import BusFront from '@lucide/svelte/icons/bus-front';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import CircleUserRound from '@lucide/svelte/icons/circle-user-round';
@@ -7,6 +8,7 @@
   import UserRound from '@lucide/svelte/icons/user-round';
   import X from '@lucide/svelte/icons/x';
   import { push, router } from 'svelte-spa-router';
+  import LanguageSwitch from '../components/LanguageSwitch.svelte';
   import ModuleTabs from '../components/ModuleTabs.svelte';
   import Notice from '../components/Notice.svelte';
   import NotificationBell from '../components/NotificationBell.svelte';
@@ -77,6 +79,7 @@
       </button>
     </div>
     <nav id="main-menu" aria-label="Main" class={['px-3 pb-3 md:block', !menuOpen && 'hidden']}>
+      <div class="mb-3 px-3 md:hidden"><LanguageSwitch compact /></div>
       {#if cityChoice}
         <label class="mb-3 flex items-center gap-2 px-3 text-sm text-white/85 md:hidden">
           <span>City</span>
@@ -96,7 +99,7 @@
               onclick={() => (menuOpen = false)}
             >
               <Icon size={18} aria-hidden="true" />
-              {label}
+              {t(label)}
             </a>
           </li>
         {/each}
@@ -110,7 +113,7 @@
     >
       <div class="flex flex-wrap items-center gap-2">
         {#if user.environment === 'simulation'}
-          <p class="rounded-full bg-warn-50 px-3 py-1 text-sm font-medium text-warn-700">Simulated data</p>
+          <p class="rounded-full bg-warn-50 px-3 py-1 text-sm font-medium text-warn-700">{t('Simulated data')}</p>
         {/if}
         {#if cityChoice}
           <!-- On phones the city is chosen in the menu, so the top bar stays one row. -->
@@ -121,11 +124,13 @@
         {/if}
       </div>
       <div class="flex items-center gap-1">
+        <!-- On phones the language is chosen in the menu, so the top bar stays one row. -->
+        <div class="max-md:hidden"><LanguageSwitch compact /></div>
         <NotificationBell />
         <Popover>
           {#snippet button()}
             <CircleUserRound size={22} class="text-brand-700" aria-hidden="true" />
-            <span class="sr-only">Account menu for</span>
+            <span class="sr-only">{t('Account menu for')}</span>
             <span class="max-w-40 truncate text-sm font-medium max-sm:sr-only">{user.name}</span>
             <ChevronDown size={16} aria-hidden="true" />
           {/snippet}
@@ -134,11 +139,11 @@
               <p class="font-semibold break-words">{user.name}</p>
               <p class="text-muted">{user.role.name}</p>
             </div>
-            <a href="#/account" class={item} onclick={close}><UserRound size={18} aria-hidden="true" />My account</a>
+            <a href="#/account" class={item} onclick={close}><UserRound size={18} aria-hidden="true" />{t('My account')}</a>
             <button type="button" class={item} disabled={logout.busy} onclick={() => logout.run()}>
-              <LogOut size={18} aria-hidden="true" />Log out
+              <LogOut size={18} aria-hidden="true" />{t('Log out')}
             </button>
-            {#if logout.error}<Notice tone="bad">You are still logged in. {logout.error.message}</Notice>{/if}
+            {#if logout.error}<Notice tone="bad">{t('You are still logged in.')} {logout.error.message}</Notice>{/if}
           {/snippet}
         </Popover>
       </div>

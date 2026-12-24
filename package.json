@@ -45,7 +45,8 @@
     "evaluate-optimisation": "node scripts/evaluate-optimisation.mjs",
     "restore": "node scripts/restore.mjs",
     "check-client-address": "node scripts/check-client-address.mjs",
-    "audit:python": "node scripts/audit-python.mjs"
+    "audit:python": "node scripts/audit-python.mjs",
+    "tamil-review": "node scripts/tamil-review.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

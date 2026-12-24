@@ -272,6 +272,14 @@ describe('Escalation: retries, duplicates, restarts and failed delivery', () => 
     const fcm = { configured: true, send: async () => ({ ok: false, unregistered: false, error: 'FCM 503' }) };
     const item = await system.models.Notification.findOne({ incidentId: body.incident.id, userId: forA.id }).lean();
     await sendPhoneAlert(system.models, fcm, item);
+    // A temporary refusal is retried: queued after the first try, failed only after the last of 3 retries.
+    expect((await system.models.Notification.findById(item._id).lean()).fcm).toMatchObject({ state: 'queued', error: 'FCM 503' });
+    const { deliverDue } = await import('../../src/services/channelDelivery.js');
+    for (let retry = 0; retry < 3; retry += 1) {
+      await system.models.ChannelDelivery.updateMany({ state: 'queued' }, { $set: { nextAttemptAt: new Date(0) } });
+      expect(await deliverDue(system.models, { push: fcm })).toBe(1);
+    }
+    expect(await deliverDue(system.models, { push: fcm })).toBe(0);
     expect((await system.models.Notification.findById(item._id).lean()).fcm).toMatchObject({ state: 'failed', failed: 1 });
 
     await age(body.incident.id, 31);

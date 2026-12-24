@@ -190,6 +190,8 @@ export const api = {
   login: (body) => send('/auth/login', { method: 'POST', body }),
   logout: () => send('/auth/logout', { method: 'POST' }),
   setPassword: (body) => send('/auth/set-password', { method: 'POST', body }),
+  forgotPasswordState: () => send('/auth/forgot-password'),
+  forgotPassword: (body) => send('/auth/forgot-password', { method: 'POST', body }),
   changePassword: (body) => post('/auth/change-password', body),
   // Second factor (harden-security-and-recovery)
   completeMfa: (body) => send('/auth/mfa', { method: 'POST', body }),

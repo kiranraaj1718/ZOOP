@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Eye from '@lucide/svelte/icons/eye';
   import EyeOff from '@lucide/svelte/icons/eye-off';
 
@@ -17,10 +18,10 @@
 </script>
 
 <div class="min-w-0">
-  <label for={id} class="mb-1 block text-sm font-medium">{label}</label>
+  <label for={id} class="mb-1 block text-sm font-medium">{t(label)}</label>
   {#if options}
     <select class={style} bind:value {...shared}>
-      {#each options as option (option.value)}<option value={option.value}>{option.label}</option>{/each}
+      {#each options as option (option.value)}<option value={option.value}>{t(option.label)}</option>{/each}
     </select>
   {:else if textarea}
     <textarea class={[...style, 'py-2']} {rows} bind:value {...shared}></textarea>
@@ -35,11 +36,11 @@
           onclick={() => (visible = !visible)}
         >
           {#if visible}<EyeOff size={18} aria-hidden="true" />{:else}<Eye size={18} aria-hidden="true" />{/if}
-          <span class="sr-only">Show {label.toLowerCase()}</span>
+          <span class="sr-only">{t('Show {name}', { name: t(label).toLowerCase() })}</span>
         </button>
       {/if}
     </div>
   {/if}
-  {#if hint}<p id="{id}-hint" class="mt-1 text-sm text-muted">{hint}</p>{/if}
-  {#if error}<p id="{id}-error" class="mt-1 text-sm text-bad-700">{label} {error}</p>{/if}
+  {#if hint}<p id="{id}-hint" class="mt-1 text-sm text-muted">{t(hint)}</p>{/if}
+  {#if error}<p id="{id}-error" class="mt-1 text-sm text-bad-700">{t(label)} {error}</p>{/if}
 </div>

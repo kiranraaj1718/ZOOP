@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from './Button.svelte';
   import Notice from './Notice.svelte';
 
@@ -41,12 +42,12 @@
 >
   {#if open}
     <form class="space-y-4 p-6" onsubmit={submit}>
-      <h2 {id} class="text-lg font-semibold">{title}</h2>
+      <h2 {id} class="text-lg font-semibold">{t(title)}</h2>
       {@render children()}
       {#if error}<Notice tone="bad">{typeof error === 'string' ? error : error.message}</Notice>{/if}
       <div class="flex flex-wrap justify-end gap-3 pt-2">
-        <Button onclick={() => (open = false)}>Cancel</Button>
-        <Button type="submit" {kind} {busy} disabled={confirmDisabled}>{confirmLabel}</Button>
+        <Button onclick={() => (open = false)}>{t('Cancel')}</Button>
+        <Button type="submit" {kind} {busy} disabled={confirmDisabled}>{t(confirmLabel)}</Button>
       </div>
     </form>
   {/if}

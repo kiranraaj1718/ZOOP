@@ -1,4 +1,5 @@
 import { SUPER_ADMIN } from '../config/permissions.js';
+import { incidentFamilyTa } from './wordsTa.js';
 import { deviceLabel } from '../utils/device.js';
 import { URGENT_TYPES } from '../models/tracking.js';
 import { AppError, notFound } from '../utils/errors.js';
@@ -222,6 +223,7 @@ export function createSafetyService({ notifications, logger = null }) {
       ...{ eventId: `incident_family:${incident._id}`, kind: 'incident_family', studentIds: trip?.studentIds ?? [] },
       ...{ tripId: incident.tripId, occurredAt: new Date(), title: 'Message from the school' },
       text: `The school is handling an incident on your child's bus.${phone ? ` Transport office: ${phone}.` : ''}`,
+      ta: incidentFamilyTa(phone),
     });
     return { ok: true };
   }

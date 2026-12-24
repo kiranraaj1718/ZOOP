@@ -99,6 +99,8 @@ async function profileOf(models, userId, portal, today) {
       children: await childrenOf(models, profile, today),
       secondaryContact: { name, phone },
       notifyBy: profile?.notifyBy ?? ['app'],
+      mutedKinds: profile?.mutedKinds ?? [],
+      quietHours: profile?.quietHours?.from ? { from: profile.quietHours.from, to: profile.quietHours.to } : null,
     };
   }
   if (!profile) return null;
@@ -387,6 +389,7 @@ export function createUserService({ auth, city, mfa = null }) {
       profile: await profileOf(models, id, role.portal, today()),
       mfa: mfa?.status(actor) ?? { enabled: Boolean(user.mfaEnabledAt), required: false, setupOnly: false },
       privacyNoticeDue: Boolean(actor.privacyNoticeDue),
+      language: user.language ?? 'en',
     };
   }
 

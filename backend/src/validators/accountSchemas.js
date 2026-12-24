@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MUTABLE_KINDS } from '../models/operations.js';
 import { ALL_PERMISSIONS, PORTALS } from '../config/permissions.js';
 import './schemas.js'; // Adds .openapi() to zod.
 
@@ -23,6 +24,11 @@ const environment = z.enum(['live', 'simulation']);
 const date = z.iso.date();
 const time = z.iso.datetime();
 const notifyBy = z.enum(['app', 'email', 'push']);
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time such as 21:00');
+/** No phone messages for the kinds a parent may mute, between two school times (add-notification-channels). */
+const quietHours = z
+  .strictObject({ from: clockTime, to: clockTime })
+  .refine(({ from, to }) => from !== to, 'must start and end at different times');
 const relationship = z.enum(['mother', 'father', 'guardian']);
 
 /** Length protects better than required symbols. bcrypt ignores everything after 72 bytes, so that is the limit. */
@@ -55,9 +61,17 @@ export const loginBody = z
       ctx.addIssue({ code: 'custom', path: ['email'], message: 'is not a valid email address' });
     }
   });
+/** "Forgot password": only an address; the environment as on the login page. */
+export const recoveryBody = z.strictObject({ email: z.email().max(254), environment: environment.default('live') });
+export const recoveryAccepted = z.object({ ok: z.boolean() });
+export const forgotPasswordState = z.object({ available: z.boolean() });
 export const linkBody = z.strictObject({ token: z.string().min(20).max(200), password: newPassword });
 export const passwordBody = z.strictObject({ currentPassword: z.string().min(1).max(200), newPassword });
-export const meBody = z.strictObject({ name: text(100).optional(), phone: phone.optional() });
+export const meBody = z.strictObject({
+  name: text(100).optional(),
+  phone: phone.optional(),
+  language: z.enum(['en', 'ta']).optional(),
+});
 
 const children = z.array(z.strictObject({ studentId: id, relationship })).max(20);
 const staffProfile = z.strictObject({ type: z.literal('staff'), employeeCode: text(30).toUpperCase(), jobTitle: text(60) });
@@ -122,6 +136,12 @@ export const parentBody = z.strictObject({
     .max(3)
     .refine((list) => new Set(list).size === list.length, 'must not repeat a choice')
     .optional(),
+  mutedKinds: z
+    .array(z.enum(MUTABLE_KINDS))
+    .max(MUTABLE_KINDS.length)
+    .refine((list) => new Set(list).size === list.length, 'must not repeat a kind')
+    .optional(),
+  quietHours: quietHours.nullable().optional(),
 });
 export const pageQuery = z.strictObject(page);
 const auditFilters = {
@@ -200,6 +220,8 @@ const profile = z
       children: z.array(student.extend({ relationship, morningSeat: ownSeat, eveningSeat: ownSeat })),
       secondaryContact: z.object({ name: z.string(), phone: z.string() }),
       notifyBy: z.array(notifyBy),
+      mutedKinds: z.array(z.string()),
+      quietHours: z.object({ from: z.string(), to: z.string() }).nullable(),
     }),
     student.extend({ type: z.literal('student'), morningSeat: ownSeat, eveningSeat: ownSeat }),
   ])
@@ -240,6 +262,8 @@ export const meResponse = z
     mfa: mfaState,
     /** A parent has a privacy notice version to read before using the app. */
     privacyNoticeDue: z.boolean(),
+    /** The language of the screens and notifications (add-tamil-and-driver-mode). */
+    language: z.enum(['en', 'ta']),
   })
   .openapi('Me');
 /** A login answers with access, or (with a second factor) with a challenge for POST /auth/mfa. */

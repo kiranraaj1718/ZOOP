@@ -53,6 +53,8 @@ const io = createSocketServer(server, {
   environments,
   logger,
   fcm: services.fcm,
+  channels: services.channels,
+  timeZone: city.timeZone,
   safety: services.safety,
 });
 

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Siren from '@lucide/svelte/icons/siren';
   import { onMount } from 'svelte';
   import { api } from '../services/api.js';
@@ -117,7 +118,7 @@
       } else {
         // Refused for good (for example the trip has ended): nothing to retry. The numbers stay on the screen.
         state = 'idle';
-        failure = `${error.message} If you need help, call 112.`;
+        failure = `${error.message} ${t('If you need help, call 112.')}`;
         forget();
       }
     }
@@ -130,7 +131,7 @@
 </script>
 
 <section aria-labelledby="sos-title" class="rounded-xl border-2 border-bad-700 bg-white p-4">
-  <h2 id="sos-title" class="sr-only">Emergency</h2>
+  <h2 id="sos-title" class="sr-only">{t('Emergency')}</h2>
   <button
     type="button"
     class="relative flex min-h-20 w-full items-center justify-center gap-3 overflow-hidden rounded-xl bg-bad-700 text-xl font-bold text-white disabled:opacity-70"
@@ -146,34 +147,41 @@
   >
     <span class="absolute inset-y-0 left-0 bg-black/25" style:width="{progress * 100}%" aria-hidden="true"></span>
     <Siren size={28} aria-hidden="true" />
-    <span class="relative">{state === 'sending' ? 'Sending SOS…' : 'SOS'}</span>
+    <span class="relative">{state === 'sending' ? t('Sending SOS…') : 'SOS'}</span>
   </button>
   <p id="sos-hint" class="mt-2 text-sm text-muted">
-    Press and hold for 2 seconds. Bell alerts the transport office as soon as this phone has a connection.
+    {t('Press and hold for 2 seconds. Bell alerts the transport office as soon as this phone has a connection.')}
   </p>
 
   <div aria-live="assertive" class="mt-2 space-y-2">
     {#if failure}<p class="font-semibold text-bad-700">{failure}</p>{/if}
     {#if state === 'waiting_retry'}
       <p class="font-semibold text-bad-700">
-        SOS NOT SENT. Nobody has been contacted yet. It is kept on this phone and sent when the connection returns. Call now:
+        {t(
+          'SOS NOT SENT. Nobody has been contacted yet. It is kept on this phone and sent when the connection returns. Call now:',
+        )}
       </p>
     {:else if state === 'sent' && sent}
       <!-- Four separate steps: an SOS that left the phone is not yet one that somebody has seen. -->
-      <ol class="space-y-1 text-sm" aria-label="SOS progress">
-        <li>✓ Received by Bell at {formatHour(sent.reportedAt)}.</li>
+      <ol class="space-y-1 text-sm" aria-label={t('SOS progress')}>
+        <li>✓ {t('Received by Bell at {time}.', { time: formatHour(sent.reportedAt) })}</li>
         <li class={delivery === 'not_delivered' ? 'font-semibold text-bad-700' : ''}>
-          {#if sent.reach?.reached > 0}✓ Reached {sent.reach.reached} of {sent.reach.told} office people.
-          {:else if delivery === 'not_delivered'}✗ Nobody in the office has been reached.
-          {:else}… Being delivered to {sent.reach?.told ?? 'the'} office people.{/if}
+          {#if sent.reach?.reached > 0}✓ {t('Reached {reached} of {told} office people.', sent.reach)}
+          {:else if delivery === 'not_delivered'}✗ {t('Nobody in the office has been reached.')}
+          {:else}… {sent.reach?.told
+              ? t('Being delivered to {told} office people.', sent.reach)
+              : t('Being delivered to the office people.')}{/if}
         </li>
         <li class={sent.acknowledgedAt ? 'font-semibold text-good-700' : ''}>
-          {#if sent.acknowledgedAt}✓ {sent.acknowledgedBy || 'The office'} is handling it ({formatHour(sent.acknowledgedAt)}).
-          {:else}… Nobody has answered yet.{/if}
+          {#if sent.acknowledgedAt}✓ {t('{name} is handling it ({time}).', {
+              name: sent.acknowledgedBy || t('The office'),
+              time: formatHour(sent.acknowledgedAt),
+            })}
+          {:else}… {t('Nobody has answered yet.')}{/if}
         </li>
       </ol>
-      {#if delivery === 'not_delivered'}<p class="font-semibold text-bad-700">Call now:</p>
-      {:else if !sent.acknowledgedAt}<p class="text-sm">If you are in danger, call 112 now. Do not wait.</p>{/if}
+      {#if delivery === 'not_delivered'}<p class="font-semibold text-bad-700">{t('Call now:')}</p>
+      {:else if !sent.acknowledgedAt}<p class="text-sm">{t('If you are in danger, call 112 now. Do not wait.')}</p>{/if}
     {/if}
     {#if state === 'waiting_retry' || (state === 'sent' && delivery === 'not_delivered')}
       <div class="grid gap-2 sm:grid-cols-2">
@@ -181,14 +189,14 @@
           href="tel:112"
           class="flex min-h-14 items-center justify-center rounded-lg bg-bad-700 text-lg font-semibold text-white"
         >
-          Call 112
+          {t('Call 112')}
         </a>
         {#if officePhone}
           <a
             href="tel:{officePhone}"
             class="flex min-h-14 items-center justify-center rounded-lg border-2 border-bad-700 text-lg font-semibold text-bad-700"
           >
-            Call the office
+            {t('Call the office')}
           </a>
         {/if}
       </div>

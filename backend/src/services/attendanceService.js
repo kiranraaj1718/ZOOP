@@ -1,4 +1,5 @@
 import { cardCode, readCardCode } from './studentCard.js';
+import { ATTENDANCE_WORDS_TA } from './wordsTa.js';
 import { AppError, notFound } from '../utils/errors.js';
 import { forbidden } from './accessService.js';
 import * as r from './records.js';
@@ -136,10 +137,11 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
     if (changed && notifications) {
       const student = await actor.models.Student.findById(r.toId(studentId), { name: 1 }).lean();
       const words = WORDS[event](student?.name ?? 'Your child', clock(at, trip.timeZone));
+      const ta = ATTENDANCE_WORDS_TA[event](student?.name ?? 'உங்கள் குழந்தை', clock(at, trip.timeZone));
       await notifications
         .publish(actor.models, {
           ...{ eventId: `attendance:${trip._id}:${studentId}:${event}`, kind: event, studentIds: [r.toId(studentId)] },
-          ...{ tripId: trip._id, occurredAt: at, ...words },
+          ...{ tripId: trip._id, occurredAt: at, ...words, ta },
         })
         .catch(() => {});
     }

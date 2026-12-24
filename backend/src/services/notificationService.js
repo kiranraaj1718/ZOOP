@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { deliverDue, deliverNow } from './channelDelivery.js';
+import { tripWordsTa } from './wordsTa.js';
 import mongoose from 'mongoose';
 import * as r from './records.js';
 import { effectivePermissions } from './accessService.js';
@@ -182,7 +184,14 @@ export function createNotificationService({ logger = null } = {}) {
    * Stores the notification of one event for every parent of these students who wants app messages. The
    * upsert with a fixed _id makes it safe to call again: a repeated or retried event adds nothing.
    */
-  async function publish(models, { eventId, kind, studentIds, tripId = null, occurredAt, title, text }) {
+  /** The people among userIds who chose Tamil, when a Tamil text exists (add-tamil-and-driver-mode 2.3). */
+  async function tamilReaders(models, userIds, ta) {
+    if (!ta || userIds.length === 0) return new Set();
+    const rows = await models.User.find({ _id: r.ids(userIds), language: 'ta' }, { _id: 1 }).lean();
+    return new Set(rows.map((row) => String(row._id)));
+  }
+
+  async function publish(models, { eventId, kind, studentIds, tripId = null, occurredAt, title, text, ta = null }) {
     if (!studentIds?.length) return 0;
     const wanted = new Set(studentIds.map(String));
     const parents = await models.Parent.find({ 'children.studentId': r.ids(studentIds), notifyBy: 'app' })
@@ -190,12 +199,18 @@ export function createNotificationService({ logger = null } = {}) {
       .lean();
     if (parents.length === 0) return 0;
     const expireAt = new Date(Date.now() + RETENTION_DAYS * DAY_MS);
+    const tamil = await tamilReaders(
+      models,
+      parents.map((parent) => parent.userId),
+      ta,
+    );
     const writes = parents.map((parent) => ({
       updateOne: {
         filter: { _id: `${eventId}:${parent.userId}` },
         update: {
           $setOnInsert: {
-            ...{ eventId, userId: parent.userId, kind, title, text, tripId, occurredAt: new Date(occurredAt), expireAt },
+            ...{ eventId, userId: parent.userId, kind, tripId, occurredAt: new Date(occurredAt), expireAt },
+            ...(tamil.has(String(parent.userId)) ? ta : { title, text }),
             studentIds: parent.children.map((child) => child.studentId).filter((id) => wanted.has(String(id))),
             readAt: null,
             delivery: { state: 'pending', attempts: 0, nextAttemptAt: new Date(), deliveredAt: null, lastError: null },
@@ -215,6 +230,7 @@ export function createNotificationService({ logger = null } = {}) {
     return publish(models, {
       ...{ eventId: event.eventId, kind: event.kind, studentIds, tripId: trip._id, occurredAt: event.at ?? new Date() },
       ...wordsFor(event, trip, point),
+      ta: tripWordsTa(event, trip, point, clock),
     });
   }
 
@@ -222,16 +238,18 @@ export function createNotificationService({ logger = null } = {}) {
   async function toUsers(
     models,
     userIds,
-    { eventId, kind, occurredAt, title, text, studentIds = [], urgent = false, incidentId = null, tripId = null },
+    { eventId, kind, occurredAt, title, text, studentIds = [], urgent = false, incidentId = null, tripId = null, ta = null },
   ) {
     const expireAt = new Date(Date.now() + RETENTION_DAYS * DAY_MS);
+    const tamil = await tamilReaders(models, userIds, ta);
     const linked = studentIds.map((id) => r.toId(id));
     const writes = userIds.map((userId) => ({
       updateOne: {
         filter: { _id: `${eventId}:${userId}` },
         update: {
           $setOnInsert: {
-            ...{ eventId, userId, kind, title, text, studentIds: linked, occurredAt, expireAt, readAt: null },
+            ...{ eventId, userId, kind, studentIds: linked, occurredAt, expireAt, readAt: null },
+            ...(tamil.has(String(userId)) ? ta : { title, text }),
             ...{ tripId: tripId ? r.toId(tripId) : null, urgent, incidentId: incidentId ? r.toId(incidentId) : null },
             delivery: { state: 'pending', attempts: 0, nextAttemptAt: new Date(), deliveredAt: null, lastError: null },
           },
@@ -366,44 +384,12 @@ export const toResponse = (item) => ({
 });
 
 /**
- * Sends the phone alert of an urgent notification to every registered device of its person, once, and records
- * the result on the notification. Tokens FCM no longer knows are removed. Never throws.
+ * Sends the phone alert of a notification to every registered device of its person, once, and records the result
+ * on the notification. Tokens FCM no longer knows are removed. Never throws.
  */
 export async function sendPhoneAlert(models, fcm, item, logger = null) {
   try {
-    if (!fcm?.configured) {
-      await models.Notification.updateOne({ _id: item._id }, { $set: { fcm: { state: 'not_configured', at: new Date() } } });
-      return;
-    }
-    const devices = await models.DeviceToken.find({ userId: item.userId }, { token: 1 }).lean();
-    if (devices.length === 0) {
-      await models.Notification.updateOne({ _id: item._id }, { $set: { fcm: { state: 'no_device', at: new Date() } } });
-      return;
-    }
-    let sent = 0;
-    const errors = [];
-    for (const device of devices) {
-      const answer = await fcm.send(device.token, {
-        ...{ title: item.title, text: item.text, urgent: Boolean(item.urgent) },
-        data: { notificationId: item._id, kind: item.kind, tripId: item.tripId ?? '', incidentId: item.incidentId ?? '' },
-      });
-      if (answer.ok) sent += 1;
-      else {
-        errors.push(answer.error);
-        if (answer.unregistered) await models.DeviceToken.deleteOne({ _id: device._id });
-      }
-    }
-    await models.Notification.updateOne(
-      { _id: item._id },
-      {
-        $set: {
-          fcm: {
-            ...{ state: sent > 0 ? 'sent' : 'failed', at: new Date(), sent, failed: errors.length },
-            error: errors[0]?.slice(0, 200) ?? null,
-          },
-        },
-      },
-    );
+    await deliverNow(models, { push: fcm }, item);
   } catch (error) {
     logger?.warn({ reason: error.message, id: item._id }, 'phone alert not recorded');
   }
@@ -414,7 +400,18 @@ export async function sendPhoneAlert(models, fcm, item, logger = null) {
  * A notification is claimed before it is sent, so two servers never send it at once, and a crash after the claim
  * only delays it. Without an open app it is retried with growing pauses, then left in the person's history.
  */
-export function startDispatcher(io, environments, logger, { everyMs = 1000, ackMs = 3000, fcm = null } = {}) {
+export function startDispatcher(
+  io,
+  environments,
+  logger,
+  { everyMs = 1000, ackMs = 3000, fcm = null, channels = { push: fcm }, timeZone = 'Asia/Kolkata', appUrl = null } = {},
+) {
+  const options = { timeZone, appUrl };
+  /** Push, email and SMS of a new notification, once, on its first attempt. Never throws. */
+  const deliverOnce = (models, item) =>
+    deliverNow(models, channels, item, options).catch((error) =>
+      logger.warn({ reason: error.message, id: item._id }, 'channel delivery deferred'),
+    );
   let busy = false;
   // When a round last went through without an error, for the service history.
   let lastOkAt = null;
@@ -435,8 +432,8 @@ export function startDispatcher(io, environments, logger, { everyMs = 1000, ackM
           // Urgent safety alerts go first, whatever else is waiting.
           const item = (await claim(true)) ?? (await claim(false));
           if (!item) break;
-          // The phone alert is sent once, on the first attempt, at the same time as the open apps are told.
-          const phone = item.urgent && item.delivery.attempts === 1 ? sendPhoneAlert(models, fcm, item, logger) : null;
+          // Push, email and SMS go once, on the first attempt, at the same time as the open apps are told.
+          const phone = item.delivery.attempts === 1 ? deliverOnce(models, item) : null;
           let answers = [];
           let failure = null;
           try {
@@ -462,6 +459,8 @@ export function startDispatcher(io, environments, logger, { everyMs = 1000, ackM
             logger.debug?.({ environment: name, id: item._id, reason: failure }, 'notification not acknowledged');
           await phone;
         }
+        // Retries of push, email and SMS that are due.
+        await deliverDue(models, channels, options);
       }
       lastOkAt = Date.now();
     } catch (error) {

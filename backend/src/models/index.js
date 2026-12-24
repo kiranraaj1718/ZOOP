@@ -16,6 +16,8 @@ import {
   concernSchema,
   deletionRequestSchema,
   deviceTokenSchema,
+  channelDeliverySchema,
+  MUTABLE_KINDS,
   notificationSchema,
 } from './operations.js';
 import { optimisationRunSchema } from './optimisation.js';
@@ -49,6 +51,8 @@ const userSchema = new Schema(
     username: { type: String, lowercase: true, trim: true, maxlength: 140 },
     name: text(100),
     phone: { type: String, trim: true, maxlength: 20, default: null },
+    /** The language of the screens and of this person's notifications (add-tamil-and-driver-mode). */
+    language: { type: String, enum: ['en', 'ta'], default: 'en' },
     role: { type: String, required: true },
     /** Permissions added to this one user. Must be in the role's "grantable" list. */
     grants: permissionList,
@@ -64,7 +68,11 @@ const userSchema = new Schema(
     passwordChangedAt: Date,
     /** One-time link for activation or password reset. Only a hash of it is stored. */
     link: {
-      type: new Schema({ hash: String, purpose: { type: String, enum: ['activate', 'reset'] }, expiresAt: Date }, { _id: false }),
+      // recover: asked for by the person on the login page (add-notification-channels); the password stays until used.
+      type: new Schema(
+        { hash: String, purpose: { type: String, enum: ['activate', 'reset', 'recover'] }, expiresAt: Date },
+        { _id: false },
+      ),
       select: false,
     },
     lastLoginAt: Date,
@@ -278,6 +286,16 @@ const parentSchema = new Schema(
     secondaryContact: { name: optionalText(100), phone: optionalText(20) },
     /** Channels the parent wants. Messages are sent from Phase 10 on. */
     notifyBy: { type: [{ type: String, enum: ['app', 'email', 'push'] }], default: ['app'] },
+    /** Kinds the parent does not want on the phone; they still appear in the app (add-notification-channels). */
+    mutedKinds: { type: [{ type: String, enum: MUTABLE_KINDS }], default: [] },
+    /** No phone messages for mutable kinds between these school times ("HH:MM"), for example 21:00 to 06:30. */
+    quietHours: {
+      type: new Schema(
+        { from: { type: String, match: /^\d{2}:\d{2}$/ }, to: { type: String, match: /^\d{2}:\d{2}$/ } },
+        { _id: false },
+      ),
+      default: null,
+    },
   },
   options,
 );
@@ -522,6 +540,7 @@ const SCHEMAS = {
   ModelVersion: [modelVersionSchema, 'modelVersions'],
   Notification: [notificationSchema, 'notifications'],
   DeviceToken: [deviceTokenSchema, 'deviceTokens'],
+  ChannelDelivery: [channelDeliverySchema, 'channelDeliveries'],
   Attendance: [attendanceSchema, 'attendance'],
   AbsenceNotice: [absenceNoticeSchema, 'absenceNotices'],
   DeletionRequest: [deletionRequestSchema, 'deletionRequests'],
