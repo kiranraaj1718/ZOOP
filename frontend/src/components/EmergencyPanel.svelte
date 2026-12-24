@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Phone from '@lucide/svelte/icons/phone';
   import { api } from '../services/api.js';
 
@@ -44,7 +45,7 @@
 
 <details class="rounded-xl border border-line bg-white p-4">
   <summary class="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
-    <Phone size={18} aria-hidden="true" />Emergency numbers
+    <Phone size={18} aria-hidden="true" />{t('Emergency numbers')}
   </summary>
   <div class="mt-3 space-y-4">
     <ul class="grid gap-2 sm:grid-cols-3">
@@ -52,7 +53,7 @@
         <li>
           <a href="tel:{item.number}" class="flex min-h-14 flex-col items-center justify-center rounded-lg border border-line">
             <span class="text-lg font-semibold">{item.number}</span>
-            <span class="text-sm text-muted">{item.label}</span>
+            <span class="text-sm text-muted">{t(item.label)}</span>
           </a>
         </li>
       {/each}
@@ -65,14 +66,14 @@
             href="tel:{school.officePhone}"
             class="mt-1 inline-flex min-h-11 items-center gap-2 font-medium text-brand-700 underline"
           >
-            Transport office: {school.officePhone}
+            {t('Transport office: {phone}', { phone: school.officePhone })}
           </a>
         {:else}
-          <p class="text-sm text-muted">No transport office number is set. Ask the office to add it.</p>
+          <p class="text-sm text-muted">{t('No transport office number is set. Ask the office to add it.')}</p>
         {/if}
         {#if school.steps}<p class="mt-2 text-sm whitespace-pre-line">{school.steps}</p>{/if}
       </div>
     {/each}
-    {#if fromCache}<p class="text-sm text-muted">Shown from this phone; it may be out of date.</p>{/if}
+    {#if fromCache}<p class="text-sm text-muted">{t('Shown from this phone; it may be out of date.')}</p>{/if}
   </div>
 </details>

@@ -30,6 +30,20 @@ export const summaryQuery = z.strictObject({ date: day.optional(), schoolId: id.
 export const pointParams = z.object({ id, index: z.coerce.number().int().min(0).max(200) });
 
 export const reasonBody = z.strictObject({ reason });
+export const dayCancellationBody = z.strictObject({
+  date: day,
+  schoolId: id,
+  routeIds: z.array(id).max(200).default([]),
+  reason,
+});
+export const dayCancellationQuery = z.strictObject({ schoolId: id.optional() });
+export const dayCancellationResponse = z
+  .object({
+    ...{ id: z.string(), schoolId: z.string(), date: z.string(), routeIds: z.array(z.string()), reason: z.string() },
+    ...{ trips: z.number(), children: z.number(), by: z.string().nullish(), at, undoUntil: at, undoneAt: at },
+  })
+  .openapi('DayCancellation');
+export const dayCancellationsResponse = z.object({ items: z.array(dayCancellationResponse) });
 export const optionalReasonBody = z.strictObject({ reason: optional(300).optional() });
 export const skipBody = z.strictObject({ reason });
 export const delayBody = z.strictObject({ minutes: z.number().int().min(1).max(240), reason });

@@ -75,7 +75,7 @@
         onclick={() => (menuOpen = !menuOpen)}
       >
         {#if menuOpen}<X aria-hidden="true" />{:else}<Menu aria-hidden="true" />{/if}
-        <span class="sr-only">{menuOpen ? 'Close menu' : 'Open menu'}</span>
+        <span class="sr-only">{menuOpen ? t('Close menu') : t('Open menu')}</span>
       </button>
     </div>
     <nav id="main-menu" aria-label="Main" class={['px-3 pb-3 md:block', !menuOpen && 'hidden']}>

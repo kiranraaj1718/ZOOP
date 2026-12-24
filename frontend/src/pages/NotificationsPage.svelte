@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Field from '../components/Field.svelte';
   import Message from '../components/Message.svelte';
@@ -44,13 +45,13 @@
     void [show, kind];
     load();
   });
-  const kindLabel = (key) => NOTIFICATION_KIND_LABELS[key] ?? key;
+  const kindLabel = (key) => t(NOTIFICATION_KIND_LABELS[key] ?? key);
   const unreadOfKind = $derived(kind ? (unreadByKind.find((row) => row.kind === kind)?.unread ?? 0) : unread);
   const kindOptions = $derived([
     { value: '', label: 'All kinds' },
     ...Object.entries(NOTIFICATION_KIND_LABELS).map(([value, label]) => {
       const count = unreadByKind.find((row) => row.kind === value)?.unread;
-      return { value, label: count ? `${label} (${count} not read)` : label };
+      return { value, label: count ? t('{kind} ({count} not read)', { kind: t(label), count }) : label };
     }),
   ]);
   /** Notifications by calendar day, newest day first, as they arrive. */
@@ -75,7 +76,7 @@
   </div>
   {#if unreadOfKind}
     <Button onclick={() => mark({ all: true, ...(kind && { kind }) })}>
-      {kind ? `Mark these ${unreadOfKind} as read` : `Mark all ${unread} as read`}
+      {kind ? t('Mark these {count} as read', { count: unreadOfKind }) : t('Mark all {count} as read', { count: unread })}
     </Button>
   {/if}
 </div>
@@ -85,7 +86,7 @@
 {:else}
   {#each days as [day, notices] (day)}
     <h2 class="mt-5 mb-2 text-sm font-semibold text-muted first:mt-0">{day}</h2>
-    <ul class="space-y-2" aria-label="Notifications of {day}">
+    <ul class="space-y-2" aria-label={t('Notifications of {day}', { day })}>
       {#each notices as notice (notice.id)}
         <li
           class="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-line bg-white p-4 {notice.read
@@ -96,12 +97,12 @@
             <p class={notice.read ? '' : 'font-semibold'}>{notice.title}</p>
             <p class="text-xs text-muted">{kindLabel(notice.kind)}</p>
             <p class="text-sm">{notice.text}</p>
-            <p class="text-xs text-muted">{formatDateTime(notice.occurredAt)}{notice.read ? '' : ' · not read'}</p>
+            <p class="text-xs text-muted">{formatDateTime(notice.occurredAt)}{notice.read ? '' : ` · ${t('not read')}`}</p>
           </div>
-          {#if !notice.read}<Button onclick={() => mark({ ids: [notice.id] })}>Mark read</Button>{/if}
+          {#if !notice.read}<Button onclick={() => mark({ ids: [notice.id] })}>{t('Mark read')}</Button>{/if}
         </li>
       {/each}
     </ul>
   {/each}
-  {#if more}<div class="mt-4"><Button onclick={() => load(true)}>Show older</Button></div>{/if}
+  {#if more}<div class="mt-4"><Button onclick={() => load(true)}>{t('Show older')}</Button></div>{/if}
 {/if}

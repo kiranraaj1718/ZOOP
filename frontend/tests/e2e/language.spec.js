@@ -1,4 +1,4 @@
-import { expect, expectGoodLayout, passwordFor, test } from './helpers.js';
+import { apiOf, expect, expectGoodLayout, passwordFor, PEOPLE, test } from './helpers.js';
 import { prepareFamily, prepareTrip } from './trip.js';
 
 /**
@@ -38,7 +38,7 @@ test('a parent chooses Tamil on the login page, keeps it on another device, and 
   await other.close();
 
   // Back to English from the top bar (in the menu on a phone), saved to the account again.
-  const menu = page.getByRole('button', { name: 'Open menu' });
+  const menu = page.getByRole('button', { name: 'மெனுவைத் திற' });
   if (await menu.isVisible()) await menu.click();
   await page.getByRole('button', { name: 'English' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
@@ -68,4 +68,76 @@ test('a driver uses the home and trip pages in Tamil, with large buttons, and th
   await expect(page.getByRole('link', { name: 'என் பயணங்களுக்குத் திரும்பு' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^SOS/ })).toHaveCount(0);
   await expectGoodLayout(page);
+});
+
+/** Signs in with Tamil chosen on the login page, which also saves Tamil to that (new) account. */
+async function loginInTamil(page, email, heading = 'முகப்பு') {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'தமிழ்' }).click();
+  await page.getByLabel('மாதிரித் தரவைப் பயன்படுத்து (செயல்விளக்கத்துக்கு)').check();
+  await page.getByLabel('மின்னஞ்சல் அல்லது பயனர்பெயர்').fill(email);
+  await page.getByLabel('கடவுச்சொல்', { exact: true }).fill(passwordFor(email));
+  await page.getByRole('button', { name: 'உள்நுழை' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+}
+
+test('a parent follows the bus and uses the family pages in Tamil, and a student their own pages', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  const { parentEmail, own, start, send, trip } = await prepareFamily(request, info);
+  await loginInTamil(page, parentEmail);
+  await expect(page.getByText(/^வகுப்பு .+, பிரிவு .+$/).first()).toBeVisible();
+  await expectGoodLayout(page);
+
+  await page.goto('/#/track');
+  await expect(page.getByRole('heading', { level: 1, name: 'நேரடிக் கண்காணிப்பு' })).toBeVisible();
+  await start();
+  await send();
+  const morning = page.getByRole('region', { name: 'காலை போக்குவரத்து' }).first();
+  await expect(morning.getByText(/^ஏற்றுதல் சுமார்$/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('region', { name: 'உங்கள் பேருந்தின் வரைபடம்' })).toBeVisible();
+  await expectGoodLayout(page);
+
+  for (const [path, heading] of [
+    ['/children', 'என் குழந்தைகள்'],
+    ['/schedule', 'போக்குவரத்து அட்டவணை'],
+    ['/history', 'போக்குவரத்து வரலாறு'],
+    ['/records', 'பதிவுகள் மற்றும் தனியுரிமை'],
+    ['/my-concerns', 'கவலைகள்'],
+    ['/notifications', 'அறிவிப்புகள்'],
+  ]) {
+    await page.goto(`/#${path}`);
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+    await expectGoodLayout(page);
+  }
+
+  // A student account of the first child, made for this test.
+  const superAdmin = await apiOf(request, PEOPLE.superAdmin);
+  const studentEmail = `e2e-s-${trip.id}@example.com`.toLowerCase();
+  const created = await superAdmin('POST', '/users', {
+    ...{ email: studentEmail, name: own[0].name, phone: null, role: 'student' },
+    profile: { type: 'student', studentId: own[0].id },
+  });
+  await request.post('/api/v1/auth/set-password', {
+    headers: { 'X-Requested-With': 'bell' },
+    data: { token: created.link.token, password: passwordFor(studentEmail) },
+  });
+  const other = await browser.newContext({ baseURL: info.project.use.baseURL, ...info.project.use });
+  const student = await other.newPage();
+  await loginInTamil(student, studentEmail, 'கட்டுப்பாட்டுப் பலகை');
+  await expect(student.getByText(/நீங்கள் மாணவர் ஆக உள்நுழைந்துள்ளீர்கள்/)).toBeVisible();
+  await expect(student.getByText(/^நிறுத்தம்: /).first()).toBeVisible();
+  await expectGoodLayout(student);
+  for (const [path, heading] of [
+    ['/my-bus', 'என் பேருந்து & நேரடிக் கண்காணிப்பு'],
+    ['/my-schedule', 'என் ஏற்றும் & இறக்கும் அட்டவணை'],
+    ['/my-attendance', 'என் வருகை'],
+  ]) {
+    await student.goto(`/#${path}`);
+    await expect(student.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+    await expectGoodLayout(student);
+  }
+  await other.close();
 });

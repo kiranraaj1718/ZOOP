@@ -17,6 +17,7 @@ import {
   deletionRequestSchema,
   deviceTokenSchema,
   channelDeliverySchema,
+  dayCancellationSchema,
   MUTABLE_KINDS,
   notificationSchema,
 } from './operations.js';
@@ -244,6 +245,8 @@ const studentSchema = new Schema(
     assistance: optionalText(300),
     /** Visible only to people who may change students. */
     notes: optionalText(500),
+    /** Adults who received the child at a drop-off on behalf of the parents, remembered for the next time. */
+    handoverNames: { type: [{ type: String, maxlength: 80 }], default: [] },
     status: { type: String, enum: ['active', 'inactive'], default: 'active' },
     userId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     guard,
@@ -371,6 +374,22 @@ const maintenanceSchema = new Schema(
   options,
 );
 maintenanceSchema.index({ busId: 1, startDate: -1 });
+
+/** A fuel fill-up or an odometer reading of a bus (add-fleet-compliance-operations). Kept as history. */
+const fuelRecordSchema = new Schema(
+  {
+    busId: { type: ObjectId, required: true, ref: 'Bus' },
+    kind: { type: String, enum: ['fill', 'reading'], required: true },
+    date: { type: Date, required: true },
+    odometerKm: { type: Number, required: true, min: 0, max: 5_000_000 },
+    quantity: { type: Number, min: 0, max: 2000, default: null },
+    cost: { type: Number, min: 0, max: 10_000_000, default: null },
+    byId: ObjectId,
+    byName: String,
+  },
+  { versionKey: false, timestamps: true },
+);
+fuelRecordSchema.index({ busId: 1, odometerKm: -1 });
 maintenanceSchema.index({ status: 1, startDate: 1 });
 // One bus can be in the workshop only once at a time.
 maintenanceSchema.index(
@@ -525,6 +544,7 @@ const SCHEMAS = {
   Stop: [stopSchema, 'stops'],
   Bus: [busSchema, 'buses'],
   Maintenance: [maintenanceSchema, 'maintenanceRecords'],
+  FuelRecord: [fuelRecordSchema, 'fuelRecords'],
   Route: [routeSchema, 'routes'],
   RouteVersion: [routeVersionSchema, 'routeVersions'],
   SeatAllocation: [seatAllocationSchema, 'seatAllocations'],
@@ -541,6 +561,7 @@ const SCHEMAS = {
   Notification: [notificationSchema, 'notifications'],
   DeviceToken: [deviceTokenSchema, 'deviceTokens'],
   ChannelDelivery: [channelDeliverySchema, 'channelDeliveries'],
+  DayCancellation: [dayCancellationSchema, 'dayCancellations'],
   Attendance: [attendanceSchema, 'attendance'],
   AbsenceNotice: [absenceNoticeSchema, 'absenceNotices'],
   DeletionRequest: [deletionRequestSchema, 'deletionRequests'],

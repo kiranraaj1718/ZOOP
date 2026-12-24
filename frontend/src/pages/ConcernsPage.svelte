@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
   import ConcernThread from '../components/ConcernThread.svelte';
@@ -70,19 +71,19 @@
         <Field label="About" bind:value={category} {options} />
         <Field label="Subject" bind:value={subject} required minlength="3" maxlength="120" />
         <Field label="What happened" bind:value={message} textarea rows="4" required minlength="3" maxlength="1000" />
-        <p class="text-xs text-muted">Only the school office and you see this.</p>
+        <p class="text-xs text-muted">{t('Only the school office and you see this.')}</p>
         {#if error}<Notice tone="bad">{error}</Notice>{/if}
-        {#if sent}<Notice tone="good">Sent to the school office.</Notice>{/if}
-        <Button type="submit" kind="primary" {busy}>Send to the office</Button>
+        {#if sent}<Notice tone="good">{t('Sent to the school office.')}</Notice>{/if}
+        <Button type="submit" kind="primary" {busy}>{t('Send to the office')}</Button>
       </form>
     </Card>
     <Loadable resource={concerns} rows={3}>
       {#snippet children(data)}
         {@const items = ofChild(data.items)}
         {#if items.length === 0}
-          <p class="text-sm text-muted">No concerns raised for this child.</p>
+          <p class="text-sm text-muted">{t('No concerns raised for this child.')}</p>
         {:else}
-          <ul class="space-y-4" aria-label="Your concerns">
+          <ul class="space-y-4" aria-label={t('Your concerns')}>
             {#each items as item (item.id)}
               <li>
                 <Card title={item.subject}>
@@ -95,7 +96,9 @@
                   {#if item.status !== 'resolved'}
                     <div class="mt-3 space-y-2">
                       <Field label="Add to this concern" bind:value={replies[item.id]} textarea rows="2" maxlength="1000" />
-                      <Button disabled={(replies[item.id] ?? '').trim().length < 3} {busy} onclick={() => add(item)}>Add</Button>
+                      <Button disabled={(replies[item.id] ?? '').trim().length < 3} {busy} onclick={() => add(item)}>
+                        {t('Add')}
+                      </Button>
                     </div>
                   {/if}
                 </Card>

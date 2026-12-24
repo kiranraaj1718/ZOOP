@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Bell from '@lucide/svelte/icons/bell';
   import Card from '../components/Card.svelte';
   import Notice from '../components/Notice.svelte';
@@ -12,10 +13,11 @@
   <ParentPreferences />
   <Card title="Messages about the bus">
     <Notice>
-      Messages are shown in this application (the bell at the top) when "In this application" is chosen. Email and phone messages
-      are not sent yet.
+      {t(
+        'Messages are shown in this application (the bell at the top) when "In this application" is chosen. Email and phone messages are not sent yet.',
+      )}
     </Notice>
-    <p class="mt-4 text-sm font-medium">You are told about your own children only:</p>
+    <p class="mt-4 text-sm font-medium">{t('You are told about your own children only:')}</p>
     <ul class="mt-2 divide-y divide-line text-sm">
       {#each NOTICE_KINDS as { key, label, text } (key)}
         <li class="flex items-start gap-3 py-2.5">

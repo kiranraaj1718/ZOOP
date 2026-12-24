@@ -18,7 +18,14 @@ const WORDS = {
 const clock = (date, timeZone) =>
   new Date(date).toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-const markOf = (mark) => (mark ? { at: mark.at.toISOString(), byName: mark.byName ?? '', source: mark.source ?? null } : null);
+const markOf = (mark) =>
+  mark
+    ? {
+        ...{ at: mark.at.toISOString(), byName: mark.byName ?? '', source: mark.source ?? null },
+        ...(mark.handover && { handover: mark.handover, receivedBy: mark.receivedBy ?? null }),
+      }
+    : null;
+const HANDOVERS = ['parent', 'authorised', 'school'];
 export const stateOf = (row) =>
   !row ? 'not_recorded' : row.absent ? 'absent' : row.droppedOff ? 'dropped_off' : row.boarded ? 'boarded' : 'not_recorded';
 
@@ -46,7 +53,7 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
     const { trip, mayRecord } = await load(actor, id);
     const { models } = actor;
     const [students, rows, seats, notices] = await Promise.all([
-      models.Student.find({ _id: r.ids(trip.studentIds ?? []) }, { name: 1, class: 1, section: 1 }).lean(),
+      models.Student.find({ _id: r.ids(trip.studentIds ?? []) }, { name: 1, class: 1, section: 1, handoverNames: 1 }).lean(),
       models.Attendance.find({ tripId: trip._id }).lean(),
       travellersOn(models, [trip.routeId], r.day(trip.serviceDate)),
       absence ? absence.forTrip(models, trip) : new Set(),
@@ -69,6 +76,8 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
           boarded: markOf(row?.boarded),
           droppedOff: markOf(row?.droppedOff),
           absent: markOf(row?.absent),
+          keptOnBus: row?.keptOnBus ? { at: row.keptOnBus.at.toISOString(), stop: row.keptOnBus.stop ?? null } : null,
+          handoverNames: student.handoverNames ?? [],
           // The parent said the child will not travel. Only a tag: the reason stays with the office.
           notTravelling: notices.has(key),
         };
@@ -84,7 +93,14 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
     };
   }
 
-  async function record(actor, id, { studentId, event, offline = false, markedAt = null }, request, via = null) {
+  async function record(actor, id, body, request, via = null) {
+    const { studentId, event, offline = false, markedAt = null, handover = null } = body;
+    const receivedBy = handover === 'authorised' ? (body.receivedBy ?? '').trim() : null;
+    if (handover && event !== 'dropped_off')
+      throw new AppError(422, 'HANDOVER_ONLY_AT_DROP_OFF', 'A handover is recorded only when a child gets off.');
+    if (handover && !HANDOVERS.includes(handover)) throw new AppError(422, 'BAD_HANDOVER', 'This handover is not known.');
+    if (handover === 'authorised' && receivedBy.length < 2)
+      throw new AppError(422, 'RECEIVER_NEEDED', 'Type the name of the person who received the child.');
     const { trip, own, mayRecord } = await load(actor, id);
     if (!mayRecord) throw forbidden('Only the driver of this trip or the office can record attendance.');
     // A mark saved on the phone while offline still arrives after the trip was completed: it is kept, not lost.
@@ -117,7 +133,10 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
       if (event === 'boarded' && row.absent) throw new AppError(409, 'MARKED_ABSENT', 'This student was marked absent.');
       if (event === 'dropped_off' && !row.boarded)
         throw new AppError(409, 'NOT_BOARDED', 'A student can get off only after boarding.');
-      const mark = { at, byId: r.toId(actor.id), byName: actor.name, source: via ?? (own ? 'driver' : 'office') };
+      const mark = {
+        ...{ at, byId: r.toId(actor.id), byName: actor.name, source: via ?? (own ? 'driver' : 'office') },
+        ...(handover && { handover, ...(receivedBy && { receivedBy }) }),
+      };
       await models.Attendance.updateOne(
         { tripId: trip._id, studentId: r.toId(studentId) },
         {
@@ -126,11 +145,24 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
         },
         { upsert: true, session },
       );
+      if (receivedBy) {
+        // Up to five names are remembered per child; the office can see them on the attendance list.
+        const known =
+          (await models.Student.findById(r.toId(studentId), { handoverNames: 1 }).session(session).lean())?.handoverNames ?? [];
+        if (known.length < 5 && !known.includes(receivedBy))
+          await models.Student.updateOne({ _id: r.toId(studentId) }, { $push: { handoverNames: receivedBy } }, { session });
+      }
       if (event === 'dropped_off')
         await models.Trip.updateOne({ _id: trip._id }, { $addToSet: { trackingEndedFor: r.toId(studentId) } }, { session });
       changed = true;
       const target = { type: 'trip', id: String(trip._id), name: `${trip.routeName} ${r.day(trip.serviceDate)}` };
-      return { audit: { action: `attendance.${event}`, target, changes: { studentId, at, ...(late && { source: via }) } } };
+      return {
+        audit: {
+          action: `attendance.${event}`,
+          target,
+          changes: { studentId, at, ...(late && { source: via }), ...(handover && { handover, receivedBy }) },
+        },
+      };
     });
     // A boarding that arrives after the trip ended leaves a child without a drop-off: the office must know at once.
     if (changed && late && event === 'boarded') await unaccountedAfterEnd(actor, trip, studentId);
@@ -308,5 +340,54 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
     return { ...result, scanned: { studentId, event } };
   }
 
-  return { list, record, confirmNotices, ofStudent, ofDay, card, scan };
+  /**
+   * No adult at the stop (add-fleet-compliance-operations 1.3): the child stays boarded, so the trip cannot be
+   * completed normally while the child is on the bus, and the office is alerted with the stop and the time.
+   */
+  async function noAdult(actor, id, { studentId }, request) {
+    const { trip, mayRecord } = await load(actor, id);
+    if (!mayRecord) throw forbidden('Only the driver of this trip or the office can record this.');
+    if (trip.status !== 'in_progress') throw new AppError(409, 'WRONG_STATUS', 'This is recorded while the trip is in progress.');
+    if (!(trip.studentIds ?? []).some((other) => same(other, studentId)))
+      throw new AppError(409, 'NOT_ON_TRIP', 'This student is not on this trip.');
+    const at = tripDate(trip);
+    const point = trip.points.find((p) => p.state === 'arrived') ?? trip.points.find((p) => p.state === 'pending');
+    const stop = point?.name ?? null;
+    let changed = false;
+    await r.transact(actor, request, async (session, models) => {
+      const row = await models.Attendance.findOne({ tripId: trip._id, studentId: r.toId(studentId) })
+        .session(session)
+        .lean();
+      if (!row?.boarded || row.droppedOff) throw new AppError(409, 'NOT_ON_BUS', 'This child is not on the bus.');
+      if (row.keptOnBus) return { result: null };
+      await models.Attendance.updateOne(
+        { _id: row._id },
+        { $set: { keptOnBus: { at, byId: r.toId(actor.id), byName: actor.name, stop } } },
+        { session },
+      );
+      changed = true;
+      const target = { type: 'trip', id: String(trip._id), name: `${trip.routeName} ${r.day(trip.serviceDate)}` };
+      return { audit: { action: 'attendance.kept_on_bus', target, changes: { studentId, stop, at } } };
+    });
+    if (changed && notifications) {
+      const student = await actor.models.Student.findById(r.toId(studentId), { name: 1 }).lean();
+      const name = student?.name ?? 'A child';
+      const office = await notifications.officeWatchers(actor.models, trip.schoolId);
+      await notifications
+        .toUsers(actor.models, office, {
+          ...{ eventId: `no_adult:${trip._id}:${studentId}`, kind: 'no_adult', occurredAt: at, tripId: trip._id },
+          studentIds: [r.toId(studentId)],
+          title: `No adult at the stop: ${name} is kept on the bus`,
+          text: `${trip.routeName}: nobody was at ${stop ?? 'the stop'} at ${clock(at, trip.timeZone)} to receive ${name}. The child stays on the bus. Please contact the family.`,
+          ta: {
+            title: `நிறுத்தத்தில் பெரியவர் இல்லை: ${name} பேருந்திலேயே உள்ளார்`,
+            text: `${trip.routeName}: ${clock(at, trip.timeZone)} மணிக்கு ${stop ?? 'நிறுத்தத்தில்'} ${name} ஐப் பெற யாரும் இல்லை. குழந்தை பேருந்திலேயே உள்ளார். குடும்பத்தைத் தொடர்பு கொள்ளவும்.`,
+          },
+        })
+        .catch(() => {});
+    }
+    return list(actor, id);
+  }
+
+  return { list, record, noAdult, confirmNotices, ofStudent, ofDay, card, scan };
 }

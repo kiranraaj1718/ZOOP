@@ -6,7 +6,7 @@ import { get, post, put, remove } from './transportEndpoints.js';
  * Trips, positions and live tracking. Addresses marked "authenticated" are used by drivers for their own trips
  * and by the office; the service checks each trip, and a trip of someone else looks like one that does not exist.
  */
-export function createTripEndpoints({ trips, tracking, safety, fcm }) {
+export function createTripEndpoints({ trips, days, tracking, safety, fcm }) {
   const OWN = 'authenticated';
   const OFFICE = 'trips.manage';
   const trip = { params: idParams, response: s.tripResponse };
@@ -59,6 +59,30 @@ export function createTripEndpoints({ trips, tracking, safety, fcm }) {
       'Complete. The office gives a reason when it ends a trip for the driver',
       (...args) => trips.complete(...args),
       s.optionalReasonBody,
+    ),
+    get('/trip-days/cancellations', OFFICE, 'Trips', 'Whole days cancelled in the last 30 days and ahead', {
+      ...{ query: s.dayCancellationQuery, response: s.dayCancellationsResponse },
+      handler: ({ actor, query }) => days.listDays(actor, query),
+    }),
+    post(
+      '/trip-days/cancellations',
+      OFFICE,
+      'Trips',
+      'Cancel every trip of a school on a day, or of chosen routes, with one reason',
+      {
+        ...{ body: s.dayCancellationBody, response: s.dayCancellationResponse, status: 201 },
+        handler: ({ actor, body, req }) => days.cancelDay(actor, body, req),
+      },
+    ),
+    post(
+      '/trip-days/cancellations/:id/undo',
+      OFFICE,
+      'Trips',
+      'Take back a day cancellation until its first trip was planned to start',
+      {
+        ...{ params: idParams, response: s.dayCancellationResponse },
+        handler: ({ actor, params, req }) => days.undoDay(actor, params.id, req),
+      },
     ),
     post('/trips/:id/cancel', OFFICE, 'Trips', 'Cancel a trip that has not run, with a reason', {
       ...{ ...trip, body: s.reasonBody },

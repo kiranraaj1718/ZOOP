@@ -21,7 +21,7 @@ export const exportOf = (path, also, tag, query, service) =>
 
 /** Schools, buses, drivers, maintenance, students, parents, stops, imports, settings and the dashboard. */
 export function createTransportEndpoints(services) {
-  const { schools, buses, drivers, maintenance, students, parents, stops, imports, settings, dashboard } = services;
+  const { schools, buses, drivers, maintenance, fuel, students, parents, stops, imports, settings, dashboard } = services;
   return [
     get('/dashboard', 'system.read', 'Dashboard', 'Current figures. Sections without permission are null', {
       ...{ query: t.dashboardQuery, response: t.dashboardResponse },
@@ -76,6 +76,20 @@ export function createTransportEndpoints(services) {
       handler: ({ actor, query }) => maintenance.list(actor, query),
     }),
     exportOf('/maintenance', 'drivers.read', 'Maintenance', t.maintenanceExport, maintenance),
+    get(
+      '/buses/:id/fuel',
+      'drivers.read',
+      'Fleet',
+      'Fuel fill-ups and odometer readings of a bus, with the measured consumption',
+      {
+        ...{ params: idParams, response: t.fuelResponse },
+        handler: ({ actor, params }) => fuel.list(actor, params.id),
+      },
+    ),
+    post('/buses/:id/fuel', 'fleet.manage', 'Fleet', 'Record a fill-up or an odometer reading; implausible entries are refused', {
+      ...{ params: idParams, body: t.fuelBody, response: t.fuelResponse, status: 201 },
+      handler: ({ actor, params, body, req }) => fuel.add(actor, params.id, body, req),
+    }),
     post('/maintenance', 'fleet.manage', 'Maintenance', 'Plan or record work on a bus', {
       ...{ body: t.createMaintenanceBody, response: t.maintenanceResponse, status: 201 },
       handler: ({ actor, body, req }) => maintenance.create(actor, body, req),

@@ -7,6 +7,7 @@ import { configureAudit } from './services/auditService.js';
 import { createCache } from './services/cache.js';
 import { createDatabase } from './services/database.js';
 import { startRecoveryWatch } from './services/recoveryService.js';
+import { startComplianceSweep } from './services/complianceService.js';
 import { startHealthSampler } from './services/healthHistory.js';
 import { createHealthService } from './services/healthService.js';
 import { createServices } from './services/index.js';
@@ -60,6 +61,8 @@ const io = createSocketServer(server, {
 
 // Storage and backup alerts for Super Admin, every six hours (the first round a minute after start).
 const recoveryWatch = startRecoveryWatch(services.recovery, logger);
+// Document expiry reminders to the fleet office, every six hours (each threshold is told once).
+const complianceSweep = startComplianceSweep(environments, services.compliance, logger);
 // The service history: readiness, the dispatcher and the backup job, once a minute.
 services.healthHistory.useReadiness(() => healthService.readiness());
 services.healthHistory.addCheck('dispatcher', () => io.dispatcherState());
@@ -77,6 +80,7 @@ async function shutdown(reason, exitCode = 0) {
   logger.info({ reason }, 'backend stopping');
   setTimeout(() => process.exit(1), SHUTDOWN_LIMIT_MS).unref();
   recoveryWatch.stop();
+  complianceSweep.stop();
   healthSampler.stop();
   await services.simulator.close();
   await io.stopWatching();

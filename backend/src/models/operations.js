@@ -39,6 +39,13 @@ export const NOTIFICATION_KINDS = [
   'new_device',
   // Storage and backup watch (harden-security-and-recovery), for people with "system.recovery".
   'storage_alert',
+  // Advance document expiry reminders to the fleet office (add-fleet-compliance-operations).
+  'document_expiry',
+  // A child kept on the bus because no adult was at the stop (add-fleet-compliance-operations).
+  'no_adult',
+  // A whole day cancelled or taken back (add-fleet-compliance-operations), one per child.
+  'day_cancelled',
+  'day_restored',
   'backup_alert',
 ];
 /** Kinds that need an answer from the office now. */
@@ -104,7 +111,12 @@ notificationSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
  * Attendance of one student on one trip (Phase 11), confirmed by the driver (or the office). A geofence never
  * confirms boarding: only a person does.
  */
-const mark = sub({ at: { type: Date, required: true }, byId: ObjectId, byName: String, source: String });
+const mark = sub({
+  ...{ at: { type: Date, required: true }, byId: ObjectId, byName: String, source: String },
+  // Drop-off only: who received the child (add-fleet-compliance-operations).
+  handover: { type: String, enum: ['parent', 'authorised', 'school'] },
+  receivedBy: { type: String, maxlength: 80 },
+});
 export const attendanceSchema = new Schema(
   {
     tripId: { type: ObjectId, required: true },
@@ -115,6 +127,8 @@ export const attendanceSchema = new Schema(
     boarded: { type: mark, default: null },
     droppedOff: { type: mark, default: null },
     absent: { type: mark, default: null },
+    /** No adult at the stop: the child stays on the bus, still boarded, and the office was alerted. */
+    keptOnBus: { type: sub({ at: Date, byId: ObjectId, byName: String, stop: String }), default: null },
   },
   { strict: 'throw', versionKey: false, timestamps: true },
 );
@@ -271,3 +285,27 @@ export const deviceTokenSchema = new Schema(
 deviceTokenSchema.index({ token: 1 }, { unique: true });
 deviceTokenSchema.index({ userId: 1 });
 deviceTokenSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
+/**
+ * A whole day cancelled for a school or chosen routes (add-fleet-compliance-operations). It keeps the trips it
+ * cancelled, so taking it back restores exactly those, until the planned start of the first.
+ */
+export const dayCancellationSchema = new Schema(
+  {
+    schoolId: { type: ObjectId, required: true, ref: 'School' },
+    date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+    routeIds: { type: [ObjectId], default: [] },
+    reason: { type: String, required: true, maxlength: 300 },
+    trips: [sub({ tripId: { type: ObjectId, required: true }, from: String })],
+    children: { type: Number, default: 0 },
+    undoUntil: { type: Date, required: true },
+    at: { type: Date, required: true },
+    byId: ObjectId,
+    byName: String,
+    undoneAt: { type: Date, default: null },
+    undoneById: ObjectId,
+    undoneByName: String,
+  },
+  { versionKey: false },
+);
+dayCancellationSchema.index({ schoolId: 1, date: -1 });

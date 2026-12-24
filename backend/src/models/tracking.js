@@ -119,6 +119,8 @@ export const tripSchema = new Schema(
     /** Delay the driver reported, as a condition of the trip, not a status. */
     reportedDelay: { type: sub({ minutes: Number, reason: String, at: Date }), default: null },
     reason: optionalText(300),
+    /** Set while the trip is cancelled as part of a whole day (add-fleet-compliance-operations). */
+    dayCancellationId: { type: ObjectId, default: null },
     /** Only for simulated trips: the run that drives it, and its own clock (see services/simClock.js). */
     simulationRunId: { type: ObjectId, default: null },
     clock: { type: sub({ speed: Number, simStart: Date, realStart: Date, paused: Boolean }), default: null },

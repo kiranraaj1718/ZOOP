@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import BusFront from '@lucide/svelte/icons/bus-front';
   import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import History from '@lucide/svelte/icons/history';
@@ -32,13 +33,13 @@
   />
 {:else if !current}
   <div class="space-y-4" role="status">
-    <span class="sr-only">Loading</span>
+    <span class="sr-only">{t('Loading')}</span>
     <Skeleton class="h-14 w-full" /><Skeleton class="h-48 w-full" />
   </div>
 {:else}
   <div class="space-y-6">
     {#if student.connection !== 'connected'}
-      <Notice tone="bad">No live connection. What you see may be old. It is tried again by itself.</Notice>
+      <Notice tone="bad">{t('No live connection. What you see may be old. It is tried again by itself.')}</Notice>
     {/if}
 
     <Card title="Assigned bus and route">
@@ -48,22 +49,22 @@
             {current.name}
             <span class="ml-1 font-normal text-muted">({current.studentCode})</span>
           </p>
-          <p class="text-muted">Class {current.class}, section {current.section}</p>
+          <p class="text-muted">{t('Class {class}, section {section}', current)}</p>
           {#if primaryBus || primaryRoute}
             <p class="pt-1 font-medium">
-              {primaryBus ? `${primaryBus.name} (${primaryBus.registrationNumber})` : 'No bus assigned yet'}
+              {primaryBus ? `${primaryBus.name} (${primaryBus.registrationNumber})` : t('No bus assigned yet')}
               {#if primaryRoute}
                 · {primaryRoute.name} ({primaryRoute.code}){/if}
             </p>
-            {#if primaryStop}<p class="text-muted">Stop: {primaryStop.name}</p>{/if}
+            {#if primaryStop}<p class="text-muted">{t('Stop: {name}', primaryStop)}</p>{/if}
           {:else}
-            <p class="pt-1 text-muted">No bus seat assigned yet.</p>
+            <p class="pt-1 text-muted">{t('No bus seat assigned yet.')}</p>
           {/if}
         </div>
         <div class="flex flex-wrap gap-2">
-          <Button kind="primary" icon={BusFront} href="#/my-bus">Live tracking</Button>
-          <Button icon={CalendarClock} href="#/my-schedule">Schedule</Button>
-          <Button icon={History} href="#/my-attendance">Attendance</Button>
+          <Button kind="primary" icon={BusFront} href="#/my-bus">{t('Live tracking')}</Button>
+          <Button icon={CalendarClock} href="#/my-schedule">{t('Schedule')}</Button>
+          <Button icon={History} href="#/my-attendance">{t('Attendance')}</Button>
         </div>
       </div>
     </Card>
@@ -74,7 +75,7 @@
           {#snippet action()}
             {#if main.leg?.tracking}
               <div class="mt-5">
-                <Button kind="primary" href="#/my-bus">Track live on map</Button>
+                <Button kind="primary" href="#/my-bus">{t('Track live on map')}</Button>
               </div>
             {/if}
           {/snippet}

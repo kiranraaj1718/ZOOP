@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import ChildTrip from '../components/ChildTrip.svelte';
   import Message from '../components/Message.svelte';
   import Notice from '../components/Notice.svelte';
@@ -36,18 +37,18 @@
   />
 {:else if !current || !entry}
   <div class="space-y-4" role="status">
-    <span class="sr-only">Loading</span>
+    <span class="sr-only">{t('Loading')}</span>
     <Skeleton class="h-14 w-full" /><Skeleton class="h-64 w-full" />
   </div>
 {:else}
   {#if student.connection !== 'connected'}
     <div class="mb-4">
-      <Notice tone="bad">No live connection. What you see may be old. It is tried again by itself.</Notice>
+      <Notice tone="bad">{t('No live connection. What you see may be old. It is tried again by itself.')}</Notice>
     </div>
   {/if}
 
   {#if used.length > 1}
-    <div class="mb-4 flex gap-2" role="group" aria-label="Direction">
+    <div class="mb-4 flex gap-2" role="group" aria-label={t('Direction')}>
       {#each current.directions as { direction } (direction)}
         <button
           type="button"
@@ -72,7 +73,7 @@
           <ParentMap leg={entry.leg} stop={entry.stop} school={entry.school} />
         {/key}
         {#if !entry.leg?.tracking}
-          <p class="mt-2 text-sm text-muted">The bus is shown only while the trip runs, until your stop is completed.</p>
+          <p class="mt-2 text-sm text-muted">{t('The bus is shown only while the trip runs, until your stop is completed.')}</p>
         {/if}
       </div>
     {/if}

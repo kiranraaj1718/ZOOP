@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import FamilyPage from '../components/FamilyPage.svelte';
   import Field from '../components/Field.svelte';
   import Loadable from '../components/Loadable.svelte';
@@ -39,12 +40,14 @@
           {#each data.items as trip (trip.id)}
             <li class="rounded-xl border border-line bg-white p-4 text-sm">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 class="font-semibold">{formatDate(trip.date)}, {DIRECTION[trip.direction].long}</h2>
+                <h2 class="font-semibold">{formatDate(trip.date)}, {t(DIRECTION[trip.direction].long)}</h2>
                 <StatusBadge {...TRIP_STATUS[trip.outcome]} />
               </div>
               <p class="text-muted">{trip.bus?.name}</p>
               {#if trip.outcome === 'closed'}
-                <p class="mt-2">The transport office closed this trip record. Please ask the office if you have a question.</p>
+                <p class="mt-2">
+                  {t('The transport office closed this trip record. Please ask the office if you have a question.')}
+                </p>
               {/if}
               {#if trip.outcome === 'completed'}
                 <dl class="mt-3 grid gap-3 sm:grid-cols-2">
@@ -68,7 +71,7 @@
           {/each}
         </ul>
         <div class="mt-4"><Pages bind:page total={data.total} limit={data.limit} /></div>
-        <p class="mt-3 text-sm text-muted">These are times of the bus. They do not say whether your child was on board.</p>
+        <p class="mt-3 text-sm text-muted">{t('These are times of the bus. They do not say whether your child was on board.')}</p>
       {/if}
     {/snippet}
   </Loadable>

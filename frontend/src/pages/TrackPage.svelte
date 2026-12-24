@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import ChildTrip from '../components/ChildTrip.svelte';
   import FamilyPage from '../components/FamilyPage.svelte';
   import PageHeading from '../components/PageHeading.svelte';
@@ -20,7 +21,7 @@
   {#snippet children(child)}
     {@const entry = shownOf(child)}
     {#if used(child).length > 1}
-      <div class="mb-4 flex gap-2" role="group" aria-label="Direction">
+      <div class="mb-4 flex gap-2" role="group" aria-label={t('Direction')}>
         {#each child.directions as { direction } (direction)}
           <button
             type="button"
@@ -47,7 +48,7 @@
           {/key}
           {#if !entry.leg?.tracking}
             <p class="mt-2 text-sm text-muted">
-              The bus is shown only while the trip runs, until your child's stop is completed.
+              {t("The bus is shown only while the trip runs, until your child's stop is completed.")}
             </p>
           {/if}
         </div>

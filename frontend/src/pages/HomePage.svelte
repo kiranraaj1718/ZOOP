@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import DriverHome from '../components/DriverHome.svelte';
   import ParentHome from '../components/ParentHome.svelte';
   import StudentHome from '../components/StudentHome.svelte';
@@ -12,7 +13,7 @@
 
 <PageHeading
   title={user.portal === 'admin' || user.portal === 'student' ? 'Dashboard' : 'Home'}
-  text="Welcome, {user.name}. You are logged in as {user.role.name}."
+  text={t('Welcome, {name}. You are logged in as {role}.', { name: user.name, role: t(user.role.name) })}
 />
 {#if Home}
   <Home {user} />

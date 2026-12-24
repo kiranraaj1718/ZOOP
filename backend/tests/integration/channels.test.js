@@ -9,6 +9,9 @@ import { startTestSystem } from '../helpers/accounts.js';
 let system;
 beforeAll(async () => {
   system = await startTestSystem();
+  // These tests call the delivery steps themselves, with fake providers. The system's own dispatcher would claim
+  // the same due deliveries every second with the real (unconfigured) providers and race the test (docs/21 F-42).
+  await system.io.stopWatching();
 });
 afterAll(() => system?.stop());
 beforeEach(() => system.clear());

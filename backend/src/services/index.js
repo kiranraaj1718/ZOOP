@@ -11,6 +11,7 @@ import { createSimulationService } from '../simulation/runner.js';
 import { createFleetService } from './fleetService.js';
 import { createImportService } from './importService.js';
 import { createMaintenanceService } from './maintenanceService.js';
+import { createFuelService } from './fuelService.js';
 import { createOptimisationService } from './optimisationService.js';
 import { createParentService } from './parentService.js';
 import { createRoleService } from './roleService.js';
@@ -30,6 +31,8 @@ import { createMailService } from './mailService.js';
 import { createSmsService } from './smsService.js';
 import { createNotificationService } from './notificationService.js';
 import { createRecoveryService } from './recoveryService.js';
+import { createComplianceService } from './complianceService.js';
+import { createDayCancellation } from './dayCancellation.js';
 import { createHealthHistory } from './healthHistory.js';
 import { createSafetyService } from './safetyService.js';
 import { createPrivacyService } from './privacyService.js';
@@ -151,6 +154,7 @@ export function createServices({
     buses: createFleetService({ city }),
     drivers: createDriverService({ users, city }),
     maintenance: createMaintenanceService({ city }),
+    fuel: createFuelService({ city }),
     students: createStudentService({ city }),
     parents: createParentService({ auth, city }),
     stops: createStopService({ city, osrmClient }),
@@ -162,6 +166,7 @@ export function createServices({
     settings: createSettingsService(),
     dashboard: createDashboardService({ city }),
     trips,
+    days: createDayCancellation({ trips, notifications, city }),
     tracking,
     simulator: createSimulationService({ city, trips, tracking, logger, ...simulatorOptions }),
     family,
@@ -173,6 +178,7 @@ export function createServices({
     channels,
     safety,
     recovery: createRecoveryService({ config, database, notifications, logger }),
+    compliance: createComplianceService({ notifications, logger, timeZone: city.timeZone }),
     healthHistory: createHealthHistory({ database, days: config.HEALTH_HISTORY_DAYS ?? 7 }),
     attendance: createAttendanceService({ notifications, cardSecret: config.JWT_SECRET, city, absence, safety }),
     absence,

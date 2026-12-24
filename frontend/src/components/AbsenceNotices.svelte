@@ -1,4 +1,5 @@
 <script>
+  import { language, t } from '../i18n/index.svelte.js';
   import Button from './Button.svelte';
   import CheckboxField from './CheckboxField.svelte';
   import Field from './Field.svelte';
@@ -25,7 +26,8 @@
   // Noon, so that the step over a change of clock never lands on another day.
   const lastDay = $derived(new Date(Date.parse(`${todayIso()}T12:00:00`) + daysAhead * 86_400_000).toLocaleDateString('sv-SE'));
   const directions = $derived(['morning', 'evening'].filter((direction) => form[direction]));
-  const both = (list) => list.map((direction) => DIRECTION[direction].long.toLowerCase()).join(' and ');
+  const both = (list) =>
+    list.map((direction) => t(DIRECTION[direction].long).toLowerCase()).join(language.current === 'ta' ? ', ' : ' and ');
 
   async function load() {
     try {
@@ -51,7 +53,9 @@
     try {
       const body = { date: form.date, directions, ...(form.reason.trim() && { reason: form.reason.trim() }) };
       items = (await api.reportAbsence(child.id, body)).items;
-      done = `The transport office knows that ${child.name} is not travelling on ${formatDate(form.date)} (${both(directions)}).`;
+      done = t('The transport office knows that {name} is not travelling on {date} ({which}).', {
+        ...{ name: child.name, date: formatDate(form.date), which: both(directions) },
+      });
       form = fresh();
       open = false;
     } catch (reason) {
@@ -68,7 +72,9 @@
     done = null;
     try {
       items = (await api.cancelAbsence(child.id, notice.id, direction)).items;
-      done = `Taken back: ${child.name} travels on ${formatDate(notice.date)} (${both([direction])}).`;
+      done = t('Taken back: {name} travels on {date} ({which}).', {
+        ...{ name: child.name, date: formatDate(notice.date), which: both([direction]) },
+      });
     } catch (reason) {
       error = reason.message;
     } finally {
@@ -77,21 +83,23 @@
   }
 </script>
 
-<section class="rounded-xl border border-line bg-white p-5" aria-label="Not travelling: {child.name}">
+<section class="rounded-xl border border-line bg-white p-5" aria-label={t('Not travelling: {name}', { name: child.name })}>
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <h3 class="font-semibold">Not travelling</h3>
+    <h3 class="font-semibold">{t('Not travelling')}</h3>
     {#if items && !open}
-      <Button onclick={() => ((open = true), (done = null))}>Tell the office</Button>
+      <Button onclick={() => ((open = true), (done = null))}>{t('Tell the office')}</Button>
     {/if}
   </div>
   <p class="mt-1 text-sm text-muted">
-    Tell the transport office ahead if {child.name} will not take the bus, up to {daysAhead} days ahead. Once the trip has started,
-    please call the office instead.
+    {t(
+      'Tell the transport office ahead if {name} will not take the bus, up to {days} days ahead. Once the trip has started, please call the office instead.',
+      { name: child.name, days: daysAhead },
+    )}
   </p>
   {#if failed}
-    <div class="mt-3"><Notice tone="bad">The notices could not be loaded. {failed}</Notice></div>
+    <div class="mt-3"><Notice tone="bad">{t('The notices could not be loaded.')} {failed}</Notice></div>
   {:else if !items}
-    <p class="mt-3 text-sm text-muted">Loading…</p>
+    <p class="mt-3 text-sm text-muted">{t('Loading…')}</p>
   {:else}
     {#if error}<div class="mt-3"><Notice tone="bad">{error}</Notice></div>{/if}
     {#if done}<div class="mt-3"><Notice tone="good">{done}</Notice></div>{/if}
@@ -106,18 +114,18 @@
           <Field label="Reason (optional, only the office sees it)" maxlength="200" bind:value={form.reason} />
         </div>
         {#if directions.length === 0}
-          <p class="text-sm font-medium text-bad-700 sm:col-span-2">Choose the morning, the evening or both.</p>
+          <p class="text-sm font-medium text-bad-700 sm:col-span-2">{t('Choose the morning, the evening or both.')}</p>
         {/if}
         <div class="flex flex-wrap gap-2 sm:col-span-2">
-          <Button kind="primary" type="submit" busy={busy === 'report'} disabled={directions.length === 0}>Send</Button>
-          <Button onclick={() => ((open = false), (error = null), (form = fresh()))}>Cancel</Button>
+          <Button kind="primary" type="submit" busy={busy === 'report'} disabled={directions.length === 0}>{t('Send')}</Button>
+          <Button onclick={() => ((open = false), (error = null), (form = fresh()))}>{t('Cancel')}</Button>
         </div>
       </form>
     {/if}
     {#if items.length === 0}
-      <p class="mt-3 text-sm text-muted">No notice given.</p>
+      <p class="mt-3 text-sm text-muted">{t('No notice given.')}</p>
     {:else}
-      <ul class="mt-3 divide-y divide-line text-sm" aria-label="Notices given for {child.name}">
+      <ul class="mt-3 divide-y divide-line text-sm" aria-label={t('Notices given for {name}', { name: child.name })}>
         {#each items as notice (notice.id)}
           <li class="flex flex-wrap items-center justify-between gap-2 py-2">
             <div>
@@ -127,11 +135,14 @@
             <div class="flex flex-wrap gap-2">
               {#each notice.directions as direction (direction)}
                 <Button
-                  aria-label={`Take back ${DIRECTION[direction].label.toLowerCase()} notice of ${formatDate(notice.date)}`}
+                  aria-label={t('Take back {which} notice of {date}', {
+                    which: t(DIRECTION[direction].label).toLowerCase(),
+                    date: formatDate(notice.date),
+                  })}
                   busy={busy === `${notice.id}-${direction}`}
                   onclick={() => takeBack(notice, direction)}
                 >
-                  Take back {DIRECTION[direction].label.toLowerCase()}
+                  {t('Take back {which}', { which: t(DIRECTION[direction].label).toLowerCase() })}
                 </Button>
               {/each}
             </div>

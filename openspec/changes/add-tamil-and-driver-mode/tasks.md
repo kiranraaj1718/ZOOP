@@ -8,7 +8,7 @@
 ## 2. Translate (2.5 d + review)
 
 - [x] 2.1 Driver screens: home, trip page, SOS, phone setup, dialogs (server error messages still English)
-- [ ] 2.2 Parent and student screens
+- [x] 2.2 Parent and student screens (home, live tracking, children, schedule, history, records, concerns, preferences, notifications; shared time and delay texts)
 - [ ] 2.2a Office screens (Transport Staff, Transport Admin, Super Admin) and attendant screens
 - [x] 2.3 Family notification texts by recipient language (trip events, boarding, drop-off, absence, incident message, concern replies); office notifications still English
 - [ ] 2.4 Native-speaker review of every string; review status recorded per key (`npm run tamil-review` writes docs/26 from `ta.js` and `reviewed.json`; no review done yet)
@@ -20,7 +20,7 @@
 
 ## 4. Tests (1 d)
 
-- [ ] 4.1 Browser: each translated page in Tamil at 390 px has no overflow and 0 axe violations. Done for login, parent home, driver home and driver trip (`language.spec.js`); the rest follows with their translation
+- [ ] 4.1 Browser: each translated page in Tamil at 390 px has no overflow and 0 axe violations. Done for login, driver home and trip, and every parent and student page (`language.spec.js`); office screens follow with 2.2a
 - [x] 4.2 Notification created for a Tamil parent is in Tamil; for an English parent in English (`language.test.js`)
 - [ ] 4.3 Moving guard: simulated speed 30 km/h blocks "Mark absent" and allows SOS
 - [ ] 4.4 Usability sessions with drivers and parents during the pilot (real-world evidence)

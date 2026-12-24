@@ -3,6 +3,7 @@
   import BarChart from '../components/BarChart.svelte';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
+  import DayCancellation from '../components/DayCancellation.svelte';
   import Field from '../components/Field.svelte';
   import Loadable from '../components/Loadable.svelte';
   import Message from '../components/Message.svelte';
@@ -191,6 +192,11 @@
 </div>
 
 <div class="mt-6">
+  {#if session.can('trips.manage')}
+    <div class="mb-6">
+      <DayCancellation {date} {schoolId} onchange={reload} />
+    </div>
+  {/if}
   <Card title="Open reports from drivers">
     <Loadable resource={incidents} rows={2}>
       {#snippet children(data)}

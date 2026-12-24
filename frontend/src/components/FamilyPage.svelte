@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { family } from '../stores/family.svelte.js';
   import ChildPicker from './ChildPicker.svelte';
   import Message from './Message.svelte';
@@ -19,7 +20,7 @@
   />
 {:else if !family.items}
   <div class="space-y-4" role="status">
-    <span class="sr-only">Loading</span>
+    <span class="sr-only">{t('Loading')}</span>
     <Skeleton class="h-14 w-full" /><Skeleton class="h-48 w-full" />
   </div>
 {:else if family.items.length === 0}
@@ -30,7 +31,7 @@
 {:else}
   {#if family.connection !== 'connected'}
     <div class="mb-4">
-      <Notice tone="bad">No live connection. What you see may be old. It is tried again by itself.</Notice>
+      <Notice tone="bad">{t('No live connection. What you see may be old. It is tried again by itself.')}</Notice>
     </div>
   {/if}
   {#if picker}<ChildPicker />{/if}

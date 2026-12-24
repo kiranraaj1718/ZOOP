@@ -182,6 +182,26 @@ export const maintenanceQuery = z.strictObject({
   sort: sortBy('-startDate', 'bus.name', 'type', 'status', 'cost', 'expectedEnd'),
 });
 export const maintenanceExport = exportOf(maintenanceQuery);
+export const fuelBody = z.strictObject({
+  kind: z.enum(['fill', 'reading']),
+  date: day,
+  odometerKm: z.number().int().min(0).max(5_000_000),
+  quantity: z.number().positive().max(2000).nullable().optional(),
+  cost: z.number().min(0).max(10_000_000).nullable().optional(),
+});
+export const fuelResponse = z
+  .object({
+    unit: z.string(),
+    measuredKmPerUnit: z.number().nullable(),
+    statedKmPerUnit: z.number().nullable(),
+    items: z.array(
+      z.object({
+        ...{ id: z.string(), kind: z.enum(['fill', 'reading']), date: z.string(), odometerKm: z.number() },
+        ...{ quantity: z.number().nullable(), cost: z.number().nullable(), by: z.string() },
+      }),
+    ),
+  })
+  .openapi('FuelRecords');
 export const maintenanceResponse = z
   .object({
     ...maintenanceFields,

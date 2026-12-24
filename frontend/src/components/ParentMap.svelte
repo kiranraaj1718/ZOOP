@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import L from 'leaflet';
   import Locate from '@lucide/svelte/icons/locate';
   import { createMap, markerIcon, popup, toLeaflet } from '../utils/map.js';
@@ -52,8 +53,8 @@
     if (!map) return;
     layer.clearLayers();
     for (const [place, kind, label] of [
-      [stop, evening ? 'drop_off' : 'pickup', 'Your stop'],
-      [school, 'school', 'School'],
+      [stop, evening ? 'drop_off' : 'pickup', t('Your stop')],
+      [school, 'school', t('School')],
     ])
       if (place)
         L.marker(toLeaflet(place.location), {
@@ -99,7 +100,7 @@
       return;
     }
     const target = L.latLng(toLeaflet(position.location));
-    const label = live ? 'Your bus, current position' : 'Your bus, old position, not live';
+    const label = live ? t('Your bus, current position') : t('Your bus, old position, not live');
     if (bus) {
       if (live) moveTo(target);
       else {
@@ -119,22 +120,22 @@
 <div
   {@attach showMap}
   role="region"
-  aria-label="Map of your bus"
+  aria-label={t('Map of your bus')}
   data-position-at={leg?.freshness.recordedAt}
   class="isolate h-80 w-full rounded-xl border border-line sm:h-96 lg:h-[30rem]"
 ></div>
 <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-  <ul class="flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label="Map symbols">
+  <ul class="flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label={t('Map symbols')}>
     {#if position}
       <li class="flex items-center gap-2">
         <span class={['bus-marker', !live && 'bus-marker-stale']} style="width:26px;height:26px;font-size:9px">Bus</span>
-        {live ? 'Your bus' : 'Old position, not live'}
+        {live ? t('Your bus') : t('Old position, not live')}
       </li>
     {/if}
     <li class="flex items-center gap-2">
-      <span class="map-marker map-marker-{evening ? 'drop_off' : 'pickup'}"></span>Your stop
+      <span class="map-marker map-marker-{evening ? 'drop_off' : 'pickup'}"></span>{t('Your stop')}
     </li>
-    <li class="flex items-center gap-2"><span class="map-marker map-marker-school"></span>School</li>
+    <li class="flex items-center gap-2"><span class="map-marker map-marker-school"></span>{t('School')}</li>
   </ul>
-  <Button icon={Locate} onclick={showAll}>{position ? 'Show bus' : 'Show all'}</Button>
+  <Button icon={Locate} onclick={showAll}>{position ? t('Show bus') : t('Show all')}</Button>
 </div>

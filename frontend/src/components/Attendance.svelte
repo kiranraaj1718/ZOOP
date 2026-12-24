@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from './Button.svelte';
   import Card from './Card.svelte';
   import CardScanner from './CardScanner.svelte';
@@ -14,7 +15,10 @@
    * office) records it while the trip runs; a location never counts as boarding. The parents are told.
    * While offline, driver marks wait in IndexedDB and sync in order when the connection returns.
    */
-  let { tripId, title = 'Attendance', onpendingchange } = $props();
+  let { tripId, title = 'Attendance', direction = 'morning', onpendingchange } = $props();
+  // Evening drop-off: who received the child (add-fleet-compliance-operations). The open choice, by student.
+  let handing = $state('');
+  let receiver = $state('');
   let data = $state(null);
   let error = $state(null);
   let notice = $state(null);
@@ -65,10 +69,14 @@
           if (item.kind === 'scan') {
             data = await api.scanCard(tripId, { code: item.code });
           } else {
-            data = await api.recordAttendance(tripId, { studentId: item.studentId, event: item.event });
+            // Marked offline: the server keeps the time it was made, also when it arrives after the trip ended.
+            data = await api.recordAttendance(tripId, {
+              ...{ studentId: item.studentId, event: item.event, offline: true, markedAt: item.queuedAt },
+              ...(item.handover && { handover: item.handover, receivedBy: item.receivedBy }),
+            });
           }
           await attendanceQueue.remove([item.id]);
-          notice = 'Saved attendance updates synced.';
+          notice = t('Saved attendance updates synced.');
         } catch (reason) {
           if (reason.code === 'UNREACHABLE' || reason.status >= 500 || globalThis.navigator?.onLine === false) break;
           // Permanent validation/conflict error: drop from queue so later items can still sync, keeping every message.
@@ -83,28 +91,32 @@
     }
   }
 
+  const HANDOVER = { parent: 'handed to a parent or guardian', school: 'handed over at the school' };
   const pendingFor = (studentId) => pending.filter((item) => item.kind === 'record' && item.studentId === studentId).at(-1);
 
-  async function record(studentId, event) {
+  async function record(studentId, event, handover = null) {
     if (busyStudent) return;
     busyStudent = studentId;
     error = null;
     notice = null;
     try {
       if (globalThis.navigator?.onLine === false) throw Object.assign(new Error('Offline'), { code: 'UNREACHABLE' });
-      data = await api.recordAttendance(tripId, { studentId, event });
+      data = await api.recordAttendance(tripId, { studentId, event, ...handover });
+      handing = '';
+      receiver = '';
     } catch (reason) {
       if (reason.code === 'UNREACHABLE' || reason.status >= 500) {
         const res = await attendanceQueue.add(tripId, {
           kind: 'record',
           studentId,
           event,
+          ...handover,
           queuedAt: new Date().toISOString(),
         });
         pending = res.items;
         onpendingchange?.(pending.length);
-        if (res.added) notice = 'Offline: attendance saved on this device and will sync when connected.';
-        else if (res.reason === 'conflict') error = 'This student already has a conflicting offline mark waiting to sync.';
+        if (res.added) notice = t('Offline: attendance saved on this device and will sync when connected.');
+        else if (res.reason === 'conflict') error = t('This student already has a conflicting offline mark waiting to sync.');
       } else {
         error = reason.message;
       }
@@ -129,6 +141,23 @@
   });
   const at = (mark) => (mark ? formatHour(mark.at) : '');
 
+  async function keepOnBus(studentId) {
+    if (busyStudent) return;
+    busyStudent = studentId;
+    error = null;
+    notice = null;
+    try {
+      if (globalThis.navigator?.onLine === false) throw new Error(t('This needs a connection. Call the transport office now.'));
+      data = await api.noAdult(tripId, { studentId });
+      handing = '';
+      notice = t('The child stays on the bus. The transport office has been alerted.');
+    } catch (reason) {
+      error = reason.message;
+    } finally {
+      busyStudent = '';
+    }
+  }
+
   /** Children whose parent said they will not travel, not boarded or marked yet, and with no mark waiting offline. */
   const announced = $derived(
     data?.items.filter(
@@ -142,10 +171,14 @@
     error = null;
     notice = null;
     try {
-      if (globalThis.navigator?.onLine === false) throw new Error('This needs a connection. Mark each child as absent instead.');
+      if (globalThis.navigator?.onLine === false)
+        throw new Error(t('This needs a connection. Mark each child as absent instead.'));
       const count = announced.length;
       data = await api.confirmNotices(tripId);
-      notice = `${count} ${count === 1 ? 'child' : 'children'} recorded as absent from the parents' notices.`;
+      notice =
+        count === 1
+          ? t("1 child recorded as absent from the parents' notices.")
+          : t("{count} children recorded as absent from the parents' notices.", { count });
     } catch (reason) {
       error = reason.message;
     } finally {
@@ -168,17 +201,19 @@
   {#if pending.length > 0}
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
       <Notice>{pending.length} offline attendance {pending.length === 1 ? 'update' : 'updates'} waiting to sync.</Notice>
-      <Button onclick={() => flushQueue()}>Sync now</Button>
+      <Button onclick={() => flushQueue()}>{t('Sync now')}</Button>
     </div>
   {/if}
   {#if !data}
-    <p class="text-sm text-muted">Loading the students…</p>
+    <p class="text-sm text-muted">{t('Loading the students…')}</p>
   {:else if data.items.length === 0}
-    <p class="text-sm text-muted">No student has a seat on this trip.</p>
+    <p class="text-sm text-muted">{t('No student has a seat on this trip.')}</p>
   {:else}
     {#if !data.mayRecord}
       <p class="mb-3 text-sm text-muted">
-        {data.status === 'in_progress' ? 'Recorded by the driver.' : 'Attendance is recorded while the trip is in progress.'}
+        {data.status === 'in_progress'
+          ? t('Recorded by the driver.')
+          : t('Attendance is recorded while the trip is in progress.')}
       </p>
     {/if}
     {#if data.mayRecord}<CardScanner {tripId} onrecorded={(answer) => (data = answer)} onqueued={refreshPending} />{/if}
@@ -187,10 +222,12 @@
         <p class="text-sm">
           {announced.length === 1 ? '1 parent says their child is' : `${announced.length} parents say their child is`} not travelling.
         </p>
-        <Button busy={confirming} onclick={confirmNotices}>Confirm as absent ({announced.length})</Button>
+        <Button busy={confirming} onclick={confirmNotices}>
+          {t('Confirm as absent ({count})', { count: announced.length })}
+        </Button>
       </div>
     {/if}
-    <ul class="divide-y divide-line" aria-label="Students of this trip">
+    <ul class="divide-y divide-line" aria-label={t('Students of this trip')}>
       {#each data.items as student (student.studentId)}
         {@const queued = pendingFor(student.studentId)}
         {@const displayState = queued?.event ?? student.state}
@@ -201,11 +238,18 @@
               {#if student.notTravelling}<span class="ml-1"><StatusBadge tone="warn" label="Parent: not travelling" /></span>{/if}
             </p>
             <p class="text-sm text-muted">
-              {student.stop ?? 'Stop not on this trip'}
-              {#if student.boarded}· boarded {at(student.boarded)}{/if}
-              {#if student.droppedOff}· got off {at(student.droppedOff)}{/if}
-              {#if student.absent}· absent{student.absent.source === 'parent_notice' ? ' (parent notice)' : ''}, recorded
-                {at(student.absent)}{/if}
+              {student.stop ?? t('Stop not on this trip')}
+              {#if student.boarded}· {t('boarded {time}', { time: at(student.boarded) })}{/if}
+              {#if student.droppedOff}· {t('got off {time}', { time: at(student.droppedOff) })}{/if}
+              {#if student.droppedOff?.handover}· {student.droppedOff.handover === 'authorised'
+                  ? t('received by {name}', { name: student.droppedOff.receivedBy })
+                  : t(HANDOVER[student.droppedOff.handover])}{/if}
+              {#if student.keptOnBus}· <span class="font-semibold text-bad-700">
+                  {t('kept on the bus: no adult at the stop')}
+                </span>{/if}
+              {#if student.absent}· {student.absent.source === 'parent_notice'
+                  ? t('absent (parent notice), recorded {time}', { time: at(student.absent) })
+                  : t('absent, recorded {time}', { time: at(student.absent) })}{/if}
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -217,30 +261,76 @@
             {#if data.mayRecord}
               {#if displayState === 'not_recorded'}
                 <Button
-                  aria-label={`Boarded: ${student.name}`}
+                  aria-label={t('Boarded: {name}', { name: student.name })}
                   busy={busyStudent === student.studentId}
                   onclick={() => record(student.studentId, 'boarded')}
                 >
-                  Boarded
+                  {t('Boarded')}
                 </Button>
                 <Button
-                  aria-label={`Absent: ${student.name}`}
+                  aria-label={t('Absent: {name}', { name: student.name })}
                   busy={busyStudent === student.studentId}
                   onclick={() => record(student.studentId, 'absent')}
                 >
-                  Absent
+                  {t('Absent')}
                 </Button>
               {:else if displayState === 'boarded'}
                 <Button
-                  aria-label={`Got off: ${student.name}`}
+                  aria-label={t('Got off: {name}', { name: student.name })}
                   busy={busyStudent === student.studentId}
-                  onclick={() => record(student.studentId, 'dropped_off')}
+                  onclick={() =>
+                    direction === 'evening' ? (handing = student.studentId) : record(student.studentId, 'dropped_off')}
                 >
-                  Got off
+                  {t('Got off')}
                 </Button>
               {/if}
             {/if}
           </div>
+          {#if handing === student.studentId}
+            <div
+              class="grid w-full gap-2 rounded-lg bg-canvas p-3"
+              role="group"
+              aria-label={t('Who received {name}?', { name: student.name })}
+            >
+              <p class="text-sm font-medium">{t('Who received {name}?', { name: student.name })}</p>
+              <Button
+                size="large"
+                busy={busyStudent === student.studentId}
+                onclick={() => record(student.studentId, 'dropped_off', { handover: 'parent' })}
+              >
+                {t('A parent or guardian')}
+              </Button>
+              <label class="grid gap-1 text-sm">
+                {t('Or another adult the family allowed: name')}
+                <input
+                  class="min-h-11 rounded-lg border border-line px-3"
+                  list="names-{student.studentId}"
+                  maxlength="80"
+                  bind:value={receiver}
+                />
+                <datalist id="names-{student.studentId}">
+                  {#each student.handoverNames as name (name)}<option value={name}></option>{/each}
+                </datalist>
+              </label>
+              <Button
+                size="large"
+                disabled={receiver.trim().length < 2}
+                busy={busyStudent === student.studentId}
+                onclick={() => record(student.studentId, 'dropped_off', { handover: 'authorised', receivedBy: receiver.trim() })}
+              >
+                {t('Handed to this person')}
+              </Button>
+              <Button
+                size="large"
+                kind="danger"
+                busy={busyStudent === student.studentId}
+                onclick={() => keepOnBus(student.studentId)}
+              >
+                {t('No adult at the stop: keep on the bus')}
+              </Button>
+              <Button onclick={() => ((handing = ''), (receiver = ''))}>{t('Cancel')}</Button>
+            </div>
+          {/if}
         </li>
       {/each}
     </ul>

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Message from './Message.svelte';
   import Skeleton from './Skeleton.svelte';
 
@@ -17,7 +18,7 @@
   {@render children(resource.data)}
 {:else}
   <div class="space-y-3" role="status">
-    <span class="sr-only">Loading</span>
+    <span class="sr-only">{t('Loading')}</span>
     {#each { length: rows }, row (row)}<Skeleton class="h-12 w-full" />{/each}
   </div>
 {/if}

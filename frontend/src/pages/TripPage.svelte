@@ -323,7 +323,7 @@
         </Card>
       {/if}
 
-      <Attendance tripId={data.id} />
+      <Attendance tripId={data.id} direction={data.direction} />
 
       <Card title="Stops">
         {#snippet action()}

@@ -4,19 +4,19 @@
 
 - [ ] 1.1 Role, profile, assignment per bus and trip; "No attendant" warn or block per school setting
 - [ ] 1.2 Attendant trip screen (attendance and handover only); permission tests for every endpoint
-- [ ] 1.3 Handover choices, authorised-person name per child; "No adult at stop" attention alert
+- [x] 1.3 Handover choices, authorised-person name per child (up to 5 remembered); "No adult at stop" keeps the child boarded and alerts the office once (`attendanceService.noAdult`, `handover.test.js`; evening drop-off choices on the driver screen; browser test pending, see docs/21 F-41)
 
 ## 2. Reminders (0.5 d)
 
-- [ ] 2.1 Daily sweep; 30/15/7/1-day notifications once each with stable IDs
+- [x] 2.1 Sweep (a minute after start, then every 6 h); 30/15/7/1-day notifications once each with stable IDs, also after a missed day (`complianceService.js`, `compliance-reminders.test.js`)
 
 ## 3. Fuel (1 d)
 
-- [ ] 3.1 Fuel and odometer records with plausibility checks; Analytics real against estimated, labelled
+- [x] 3.1 Fuel and odometer records with plausibility checks (`fuelService.js`, `fuel-records.test.js`, "Fuel and odometer" card on the bus page, `operations.spec.js`). Measured km per unit is shown next to the stated figure on the bus page; the Analytics page itself still uses the stated figure only
 
 ## 4. Day cancellation (0.5 d)
 
-- [ ] 4.1 Cancel all or chosen trips of a date; one family notice per child per day; undo until the first trip starts
+- [x] 4.1 Cancel all or chosen trips of a date; one family notice per child per day; undo until the first trip starts (`dayCancellation.js`, `day-cancellation.test.js`; "Cancel a whole day" card on Trips, `operations.spec.js`)
 
 ## 5. Tests
 

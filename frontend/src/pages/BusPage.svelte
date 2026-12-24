@@ -4,6 +4,7 @@
   import Card from '../components/Card.svelte';
   import CheckboxField from '../components/CheckboxField.svelte';
   import Field from '../components/Field.svelte';
+  import FuelLog from '../components/FuelLog.svelte';
   import Loadable from '../components/Loadable.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeading from '../components/PageHeading.svelte';
@@ -203,6 +204,8 @@
             {/each}
           </ul>
         </Card>
+
+        <FuelLog busId={id} />
 
         <Card title="Driver">
           {#if b.driver && !session.can('fleet.manage')}

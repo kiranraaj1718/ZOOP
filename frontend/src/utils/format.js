@@ -1,10 +1,14 @@
+import { t } from '../i18n/index.svelte.js';
+
 export const formatDistance = (meters) =>
   meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toLocaleString('en-IN', { maximumFractionDigits: 1 })} km`;
 
 export function formatDuration(seconds) {
   const minutes = Math.max(1, Math.round(seconds / 60));
-  if (minutes < 60) return `${minutes} min`;
-  return minutes % 60 === 0 ? `${minutes / 60} h` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  if (minutes < 60) return t('{n} min', { n: minutes });
+  return minutes % 60 === 0
+    ? t('{n} h', { n: minutes / 60 })
+    : t('{h} h {m} min', { h: Math.floor(minutes / 60), m: minutes % 60 });
 }
 
 export const formatTime = (iso) =>
@@ -39,18 +43,19 @@ export const formatHour = (iso) =>
 
 /** How long ago, in words that stay short on a phone. */
 export function formatAgo(seconds) {
-  if (seconds === null || seconds === undefined) return 'never';
-  if (seconds < 60) return `${seconds} s ago`;
-  if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`;
-  return `${Math.round(seconds / 3600)} h ago`;
+  if (seconds === null || seconds === undefined) return t('never');
+  if (seconds < 60) return t('{n} s ago', { n: seconds });
+  if (seconds < 3600) return t('{n} min ago', { n: Math.round(seconds / 60) });
+  return t('{n} h ago', { n: Math.round(seconds / 3600) });
 }
 
 /** Difference to the plan: within a minute counts as on time. */
 export function formatDelay(seconds) {
   if (seconds === null || seconds === undefined) return '';
   const minutes = Math.round(seconds / 60);
-  if (minutes === 0) return 'On time';
-  return `${formatDuration(Math.abs(minutes) * 60)} ${minutes > 0 ? 'late' : 'early'}`;
+  if (minutes === 0) return t('On time');
+  const duration = formatDuration(Math.abs(minutes) * 60);
+  return minutes > 0 ? t('{duration} late', { duration }) : t('{duration} early', { duration });
 }
 
 /** A moment as 8:05 am, the way parents read it. */

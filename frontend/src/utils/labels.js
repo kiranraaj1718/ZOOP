@@ -295,6 +295,10 @@ export const NOTIFICATION_KIND_LABELS = {
   prolonged_stop: 'Long wait at a stop',
   new_device: 'Sign-in from a new device',
   storage_alert: 'Database storage',
+  document_expiry: 'Document expires soon',
+  no_adult: 'No adult at the stop',
+  day_cancelled: 'Day cancelled',
+  day_restored: 'Day runs again',
   backup_alert: 'Backup check',
 };
 const TRIP_EVENTS = {
@@ -389,6 +393,11 @@ const ACTIONS = {
   'trip.resumed': 'Trip resumed',
   'trip.completed': 'Trip completed',
   'trip.cancelled': 'Trip cancelled',
+  'trip.day_cancelled': 'Whole day cancelled',
+  'attendance.kept_on_bus': 'Kept on the bus: no adult at the stop',
+  'fuel.filled': 'Fuel filled',
+  'fuel.odometer_read': 'Odometer reading',
+  'trip.day_cancellation_undone': 'Day cancellation taken back',
   'trip.reassigned': 'Other bus or driver for a trip',
   'trip.corrected': 'Trip times corrected',
   'trip.delay_reported': 'Delay reported',

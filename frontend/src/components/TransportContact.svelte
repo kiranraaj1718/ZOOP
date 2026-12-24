@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Phone from '@lucide/svelte/icons/phone';
   import Mail from '@lucide/svelte/icons/mail';
 
@@ -17,10 +18,10 @@
 </script>
 
 {#if failed || (items && items.length > 0)}
-  <section class="rounded-xl border border-line bg-white p-5" aria-label="Transport office" data-testid="transport-contact">
-    <h2 class="font-semibold">Transport office</h2>
+  <section class="rounded-xl border border-line bg-white p-5" aria-label={t('Transport office')} data-testid="transport-contact">
+    <h2 class="font-semibold">{t('Transport office')}</h2>
     {#if failed}
-      <p class="mt-2 text-sm text-muted">The contact details could not be loaded. Please contact the school.</p>
+      <p class="mt-2 text-sm text-muted">{t('The contact details could not be loaded. Please contact the school.')}</p>
     {:else}
       <ul class="mt-2 space-y-3 text-sm">
         {#each items as office (office.schoolId)}
@@ -33,7 +34,7 @@
                 href={`tel:${phone.replace(/[^\d+]/g, '')}`}
               >
                 <Phone size={16} aria-hidden="true" />
-                {office.transportPhone ? 'Transport office' : 'School office'}: {phone}
+                {office.transportPhone ? t('Transport office') : t('School office')}: {phone}
               </a>
             {/if}
             {#if office.email}
@@ -43,7 +44,9 @@
               </a>
             {/if}
             {#if !phone && !office.email}
-              <p class="text-muted">{office.school} has not given a phone number or email yet. Please contact the school.</p>
+              <p class="text-muted">
+                {t('{school} has not given a phone number or email yet. Please contact the school.', { school: office.school })}
+              </p>
             {/if}
           </li>
         {/each}

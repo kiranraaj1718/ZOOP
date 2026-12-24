@@ -6,7 +6,7 @@ All Tamil texts in Bell are a **draft** written without a native speaker (add-ta
 the app says "தமிழ் உரைகள் வரைவு நிலையில் உள்ளன; சரிபார்க்கப்பட்டு வருகின்றன" (the Tamil texts are a draft and are being
 checked). Before any real-world use, a native Tamil speaker named by the owner checks every line below.
 
-- Screen texts: 219, of which reviewed: 0.
+- Screen texts: 502, of which reviewed: 0.
 - Family notification kinds (server, `backend/src/services/wordsTa.js`): 15, all draft; shown below with made-up values.
 - Not translated yet, so shown in English: the office screens' own texts (only their menu, card titles, field labels
   and status labels pass through the shared parts), server error messages, and office notifications.
@@ -43,13 +43,13 @@ checked). Before any real-world use, a native Tamil speaker named by the owner c
 
 | English | Tamil (draft) | State | Used in |
 | --- | --- | --- | --- |
-| Cancel | ரத்து | draft | frontend/src/components/Dialog.svelte |
+| Cancel | ரத்து | draft | frontend/src/components/AbsenceNotices.svelte, frontend/src/components/Dialog.svelte |
 | OK | சரி | draft | through a shared component (title, label or status) |
-| Send | அனுப்பு | draft | through a shared component (title, label or status) |
+| Send | அனுப்பு | draft | frontend/src/components/AbsenceNotices.svelte |
 | Save | சேமி | draft | through a shared component (title, label or status) |
 | Back | பின் செல் | draft | frontend/src/pages/LoginPage.svelte |
 | Emergency | அவசரம் | draft | frontend/src/components/SosButton.svelte |
-| Scheduled | திட்டமிடப்பட்டது | draft | through a shared component (title, label or status) |
+| Scheduled | திட்டமிடப்பட்டது | draft | frontend/src/components/ChildTrip.svelte |
 | Ready | தயார் | draft | through a shared component (title, label or status) |
 | In progress | நடைபெறுகிறது | draft | through a shared component (title, label or status) |
 | Interrupted | இடைநிறுத்தப்பட்டது | draft | through a shared component (title, label or status) |
@@ -72,7 +72,7 @@ checked). Before any real-world use, a native Tamil speaker named by the owner c
 | At the stop | நிறுத்தத்தில் | draft | frontend/src/pages/DriverTripPage.svelte |
 | Passed | கடந்தது | draft | through a shared component (title, label or status) |
 | Skipped | தவிர்க்கப்பட்டது | draft | through a shared component (title, label or status) |
-| Left | புறப்பட்டது | draft | through a shared component (title, label or status) |
+| Left | புறப்பட்டது | draft | frontend/src/components/TripPoints.svelte |
 | Ahead | வரவிருக்கிறது | draft | through a shared component (title, label or status) |
 | Estimate | கணிப்பு | draft | through a shared component (title, label or status) |
 | Estimate from an older position | பழைய இடத்திலிருந்து கணிப்பு | draft | through a shared component (title, label or status) |
@@ -91,7 +91,7 @@ checked). Before any real-world use, a native Tamil speaker named by the owner c
 | {count} locations | {count} இடங்கள் | draft | frontend/src/components/DriverHome.svelte |
 | You are not planned for a route. | உங்களுக்கு எந்த வழித்தடமும் திட்டமிடப்படவில்லை. | draft | frontend/src/components/DriverHome.svelte |
 | These are planned times. Trips of today appear above. | இவை திட்டமிட்ட நேரங்கள். இன்றைய பயணங்கள் மேலே காட்டப்படும். | draft | frontend/src/components/DriverHome.svelte |
-| Your bus | உங்கள் பேருந்து | draft | through a shared component (title, label or status) |
+| Your bus | உங்கள் பேருந்து | draft | frontend/src/components/ParentMap.svelte |
 | No bus is assigned to you. | உங்களுக்குப் பேருந்து ஒதுக்கப்படவில்லை. | draft | frontend/src/components/DriverHome.svelte |
 | Driving licence | ஓட்டுநர் உரிமம் | draft | through a shared component (title, label or status) |
 | Number | எண் | draft | frontend/src/components/DriverHome.svelte |
@@ -121,7 +121,7 @@ checked). Before any real-world use, a native Tamil speaker named by the owner c
 | Next stop | அடுத்த நிறுத்தம் | draft | frontend/src/pages/DriverTripPage.svelte |
 | Planned {time} | திட்டமிட்டது {time} | draft | frontend/src/pages/DriverTripPage.svelte |
 | about {time} | சுமார் {time} | draft | frontend/src/pages/DriverTripPage.svelte |
-| {count} students | {count} மாணவர்கள் | draft | frontend/src/pages/DriverTripPage.svelte |
+| {count} students | {count} மாணவர்கள் | draft | frontend/src/components/TripPoints.svelte, frontend/src/pages/DriverTripPage.svelte |
 | Arrived at school | பள்ளியை அடைந்தேன் | draft | frontend/src/pages/DriverTripPage.svelte |
 | Arrived at stop | நிறுத்தத்தை அடைந்தேன் | draft | frontend/src/pages/DriverTripPage.svelte |
 | Leaving now | இப்போது புறப்படுகிறேன் | draft | frontend/src/pages/DriverTripPage.svelte |
@@ -161,7 +161,7 @@ checked). Before any real-world use, a native Tamil speaker named by the owner c
 | These children got on the bus and have no drop-off. For each child, say what happened. | இந்தக் குழந்தைகள் பேருந்தில் ஏறினர், இறங்கியதாகப் பதிவு இல்லை. ஒவ்வொரு குழந்தைக்கும் என்ன நடந்தது எனத் தெரிவியுங்கள். | draft | frontend/src/pages/DriverTripPage.svelte |
 | Marked as got off. | இறங்கியதாகப் பதிவு செய்யப்பட்டது. | draft | frontend/src/pages/DriverTripPage.svelte |
 | The office was alerted. Keep the child with you and wait for the office. | அலுவலகத்துக்கு எச்சரிக்கை அனுப்பப்பட்டது. குழந்தையை உங்களுடன் வைத்து அலுவலகத்துக்காகக் காத்திருங்கள். | draft | frontend/src/pages/DriverTripPage.svelte |
-| Got off | இறங்கினார் | draft | frontend/src/pages/DriverTripPage.svelte |
+| Got off | இறங்கினார் | draft | frontend/src/components/Attendance.svelte, frontend/src/pages/DriverTripPage.svelte |
 | Still on the bus | இன்னும் பேருந்தில் உள்ளார் | draft | frontend/src/pages/DriverTripPage.svelte |
 | Only the transport office can close a trip with a child not accounted for. | நிலை பதிவாகாத குழந்தை உள்ள பயணத்தைப் போக்குவரத்து அலுவலகம் மட்டுமே மூட முடியும். | draft | frontend/src/pages/DriverTripPage.svelte |
 | Minutes late | தாமத நிமிடங்கள் | draft | through a shared component (title, label or status) |
@@ -214,12 +214,12 @@ checked). Before any real-world use, a native Tamil speaker named by the owner c
 | Children | குழந்தைகள் | draft | through a shared component (title, label or status) |
 | Concerns | கவலைகள் | draft | through a shared component (title, label or status) |
 | Settings | அமைப்புகள் | draft | through a shared component (title, label or status) |
-| Schedule | அட்டவணை | draft | through a shared component (title, label or status) |
+| Schedule | அட்டவணை | draft | frontend/src/components/StudentHome.svelte |
 | History | வரலாறு | draft | through a shared component (title, label or status) |
 | Records & Privacy | பதிவுகள் மற்றும் தனியுரிமை | draft | through a shared component (title, label or status) |
 | My Bus & Live Tracking | என் பேருந்து மற்றும் நேரலை | draft | through a shared component (title, label or status) |
 | My Bus & Live | என் பேருந்து மற்றும் நேரலை | draft | through a shared component (title, label or status) |
-| Attendance | வருகை | draft | through a shared component (title, label or status) |
+| Attendance | வருகை | draft | frontend/src/components/StudentHome.svelte, frontend/src/pages/ChildRecordsPage.svelte |
 | Dashboard | கட்டுப்பாட்டுப் பலகை | draft | through a shared component (title, label or status) |
 | Simulated data | மாதிரித் தரவு | draft | frontend/src/layouts/AppLayout.svelte |
 | Account menu for | கணக்கு மெனு: | draft | frontend/src/layouts/AppLayout.svelte |
@@ -262,3 +262,286 @@ checked). Before any real-world use, a native Tamil speaker named by the owner c
 | Continue | தொடர் | draft | frontend/src/pages/LoginPage.svelte |
 | Use the code from the app | செயலியின் குறியீட்டைப் பயன்படுத்து | draft | frontend/src/pages/LoginPage.svelte |
 | Lost your phone? Use a recovery code | தொலைபேசி தொலைந்ததா? மீட்புக் குறியீட்டைப் பயன்படுத்துங்கள் | draft | frontend/src/pages/LoginPage.svelte |
+| The transport office knows that {name} is not travelling on {date} ({which}). | {date} அன்று ({which}) {name} பயணம் செய்யவில்லை என்பது போக்குவரத்து அலுவலகத்திற்குத் தெரியும். | draft | frontend/src/components/AbsenceNotices.svelte |
+| Taken back: {name} travels on {date} ({which}). | திரும்பப் பெறப்பட்டது: {date} அன்று ({which}) {name} பயணம் செய்வார். | draft | frontend/src/components/AbsenceNotices.svelte |
+| Not travelling: {name} | பயணம் இல்லை: {name} | draft | frontend/src/components/AbsenceNotices.svelte |
+| Not travelling | பயணம் இல்லை | draft | frontend/src/components/AbsenceNotices.svelte |
+| Tell the office | அலுவலகத்திற்குத் தெரிவிக்கவும் | draft | frontend/src/components/AbsenceNotices.svelte |
+| Tell the transport office ahead if {name} will not take the bus, up to {days} days ahead. Once the trip has started, please call the office instead. | {name} பேருந்தில் வரமாட்டார் என்றால், {days} நாட்கள் முன்பு வரை போக்குவரத்து அலுவலகத்திற்கு முன்கூட்டியே தெரிவிக்கவும். பயணம் தொடங்கிய பிறகு, அலுவலகத்தை அழைக்கவும். | draft | frontend/src/components/AbsenceNotices.svelte |
+| The notices could not be loaded. | அறிவிப்புகளை ஏற்ற முடியவில்லை. | draft | frontend/src/components/AbsenceNotices.svelte |
+| Loading… | ஏற்றுகிறது… | draft | frontend/src/components/AbsenceNotices.svelte |
+| Choose the morning, the evening or both. | காலை, மாலை அல்லது இரண்டையும் தேர்வு செய்யவும். | draft | frontend/src/components/AbsenceNotices.svelte |
+| No notice given. | எந்த அறிவிப்பும் கொடுக்கப்படவில்லை. | draft | frontend/src/components/AbsenceNotices.svelte |
+| Notices given for {name} | {name} க்குக் கொடுத்த அறிவிப்புகள் | draft | frontend/src/components/AbsenceNotices.svelte |
+| Take back {which} notice of {date} | {date} இன் {which} அறிவிப்பைத் திரும்பப் பெறு | draft | frontend/src/components/AbsenceNotices.svelte |
+| Take back {which} | {which} திரும்பப் பெறு | draft | frontend/src/components/AbsenceNotices.svelte |
+| Saved attendance updates synced. | சேமித்த வருகைப் பதிவுகள் ஒத்திசைக்கப்பட்டன. | draft | frontend/src/components/Attendance.svelte |
+| Offline: attendance saved on this device and will sync when connected. | இணைப்பு இல்லை: வருகை இந்தச் சாதனத்தில் சேமிக்கப்பட்டது, இணைப்பு வந்ததும் ஒத்திசைக்கப்படும். | draft | frontend/src/components/Attendance.svelte |
+| This student already has a conflicting offline mark waiting to sync. | இந்த மாணவருக்கு ஒத்திசைக்கக் காத்திருக்கும் முரண்பட்ட பதிவு ஏற்கனவே உள்ளது. | draft | frontend/src/components/Attendance.svelte |
+| This needs a connection. Mark each child as absent instead. | இதற்கு இணைப்பு தேவை. பதிலாக ஒவ்வொரு குழந்தையையும் வரவில்லை எனக் குறிக்கவும். | draft | frontend/src/components/Attendance.svelte |
+| 1 child recorded as absent from the parents' notices. | பெற்றோர் அறிவிப்புகளின்படி 1 குழந்தை வரவில்லை எனப் பதிவு செய்யப்பட்டது. | draft | frontend/src/components/Attendance.svelte |
+| {count} children recorded as absent from the parents' notices. | பெற்றோர் அறிவிப்புகளின்படி {count} குழந்தைகள் வரவில்லை எனப் பதிவு செய்யப்பட்டனர். | draft | frontend/src/components/Attendance.svelte |
+| Sync now | இப்போது ஒத்திசை | draft | frontend/src/components/Attendance.svelte |
+| Loading the students… | மாணவர்களை ஏற்றுகிறது… | draft | frontend/src/components/Attendance.svelte |
+| No student has a seat on this trip. | இந்தப் பயணத்தில் எந்த மாணவருக்கும் இருக்கை இல்லை. | draft | frontend/src/components/Attendance.svelte |
+| Recorded by the driver. | ஓட்டுநரால் பதிவு செய்யப்பட்டது. | draft | frontend/src/components/Attendance.svelte |
+| Attendance is recorded while the trip is in progress. | பயணம் நடக்கும்போது வருகை பதிவு செய்யப்படுகிறது. | draft | frontend/src/components/Attendance.svelte |
+| Confirm as absent ({count}) | வரவில்லை என உறுதிசெய் ({count}) | draft | frontend/src/components/Attendance.svelte |
+| Students of this trip | இந்தப் பயணத்தின் மாணவர்கள் | draft | frontend/src/components/Attendance.svelte |
+| Stop not on this trip | இந்த நிறுத்தம் இந்தப் பயணத்தில் இல்லை | draft | frontend/src/components/Attendance.svelte |
+| Boarded: {name} | ஏறினார்: {name} | draft | frontend/src/components/Attendance.svelte |
+| Boarded | ஏறினார் | draft | frontend/src/components/Attendance.svelte |
+| Absent: {name} | வரவில்லை: {name} | draft | frontend/src/components/Attendance.svelte |
+| Absent | வரவில்லை | draft | frontend/src/components/Attendance.svelte |
+| Got off: {name} | இறங்கினார்: {name} | draft | frontend/src/components/Attendance.svelte |
+| details | விவரங்கள் | draft | frontend/src/components/ChildTrip.svelte |
+| transport | போக்குவரத்து | draft | frontend/src/components/ChildTrip.svelte |
+| {what} in about | {what} சுமார் | draft | frontend/src/components/ChildTrip.svelte |
+| min | நிமி | draft | frontend/src/components/ChildTrip.svelte |
+| Made from an older position. It may no longer be right. | பழைய இருப்பிடத்தில் இருந்து கணக்கிடப்பட்டது. இது இப்போது சரியாக இல்லாமல் இருக்கலாம். | draft | frontend/src/components/ChildTrip.svelte |
+| Paused from {from} to {to}. | {from} முதல் {to} வரை நிறுத்தி வைக்கப்பட்டுள்ளது. | draft | frontend/src/components/ChildTrip.svelte |
+| The seat starts on {date}. | இருக்கை {date} அன்று தொடங்கும். | draft | frontend/src/components/ChildTrip.svelte |
+| The transport office gives the next free seat by the order of the waiting list. | காத்திருப்புப் பட்டியலின் வரிசைப்படி போக்குவரத்து அலுவலகம் அடுத்த காலி இருக்கையைக் கொடுக்கும். | draft | frontend/src/components/ChildTrip.svelte |
+| There is no seat on a bus yet. Please ask the transport office. | இன்னும் பேருந்தில் இருக்கை இல்லை. போக்குவரத்து அலுவலகத்தைக் கேட்கவும். | draft | frontend/src/components/ChildTrip.svelte |
+| Estimated | மதிப்பிடப்பட்டது | draft | frontend/src/components/ChildTrip.svelte, frontend/src/components/TripPoints.svelte |
+| Not possible at the moment | இப்போது சாத்தியமில்லை | draft | frontend/src/components/ChildTrip.svelte |
+| Bus arrived | பேருந்து வந்தது | draft | frontend/src/components/ChildTrip.svelte |
+| Stops before the school | பள்ளிக்கு முன் உள்ள நிறுத்தங்கள் | draft | frontend/src/components/ChildTrip.svelte |
+| Stops before yours | உங்கள் நிறுத்தத்திற்கு முன் உள்ள நிறுத்தங்கள் | draft | frontend/src/components/ChildTrip.svelte |
+| Delay reported | தாமதம் தெரிவிக்கப்பட்டது | draft | frontend/src/components/ChildTrip.svelte |
+| about {minutes} min | சுமார் {minutes} நிமி | draft | frontend/src/components/ChildTrip.svelte |
+| Last GPS update | கடைசி GPS புதுப்பிப்பு | draft | frontend/src/components/ChildTrip.svelte |
+| Route | வழித்தடம் | draft | frontend/src/components/ChildTrip.svelte |
+| Bus | பேருந்து | draft | frontend/src/components/ChildTrip.svelte |
+| Driver | ஓட்டுநர் | draft | frontend/src/components/ChildTrip.svelte |
+| Messages | செய்திகள் | draft | frontend/src/components/ConcernThread.svelte |
+| School office | பள்ளி அலுவலகம் | draft | frontend/src/components/ConcernThread.svelte, frontend/src/components/TransportContact.svelte |
+| Emergency numbers | அவசர எண்கள் | draft | frontend/src/components/EmergencyPanel.svelte |
+| Transport office: {phone} | போக்குவரத்து அலுவலகம்: {phone} | draft | frontend/src/components/EmergencyPanel.svelte |
+| No transport office number is set. Ask the office to add it. | போக்குவரத்து அலுவலக எண் அமைக்கப்படவில்லை. அதைச் சேர்க்க அலுவலகத்தைக் கேட்கவும். | draft | frontend/src/components/EmergencyPanel.svelte |
+| Shown from this phone; it may be out of date. | இந்தத் தொலைபேசியிலிருந்து காட்டப்படுகிறது; இது பழையதாக இருக்கலாம். | draft | frontend/src/components/EmergencyPanel.svelte |
+| Loading | ஏற்றுகிறது | draft | frontend/src/components/FamilyPage.svelte, frontend/src/components/Loadable.svelte, frontend/src/components/StudentHome.svelte |
+| No live connection. What you see may be old. It is tried again by itself. | நேரடி இணைப்பு இல்லை. நீங்கள் பார்ப்பது பழையதாக இருக்கலாம். தானாகவே மீண்டும் முயற்சிக்கப்படும். | draft | frontend/src/components/FamilyPage.svelte, frontend/src/components/StudentHome.svelte, frontend/src/pages/StudentLivePage.svelte |
+| Notifications | அறிவிப்புகள் | draft | frontend/src/components/NotificationBell.svelte |
+| Mark all read | அனைத்தையும் படித்ததாகக் குறி | draft | frontend/src/components/NotificationBell.svelte |
+| Notifications could not be loaded. They are kept and appear later. | அறிவிப்புகளை ஏற்ற முடியவில்லை. அவை வைக்கப்பட்டு பின்னர் தோன்றும். | draft | frontend/src/components/NotificationBell.svelte |
+| There are no notifications. | அறிவிப்புகள் எதுவும் இல்லை. | draft | frontend/src/components/NotificationBell.svelte |
+| Newest notifications | புதிய அறிவிப்புகள் | draft | frontend/src/components/NotificationBell.svelte |
+| All notifications | அனைத்து அறிவிப்புகள் | draft | frontend/src/components/NotificationBell.svelte |
+| Previous | முந்தையது | draft | frontend/src/components/Pages.svelte |
+| Next | அடுத்தது | draft | frontend/src/components/Pages.svelte, frontend/src/components/TripPoints.svelte |
+| Class {class}, section {section} | வகுப்பு {class}, பிரிவு {section} | draft | frontend/src/components/ParentHome.svelte, frontend/src/components/StudentHome.svelte, frontend/src/pages/ChildrenPage.svelte |
+| Show on the map | வரைபடத்தில் காட்டு | draft | frontend/src/components/ParentHome.svelte |
+| Your stop | உங்கள் நிறுத்தம் | draft | frontend/src/components/ChildTrip.svelte, frontend/src/components/ParentMap.svelte |
+| School | பள்ளி | draft | frontend/src/components/ChildTrip.svelte, frontend/src/components/ParentMap.svelte, frontend/src/components/TripPoints.svelte |
+| Your bus, current position | உங்கள் பேருந்து, தற்போதைய இருப்பிடம் | draft | frontend/src/components/ParentMap.svelte |
+| Your bus, old position, not live | உங்கள் பேருந்து, பழைய இருப்பிடம், நேரடி அல்ல | draft | frontend/src/components/ParentMap.svelte |
+| Map of your bus | உங்கள் பேருந்தின் வரைபடம் | draft | frontend/src/components/ParentMap.svelte |
+| Map symbols | வரைபடக் குறியீடுகள் | draft | frontend/src/components/ParentMap.svelte |
+| Old position, not live | பழைய இருப்பிடம், நேரடி அல்ல | draft | frontend/src/components/ParentMap.svelte |
+| Show bus | பேருந்தைக் காட்டு | draft | frontend/src/components/ParentMap.svelte |
+| Show all | அனைத்தையும் காட்டு | draft | frontend/src/components/ParentMap.svelte |
+| How do you want to be told about the bus? | பேருந்து பற்றி உங்களுக்கு எப்படித் தெரிவிக்க வேண்டும்? | draft | frontend/src/components/ParentPreferences.svelte |
+| In-app notifications are always active so trip and safety alerts are not missed. Email and phone push notifications are not available yet. | பயண மற்றும் பாதுகாப்பு எச்சரிக்கைகள் தவறாமல் இருக்க, செயலியில் உள்ள அறிவிப்புகள் எப்போதும் இயங்கும். மின்னஞ்சல் மற்றும் தொலைபேசி அறிவிப்புகள் இன்னும் கிடைக்கவில்லை. | draft | frontend/src/components/ParentPreferences.svelte |
+| Phone messages | தொலைபேசிச் செய்திகள் | draft | frontend/src/components/ParentPreferences.svelte |
+| Choose what may reach your phone once phone messages are turned on. Everything stays in the app's list. Safety alerts, cancelled trips and absences always reach you, also at night. | தொலைபேசிச் செய்திகள் இயக்கப்பட்டதும் உங்கள் தொலைபேசிக்கு எவை வரலாம் என்பதைத் தேர்வு செய்யவும். அனைத்தும் செயலியின் பட்டியலில் இருக்கும். பாதுகாப்பு எச்சரிக்கைகள், ரத்தான பயணங்கள் மற்றும் வராமை எப்போதும், இரவிலும் உங்களை வந்தடையும். | draft | frontend/src/components/ParentPreferences.svelte |
+| Your choices are saved. | உங்கள் தேர்வுகள் சேமிக்கப்பட்டன. | draft | frontend/src/components/ParentPreferences.svelte |
+| Save choices | தேர்வுகளைச் சேமி | draft | frontend/src/components/ParentPreferences.svelte |
+| No bus assigned yet | இன்னும் பேருந்து ஒதுக்கப்படவில்லை | draft | frontend/src/components/StudentHome.svelte |
+| Stop: {name} | நிறுத்தம்: {name} | draft | frontend/src/components/StudentHome.svelte |
+| No bus seat assigned yet. | இன்னும் பேருந்து இருக்கை ஒதுக்கப்படவில்லை. | draft | frontend/src/components/StudentHome.svelte |
+| Live tracking | நேரடிக் கண்காணிப்பு | draft | frontend/src/components/StudentHome.svelte |
+| Track live on map | வரைபடத்தில் நேரடியாகப் பார் | draft | frontend/src/components/StudentHome.svelte |
+| Transport office | போக்குவரத்து அலுவலகம் | draft | frontend/src/components/TransportContact.svelte |
+| The contact details could not be loaded. Please contact the school. | தொடர்பு விவரங்களை ஏற்ற முடியவில்லை. பள்ளியைத் தொடர்பு கொள்ளவும். | draft | frontend/src/components/TransportContact.svelte |
+| {school} has not given a phone number or email yet. Please contact the school. | {school} இன்னும் தொலைபேசி எண் அல்லது மின்னஞ்சலைக் கொடுக்கவில்லை. பள்ளியைத் தொடர்பு கொள்ளவும். | draft | frontend/src/components/TransportContact.svelte |
+| Stops of the trip | பயணத்தின் நிறுத்தங்கள் | draft | frontend/src/components/TripPoints.svelte |
+| 1 student | 1 மாணவர் | draft | frontend/src/components/TripPoints.svelte |
+| Planned | திட்டமிடப்பட்டது | draft | frontend/src/components/TripPoints.svelte |
+| Arrived | வந்தடைந்தது | draft | frontend/src/components/TripPoints.svelte |
+| An estimate, not a promise | இது ஒரு மதிப்பீடு, உறுதிமொழி அல்ல | draft | frontend/src/components/TripPoints.svelte |
+| The transport office closed this trip record. Please ask the office if you have a question. | போக்குவரத்து அலுவலகம் இந்தப் பயணப் பதிவை மூடியது. கேள்வி இருந்தால் அலுவலகத்தைக் கேட்கவும். | draft | frontend/src/pages/ChildHistoryPage.svelte |
+| These are times of the bus. They do not say whether your child was on board. | இவை பேருந்தின் நேரங்கள். உங்கள் குழந்தை பேருந்தில் இருந்ததா என்பதை இவை சொல்லவில்லை. | draft | frontend/src/pages/ChildHistoryPage.svelte |
+| Nothing recorded yet. The driver records boarding and getting off on each trip. | இன்னும் எதுவும் பதிவு செய்யப்படவில்லை. ஒவ்வொரு பயணத்திலும் ஏறுவதையும் இறங்குவதையும் ஓட்டுநர் பதிவு செய்கிறார். | draft | frontend/src/pages/ChildRecordsPage.svelte |
+| on {time} | ஏறியது {time} | draft | frontend/src/pages/ChildRecordsPage.svelte, frontend/src/pages/StudentAttendancePage.svelte |
+| off {time} | இறங்கியது {time} | draft | frontend/src/pages/ChildRecordsPage.svelte, frontend/src/pages/StudentAttendancePage.svelte |
+| A request for {name} is waiting for the office. | {name} க்கான கோரிக்கை அலுவலகத்திற்காகக் காத்திருக்கிறது. | draft | frontend/src/pages/ChildRecordsPage.svelte |
+| Ask to delete the data of {name} | {name} இன் தரவை நீக்கக் கேள் | draft | frontend/src/pages/ChildRecordsPage.svelte |
+| Your requests | உங்கள் கோரிக்கைகள் | draft | frontend/src/pages/ChildRecordsPage.svelte |
+| Deletion requests | நீக்கக் கோரிக்கைகள் | draft | frontend/src/pages/ChildRecordsPage.svelte |
+| The office will review it. Transport for {name} ends when the data is deleted. | அலுவலகம் இதைப் பரிசீலிக்கும். தரவு நீக்கப்பட்டதும் {name} க்கான போக்குவரத்து முடிவடையும். | draft | frontend/src/pages/ChildRecordsPage.svelte |
+| You are: {relationship} | நீங்கள்: {relationship} | draft | frontend/src/pages/ChildrenPage.svelte |
+| No seat | இருக்கை இல்லை | draft | frontend/src/pages/ChildSchedulePage.svelte, frontend/src/pages/StudentSchedulePage.svelte |
+| Only the school office and you see this. | பள்ளி அலுவலகமும் நீங்களும் மட்டுமே இதைப் பார்க்க முடியும். | draft | frontend/src/pages/ConcernsPage.svelte |
+| Sent to the school office. | பள்ளி அலுவலகத்திற்கு அனுப்பப்பட்டது. | draft | frontend/src/pages/ConcernsPage.svelte |
+| Send to the office | அலுவலகத்திற்கு அனுப்பு | draft | frontend/src/pages/ConcernsPage.svelte |
+| No concerns raised for this child. | இந்தக் குழந்தைக்கு எந்தக் கவலையும் தெரிவிக்கப்படவில்லை. | draft | frontend/src/pages/ConcernsPage.svelte |
+| Your concerns | உங்கள் கவலைகள் | draft | frontend/src/pages/ConcernsPage.svelte |
+| Add | சேர் | draft | frontend/src/pages/ConcernsPage.svelte |
+| Mark read | படித்ததாகக் குறி | draft | frontend/src/pages/NotificationsPage.svelte |
+| Show older | பழையவற்றைக் காட்டு | draft | frontend/src/pages/NotificationsPage.svelte |
+| Messages are shown in this application (the bell at the top) when "In this application" is chosen. Email and phone messages are not sent yet. | "இந்தச் செயலியில்" தேர்வு செய்யப்பட்டால், செய்திகள் இந்தச் செயலியில் (மேலே உள்ள மணி) காட்டப்படும். மின்னஞ்சல் மற்றும் தொலைபேசிச் செய்திகள் இன்னும் அனுப்பப்படுவதில்லை. | draft | frontend/src/pages/ParentSettingsPage.svelte |
+| You are told about your own children only: | உங்கள் சொந்தக் குழந்தைகள் பற்றி மட்டுமே உங்களுக்குத் தெரிவிக்கப்படும்: | draft | frontend/src/pages/ParentSettingsPage.svelte |
+| Nothing recorded yet. Attendance is recorded by your bus driver during each trip. | இன்னும் எதுவும் பதிவு செய்யப்படவில்லை. ஒவ்வொரு பயணத்தின்போதும் உங்கள் பேருந்து ஓட்டுநர் வருகையைப் பதிவு செய்கிறார். | draft | frontend/src/pages/StudentAttendancePage.svelte |
+| Own attendance | சொந்த வருகை | draft | frontend/src/pages/StudentAttendancePage.svelte |
+| Direction | திசை | draft | frontend/src/pages/StudentLivePage.svelte, frontend/src/pages/TrackPage.svelte |
+| The bus is shown only while the trip runs, until your stop is completed. | பயணம் நடக்கும்போது, உங்கள் நிறுத்தம் முடியும் வரை மட்டுமே பேருந்து காட்டப்படும். | draft | frontend/src/pages/StudentLivePage.svelte |
+| The bus is shown only while the trip runs, until your child's stop is completed. | பயணம் நடக்கும்போது, உங்கள் குழந்தையின் நிறுத்தம் முடியும் வரை மட்டுமே பேருந்து காட்டப்படும். | draft | frontend/src/pages/TrackPage.svelte |
+| Your children cannot be shown | உங்கள் குழந்தைகளைக் காட்ட முடியவில்லை | draft | through a shared component (title, label or status) |
+| Try again | மீண்டும் முயற்சி செய் | draft | through a shared component (title, label or status) |
+| No children linked yet | இன்னும் குழந்தைகள் இணைக்கப்படவில்லை | draft | through a shared component (title, label or status) |
+| Your transport details cannot be shown | உங்கள் போக்குவரத்து விவரங்களைக் காட்ட முடியவில்லை | draft | through a shared component (title, label or status) |
+| Assigned bus and route | ஒதுக்கப்பட்ட பேருந்து மற்றும் வழித்தடம் | draft | through a shared component (title, label or status) |
+| No trip today | இன்று பயணம் இல்லை | draft | through a shared component (title, label or status) |
+| The bus has reached the school. | பேருந்து பள்ளியை அடைந்தது. | draft | through a shared component (title, label or status) |
+| The bus has reached the school, so it is no longer shown. | பேருந்து பள்ளியை அடைந்தது, எனவே இனி காட்டப்படாது. | draft | through a shared component (title, label or status) |
+| Day | நாள் | draft | through a shared component (title, label or status) |
+| Reason (optional, only the office sees it) | காரணம் (விருப்பத்தேர்வு, அலுவலகம் மட்டுமே பார்க்கும்) | draft | through a shared component (title, label or status) |
+| In this application | இந்தச் செயலியில் | draft | through a shared component (title, label or status) |
+| By email (coming soon) | மின்னஞ்சல் மூலம் (விரைவில்) | draft | through a shared component (title, label or status) |
+| On my phone (coming soon) | என் தொலைபேசியில் (விரைவில்) | draft | through a shared component (title, label or status) |
+| Contact and messages | தொடர்பு மற்றும் செய்திகள் | draft | through a shared component (title, label or status) |
+| Second contact (optional) | இரண்டாவது தொடர்பு (விருப்பத்தேர்வு) | draft | through a shared component (title, label or status) |
+| Phone of second contact (optional) | இரண்டாவது தொடர்பின் தொலைபேசி (விருப்பத்தேர்வு) | draft | through a shared component (title, label or status) |
+| Quiet hours: no phone messages for these at night | அமைதி நேரம்: இரவில் இவற்றுக்குத் தொலைபேசிச் செய்தி இல்லை | draft | through a shared component (title, label or status) |
+| From | முதல் | draft | through a shared component (title, label or status) |
+| Until | வரை | draft | through a shared component (title, label or status) |
+| Not recorded | பதிவு செய்யப்படவில்லை | draft | through a shared component (title, label or status) |
+| On the bus | பேருந்தில் | draft | through a shared component (title, label or status) |
+| Parent: not travelling | பெற்றோர்: பயணம் இல்லை | draft | through a shared component (title, label or status) |
+| Ambulance | ஆம்புலன்ஸ் | draft | through a shared component (title, label or status) |
+| Police | காவல்துறை | draft | through a shared component (title, label or status) |
+| Your child | உங்கள் குழந்தை | draft | through a shared component (title, label or status) |
+| My children | என் குழந்தைகள் | draft | through a shared component (title, label or status) |
+| What the transport office has planned. Please tell them if something is wrong. | போக்குவரத்து அலுவலகம் திட்டமிட்டது. ஏதேனும் தவறு இருந்தால் அவர்களிடம் சொல்லவும். | draft | through a shared component (title, label or status) |
+| Stop | நிறுத்தம் | draft | through a shared component (title, label or status) |
+| Days | நாட்கள் | draft | through a shared component (title, label or status) |
+| Paused | நிறுத்தி வைக்கப்பட்டது | draft | through a shared component (title, label or status) |
+| Transport schedule | போக்குவரத்து அட்டவணை | draft | through a shared component (title, label or status) |
+| The next seven days. Times are planned; on the day, Live Tracking shows the estimate. | அடுத்த ஏழு நாட்கள். நேரங்கள் திட்டமிடப்பட்டவை; அந்த நாளில், நேரடிக் கண்காணிப்பு மதிப்பீட்டைக் காட்டும். | draft | through a shared component (title, label or status) |
+| Transport history | போக்குவரத்து வரலாறு | draft | through a shared component (title, label or status) |
+| Both directions | இரு திசைகளும் | draft | through a shared component (title, label or status) |
+| No earlier trips | முந்தைய பயணங்கள் இல்லை | draft | through a shared component (title, label or status) |
+| Trips appear here after they have ended. | பயணங்கள் முடிந்த பிறகு இங்கே தோன்றும். | draft | through a shared component (title, label or status) |
+| Boarded, not yet off | ஏறினார், இன்னும் இறங்கவில்லை | draft | through a shared component (title, label or status) |
+| Boarded and got off | ஏறி இறங்கினார் | draft | through a shared component (title, label or status) |
+| Waiting for the office | அலுவலகத்திற்காகக் காத்திருக்கிறது | draft | through a shared component (title, label or status) |
+| Rejected | நிராகரிக்கப்பட்டது | draft | through a shared component (title, label or status) |
+| Deleted and checked | நீக்கப்பட்டு சரிபார்க்கப்பட்டது | draft | through a shared component (title, label or status) |
+| Not completed | முடிக்கப்படவில்லை | draft | through a shared component (title, label or status) |
+| Records and privacy | பதிவுகள் மற்றும் தனியுரிமை | draft | through a shared component (title, label or status) |
+| Attendance on the bus | பேருந்தில் வருகை | draft | through a shared component (title, label or status) |
+| Send the request | கோரிக்கையை அனுப்பு | draft | through a shared component (title, label or status) |
+| Reason (optional) | காரணம் (விருப்பத்தேர்வு) | draft | through a shared component (title, label or status) |
+| Raise a concern | கவலையைத் தெரிவி | draft | through a shared component (title, label or status) |
+| About | எதைப் பற்றி | draft | through a shared component (title, label or status) |
+| Subject | தலைப்பு | draft | through a shared component (title, label or status) |
+| Add to this concern | இந்தக் கவலையில் சேர் | draft | through a shared component (title, label or status) |
+| My bus & live tracking | என் பேருந்து & நேரடிக் கண்காணிப்பு | draft | through a shared component (title, label or status) |
+| Your assigned bus, route and stop. Live position is shown while your trip is running. | உங்களுக்கு ஒதுக்கப்பட்ட பேருந்து, வழித்தடம் மற்றும் நிறுத்தம். உங்கள் பயணம் நடக்கும்போது நேரடி இருப்பிடம் காட்டப்படும். | draft | through a shared component (title, label or status) |
+| Live tracking cannot be shown | நேரடிக் கண்காணிப்பைக் காட்ட முடியவில்லை | draft | through a shared component (title, label or status) |
+| My pickup & drop-off schedule | என் ஏற்றும் & இறக்கும் அட்டவணை | draft | through a shared component (title, label or status) |
+| Your planned bus times for the next seven days. | அடுத்த ஏழு நாட்களுக்கான உங்கள் திட்டமிட்ட பேருந்து நேரங்கள். | draft | through a shared component (title, label or status) |
+| My attendance | என் வருகை | draft | through a shared component (title, label or status) |
+| Your boarding and drop-off attendance on the school bus. | பள்ளிப் பேருந்தில் நீங்கள் ஏறிய மற்றும் இறங்கிய வருகை. | draft | through a shared component (title, label or status) |
+| Recent bus attendance | சமீபத்திய பேருந்து வருகை | draft | through a shared component (title, label or status) |
+| All kinds | அனைத்து வகைகளும் | draft | through a shared component (title, label or status) |
+| Messages about trips, delays and attendance. They are kept for 90 days. | பயணங்கள், தாமதங்கள் மற்றும் வருகை பற்றிய செய்திகள். அவை 90 நாட்கள் வைக்கப்படும். | draft | through a shared component (title, label or status) |
+| All | அனைத்தும் | draft | through a shared component (title, label or status) |
+| Not read | படிக்கப்படவில்லை | draft | through a shared component (title, label or status) |
+| Kind | வகை | draft | through a shared component (title, label or status) |
+| No notifications | அறிவிப்புகள் இல்லை | draft | through a shared component (title, label or status) |
+| You will see messages here when your bus starts, is late or arrives. | உங்கள் பேருந்து புறப்படும்போது, தாமதமாகும்போது அல்லது வரும்போது இங்கே செய்திகளைப் பார்ப்பீர்கள். | draft | through a shared component (title, label or status) |
+| How the school can reach you, and what you will be told. | பள்ளி உங்களை எப்படித் தொடர்பு கொள்ளும், உங்களுக்கு என்ன தெரிவிக்கப்படும். | draft | through a shared component (title, label or status) |
+| Messages about the bus | பேருந்து பற்றிய செய்திகள் | draft | through a shared component (title, label or status) |
+| AI estimate | AI மதிப்பீடு | draft | through a shared component (title, label or status) |
+| Timetable estimate | கால அட்டவணை மதிப்பீடு | draft | through a shared component (title, label or status) |
+| The trip has not started yet. | பயணம் இன்னும் தொடங்கவில்லை. | draft | through a shared component (title, label or status) |
+| On the way | வழியில் | draft | through a shared component (title, label or status) |
+| The bus is on the road. An arrival time is not known at the moment. | பேருந்து சாலையில் உள்ளது. வருகை நேரம் இப்போது தெரியவில்லை. | draft | through a shared component (title, label or status) |
+| On time | சரியான நேரத்தில் | draft | frontend/src/utils/format.js |
+| The bus is expected close to its planned time. | பேருந்து திட்டமிட்ட நேரத்திற்கு அருகில் வரும் என எதிர்பார்க்கப்படுகிறது. | draft | through a shared component (title, label or status) |
+| Approaching | நெருங்குகிறது | draft | through a shared component (title, label or status) |
+| The bus is near. | பேருந்து அருகில் உள்ளது. | draft | through a shared component (title, label or status) |
+| Estimated delay | மதிப்பிடப்பட்ட தாமதம் | draft | through a shared component (title, label or status) |
+| The bus is expected later than planned. | பேருந்து திட்டமிட்டதை விடத் தாமதமாக வரும் என எதிர்பார்க்கப்படுகிறது. | draft | through a shared component (title, label or status) |
+| The bus has reached the stop. | பேருந்து நிறுத்தத்தை அடைந்தது. | draft | through a shared component (title, label or status) |
+| Stop completed | நிறுத்தம் முடிந்தது | draft | through a shared component (title, label or status) |
+| The bus has finished this stop, so it is no longer shown. | பேருந்து இந்த நிறுத்தத்தை முடித்தது, எனவே இனி காட்டப்படாது. | draft | through a shared component (title, label or status) |
+| Got off the bus | பேருந்திலிருந்து இறங்கினார் | draft | through a shared component (title, label or status) |
+| The driver recorded that your child got off, so the bus is no longer shown. | உங்கள் குழந்தை இறங்கியதாக ஓட்டுநர் பதிவு செய்தார், எனவே பேருந்து இனி காட்டப்படாது. | draft | through a shared component (title, label or status) |
+| No stop recorded | நிறுத்தம் பதிவு செய்யப்படவில்லை | draft | through a shared component (title, label or status) |
+| The bus went on without a recorded stop here. Please ask the transport office. | இங்கே நிறுத்தம் பதிவு செய்யப்படாமல் பேருந்து சென்றது. போக்குவரத்து அலுவலகத்தைக் கேட்கவும். | draft | through a shared component (title, label or status) |
+| The bus sends no current position. Times may be wrong. | பேருந்து தற்போதைய இருப்பிடத்தை அனுப்பவில்லை. நேரங்கள் தவறாக இருக்கலாம். | draft | through a shared component (title, label or status) |
+| Offline | இணைப்பு இல்லை | draft | through a shared component (title, label or status) |
+| There is no connection to the bus. Times may be wrong. | பேருந்துடன் இணைப்பு இல்லை. நேரங்கள் தவறாக இருக்கலாம். | draft | through a shared component (title, label or status) |
+| Trip interrupted | பயணம் இடைநிறுத்தப்பட்டது | draft | through a shared component (title, label or status) |
+| The trip is interrupted. The transport office is informed. | பயணம் இடைநிறுத்தப்பட்டது. போக்குவரத்து அலுவலகத்திற்குத் தெரிவிக்கப்பட்டுள்ளது. | draft | through a shared component (title, label or status) |
+| Trip completed | பயணம் முடிந்தது | draft | through a shared component (title, label or status) |
+| The trip has ended. | பயணம் முடிந்தது. | draft | through a shared component (title, label or status) |
+| This trip was cancelled. Please ask the transport office. | இந்தப் பயணம் ரத்து செய்யப்பட்டது. போக்குவரத்து அலுவலகத்தைக் கேட்கவும். | draft | through a shared component (title, label or status) |
+| Has a seat | இருக்கை உள்ளது | draft | through a shared component (title, label or status) |
+| Not used | பயன்படுத்தப்படவில்லை | draft | through a shared component (title, label or status) |
+| No seat yet | இன்னும் இருக்கை இல்லை | draft | through a shared component (title, label or status) |
+| On the waiting list | காத்திருப்புப் பட்டியலில் | draft | through a shared component (title, label or status) |
+| Starts later | பின்னர் தொடங்கும் | draft | through a shared component (title, label or status) |
+| Trip started | பயணம் தொடங்கியது | draft | through a shared component (title, label or status) |
+| Trip cancelled | பயணம் ரத்து செய்யப்பட்டது | draft | through a shared component (title, label or status) |
+| Bus close | பேருந்து அருகில் | draft | through a shared component (title, label or status) |
+| Running late | தாமதமாக வருகிறது | draft | through a shared component (title, label or status) |
+| Back on time | மீண்டும் சரியான நேரத்தில் | draft | through a shared component (title, label or status) |
+| Stop passed | நிறுத்தம் கடந்தது | draft | through a shared component (title, label or status) |
+| Early arrival | முன்கூட்டிய வருகை | draft | through a shared component (title, label or status) |
+| Off the route | வழித்தடத்திற்கு வெளியே | draft | through a shared component (title, label or status) |
+| Unexpected stop | எதிர்பாராத நிறுத்தம் | draft | through a shared component (title, label or status) |
+| Deletion request decided | நீக்கக் கோரிக்கை முடிவு செய்யப்பட்டது | draft | through a shared component (title, label or status) |
+| Concern answered | கவலைக்குப் பதில் அளிக்கப்பட்டது | draft | through a shared component (title, label or status) |
+| SOS | SOS | draft | through a shared component (title, label or status) |
+| Child not accounted for | குழந்தையின் நிலை தெரியவில்லை | draft | through a shared component (title, label or status) |
+| Child on the wrong bus | குழந்தை தவறான பேருந்தில் | draft | through a shared component (title, label or status) |
+| Alert not answered | எச்சரிக்கைக்குப் பதில் இல்லை | draft | through a shared component (title, label or status) |
+| Message from the school | பள்ளியிடமிருந்து செய்தி | draft | through a shared component (title, label or status) |
+| GPS lost | GPS இழந்தது | draft | through a shared component (title, label or status) |
+| GPS back | GPS மீண்டும் வந்தது | draft | through a shared component (title, label or status) |
+| Phone offline | தொலைபேசி இணைப்பில் இல்லை | draft | through a shared component (title, label or status) |
+| Phone back online | தொலைபேசி மீண்டும் இணைப்பில் | draft | through a shared component (title, label or status) |
+| Over the speed limit | வேக வரம்பை மீறியது | draft | through a shared component (title, label or status) |
+| Long wait at a stop | நிறுத்தத்தில் நீண்ட காத்திருப்பு | draft | through a shared component (title, label or status) |
+| Sign-in from a new device | புதிய சாதனத்திலிருந்து உள்நுழைவு | draft | through a shared component (title, label or status) |
+| Database storage | தரவுத்தள சேமிப்பகம் | draft | through a shared component (title, label or status) |
+| Backup check | காப்புப் பிரதி சரிபார்ப்பு | draft | through a shared component (title, label or status) |
+| Mother | தாய் | draft | through a shared component (title, label or status) |
+| Father | தந்தை | draft | through a shared component (title, label or status) |
+| Guardian | பாதுகாவலர் | draft | through a shared component (title, label or status) |
+| Please ask the school's transport office to link your children to this account. | உங்கள் குழந்தைகளை இந்தக் கணக்குடன் இணைக்கப் பள்ளியின் போக்குவரத்து அலுவலகத்தைக் கேட்கவும். | draft | through a shared component (title, label or status) |
+| Earlier trips of your child's bus, at your stop and at the school. | உங்கள் நிறுத்தத்திலும் பள்ளியிலும், உங்கள் குழந்தையின் பேருந்தின் முந்தைய பயணங்கள். | draft | through a shared component (title, label or status) |
+| Attendance on the bus as the driver recorded it, and your child's data. | ஓட்டுநர் பதிவு செய்த பேருந்து வருகை, மற்றும் உங்கள் குழந்தையின் தரவு. | draft | through a shared component (title, label or status) |
+| Delete your child's data | உங்கள் குழந்தையின் தரவை நீக்கு | draft | through a shared component (title, label or status) |
+| Ask to delete your child's data? | உங்கள் குழந்தையின் தரவை நீக்கக் கேட்கவா? | draft | through a shared component (title, label or status) |
+| Tell the school office about a problem with your child's transport. Replies appear here and in your notifications. | உங்கள் குழந்தையின் போக்குவரத்தில் உள்ள பிரச்சனை பற்றிப் பள்ளி அலுவலகத்திடம் சொல்லவும். பதில்கள் இங்கேயும் உங்கள் அறிவிப்புகளிலும் தோன்றும். | draft | through a shared component (title, label or status) |
+| Your child's bus while its trip is running. Arrival times are estimates. | பயணம் நடக்கும்போது உங்கள் குழந்தையின் பேருந்து. வருகை நேரங்கள் மதிப்பீடுகள். | draft | through a shared component (title, label or status) |
+| Pickup | ஏற்றுதல் | draft | through a shared component (title, label or status) |
+| Drop-off | இறக்குதல் | draft | through a shared component (title, label or status) |
+| Arrival at school | பள்ளிக்கு வருகை | draft | through a shared component (title, label or status) |
+| Open menu | மெனுவைத் திற | draft | frontend/src/layouts/AppLayout.svelte |
+| Close menu | மெனுவை மூடு | draft | frontend/src/layouts/AppLayout.svelte |
+| Notifications, {count} not read | அறிவிப்புகள், {count} படிக்கப்படவில்லை | draft | frontend/src/components/NotificationBell.svelte |
+| Welcome, {name}. You are logged in as {role}. | வணக்கம், {name}. நீங்கள் {role} ஆக உள்நுழைந்துள்ளீர்கள். | draft | frontend/src/pages/HomePage.svelte |
+| {kind} ({count} not read) | {kind} ({count} படிக்கப்படவில்லை) | draft | frontend/src/pages/NotificationsPage.svelte |
+| Mark these {count} as read | இந்த {count} ஐப் படித்ததாகக் குறி | draft | frontend/src/pages/NotificationsPage.svelte |
+| Mark all {count} as read | அனைத்து {count} ஐயும் படித்ததாகக் குறி | draft | frontend/src/pages/NotificationsPage.svelte |
+| Notifications of {day} | {day} இன் அறிவிப்புகள் | draft | frontend/src/pages/NotificationsPage.svelte |
+| not read | படிக்கப்படவில்லை | draft | frontend/src/pages/NotificationsPage.svelte |
+| {n} min | {n} நிமி | draft | frontend/src/utils/format.js |
+| {n} h | {n} மணி | draft | frontend/src/utils/format.js |
+| {h} h {m} min | {h} மணி {m} நிமி | draft | frontend/src/utils/format.js |
+| never | ஒருபோதும் இல்லை | draft | frontend/src/utils/format.js |
+| {n} s ago | {n} வி முன் | draft | frontend/src/utils/format.js |
+| {n} min ago | {n} நிமி முன் | draft | frontend/src/utils/format.js |
+| {n} h ago | {n} மணி முன் | draft | frontend/src/utils/format.js |
+| {duration} late | {duration} தாமதம் | draft | frontend/src/utils/format.js |
+| {duration} early | {duration} முன்னதாக | draft | frontend/src/utils/format.js |
+| Parent | பெற்றோர் | draft | through a shared component (title, label or status) |
+| Student | மாணவர் | draft | through a shared component (title, label or status) |
+| Super Admin | சூப்பர் நிர்வாகி | draft | through a shared component (title, label or status) |
+| Transport Admin | போக்குவரத்து நிர்வாகி | draft | through a shared component (title, label or status) |

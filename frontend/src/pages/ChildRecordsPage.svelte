@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
   import Dialog from '../components/Dialog.svelte';
@@ -66,16 +67,20 @@
       <Loadable resource={attendance} rows={4}>
         {#snippet children(data)}
           {#if data.items.length === 0}
-            <p class="text-sm text-muted">Nothing recorded yet. The driver records boarding and getting off on each trip.</p>
+            <p class="text-sm text-muted">
+              {t('Nothing recorded yet. The driver records boarding and getting off on each trip.')}
+            </p>
           {:else}
-            <ul class="divide-y divide-line text-sm" aria-label="Attendance">
+            <ul class="divide-y divide-line text-sm" aria-label={t('Attendance')}>
               {#each data.items as row, index (`${row.date}-${row.direction}-${index}`)}
                 <li class="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span>
-                    <span class="font-medium">{formatDate(row.date)}</span>, {DIRECTION[row.direction]?.label ?? row.direction}
+                    <span class="font-medium">{formatDate(row.date)}</span>, {t(DIRECTION[row.direction]?.label ?? row.direction)}
                     {#if row.route}<span class="text-muted">· {row.route}</span>{/if}
-                    {#if row.boarded}<span class="text-muted">· on {formatHour(row.boarded.at)}</span>{/if}
-                    {#if row.droppedOff}<span class="text-muted">· off {formatHour(row.droppedOff.at)}</span>{/if}
+                    {#if row.boarded}<span class="text-muted">· {t('on {time}', { time: formatHour(row.boarded.at) })}</span>{/if}
+                    {#if row.droppedOff}<span class="text-muted">
+                        · {t('off {time}', { time: formatHour(row.droppedOff.at) })}
+                      </span>{/if}
                   </span>
                   <StatusBadge tone={STATE[row.state]?.tone ?? 'neutral'} label={STATE[row.state]?.label ?? row.state} />
                 </li>
@@ -94,14 +99,16 @@
       </p>
       <div class="mt-4">
         {#if waiting}
-          <p class="text-sm text-muted">A request for {selectedName} is waiting for the office.</p>
+          <p class="text-sm text-muted">{t('A request for {name} is waiting for the office.', { name: selectedName })}</p>
         {:else}
-          <Button kind="danger" onclick={() => (asking = true)}>Ask to delete the data of {selectedName}</Button>
+          <Button kind="danger" onclick={() => (asking = true)}>
+            {t('Ask to delete the data of {name}', { name: selectedName })}
+          </Button>
         {/if}
       </div>
       {#if requests.data?.items.length}
-        <h3 class="mt-6 mb-2 text-sm font-semibold">Your requests</h3>
-        <ul class="divide-y divide-line text-sm" aria-label="Deletion requests">
+        <h3 class="mt-6 mb-2 text-sm font-semibold">{t('Your requests')}</h3>
+        <ul class="divide-y divide-line text-sm" aria-label={t('Deletion requests')}>
           {#each requests.data.items as item (item.id)}
             <li class="flex flex-wrap items-center justify-between gap-2 py-2">
               <span>
@@ -126,6 +133,8 @@
   {error}
   onconfirm={ask}
 >
-  <p class="mb-3 text-sm">The office will review it. Transport for {selectedName} ends when the data is deleted.</p>
+  <p class="mb-3 text-sm">
+    {t('The office will review it. Transport for {name} ends when the data is deleted.', { name: selectedName })}
+  </p>
   <Field label="Reason (optional)" textarea bind:value={reason} maxlength="300" />
 </Dialog>

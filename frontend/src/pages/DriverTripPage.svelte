@@ -336,7 +336,12 @@
       {/if}
 
       {#if (['in_progress', 'interrupted'].includes(data.status) && !moving) || (['completed', 'closed'].includes(data.status) && pendingAttendance > 0)}
-        <Attendance tripId={data.id} title="Students" onpendingchange={(count) => (pendingAttendance = count)} />
+        <Attendance
+          tripId={data.id}
+          title="Students"
+          direction={data.direction}
+          onpendingchange={(count) => (pendingAttendance = count)}
+        />
       {/if}
 
       {#if data.status === 'interrupted'}

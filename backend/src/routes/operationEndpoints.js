@@ -7,7 +7,13 @@ import { DAYS_AHEAD } from '../services/absenceService.js';
 const objectId = z.string().regex(/^[0-9a-f]{24}$/, 'Not a valid ID');
 const day = z.iso.date();
 const anything = z.record(z.string(), z.unknown());
-const mark = z.object({ at: z.string(), byName: z.string(), source: z.string().nullable() }).nullable();
+const mark = z
+  .object({
+    ...{ at: z.string(), byName: z.string(), source: z.string().nullable() },
+    handover: z.enum(['parent', 'authorised', 'school']).optional(),
+    receivedBy: z.string().nullable().optional(),
+  })
+  .nullable();
 const attendanceRow = z.object({
   studentId: z.string(),
   name: z.string(),
@@ -18,6 +24,8 @@ const attendanceRow = z.object({
   boarded: mark,
   droppedOff: mark,
   absent: mark,
+  keptOnBus: z.object({ at: z.string(), stop: z.string().nullable() }).nullable(),
+  handoverNames: z.array(z.string()),
   notTravelling: z.boolean(),
 });
 const tripAttendance = z
@@ -42,7 +50,11 @@ const recordBody = z.strictObject({
   /** Set by the driver app for a mark it saved offline; such a mark is still taken up to 24 h after the trip. */
   offline: z.boolean().optional(),
   markedAt: z.iso.datetime({ offset: true }).optional(),
+  /** At a drop-off: who received the child; for an authorised person also the name. */
+  handover: z.enum(['parent', 'authorised', 'school']).optional(),
+  receivedBy: z.string().trim().max(80).optional(),
 });
+const noAdultBody = z.strictObject({ studentId: objectId });
 const dayQuery = z.strictObject({ date: day, schoolId: objectId.optional() });
 const direction = z.enum(['morning', 'evening']);
 const absenceNotice = z.object({
@@ -132,6 +144,16 @@ export function createOperationEndpoints({ attendance, privacy, analytics, famil
       ...{ params: idParams, body: recordBody, response: tripAttendance },
       handler: ({ actor, params, body, req }) => attendance.record(actor, params.id, body, req),
     }),
+    post(
+      '/trips/:id/attendance/no-adult',
+      'authenticated',
+      'Attendance',
+      'No adult at the stop: the child stays on the bus and the office is alerted',
+      {
+        ...{ params: idParams, body: noAdultBody, response: tripAttendance },
+        handler: ({ actor, params, body, req }) => attendance.noAdult(actor, params.id, body, req),
+      },
+    ),
     post('/trips/:id/attendance/scan', 'authenticated', 'Attendance', "A scanned transport card: the student's next step", {
       ...{ params: idParams, body: scanBody, response: scanned },
       handler: ({ actor, params, body, req }) => attendance.scan(actor, params.id, body, req),

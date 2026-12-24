@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
   import { session } from '../stores/session.svelte.js';
@@ -64,22 +65,24 @@
       <Field label="Phone of second contact (optional)" type="tel" bind:value={contact.phone} error={save.field('phone')} />
     </div>
     <fieldset>
-      <legend class="mb-2 text-sm font-medium">How do you want to be told about the bus?</legend>
+      <legend class="mb-2 text-sm font-medium">{t('How do you want to be told about the bus?')}</legend>
       <div class="grid gap-2 sm:grid-cols-3">
         {#each Object.entries(CHANNELS) as [key, channel] (key)}
           <CheckboxField label={channel.label} disabled={channel.disabled} bind:checked={chosen[key]} />
         {/each}
       </div>
       <p class="mt-2 text-sm text-muted">
-        In-app notifications are always active so trip and safety alerts are not missed. Email and phone push notifications are
-        not available yet.
+        {t(
+          'In-app notifications are always active so trip and safety alerts are not missed. Email and phone push notifications are not available yet.',
+        )}
       </p>
     </fieldset>
     <fieldset>
-      <legend class="mb-2 text-sm font-medium">Phone messages</legend>
+      <legend class="mb-2 text-sm font-medium">{t('Phone messages')}</legend>
       <p class="mb-2 text-sm text-muted">
-        Choose what may reach your phone once phone messages are turned on. Everything stays in the app's list. Safety alerts,
-        cancelled trips and absences always reach you, also at night.
+        {t(
+          "Choose what may reach your phone once phone messages are turned on. Everything stays in the app's list. Safety alerts, cancelled trips and absences always reach you, also at night.",
+        )}
       </p>
       <div class="grid gap-2 sm:grid-cols-2">
         {#each Object.entries(KINDS) as [kind, label] (kind)}
@@ -95,7 +98,7 @@
       {/if}
     </fieldset>
     {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
-    {#if saved}<Notice tone="good">Your choices are saved.</Notice>{/if}
-    <Button type="submit" busy={save.busy}>Save choices</Button>
+    {#if saved}<Notice tone="good">{t('Your choices are saved.')}</Notice>{/if}
+    <Button type="submit" busy={save.busy}>{t('Save choices')}</Button>
   </form>
 </Card>

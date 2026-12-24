@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from './Button.svelte';
 
   /** "21 to 40 of 1,366" with buttons for the previous and next page. */
@@ -14,8 +15,8 @@
     </p>
     {#if total > limit}
       <div class="flex gap-2">
-        <Button disabled={page === 1} onclick={() => (page -= 1)}>Previous</Button>
-        <Button disabled={last >= total} onclick={() => (page += 1)}>Next</Button>
+        <Button disabled={page === 1} onclick={() => (page -= 1)}>{t('Previous')}</Button>
+        <Button disabled={last >= total} onclick={() => (page += 1)}>{t('Next')}</Button>
       </div>
     {/if}
   </div>

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { family } from '../stores/family.svelte.js';
   import { mainDirection } from '../utils/family.js';
   import { api } from '../services/api.js';
@@ -18,13 +19,15 @@
       {@const main = mainDirection(child.directions)}
       <li>
         <h3 class="text-lg font-semibold">{child.name}</h3>
-        <p class="mb-3 text-sm text-muted">Class {child.class}, section {child.section}</p>
+        <p class="mb-3 text-sm text-muted">{t('Class {class}, section {section}', child)}</p>
         <div class="grid items-start gap-4 lg:grid-cols-2">
           <ChildTrip entry={main}>
             {#snippet action()}
               {#if main.leg?.tracking}
                 <div class="mt-5">
-                  <Button kind="primary" href="#/track" onclick={() => (family.selected = child.id)}>Show on the map</Button>
+                  <Button kind="primary" href="#/track" onclick={() => (family.selected = child.id)}>
+                    {t('Show on the map')}
+                  </Button>
                 </div>
               {/if}
             {/snippet}
