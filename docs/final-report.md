@@ -96,7 +96,32 @@ The other 65 collections and the live `bell` database are unchanged, and the 21 
 
 Side effects:
 - my first API check used wrong demo usernames, so it recorded six failed logins (two each for `driver1`, `parent436` and `student334`) in the audit log;
-- one Super Admin session from a check that stopped half-way was not logged out; it expires by itself.
+- my check script left its sessions open (corrected in the final maintenance section below).
+
+### Final maintenance, 24 December 2026 (late evening)
+
+**Closing the two trips left running: stopped, because the app has no suitable way.**
+
+The approval asked for an administrative closure with no message to families, without presenting the trips as completed. Every existing way breaks one of those conditions:
+
+| Existing action | What it does to these trips | Why it was not used |
+|---|---|---|
+| Complete (office, with a reason) | Status "completed"; sends "Trip completed" to 52 + 56 = 108 parents | Messages families, and records the trips as completed journeys |
+| Interrupt, then cancel (office, with a reason) | Interrupting sends no message. Cancelling sends "<trip> was cancelled. <reason>" to the same 108 parents | Messages families |
+| Interrupt only | Quiet, with the reason and an audit entry | The trip stays unfinished: it still counts as running for its bus and driver |
+
+So nothing was changed: no backup, no dry run, no write. Writing a status directly in MongoDB, or changing the code, was ruled out. The trips are as before: running, 3 history entries, 91 GPS points each, and no notification, attendance or incident record.
+
+A clean closure needs a small code change after the freeze, for example a cancellation by the office that tells no one for trips from an earlier day, with its own audit entry. That needs approval.
+
+**Leftover Super Admin sessions: ended.**
+- I corrected my earlier report of one leftover session. My check script's logout calls had sent no login cookie, so they ended nothing.
+- All four Super Admin sessions it opened (device "node", 11:32 to 11:33 UTC) were still open. They were ended through the account's own "end one of my sessions" action at 11:39 UTC: four `auth.session_ended` entries, reason "ended by the user". (The administrators' session ending refuses one's own account.)
+- That run logged itself out properly with the cookie.
+- The six failed-login entries are kept.
+- Still open from the same script, and not ended because ending them was not approved: Transport Admin `admin1` (3), Transport Staff `staff1` (3), and one each for `driver1`, `parent436` and `student334`. They end by themselves at their idle limit.
+
+The live `bell` database was not touched.
 
 ### Follow-up checks, 24 December 2026 (afternoon, read-only on Atlas)
 

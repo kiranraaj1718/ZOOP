@@ -231,3 +231,12 @@ All created 2026-12-21 02:30 to 02:45 UTC; every text names an "E2E …" child o
 | `trip_started:6b2892558c13aa11c185eb2e:6b2892568c13aa11c185eb3a` | 2026-12-21 02:43 | trip_started |
 | `trip_started:6b28926c8c13aa11c185ebdc:6b28926c8c13aa11c185ebec` | 2026-12-21 02:43 | trip_started |
 | `trip_started:6b2892d88c13aa11c185ecae:6b2892d88c13aa11c185ecba` | 2026-12-21 02:45 | trip_started |
+
+## Addendum: closure of the two trips (24 December 2026, late evening)
+
+The owner approved an administrative closure that tells no family and does not present the trips as completed. The app cannot do that:
+- completing sends "Trip completed" to 108 parents;
+- cancelling, which is possible after an interruption, sends "Trip cancelled" to the same 108 parents;
+- interrupting alone leaves the trip unfinished.
+
+Nothing was changed. See section "Final maintenance" in [final-report.md](../final-report.md).
