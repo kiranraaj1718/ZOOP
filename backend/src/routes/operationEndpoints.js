@@ -189,10 +189,13 @@ export function createOperationEndpoints({ attendance, privacy, analytics, famil
     }),
     post('/parent/children/:id/deletion-request', 'own.children', 'Privacy', "Ask for an own child's data to be deleted", {
       ...{ params: idParams, body: requestBody, response: deletionRequest, status: 201 },
+      // Withdrawal of consent: open while a privacy notice is still to be read.
+      duringPrivacyNotice: true,
       handler: ({ actor, params, body, req }) => privacy.request(actor, params.id, body, req),
     }),
     get('/parent/deletion-requests', 'own.children', 'Privacy', 'Own deletion requests and their outcome', {
       response: deletionList,
+      duringPrivacyNotice: true,
       handler: ({ actor }) => privacy.own(actor),
     }),
     get('/privacy/requests', 'privacy.decide', 'Privacy', 'Deletion requests, waiting ones first', {

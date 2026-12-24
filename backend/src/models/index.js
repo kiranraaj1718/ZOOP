@@ -70,6 +70,8 @@ const userSchema = new Schema(
     lastLoginAt: Date,
     /** When the second factor was turned on; empty when it is off (harden-security-and-recovery). */
     mfaEnabledAt: { type: Date, default: undefined },
+    /** Set while a parent has a school privacy notice version to read (harden-security-and-recovery 6.1). */
+    privacyNoticeDue: { type: Date, default: undefined },
     /**
      * The authenticator secret, encrypted with MFA_ENCRYPTION_KEY; a set-up waiting for its first code; the last
      * time step used (no replay); recovery codes as hashes. Never read unless asked for by name.
@@ -437,6 +439,66 @@ const rateLimitSchema = new Schema(
 );
 rateLimitSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
 
+/**
+ * Backup and restore-check runs, written by the backup job (scripts/backup-job.mjs) with its own database user and
+ * read by the storage and backup watch. Each record carries its expiry (400 days).
+ */
+const backupRunSchema = new Schema(
+  {
+    kind: { type: String, enum: ['backup', 'restore_check'], required: true },
+    at: { type: Date, required: true },
+    ok: { type: Boolean, required: true },
+    expireAt: { type: Date, required: true },
+  },
+  // The job adds the details of a run (sizes, off-site copy, results); the app only reads them.
+  { strict: false, versionKey: false },
+);
+backupRunSchema.index({ kind: 1, at: -1 });
+backupRunSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
+/** A school's privacy notice; every change is a new version (harden-security-and-recovery 6.1). */
+const privacyNoticeSchema = new Schema(
+  {
+    schoolId: { type: ObjectId, required: true },
+    version: { type: Number, required: true, min: 1 },
+    title: { type: String, required: true, trim: true, maxlength: 120 },
+    text: { type: String, required: true, trim: true, maxlength: 20_000 },
+    publishedAt: { type: Date, required: true },
+    publishedById: { type: ObjectId, required: true },
+    publishedByName: String,
+  },
+  { strict: 'throw', versionKey: false },
+);
+privacyNoticeSchema.index({ schoolId: 1, version: -1 }, { unique: true });
+
+/** A parent read and accepted one version of a school's notice. Kept as the record of it. */
+const privacyAcknowledgementSchema = new Schema(
+  {
+    userId: { type: ObjectId, required: true },
+    schoolId: { type: ObjectId, required: true },
+    version: { type: Number, required: true },
+    at: { type: Date, required: true },
+    network: String,
+  },
+  { strict: 'throw', versionKey: false },
+);
+privacyAcknowledgementSchema.index({ userId: 1, schoolId: 1, version: 1 }, { unique: true });
+privacyAcknowledgementSchema.index({ schoolId: 1, version: 1 });
+
+/** One sample a minute of each service's state (harden-security-and-recovery 5.1). The id is the minute. */
+const healthCheckSchema = new Schema(
+  {
+    _id: String,
+    at: { type: Date, required: true },
+    status: { type: String, enum: ['ready', 'degraded', 'unavailable'], required: true },
+    services: [{ _id: false, name: String, status: { type: String, enum: ['up', 'down', 'off'] }, latencyMs: Number }],
+    expireAt: { type: Date, required: true },
+  },
+  { strict: 'throw', versionKey: false },
+);
+healthCheckSchema.index({ at: -1 });
+healthCheckSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
 const SCHEMAS = {
   Role: [roleSchema, 'roles'],
   User: [userSchema, 'users'],
@@ -472,6 +534,10 @@ const SCHEMAS = {
   Staff: [staffSchema, 'staff'],
   AuditLog: [auditSchema, 'auditLogs'],
   RateLimit: [rateLimitSchema, 'rateLimits'],
+  BackupRun: [backupRunSchema, 'backupRuns'],
+  HealthCheck: [healthCheckSchema, 'healthChecks'],
+  PrivacyNotice: [privacyNoticeSchema, 'privacyNotices'],
+  PrivacyAcknowledgement: [privacyAcknowledgementSchema, 'privacyAcknowledgements'],
 };
 
 /** The same models for real and for simulated data, each bound to its own database. */

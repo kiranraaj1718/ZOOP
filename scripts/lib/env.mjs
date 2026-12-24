@@ -34,3 +34,14 @@ export function assertProjectMongo(uri) {
     throw new Error('Port 27017 belongs to the existing MongoDB service. The project database uses port 27018.');
   }
 }
+
+/**
+ * Settings of the backup programs. On a development computer `.env`, where the process environment may override
+ * the backup settings; on the server (no `.env`) only the process environment, as the hosting sets it.
+ */
+export function loadJobEnv() {
+  const own = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => /^(BACKUP_|MONGODB_DB_|MONGOD_PATH$|MONGO_TOOLS_PATH$)/.test(name)),
+  );
+  return existsSync(ENV_FILE) ? { ...read(ENV_FILE), ...own } : { ...process.env };
+}

@@ -337,3 +337,49 @@ Atlas stays on the Free tier (0). With the new retention (audit 90 days, GPS 30 
 5. Remove the temporary `0.0.0.0/0` Atlas entry.
 
 **Rollback:** redeploy the previous Railway deployment (Railway keeps earlier deployments), or stop the services and keep using the local setup at commit `398a941` with `MONGODB_TARGET=local`. Atlas data is not changed by a rollback; the new `absenceNotices` collection and indexes are ignored by the older code.
+
+### Off-site encrypted backups (owner decision, 24 December 2026; not provisioned)
+
+The owner approved S3-compatible object storage for off-site backups, with Cloudflare R2 preferred. The code does not depend on one provider: any service with the S3 API works (R2, AWS S3, Backblaze B2, a MinIO server). Nothing has been created at any provider yet. Cloudflare facts below were checked on 24 December 2026 in Cloudflare's documentation; a Cloudflare changelog of 7 December 2026 announces pricing updates in 2027, so check the prices again before creating the bucket.
+
+**What the job does** (`npm run backup-job`, tested on the isolated database and against a fake S3 server, not yet against a real bucket):
+
+1. `mongodump` of `bell` and `bell_sim` as gzip archives, encrypted with AES-256-GCM before they leave the machine. The manifest lists the counts, ID checksums and index names per collection and is signed.
+2. Upload of each file with its SHA-256, which the storage checks. Each file is then read back and compared. The manifest goes last, so a backup without a manifest is incomplete and never used. Daily backups go under `bell/daily/<time>/`, and the first one of each ISO week is also kept under `bell/weekly/<time>/`.
+3. Every run, good or failed, is written to `bell.backupRuns` (kept 400 days). The Status page shows the last run, and Super Admins get an alert when a run failed or none succeeded within 26 hours. A failed run never deletes or replaces anything, so the last good backup stays.
+4. On the restore-check day (`BACKUP_RESTORE_CHECK_DAY`, Sunday by default, or as soon as a week has passed without a successful check), it downloads the newest backup, starts a temporary `mongod` in a temporary folder, restores into it and compares every count, ID checksum and index with the manifest. The temporary server is then removed. The application databases are never the target.
+
+**Railway cron service** `backup` (same repository, same image as `web` plus the MongoDB tools):
+
+| Setting | Value |
+|---|---|
+| Start command | `npm run backup-job` (exits when done, as Railway cron requires) |
+| Schedule | `30 20 * * *` (Railway cron runs in UTC: 02:00 in India) |
+| Image needs | `mongodump`, `mongorestore` (MongoDB Database Tools) and `mongod` (for the temporary restore); set `MONGO_TOOLS_PATH` and `MONGOD_PATH` if they are not on the PATH |
+| Memory | about 0.5 GB while it runs; the temporary `mongod` uses a 0.25 GB cache |
+
+Variables (in Railway only, never in Git): `BACKUP_ENCRYPTION_KEY`, `BACKUP_MONGODB_URI`, `BACKUP_STORAGE=s3`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION=auto`, `BACKUP_S3_BUCKET`, `BACKUP_S3_PREFIX=bell/`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_KEEP_DAILY=14`, `BACKUP_KEEP_WEEKLY=8`, `BACKUP_RESTORE_CHECK_DAY=sunday`, `BACKUP_RESTORE_SCRATCH=temporary`, `MONGODB_DB_LIVE`, `MONGODB_DB_SIMULATION`. Setting `BACKUP_STORAGE=s3` without the four `BACKUP_S3_*` values is refused at start.
+
+**Keys kept apart from the backups.** `BACKUP_ENCRYPTION_KEY` (32 random bytes, base64: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`) is stored only in the Railway variables of the `backup` service and in the owner's password manager. It is never uploaded to the bucket. Without it no backup can be read; if it is lost, every backup made with it is lost too. Changing it later is safe: the manifest records which key a backup used.
+
+**Least privilege in Atlas.** Create a custom role in Atlas → Database Access → Custom Roles named `bellBackupJob`. Give it the built-in `read` role on `bell` and on `bell_sim`, and the `insert` action on the collection `bell.backupRuns` only. Create a database user with only this role and put its connection string in `BACKUP_MONGODB_URI`. Proven on the isolated MongoDB on 24 December 2026 with the same role: the dump and the run record work, while changing or deleting users, changing or deleting run records, writing to the simulation data and dropping a collection are all refused (code 13).
+
+**Cloudflare R2 set-up** (dashboard, after approval):
+
+1. Create the bucket, for example `bell-backups`, with the location hint Asia-Pacific. Keep it private (no public access, no custom domain).
+2. Create an API token of type *Object Read & Write*, limited to that one bucket. Its access key ID, secret and the account's S3 endpoint `https://<account id>.r2.cloudflarestorage.com` go into the variables above. Cloudflare does not document whether this token type may delete objects, so the job is written never to need deleting: retention is left to the bucket's own rules.
+3. Lifecycle rules (they can delete per prefix after a number of days): `bell/daily/` after 15 days and `bell/weekly/` after 57 days. Incomplete multipart uploads after 1 day.
+4. Bucket lock rule on `bell/` for 7 days. Locked objects cannot be deleted or overwritten by anyone, including a stolen token, and also not by the lifecycle rules, until they are 7 days old. The lock is set in the dashboard, with wrangler or through the Cloudflare API, not through the S3 API.
+5. `npm run backup-job -- --prune-remote` is for providers without lifecycle rules. It needs a key that may delete, and it never removes the newest complete backup.
+
+**Costs.** R2's free tier includes 10 GB-month of storage, 1 million Class A and 10 million Class B operations a month, and no egress fees. A local backup of 42,326 documents takes 2.9 MB encrypted; the Atlas data (108,248 documents) is expected at about 8 MB per backup, so 14 daily and 8 weekly backups come to roughly 200 MB. That is well within the free tier (measure the real size after the first upload). A Cloudflare account and, for R2, a payment method on file may be required even within the free tier: that is the owner's decision.
+
+**Restore after a disaster** (from any computer with the key and the MongoDB tools):
+
+- `npm run restore-check -- --from s3` proves the newest backup in the bucket restores completely, in a temporary server that is removed afterwards.
+- `npm run restore -- --suffix restored_<date> --from s3` (or `--backup <folder>` for a local copy) is the real restore. It checks the signature and hashes, decrypts on the way into `mongorestore` (no plain copy on disk), restores into NEW databases `bell_restored_<date>` and `bell_sim_restored_<date>` and compares them with the manifest. The target is `RESTORE_MONGODB_URI` when set (only in the environment), otherwise the local MongoDB. A name already in use stops it; existing databases are never overwritten or dropped, and after a failure only what this run created is removed.
+- The application uses the restored copy after `MONGODB_DB_LIVE` and `MONGODB_DB_SIMULATION` are set to the new names and it is restarted. That switch, and removing the old databases later, are the owner's decisions. On the Atlas free tier a restored copy next to the old one needs about twice the space: check `npm run storage-report` first.
+
+Drilled on the isolated MongoDB on 24 December 2026 (`scripts/tests/backup-drill.test.mjs`): the copy matched; a second restore with the same names was refused and left the first copy as it was; a damaged backup restored nothing.
+
+**Not verified yet:** a real R2 bucket, the lifecycle and lock rules in practice, the Railway cron start with the MongoDB tools in its image, and the time a full Atlas backup takes from Singapore.

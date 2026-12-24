@@ -2,12 +2,17 @@
 
 ### Requirement: Client address behind a proxy
 
-The backend SHALL trust forwarded client addresses only from the configured `TRUST_PROXY` hops. In production it SHALL refuse to start without that setting. Login limits, API limits and audit networks SHALL use the client address.
+The backend SHALL trust forwarded client addresses only from the configured `TRUST_PROXY` hops, or, when `CLIENT_IP_HEADER` names a header that the hosting edge sets and replaces (for example `x-real-ip` on Railway), only from that header. In production it SHALL refuse to start without one of the two settings. Login limits, API limits and audit networks SHALL use the client address.
 
 #### Scenario: Two clients behind the proxy
 
 - **WHEN** two clients with different forwarded addresses fail logins through the proxy
 - **THEN** each has its own limit counter
+
+#### Scenario: Forged forwarded header with a client address header
+
+- **WHEN** `CLIENT_IP_HEADER=x-real-ip` is set and a client sends its own `X-Forwarded-For`
+- **THEN** the forged value is ignored and the address in `X-Real-IP` is used
 
 ### Requirement: Secure database connection in production
 

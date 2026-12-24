@@ -28,8 +28,10 @@ import { createAttendanceService } from './attendanceService.js';
 import { createFcmService, readServiceAccount } from './fcmService.js';
 import { createNotificationService } from './notificationService.js';
 import { createRecoveryService } from './recoveryService.js';
+import { createHealthHistory } from './healthHistory.js';
 import { createSafetyService } from './safetyService.js';
 import { createPrivacyService } from './privacyService.js';
+import { createPrivacyNoticeService } from './privacyNoticeService.js';
 import { createConcernService } from './concernService.js';
 import { createTrackService } from './trackService.js';
 import { createTripService } from './tripService.js';
@@ -50,7 +52,13 @@ export function createServices({
 }) {
   // The second factor needs the auth service (passwords, sessions) and the login needs it back: wired lazily.
   let mfa = null;
-  const auth = createAuthService({ config, environments: database.environments, mfa: () => mfa });
+  const privacyNotices = createPrivacyNoticeService({ city });
+  const auth = createAuthService({
+    config,
+    environments: database.environments,
+    mfa: () => mfa,
+    privacyNotices: () => privacyNotices,
+  });
   mfa = createMfaService({ config, auth });
   const users = createUserService({ auth, city, mfa });
   const notifications = createNotificationService({ logger });
@@ -149,9 +157,11 @@ export function createServices({
     fcm,
     safety,
     recovery: createRecoveryService({ config, database, notifications, logger }),
+    healthHistory: createHealthHistory({ database, days: config.HEALTH_HISTORY_DAYS ?? 7 }),
     attendance: createAttendanceService({ notifications, cardSecret: config.JWT_SECRET, city, absence, safety }),
     absence,
     privacy: createPrivacyService({ family, notifications, city }),
+    privacyNotices,
     concerns: createConcernService({ family, notifications, city }),
     analytics: createAnalyticsService({ etaModels, city }),
     weather: createWeatherService({ city, enabled: config.WEATHER_ENABLED, cache, logger }),

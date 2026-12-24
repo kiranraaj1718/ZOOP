@@ -26,7 +26,7 @@ export const unauthenticated = (code = 'UNAUTHENTICATED', message = 'Please log 
 const sessionEnded = () => unauthenticated('SESSION_ENDED', 'Your session has ended. Please log in again.');
 const wrongLogin = () => unauthenticated('INVALID_CREDENTIALS', 'The email or password is wrong, or the account is not active.');
 
-export function createAuthService({ config, environments, mfa: mfaOf = null }) {
+export function createAuthService({ config, environments, mfa: mfaOf = null, privacyNotices: privacyOf = null }) {
   const passwords = createPasswords(config.BCRYPT_COST);
   const limiters = Object.fromEntries(
     Object.values(environments).map(({ name, models }) => [name, createAttemptLimiter(models)]),
@@ -117,6 +117,7 @@ export function createAuthService({ config, environments, mfa: mfaOf = null }) {
       role,
       permissions: setupOnly ? new Set() : effectivePermissions(role, user.grants),
       mfaSetupOnly: setupOnly,
+      privacyNoticeDue: user.role === 'parent' && Boolean(user.privacyNoticeDue),
     };
   }
 
@@ -251,6 +252,12 @@ export function createAuthService({ config, environments, mfa: mfaOf = null }) {
     const newDevice =
       role?.portal === 'admin' && earlier.length > 0 && label && !earlier.some((other) => deviceLabel(other.device) === label);
     const target = { type: 'user', id: user._id, name: user.name };
+    // A parent sees a new privacy notice version at the first login after it was published. A failure here does not
+    // stop the login: the mark is set again when the next notice is published or at the next login.
+    if (scope === 'full')
+      await privacyOf?.()
+        ?.atLogin(models, user)
+        .catch(() => {});
     let limited = [];
     await transaction(async (session) => {
       // Matches nothing if the account was deactivated or its password changed since it was read.

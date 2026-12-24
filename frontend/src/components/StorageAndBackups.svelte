@@ -24,6 +24,17 @@
     check_failed: 'The last restore check failed: the latest backup may not be usable. Make a new backup and check it today.',
     check_overdue: 'Backups are checked weekly, and the last check is more than 8 days old. Run the restore check.',
   };
+  const RUN_TEXT = {
+    backup_never: 'No backup run has been recorded yet. Set up the daily backup job (docs/18).',
+    backup_failed: 'The last backup failed. The earlier backups are kept. Run the backup again today.',
+    backup_missing: 'No backup has succeeded for over 26 hours. Check that the daily job is still scheduled.',
+  };
+  const OFFSITE = {
+    verified: 'off-site copy verified',
+    failed: 'off-site copy failed',
+    not_configured: 'kept on the server only',
+  };
+  const worst = (a, b) => ['critical', 'warn', 'ok'].find((level) => level === a || level === b) ?? 'ok';
   const mb = (bytes) => `${Math.round(bytes / 1024 / 1024)} MB`;
 </script>
 
@@ -33,7 +44,7 @@
   {:else if !state.data}
     <Skeleton class="h-24 w-full" />
   {:else}
-    {@const { storage, backups } = state.data}
+    {@const { storage, backups, runs } = state.data}
     <div class="grid gap-5 sm:grid-cols-2">
       <div>
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -61,8 +72,21 @@
       <div>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="font-medium">Backups</h3>
-          <StatusBadge tone={TONE[backups.level]} label={BACKUP_LABEL[backups.level]} />
+          <StatusBadge
+            tone={TONE[worst(backups.level, runs.level)]}
+            label={runs.level === 'critical' ? 'Backup failed' : BACKUP_LABEL[worst(backups.level, runs.level)]}
+          />
         </div>
+        {#if runs.lastRun}
+          <p class="mt-2 text-sm">
+            Last backup {formatDateTime(runs.lastRun.at)}: {runs.lastRun.ok ? 'done' : 'failed'}, {OFFSITE[runs.lastRun.offsite]}.
+          </p>
+          {#if runs.lastRun.error}<p class="text-sm text-muted break-words">Reason: {runs.lastRun.error}</p>{/if}
+        {/if}
+        {#if runs.lastSucceededAt && !runs.lastRun?.ok}
+          <p class="text-sm">Last good backup: {formatDateTime(runs.lastSucceededAt)}.</p>
+        {/if}
+        {#if runs.reason}<p class="mt-2 text-sm text-muted">{RUN_TEXT[runs.reason]}</p>{/if}
         {#if backups.lastCheck}
           <p class="mt-2 text-sm">
             Last restore check {formatDateTime(backups.lastCheck.at)}: {backups.lastCheck.ok ? 'passed' : 'failed'}.

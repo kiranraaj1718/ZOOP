@@ -6,16 +6,23 @@ import { fromRoot } from './paths.mjs';
 import { spawn } from 'node:child_process';
 import { run } from './run.mjs';
 
-/** The MongoDB Database Tools (mongodump, mongorestore), from MONGO_TOOLS_PATH or their usual install folder. */
+/**
+ * The MongoDB Database Tools (mongodump, mongorestore), from MONGO_TOOLS_PATH, their usual Windows install folder,
+ * or (on Linux, for example the backup job on the server) the PATH.
+ */
 export function findTool(name) {
+  const windows = process.platform === 'win32';
   const folders = [process.env.MONGO_TOOLS_PATH];
   const base = path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'MongoDB', 'Tools');
-  if (existsSync(base)) for (const version of readdirSync(base).sort().reverse()) folders.push(path.join(base, version, 'bin'));
+  if (windows && existsSync(base))
+    for (const version of readdirSync(base).sort().reverse()) folders.push(path.join(base, version, 'bin'));
+  if (!windows) folders.push(...(process.env.PATH ?? '').split(path.delimiter));
+  const file = windows ? `${name}.exe` : name;
   const found = folders
     .filter(Boolean)
-    .map((folder) => path.join(folder, `${name}.exe`))
-    .find((file) => existsSync(file));
-  if (!found) throw new Error(`${name}.exe was not found. Install the MongoDB Database Tools or set MONGO_TOOLS_PATH.`);
+    .map((folder) => path.join(folder, file))
+    .find((candidate) => existsSync(candidate));
+  if (!found) throw new Error(`${file} was not found. Install the MongoDB Database Tools or set MONGO_TOOLS_PATH.`);
   return found;
 }
 
@@ -24,9 +31,11 @@ export function findTool(name) {
  * `target` "local" logs in as the project's administrator; "atlas" uses MONGODB_ATLAS_URI. The login goes through
  * a config file only this run can read, removed when the tool ends. Resolves when the tool ends with code 0.
  */
-export function streamTool(env, tool, args, { target = 'local' } = {}) {
-  let uri;
-  if (target === 'atlas') {
+export function streamTool(env, tool, args, { target = 'local', uri: given = null } = {}) {
+  let uri = given;
+  if (uri) {
+    // An explicit connection, for example BACKUP_MONGODB_URI or a temporary server for a restore check.
+  } else if (target === 'atlas') {
     if (!env.MONGODB_ATLAS_URI) throw new Error('There is no MONGODB_ATLAS_URI in .env.');
     uri = env.MONGODB_ATLAS_URI;
   } else {

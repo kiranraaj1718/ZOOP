@@ -58,6 +58,7 @@ export function createSocketServer(
   // Notifications from the outbox reach the person's open apps (Phase 10).
   const dispatcher = environments.length > 0 ? startDispatcher(io, environments, logger, { fcm }) : null;
   io.dispatchNotifications = () => dispatcher?.round();
+  io.dispatcherState = () => (dispatcher ? dispatcher.state() : 'off');
   // GPS loss, offline phones and unanswered urgent alerts (add-student-safety-alerts).
   const sweeper =
     safety && environments.length > 0

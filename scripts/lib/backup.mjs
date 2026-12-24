@@ -146,14 +146,15 @@ const stampTime = (stamp) => Date.parse(stamp.replace(/T(\d{2})-(\d{2})-(\d{2})-
 
 /**
  * Which backups a "keep N daily and M weekly" rule would remove: the newest backup of each of the last N days
- * and of each of the last M weeks (Monday-based, UTC) is kept, and everything newer than a day always.
+ * and of each of the last M weeks (Monday-based, UTC) is kept, and everything newer than a day always. Stamps in
+ * `protect` (the newest backup whose restore check passed) are never removed, whatever their age.
  */
-export function backupsToRemove(stamps, now, { daily = 14, weekly = 8 } = {}) {
+export function backupsToRemove(stamps, now, { daily = 14, weekly = 8, protect = [] } = {}) {
   const valid = stamps
     .filter((stamp) => STAMP.test(stamp))
     .sort()
     .reverse();
-  const keep = new Set();
+  const keep = new Set(protect);
   const days = new Set();
   const weeks = new Set();
   for (const stamp of valid) {
@@ -175,4 +176,12 @@ export function backupsToRemove(stamps, now, { daily = 14, weekly = 8 } = {}) {
     }
   }
   return valid.filter((stamp) => !keep.has(stamp)).sort();
+}
+
+/** Monday (UTC) of the ISO week a stamp belongs to, as YYYY-MM-DD. */
+export function weekOf(stamp) {
+  const date = new Date(stampTime(stamp));
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - ((date.getUTCDay() + 6) % 7)))
+    .toISOString()
+    .slice(0, 10);
 }

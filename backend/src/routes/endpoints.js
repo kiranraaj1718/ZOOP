@@ -127,6 +127,7 @@ export function createEndpoints({
       ...{ method: 'get', path: '/me', access: 'authenticated', tag: 'Own account', summary: 'Own account and permissions' },
       response: s.meResponse,
       duringMfaSetup: true,
+      duringPrivacyNotice: true,
       handler: ({ actor }) => users.me(actor),
     },
     // Second factor (harden-security-and-recovery). Open to a session that may only set it up.
@@ -380,6 +381,46 @@ export function createEndpoints({
       summary: 'Database storage against the plan limit, and the latest restore check of a backup',
       response: s.recoveryResponse,
       handler: () => transport.recovery.overview(),
+    },
+    // Privacy notices (harden-security-and-recovery 6.1): the school's office publishes, parents accept.
+    {
+      ...{ method: 'get', path: '/me/privacy-notices', access: 'authenticated', tag: 'Own account' },
+      summary: 'Privacy notice versions the logged-in parent still has to read',
+      response: s.pendingNoticesResponse,
+      duringPrivacyNotice: true,
+      handler: ({ actor }) => transport.privacyNotices.mine(actor),
+    },
+    {
+      ...{ method: 'post', path: '/me/privacy-notices/acknowledgements', access: 'authenticated', tag: 'Own account' },
+      summary: "Accept the current version of a school's privacy notice",
+      body: s.acknowledgeNoticeBody,
+      response: s.pendingNoticesResponse,
+      duringPrivacyNotice: true,
+      handler: ({ actor, body, req }) => transport.privacyNotices.acknowledge(actor, body, req),
+    },
+    {
+      ...{ method: 'get', path: '/schools/:id/privacy-notices', access: 'settings.manage', tag: 'Schools' },
+      summary: "Every version of a school's privacy notice, with how many parents accepted it",
+      params: s.idParams,
+      response: s.noticeVersionsResponse,
+      handler: ({ actor, params }) => transport.privacyNotices.list(actor, params.id),
+    },
+    {
+      ...{ method: 'post', path: '/schools/:id/privacy-notices', access: 'settings.manage', tag: 'Schools' },
+      summary: 'Publish a new version of the privacy notice; its parents read it at their next visit',
+      params: s.idParams,
+      body: s.publishNoticeBody,
+      response: s.publishedNoticeResponse,
+      status: 201,
+      handler: ({ actor, params, body, req }) => transport.privacyNotices.publish(actor, params.id, body, req),
+    },
+    // Minute-by-minute service history (harden-security-and-recovery 5.1): people who may read the audit log.
+    {
+      ...{ method: 'get', path: '/system/health-history', access: 'audit.read', tag: 'System' },
+      summary: 'State of each service, recorded every minute, with each change and the minutes nobody could record',
+      query: s.healthHistoryQuery,
+      response: s.healthHistoryResponse,
+      handler: ({ query }) => transport.healthHistory.history({ hours: query.hours }),
     },
 
     ...createTransportEndpoints(transport),

@@ -200,6 +200,7 @@ export const api = {
   mfaDisable: (body) => request('/me/mfa', { method: 'DELETE', body }),
   resetMfa: (userId, body) => post(`/users/${userId}/mfa/reset`, body),
   recovery: () => request('/system/recovery'),
+  healthHistory: (hours = 24) => request(`/system/health-history?hours=${hours}`),
 
   updateMe: (body) => patch('/me', body),
   updateParent: (body) => patch('/me/parent', body),
@@ -377,6 +378,10 @@ export const api = {
   parentContacts: () => request('/parent/contacts'),
   studentContacts: () => request('/student-portal/contacts'),
   requestDeletion: (id, body) => post(`/parent/children/${id}/deletion-request`, body),
+  pendingPrivacyNotices: () => request('/me/privacy-notices'),
+  acknowledgePrivacyNotice: (body) => post('/me/privacy-notices/acknowledgements', body),
+  privacyNotices: (schoolId) => request(`/schools/${schoolId}/privacy-notices`),
+  publishPrivacyNotice: (schoolId, body) => post(`/schools/${schoolId}/privacy-notices`, body),
   ownDeletionRequests: () => request('/parent/deletion-requests'),
   deletionRequests: (values) => request(`/privacy/requests${query(values)}`),
   decideDeletion: (id, body) => post(`/privacy/requests/${id}/decision`, body),

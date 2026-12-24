@@ -1,133 +1,98 @@
 /**
- * Proves that a backup can be restored, without touching the project's databases:
+ * Proves that a backup can be restored, without touching any database the application uses:
  *
- *   npm run restore-check                          # the newest backup in .data/backups (or BACKUP_DIR)
+ *   npm run restore-check                          # the newest local backup (.data/backups or BACKUP_DIR)
  *   npm run restore-check -- --backup <folder>
- *   npm run restore-check -- --record              # also save the result in the local database (backupRuns)
+ *   npm run restore-check -- --from s3             # the newest complete backup in the bucket (BACKUP_S3_*)
+ *   npm run restore-check -- --scratch temporary   # restore into a temporary mongod (default with --from s3)
+ *   npm run restore-check -- --record              # also save the result in backupRuns
  *
  * Checks the manifest signature and the SHA-256 of every file, decrypts on the way into mongorestore, restores
- * into scratch databases on the LOCAL project MongoDB (<name>_restore_check, also for Atlas backups: nothing is ever
- * restored into Atlas), compares every collection with the manifest (count, hash of all ids, index names), prints
- * the result and removes the scratch databases again. Restoring over real databases is not offered: that replaces
- * data and needs a decision.
+ * into an isolated database and compares every collection with the manifest (count, hash of all ids, index names).
+ * "local" scratch uses <name>_restore_check databases on the LOCAL development MongoDB (never Atlas) and drops
+ * them; "temporary" starts its own mongod in an empty temporary folder and removes it. Restoring over real
+ * databases is not offered: that replaces data and needs a decision.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
-import {
-  compareFingerprints,
-  decryptFile,
-  fileSha256,
-  fingerprint,
-  keyId,
-  readBackupKey,
-  STAMP,
-  verifyManifest,
-} from './lib/backup.mjs';
-import { loadEnv } from './lib/env.mjs';
-import { connectMongo } from './lib/mongo.mjs';
-import { runAsAdmin, streamTool } from './lib/mongo-tools.mjs';
+import { pathToFileURL } from 'node:url';
+import { readBackupKey } from './lib/backup.mjs';
+import { downloadNewest, newestLocal, recordRun, restoreCheck, safeMessage } from './lib/backup-run.mjs';
+import { loadJobEnv } from './lib/env.mjs';
 import { fromRoot } from './lib/paths.mjs';
+import { createS3Client, s3SettingsFrom } from './lib/s3.mjs';
 
-const env = loadEnv();
-const { values } = parseArgs({
-  options: { backup: { type: 'string' }, dir: { type: 'string' }, record: { type: 'boolean', default: false } },
-});
-const root = path.resolve(values.dir ?? env.BACKUP_DIR ?? fromRoot('.data', 'backups'));
-const newest = existsSync(root)
-  ? readdirSync(root)
-      .filter((entry) => STAMP.test(entry) && existsSync(path.join(root, entry, 'manifest.json')))
-      .sort()
-      .at(-1)
-  : null;
-const folder = values.backup ? path.resolve(values.backup) : newest && path.join(root, newest);
-if (!folder || !existsSync(path.join(folder, 'manifest.json'))) {
-  console.error('No backup with a manifest found. Run "npm run backup" first.');
-  process.exit(1);
-}
-const manifest = JSON.parse(readFileSync(path.join(folder, 'manifest.json'), 'utf8'));
-const problems = [];
-const key = manifest.encrypted ? readBackupKey(env.BACKUP_ENCRYPTION_KEY) : null;
-if (key) {
-  if (manifest.keyId !== keyId(key)) problems.push('This backup was made with another BACKUP_ENCRYPTION_KEY.');
-  else if (!verifyManifest(key, manifest)) problems.push('The manifest signature does not match: the manifest was changed.');
-}
-for (const [name, d] of Object.entries(manifest.databases)) {
-  const file = path.join(folder, d.file);
-  if (!existsSync(file)) problems.push(`${d.file} is missing.`);
-  else if (d.sha256 && (await fileSha256(file)) !== d.sha256)
-    problems.push(`${d.file} was changed or damaged (SHA-256 differs).`);
-  if (!/^[\w-]+$/.test(name)) problems.push(`Unexpected database name in the manifest: ${name}`);
-}
-if (problems.length) {
-  for (const line of problems) console.error(`FAIL ${line}`);
-  process.exit(1);
-}
-
-const scratch = (name) => `${name}_restore_check`;
-const started = Date.now();
-const client = await connectMongo(env, { asAdmin: true });
-let failed = false;
-const results = {};
-try {
-  const existing = (await client.db().admin().listDatabases({ nameOnly: true })).databases.map((d) => d.name);
-  const taken = Object.keys(manifest.databases)
-    .map(scratch)
-    .filter((name) => existing.includes(name));
-  if (taken.length) {
-    console.error(
-      `The scratch database ${taken.join(', ')} already exists. Remove it after checking what it is, then run again.`,
-    );
-    process.exit(1);
-  }
-  console.log(`Restoring ${folder}\n  (${manifest.target}, ${manifest.createdAt}) into scratch databases on the local server`);
-  for (const [name, d] of Object.entries(manifest.databases)) {
-    const args = ['--archive', '--gzip', `--nsInclude=${name}.*`, `--nsFrom=${name}.*`, `--nsTo=${scratch(name)}.*`];
-    if (key) {
-      const { child, done } = streamTool(env, 'mongorestore', args, { target: 'local' });
-      child.stdout.resume();
-      await Promise.all([pipeline(decryptFile(path.join(folder, d.file), key), child.stdin), done]);
+/** One restore check. Returns the run record (also when it fails); records it when asked. */
+export async function runRestoreCheck(
+  env,
+  { from = 'local', backup = null, dir = null, stamp = null, scratch = null, into = null, record = false, log = () => {} } = {},
+) {
+  const startedAt = new Date();
+  const secrets = [env.BACKUP_S3_SECRET_ACCESS_KEY, env.BACKUP_ENCRYPTION_KEY, into?.uri];
+  const mode = scratch ?? (from === 's3' ? 'temporary' : 'local');
+  const run = { kind: 'restore_check', at: startedAt, ok: false, source: from, scratch: mode };
+  let download = null;
+  try {
+    let folder;
+    if (from === 's3') {
+      const settings = s3SettingsFrom(env);
+      download = mkdtempSync(path.join(tmpdir(), 'bell-restore-download-'));
+      folder = await downloadNewest({ s3: createS3Client(settings), prefix: settings.prefix, dir: download, stamp });
     } else {
-      await runAsAdmin(env, 'mongorestore', [`--archive=${path.join(folder, d.file)}`, ...args.slice(1)]);
+      folder = backup ? path.resolve(backup) : newestLocal(path.resolve(dir ?? env.BACKUP_DIR ?? fromRoot('.data', 'backups')));
+      if (!folder) throw new Error('No backup with a manifest found. Run "npm run backup" first.');
     }
-    const differences = compareFingerprints(d.collections, await fingerprint(client.db(scratch(name))));
-    const documents = Object.values(d.collections).reduce((sum, c) => sum + c.count, 0);
-    const during = d.changedDuringDump ?? [];
-    // A collection written to during the dump may legitimately differ; anything else is a failure.
-    const unexpected = differences.filter((line) => !during.includes(line.split(':', 1)[0]));
-    results[name] = { collections: Object.keys(d.collections).length, documents, differences };
-    console.log(
-      `${unexpected.length ? 'DIFF' : 'OK  '} ${name}: ${Object.keys(d.collections).length} collections, ${documents} documents`,
-    );
-    for (const line of differences)
-      console.log(`       ${line}${during.includes(line.split(':', 1)[0]) ? ' (written to during the backup)' : ''}`);
-    if (unexpected.length) failed = true;
+    run.folder = folder;
+    run.stamp = path.basename(folder);
+    const key = env.BACKUP_ENCRYPTION_KEY ? readBackupKey(env.BACKUP_ENCRYPTION_KEY) : null;
+    const result = await restoreCheck({ env, folder, key, scratch: mode, into, log });
+    Object.assign(run, {
+      ok: result.ok,
+      backupAt: new Date(result.manifest.createdAt),
+      target: result.manifest.target,
+      results: result.results,
+      ...(into && { restoredAs: Object.keys(result.manifest.databases).map((name) => `${name}_${into.suffix}`) }),
+      ...(result.problems.length && { problems: result.problems.map((p) => safeMessage(p, secrets)) }),
+    });
+  } catch (error) {
+    run.problems = [safeMessage(error, secrets)];
+  } finally {
+    if (download) rmSync(download, { recursive: true, force: true });
   }
-} catch (error) {
-  failed = true;
-  console.error(`FAIL ${error.message}`);
-} finally {
-  for (const name of Object.keys(manifest.databases).map(scratch))
-    await client
-      .db(name)
-      .dropDatabase()
-      .catch(() => {});
-  if (values.record)
-    await client
-      .db(env.MONGODB_DB_LIVE || 'bell')
-      .collection('backupRuns')
-      .insertOne({
-        kind: 'restore_check',
-        at: new Date(),
-        backupAt: new Date(manifest.createdAt),
-        target: manifest.target,
-        ok: !failed,
-        seconds: Math.round((Date.now() - started) / 1000),
-        results,
-        expireAt: new Date(Date.now() + 400 * 86_400_000),
-      });
-  await client.close();
+  run.seconds = Math.round((Date.now() - startedAt) / 1000);
+  if (record) {
+    const stored = { ...run };
+    delete stored.folder; // a path on this machine, of no use in the history
+    await recordRun(env, stored).catch((error) => {
+      run.recordError = safeMessage(error, secrets);
+    });
+  }
+  return run;
 }
-console.log(failed ? 'Restore check FAILED (see above).' : 'Restore check passed: the backup restores completely.');
-process.exit(failed ? 1 : 0);
+
+async function main() {
+  const { values } = parseArgs({
+    options: {
+      backup: { type: 'string' },
+      dir: { type: 'string' },
+      from: { type: 'string', default: 'local' },
+      stamp: { type: 'string' },
+      scratch: { type: 'string' },
+      record: { type: 'boolean', default: false },
+    },
+  });
+  if (!['local', 's3'].includes(values.from)) throw new Error('--from must be local or s3');
+  if (values.scratch && !['local', 'temporary'].includes(values.scratch)) throw new Error('--scratch must be local or temporary');
+  const run = await runRestoreCheck(loadJobEnv(), { ...values, log: (line) => console.log(line) });
+  console.log(
+    `Restored ${run.folder ?? '(nothing)'} into ${run.scratch === 'temporary' ? 'a temporary mongod' : 'scratch databases on the local server'}`,
+  );
+  for (const problem of run.problems ?? []) console.error(`FAIL ${problem}`);
+  if (run.recordError) console.error(`The result could not be recorded in backupRuns: ${run.recordError}`);
+  console.log(run.ok ? 'Restore check passed: the backup restores completely.' : 'Restore check FAILED (see above).');
+  process.exitCode = run.ok && !run.recordError ? 0 : 1;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

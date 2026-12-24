@@ -416,6 +416,8 @@ export async function sendPhoneAlert(models, fcm, item, logger = null) {
  */
 export function startDispatcher(io, environments, logger, { everyMs = 1000, ackMs = 3000, fcm = null } = {}) {
   let busy = false;
+  // When a round last went through without an error, for the service history.
+  let lastOkAt = null;
   const backoff = (attempts) => Math.min(60_000, 2000 * 2 ** (attempts - 1));
   async function round() {
     if (busy) return;
@@ -461,6 +463,7 @@ export function startDispatcher(io, environments, logger, { everyMs = 1000, ackM
           await phone;
         }
       }
+      lastOkAt = Date.now();
     } catch (error) {
       logger.warn({ reason: error.message }, 'notification delivery deferred');
     } finally {
@@ -469,5 +472,10 @@ export function startDispatcher(io, environments, logger, { everyMs = 1000, ackM
   }
   const timer = setInterval(round, everyMs);
   timer.unref?.();
-  return { stop: () => clearInterval(timer), round };
+  return {
+    stop: () => clearInterval(timer),
+    round,
+    /** "up" while rounds go through; "down" when none has for 30 seconds (it runs every second). */
+    state: () => (lastOkAt && Date.now() - lastOkAt < 30_000 ? 'up' : 'down'),
+  };
 }

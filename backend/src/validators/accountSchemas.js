@@ -238,6 +238,8 @@ export const meResponse = z
     environment,
     profile,
     mfa: mfaState,
+    /** A parent has a privacy notice version to read before using the app. */
+    privacyNoticeDue: z.boolean(),
   })
   .openapi('Me');
 /** A login answers with access, or (with a second factor) with a challenge for POST /auth/mfa. */
@@ -290,8 +292,76 @@ export const recoveryResponse = z
         .nullable(),
       lastPassedAt: time.nullable(),
     }),
+    runs: z.object({
+      level: recoveryLevel,
+      reason: z.enum(['backup_never', 'backup_failed', 'backup_missing']).nullable(),
+      lastRun: z
+        .object({
+          at: time,
+          ok: z.boolean(),
+          offsite: z.enum(['verified', 'failed', 'not_configured']),
+          documents: z.number().nullable(),
+          bytes: z.number().nullable(),
+          error: z.string().nullable(),
+        })
+        .nullable(),
+      lastSucceededAt: time.nullable(),
+    }),
   })
   .openapi('StorageAndBackups');
+export const pendingNoticesResponse = z
+  .object({
+    items: z.array(
+      z.object({
+        school: z.object({ id, name: z.string() }),
+        version: z.number().int(),
+        title: z.string(),
+        text: z.string(),
+        publishedAt: time,
+        children: z.array(z.object({ id, name: z.string() })),
+      }),
+    ),
+  })
+  .openapi('PendingPrivacyNotices');
+export const acknowledgeNoticeBody = z.strictObject({ schoolId: id, version: z.number().int().min(1) });
+export const publishNoticeBody = z.strictObject({
+  title: z.string().trim().min(3).max(120),
+  text: z.string().trim().min(20).max(20_000),
+});
+export const publishedNoticeResponse = z.object({ version: z.number().int() }).openapi('PublishedPrivacyNotice');
+export const noticeVersionsResponse = z
+  .object({
+    items: z.array(
+      z.object({
+        version: z.number().int(),
+        title: z.string(),
+        text: z.string(),
+        publishedAt: time,
+        publishedBy: z.string().nullable(),
+        acknowledgements: z.number().int(),
+      }),
+    ),
+  })
+  .openapi('PrivacyNoticeVersions');
+const partState = z.enum(['up', 'down', 'off']);
+export const healthHistoryQuery = z.object({ hours: z.coerce.number().int().min(1).max(168).default(24) });
+export const healthHistoryResponse = z
+  .object({
+    from: time,
+    to: time,
+    samples: z.number().int(),
+    lastSampleAt: time.nullable(),
+    parts: z.array(
+      z.object({
+        name: z.string(),
+        current: partState.nullable(),
+        upShare: z.number().nullable(),
+        changes: z.array(z.object({ at: time, status: partState })),
+      }),
+    ),
+    gaps: z.array(z.object({ from: time, to: time })),
+  })
+  .openapi('HealthHistory');
 export const mfaSetupResponse = z.object({ secret: z.string(), uri: z.string() }).openapi('SecondFactorSetup');
 export const recoveryCodesResponse = z.object({ recoveryCodes: z.array(z.string()) }).openapi('RecoveryCodes');
 export const sessionsResponse = z

@@ -386,6 +386,7 @@ export function createUserService({ auth, city, mfa = null }) {
       environment: environment.name,
       profile: await profileOf(models, id, role.portal, today()),
       mfa: mfa?.status(actor) ?? { enabled: Boolean(user.mfaEnabledAt), required: false, setupOnly: false },
+      privacyNoticeDue: Boolean(actor.privacyNoticeDue),
     };
   }
 

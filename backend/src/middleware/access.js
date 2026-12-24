@@ -5,7 +5,7 @@ import { unauthenticated } from '../services/authService.js';
 
 /** Finds the logged-in user. Nothing sent by the client decides what that user may do. */
 export const authenticated =
-  (auth, { duringMfaSetup = false } = {}) =>
+  (auth, { duringMfaSetup = false, duringPrivacyNotice = false } = {}) =>
   async (req, _res, next) => {
     const [scheme, token] = (req.get('authorization') ?? '').split(' ');
     if (scheme !== 'Bearer' || !token) throw unauthenticated();
@@ -13,6 +13,9 @@ export const authenticated =
     // A required second factor is not set up yet: only the set-up itself and the own account are open.
     if (req.actor.mfaSetupOnly && !duringMfaSetup)
       throw forbidden('Set up your second factor first (My account).', 'MFA_SETUP_REQUIRED');
+    // A parent with a new privacy notice to read: only the notice, the own account, logout and deletion requests.
+    if (req.actor.privacyNoticeDue && !duringPrivacyNotice)
+      throw forbidden('Please read the privacy notice first.', 'PRIVACY_NOTICE_DUE');
     next();
   };
 
@@ -60,11 +63,11 @@ export function ownClientsOnly(config) {
 }
 
 /** The checks for one access rule. An address without a valid rule stops the server from starting. */
-export function guards({ access, also, duringMfaSetup = false }, { auth, config }) {
+export function guards({ access, also, duringMfaSetup = false, duringPrivacyNotice = false }, { auth, config }) {
   if (access === 'public') return [sameSite(config.CORS_ORIGINS)];
-  if (access === 'authenticated') return [authenticated(auth, { duringMfaSetup })];
+  if (access === 'authenticated') return [authenticated(auth, { duringMfaSetup, duringPrivacyNotice })];
   const needed = [access, also].filter(Boolean);
   for (const permission of needed)
     if (!ALL_PERMISSIONS.includes(permission)) throw new Error(`Unknown access rule: ${permission}`);
-  return [authenticated(auth), ...needed.map(requirePermission)];
+  return [authenticated(auth, { duringPrivacyNotice }), ...needed.map(requirePermission)];
 }

@@ -11,6 +11,7 @@
   import Skeleton from '../components/Skeleton.svelte';
   import StatusBadge from '../components/StatusBadge.svelte';
   import StorageAndBackups from '../components/StorageAndBackups.svelte';
+  import HealthHistory from '../components/HealthHistory.svelte';
   import { api } from '../services/api.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { session } from '../stores/session.svelte.js';
@@ -120,6 +121,7 @@
   </ul>
 
   {#if session.can('system.recovery')}<div class="mt-4"><StorageAndBackups /></div>{/if}
+  {#if session.can('audit.read')}<div class="mt-4"><HealthHistory /></div>{/if}
 
   {#if session.can('settings.manage')}
     <a

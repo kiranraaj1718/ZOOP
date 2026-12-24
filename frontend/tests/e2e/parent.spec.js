@@ -129,3 +129,36 @@ test('the other pages of a parent explain the planned transport', async ({ page 
   await expect(page.getByText('You are told about your own children only:')).toBeVisible();
   await expectGoodLayout(page);
 });
+
+test('a new privacy notice is read once before the app opens, and the office sees who accepted it', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  const family = await prepareFamily(request, info);
+  const superAdmin = await apiOf(request, PEOPLE.superAdmin);
+  await superAdmin('POST', `/schools/${family.school.id}/privacy-notices`, {
+    title: `E2E ${family.id} transport data notice`,
+    text: 'The school records where the bus is and when your child boards and leaves it, to keep children safe.',
+  });
+  await login(page, family.parentEmail);
+  await expectHeading(page, 'Please read the privacy notice');
+  await expect(page.getByRole('heading', { level: 2, name: `E2E ${family.id} transport data notice` })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Ask to delete the data of ${family.own[0].name}` })).toBeVisible();
+  await expectGoodLayout(page);
+  await page.getByRole('button', { name: 'I have read this notice' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Please read the privacy notice' })).toBeHidden();
+  await expect(page.getByRole('navigation').first()).toBeVisible();
+
+  // The next login does not ask again.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Please read the privacy notice' })).toBeHidden();
+
+  const other = await browser.newContext();
+  const office = await other.newPage();
+  await login(office, PEOPLE.superAdmin, { path: `/schools/${family.school.id}` });
+  const card = office.locator('section').filter({ has: office.getByRole('heading', { name: 'Privacy notice for parents' }) });
+  await expect(card.getByText(/Version 1: E2E .* transport data notice/)).toBeVisible();
+  await expect(card.getByText(/accepted by\s+1\s+parent\b/)).toBeVisible();
+  await other.close();
+});

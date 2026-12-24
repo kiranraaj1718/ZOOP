@@ -97,6 +97,8 @@ const schema = z
     AUDIT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(90),
     /** Storage of the database plan, for the 70 % / 85 % alerts. Atlas Free tier: 512. */
     STORAGE_LIMIT_MB: z.coerce.number().int().min(64).max(4_000_000).default(512),
+    /** Days the minute-by-minute service history is kept (about 1,440 small records a day). */
+    HEALTH_HISTORY_DAYS: z.coerce.number().int().min(1).max(31).default(7),
     /** Public services (docs/16-atlas-and-public-apis.md). Weather and place search need no key. */
     WEATHER_ENABLED: z.stringbool().default(true),
     GEOCODING_ENABLED: z.stringbool().default(true),

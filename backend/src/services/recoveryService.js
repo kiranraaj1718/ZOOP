@@ -12,6 +12,8 @@ export const STORAGE_WARN = 0.7;
 export const STORAGE_CRITICAL = 0.85;
 /** The restore check runs weekly; one day of slack. */
 export const RESTORE_CHECK_DAYS = 8;
+/** The backup job runs daily; two hours of slack. */
+export const BACKUP_RUN_HOURS = 26;
 const PERMISSION = 'system.recovery';
 
 export function levelOfShare(share) {
@@ -24,6 +26,14 @@ export function judgeBackups(last, now = Date.now()) {
   if (!last) return { level: 'warn', reason: 'never_checked' };
   if (!last.ok) return { level: 'critical', reason: 'check_failed' };
   if (now - last.at.getTime() > RESTORE_CHECK_DAYS * DAY_MS) return { level: 'warn', reason: 'check_overdue' };
+  return { level: 'ok', reason: null };
+}
+
+/** The state of the latest backup run (npm run backup-job writes one record a day). */
+export function judgeBackupRun(last, now = Date.now()) {
+  if (!last) return { level: 'warn', reason: 'backup_never' };
+  if (!last.ok) return { level: 'critical', reason: 'backup_failed' };
+  if (now - last.at.getTime() > BACKUP_RUN_HOURS * 3_600_000) return { level: 'warn', reason: 'backup_missing' };
   return { level: 'ok', reason: null };
 }
 
@@ -47,6 +57,20 @@ const WORDS = {
     check_overdue: {
       title: 'No restore check for over a week',
       text: 'Backups are checked weekly. Run the restore check. Details on the Status page.',
+    },
+  },
+  runs: {
+    backup_never: {
+      title: 'No backup has been made yet',
+      text: 'Set up the daily backup job (docs/18). Details on the Status page.',
+    },
+    backup_failed: {
+      title: 'The last backup failed',
+      text: 'The earlier backups are kept. Look at the reason on the Status page and run the backup again today.',
+    },
+    backup_missing: {
+      title: 'No backup in the last day',
+      text: 'The daily backup job has not succeeded for over 26 hours. Check that it is still scheduled. Details on the Status page.',
     },
   },
 };
@@ -86,9 +110,32 @@ export function createRecoveryService({ config, database, notifications, logger 
     };
   }
 
+  /** The latest backup run, and when one last succeeded. */
+  async function backupRuns() {
+    const collection = database.live.db.collection('backupRuns');
+    const [last] = await collection.find({ kind: 'backup' }).sort({ at: -1 }).limit(1).toArray();
+    const [good] = last?.ok ? [last] : await collection.find({ kind: 'backup', ok: true }).sort({ at: -1 }).limit(1).toArray();
+    const offsite = (run) => (run.offsite?.verified ? 'verified' : run.offsite?.storage === 's3' ? 'failed' : 'not_configured');
+    return {
+      ...judgeBackupRun(last),
+      lastRun: last
+        ? {
+            at: last.at.toISOString(),
+            ok: Boolean(last.ok),
+            offsite: offsite(last),
+            documents: last.documents ?? null,
+            bytes: last.bytes ?? null,
+            // Stored without connection strings or keys by the job (safeMessage).
+            error: last.ok ? null : String(last.error ?? '').slice(0, 300) || null,
+          }
+        : null,
+      lastSucceededAt: good?.at.toISOString() ?? null,
+    };
+  }
+
   async function overview() {
-    const [storageState, backupState] = await Promise.all([storage(), backups()]);
-    return { checkedAt: new Date().toISOString(), storage: storageState, backups: backupState };
+    const [storageState, backupState, runState] = await Promise.all([storage(), backups(), backupRuns()]);
+    return { checkedAt: new Date().toISOString(), storage: storageState, backups: backupState, runs: runState };
   }
 
   /** The people who watch storage and backups: active accounts with the permission (Super Admin by default). */
@@ -121,6 +168,12 @@ export function createRecoveryService({ config, database, notifications, logger 
         kind: 'backup_alert',
         ...WORDS.backups[state.backups.reason],
       });
+    if (state.runs.level !== 'ok')
+      alerts.push({
+        eventId: `recovery:runs:${state.runs.reason}:${day}`,
+        kind: 'backup_alert',
+        ...WORDS.runs[state.runs.reason],
+      });
     if (alerts.length === 0) return { state, alerts: 0 };
     const userIds = await watchers(models);
     for (const alert of alerts) await notifications.toUsers(models, userIds, { ...alert, occurredAt: new Date(), urgent: false });
@@ -128,7 +181,7 @@ export function createRecoveryService({ config, database, notifications, logger 
     return { state, alerts: alerts.length };
   }
 
-  return { overview, storage, backups, sweep };
+  return { overview, storage, backups, backupRuns, sweep };
 }
 
 /** Runs the watch every few hours. A failure is logged and the next round tries again. */

@@ -8,6 +8,7 @@ Rollback baseline: `4c6f185`. All tests run on the isolated MongoDB of this work
 - [x] 1.2 Login challenge and `POST /auth/mfa`; attempt limiter for codes; enrolment-only session for unenrolled Super Admin
 - [x] 1.3 Account security page: enrol, recovery codes once, disable (not for Super Admin); Super Admin reset of another user's factor
 - [ ] 1.4 Recovery rules: office-assisted link as today; Super Admin only by another Super Admin; self-service only with a configured channel (adapter interface, disabled). Done: office link, reset of a second factor only by another Super Admin with a reason. Open: the self-service channel adapter (waits for add-notification-channels)
+- [ ] 1.5 Only one Super Admin: `npm run create-admin -- --reset-second-factor --reason` resets the factor from the server console when no other active Super Admin exists; ends sessions; audited; tested
 
 ## 2. Sessions (0.5 d)
 
@@ -18,21 +19,24 @@ Rollback baseline: `4c6f185`. All tests run on the isolated MongoDB of this work
 - [x] 3.1 `TRUST_PROXY`; production refuses without it; tests with forwarded addresses
 - [x] 3.2 Explicit CSP; production-build browser check with 0 violations
 - [x] 3.3 Production start checks: TLS on the URI, no admin roles for the app user
+- [ ] 3.4 `CLIENT_IP_HEADER` (Railway: `x-real-ip`); production needs it or `TRUST_PROXY`; tests with forged `X-Forwarded-For` and `X-Real-IP`; `npm run check-client-address` for the deployed site
 
 ## 4. Backups, storage, restore (1.5 d)
 
-- [ ] 4.1 Encrypted backup job with `local` and `s3` adapters (s3 tested against a fake), retention 14/8, manifest. Done: encrypted local/folder backups, signed manifest, 14/8 pruning on request. Open: the s3 adapter, after the owner chooses the storage
-- [ ] 4.2 Weekly restore verification into a scratch database; `backupRuns`; alerts on failure or missing run. Done: restore check, `backupRuns`, alerts for a failed, overdue or missing check. Open: the weekly schedule on the server (systemd timer, at deployment)
+- [x] 4.1 Encrypted backup job with `local` and `s3` adapters. Done before: encrypted local/folder backups, signed manifest, 14/8 pruning on request. Now: S3 adapter (SigV4, AWS test vector), verified upload (sent SHA-256, read back), manifest last, `daily/` and `weekly/` layout, configurable retention, `--prune-remote` that never removes the newest verified backup, backup runs recorded in `backupRuns` with alerts for a failed or missing run; tested against a local fake S3
+- [x] 4.2 Weekly restore verification into an isolated database; `backupRuns`; alerts on failure or missing run. Done before: restore check, `backupRuns`, alerts for a failed, overdue or missing check. Now: restore from the bucket into a temporary `mongod`; `npm run backup-job` (daily backup + weekly check, exits); Railway cron configuration documented
+- [x] 4.5 Least privilege: `bellBackupJob` role (read the two databases, insert into `bell.backupRuns`), proven on the isolated MongoDB: dump and record work, any other write is refused. Bucket key without the need to delete; bucket lock and lifecycle rules documented
 - [x] 4.3 Daily storage check with 70 %/85 % alerts
 - [x] 4.4 Restore drill performed on the isolated database and documented (24 Dec: 40,049 documents restored and matched; a damaged file and a changed manifest refused)
+- [x] 4.6 Real restore `npm run restore -- --suffix`: into new databases only, never over existing ones; signature and hashes checked; compared with the manifest; drilled (found 24 Dec: recovery needed hand-written decryption)
 
 ## 5. Status page (0.5 d)
 
-- [ ] 5.1 Health checks every minute into `healthChecks` (7 days); Super Admin status page with history, backup and storage. Done: storage and backup card on the Status page. Open: the stored health history
+- [x] 5.1 Health checks every minute into `healthChecks` (7 days, `HEALTH_HISTORY_DAYS`); Super Admin status page with history, backup and storage. Done before: storage and backup card on the Status page. Now: the stored history and its view
 
 ## 6. Privacy and legal (1.5 d)
 
-- [ ] 6.1 Versioned privacy notice per school; parent acknowledgement at login
+- [x] 6.1 Versioned privacy notice per school; parent acknowledgement at login
 - [ ] 6.2 `docs/22-legal-verification.md` from authoritative sources (gazette, MeitY); DPA template marked for legal review. Done: docs/22. Open: the DPA template
 
 - [x] 6.3 `docs/23-secure-atlas-access.md`: secure Atlas access recommendations (nothing changed in Atlas)

@@ -5,6 +5,7 @@
   import Notice from '../components/Notice.svelte';
   import PageHeading from '../components/PageHeading.svelte';
   import SchoolForm from '../components/SchoolForm.svelte';
+  import SchoolPrivacyNotice from '../components/SchoolPrivacyNotice.svelte';
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
@@ -63,5 +64,8 @@
         <Button href="#/schools">Cancel</Button>
       </div>
     </form>
+    {#if id && session.can('settings.manage')}
+      <div class="mt-8"><SchoolPrivacyNotice schoolId={id} /></div>
+    {/if}
   {/snippet}
 </Loadable>
