@@ -62,7 +62,7 @@ The parent's children list read its data in a chain of about ten database round 
 
 - **Atlas latency from this computer:** logins take 2.0 to 2.7 s and pages 1 to 2.5 s at about 150 ms a round trip. The dashboard after a reload is close to 5 s. Deploying the app next to the Atlas cluster removes most of this; measure there before deciding on more work (login and dashboard queries can be combined in the same way as above).
 - **Free tier growth:** at the last 14 days' rate, inflated by automated tests on the shared copy (up to 20,517 audit entries on one day), Atlas would pass 512 MB in about 87 days. Audit entries are 60% of the data. Keep browser tests on the local copies. The test-generated audit entries of 17 to 23 December are kept, as decided on 24 December; storage is watched with `npm run storage-report -- --target atlas`.
-- **Older test leftovers in `bell_sim`:** the 81 test records were removed with approval (see below). The 2 trips left running from 18 and 21 December stay open until you decide.
+- **Older test leftovers in `bell_sim`:** the 81 test records were removed with approval (see below). The 2 trips left running from 18 and 21 December stay open, unchanged; their closure is handed to `enhance/safety-security`.
 - **One intermittent backend test:** see the follow-up checks below; not reproduced in 12 later runs.
 
 ### Approved cleanup and final verification, 24 December 2026 (evening)
@@ -119,9 +119,27 @@ A clean closure needs a small code change after the freeze, for example a cancel
 - All four Super Admin sessions it opened (device "node", 11:32 to 11:33 UTC) were still open. They were ended through the account's own "end one of my sessions" action at 11:39 UTC: four `auth.session_ended` entries, reason "ended by the user". (The administrators' session ending refuses one's own account.)
 - That run logged itself out properly with the cookie.
 - The six failed-login entries are kept.
-- Still open from the same script, and not ended because ending them was not approved: Transport Admin `admin1` (3), Transport Staff `staff1` (3), and one each for `driver1`, `parent436` and `student334`. They end by themselves at their idle limit.
+- The other nine sessions the same script opened were ended after approval. Each was rechecked before ending: device "node", opened 11:32:30 to 11:33:16 UTC, still open.
 
-The live `bell` database was not touched.
+  | Account | Sessions |
+  |---|---:|
+  | Transport Admin `admin1` | 3 |
+  | Transport Staff `staff1` | 3 |
+  | `driver1` | 1 |
+  | `parent436` | 1 |
+  | `student334` | 1 |
+
+  The 13 successful logins in that window match these nine plus the four above. They were ended by Super Admin through the sessions page action (`DELETE /sessions/:id`): nine `user.session_ended` entries, reason "ended by an administrator". No other session was ended; 31 other open sessions from older scripts were left alone.
+
+**Outstanding: closing trips left running.** Two simulation trips stay "in progress", unchanged, as decided:
+- `6b24c7cdc6840fba4a0b8940`, 14 Tollgate, 18 December;
+- `6b295db90e9819d2ce4ccf34`, 16 Appanaickenpalayam, 21 December.
+
+The app has no way to close a running trip without messaging families or recording it as completed. That function is handed to the drawback rectification work on `enhance/safety-security`.
+
+**Freeze:** `enhance/pilot-readiness` is frozen with this commit for later integration with `enhance/safety-security`. It is not pushed or merged; `main` stays at `398a941`. The demo app keeps running on Atlas.
+
+The live `bell` database was not touched by any of this.
 
 ### Follow-up checks, 24 December 2026 (afternoon, read-only on Atlas)
 

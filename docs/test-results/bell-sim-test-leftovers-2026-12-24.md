@@ -240,3 +240,5 @@ The owner approved an administrative closure that tells no family and does not p
 - interrupting alone leaves the trip unfinished.
 
 Nothing was changed. See section "Final maintenance" in [final-report.md](../final-report.md).
+
+The owner then decided to leave both trips unchanged. Their administrative closure is handed to the drawback rectification work on `enhance/safety-security`.
