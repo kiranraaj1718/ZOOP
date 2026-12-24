@@ -118,7 +118,11 @@ const lines = [
 ];
 const all = [];
 try {
-  await client.connect();
+  await client.connect().catch((error) => {
+    // One line without the driver's details: they can be long, and only the host name is shown.
+    console.error(`Could not connect to ${host}: ${error.name}. On Atlas, check that this computer's IP is allowed.`);
+    process.exit(1);
+  });
   for (const name of names) {
     const db = client.db(name);
     const stats = await db.command({ dbStats: 1 });

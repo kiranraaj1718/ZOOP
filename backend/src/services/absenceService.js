@@ -179,4 +179,3 @@ export function createAbsenceService({ family, city }) {
     officePhone,
   };
 }
-

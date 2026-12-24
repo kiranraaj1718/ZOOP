@@ -2,17 +2,17 @@
 
 ## Context: existing mechanisms reused
 
-| Concern | Existing implementation | Reused for |
-|---|---|---|
-| Audit writes | `recordAudit(models, request, entry, session)`, `backend/src/services/auditService.js`, in the same transaction as the change | Role and device on login, logout and failure entries; absence notice events |
-| Network privacy | `networkOf()` keeps only the /24 (IPv4) or first three groups (IPv6) | Unchanged |
-| Sessions | `sessions` with `device`, `network`, `lastUsedAt`, `expiresAt`, `absoluteExpiresAt`, `revokedAt`, `revokedReason`; TTL 7 days after `absoluteExpiresAt` | Ended and expired views, read from the same collection |
-| Session ending | `DELETE /sessions/:id`, `users.endUserSessions`, `assertCanManage` | Unchanged |
-| Permissions | `audit.read` only on Super Admin by default (`backend/src/config/permissions.js`); `/sessions` needs `audit.read` + `users.manage` | All audit and session views |
-| Attendance | `attendance` rows per trip and student with `boarded`, `droppedOff`, `absent` marks (`at`, `byId`, `byName`, `source`) | The driver's one-tap confirmation records `absent` with source `parent_notice` |
-| Ownership | Parents reach only their linked children (`own.children` plus ownership checks used by `/children`, `/history`) | Absence notices |
-| School contact | `schoolSchema.phone`, `schoolSchema.email` | Contact card |
-| Retention | `AUDIT_RETENTION_DAYS` (env, 30–3650), `gpsRetentionDays` (system setting, 1–3650), TTL on each document's `expireAt` | 90-day audit retention; storage report |
+| Concern         | Existing implementation                                                                                                                                 | Reused for                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Audit writes    | `recordAudit(models, request, entry, session)`, `backend/src/services/auditService.js`, in the same transaction as the change                           | Role and device on login, logout and failure entries; absence notice events    |
+| Network privacy | `networkOf()` keeps only the /24 (IPv4) or first three groups (IPv6)                                                                                    | Unchanged                                                                      |
+| Sessions        | `sessions` with `device`, `network`, `lastUsedAt`, `expiresAt`, `absoluteExpiresAt`, `revokedAt`, `revokedReason`; TTL 7 days after `absoluteExpiresAt` | Ended and expired views, read from the same collection                         |
+| Session ending  | `DELETE /sessions/:id`, `users.endUserSessions`, `assertCanManage`                                                                                      | Unchanged                                                                      |
+| Permissions     | `audit.read` only on Super Admin by default (`backend/src/config/permissions.js`); `/sessions` needs `audit.read` + `users.manage`                      | All audit and session views                                                    |
+| Attendance      | `attendance` rows per trip and student with `boarded`, `droppedOff`, `absent` marks (`at`, `byId`, `byName`, `source`)                                  | The driver's one-tap confirmation records `absent` with source `parent_notice` |
+| Ownership       | Parents reach only their linked children (`own.children` plus ownership checks used by `/children`, `/history`)                                         | Absence notices                                                                |
+| School contact  | `schoolSchema.phone`, `schoolSchema.email`                                                                                                              | Contact card                                                                   |
+| Retention       | `AUDIT_RETENTION_DAYS` (env, 30–3650), `gpsRetentionDays` (system setting, 1–3650), TTL on each document's `expireAt`                                   | 90-day audit retention; storage report                                         |
 
 ## Decisions
 
@@ -20,7 +20,7 @@
 
 - **Device label, not user agent.** The UI already turns the user agent into "Chrome on Windows". That parsing moves to one backend helper, and audit entries store only the label (at most 60 characters). The full user agent stays on the session, as today.
 - **Role on failures.** A failed login stores `actorRole` only when the account that was tried exists. For an unknown account the role stays empty, and the email that was tried is still not stored: an audit log full of mistyped addresses is personal data with little value.
-- **Expired is derived, not recorded.** A session is *open* when `revokedAt` is null and both expiry times are in the future. It is *ended* when `revokedAt` is set (the reason shows who or what ended it), and *expired* otherwise. Writing an event at expiry would need a sweeper job and add writes for nothing.
+- **Expired is derived, not recorded.** A session is _open_ when `revokedAt` is null and both expiry times are in the future. It is _ended_ when `revokedAt` is set (the reason shows who or what ended it), and _expired_ otherwise. Writing an event at expiry would need a sweeper job and add writes for nothing.
 - **Session history for 90 days (owner decision).** The TTL index on `absoluteExpiresAt` keeps sessions 90 days after their final expiry (`SESSION_HISTORY_DAYS` in `models/index.js`, a fixed constant: a configurable period would have to match the schema's index definition at every start). MongoDB refuses to create an index that exists with another TTL, so start-up preparation compares every live TTL index with the schema and, if they differ, runs `collMod` on that index only; the read-only `missingParts` check reports such a difference. `collMod` changes the rule; it deletes nothing and rewrites no document. When a session ends or expires, its `tokenHash` and `previousHash` are unusable (every refresh checks `revokedAt` and both expiry times), so keeping them longer gives no access; they are nevertheless never shown or exported.
 - **Filters use the existing indexes.** One index is added on `sessions`: `{revokedAt: 1, lastUsedAt: -1}`. Person and role filters resolve users first, then use `{userId, revokedAt}`.
 
@@ -49,11 +49,11 @@
 
 All figures measured read-only on Atlas on 23 December 2026:
 
-| Data | Size including indexes | Volume | At current retention | At proposed retention |
-|---|---|---|---|---|
-| GPS history | 0.45 KB per point | about 380 points a trip, 32 trips a school day: about 5.4 MB a school day | 90 days (about 64 school days): **about 350 MB** | 30 days: about 120 MB; 60 days: about 230 MB |
-| Audit log | 0.86 KB per entry | estimate for real use: about 2,000 entries a day (logins, changes, refusals), about 1.7 MB a day. The 61,626 demo entries are mostly from tests | 365 days: **about 630 MB** | 90 days: **about 155 MB** |
-| Demo database `bell_sim` | 87 MB today | grows only through tests and demos | n/a | n/a |
+| Data                     | Size including indexes | Volume                                                                                                                                          | At current retention                             | At proposed retention                        |
+| ------------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------- |
+| GPS history              | 0.45 KB per point      | about 380 points a trip, 32 trips a school day: about 5.4 MB a school day                                                                       | 90 days (about 64 school days): **about 350 MB** | 30 days: about 120 MB; 60 days: about 230 MB |
+| Audit log                | 0.86 KB per entry      | estimate for real use: about 2,000 entries a day (logins, changes, refusals), about 1.7 MB a day. The 61,626 demo entries are mostly from tests | 365 days: **about 630 MB**                       | 90 days: **about 155 MB**                    |
+| Demo database `bell_sim` | 87 MB today            | grows only through tests and demos                                                                                                              | n/a                                              | n/a                                          |
 
 **Owner decision:** GPS 30 days and audit 90 days for new records, on the free tier (about 275 MB at steady state plus `bell_sim` and the other collections, which the storage report measures). The options that were considered:
 
