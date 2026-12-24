@@ -1,6 +1,42 @@
 # Test leftovers in Atlas `bell_sim`, audit analysis and cleanup proposal (24 December 2026)
 
-Written for: the project owner, to approve or reject a cleanup. **Nothing has been deleted or changed.** Every figure below was read from Atlas on 24 December 2026 (11:00 UTC) with read-only queries; the scripts used are listed at the end.
+Written for: the project owner. The proposal (sections 1 to 6) was approved in part on 24 December 2026; the outcome comes first. Every figure in the proposal was read from Atlas on 24 December 2026 (11:00 UTC) with read-only queries; the scripts used are listed at the end.
+
+## Outcome (24 December 2026, after the owner's approval)
+
+The owner decided:
+- remove groups A to C;
+- review the two trips before any closure;
+- keep every audit entry, with no deletion and no change of expiry.
+
+**Groups A to C: removed.** All times are UTC.
+
+| Step | Time | Result |
+|---|---|---|
+| Backup | 11:20 | Fresh `mongodump` of `bell` and `bell_sim` (`.data/backups/atlas-snapshot-2026-12-24T11-20-06-485Z`, not in Git). Restored into the local test copies: all 69 collections identical to Atlas in count, record id hash and index list |
+| Dry run | | The ids were read from this document's appendix, with no pattern matching. All 81 present, and every one still matched its evidence: "E2E" name, and child, parent, school, recipient or trip gone. Every document of every collection in `bell` and `bell_sim` was searched for any of the 81 ids: none found |
+| Removal | 11:24 | One transaction: deletion by `_id` of exactly 9 deletion requests, 6 attendance records and 66 notifications, plus one audit entry. The entry is `data.test_records_removed`, actor "Owner-approved cleanup", and gives the counts, this document as the rule, and the reason |
+| After | | `bell_sim` went from 110,049 to 109,969 documents (−81 +1). The three collections are smaller by exactly 9, 6 and 66; the audit log is larger by 1; the other 65 collections are unchanged in count, id hash and indexes. `bell` (live) is unchanged. The 21 relations have no orphans in either database. `npm run test-records-report` finds nothing in either database |
+| Rollback | | Restore the three collections' listed ids from the backup above |
+
+**Group D: not closed. Your decision is needed.**
+- **The trips:**
+
+  | Trip | Date | City | Children on board at the start |
+  |---|---|---|---:|
+  | "14 Tollgate" (CHE-M14) | 18 December | Chennai | 39 |
+  | "16 Appanaickenpalayam" (COI-M16) | 21 December | Coimbatore | 42 |
+
+- **What exists:** both were started by the simulation, not by a driver. Neither has any boarding or drop-off mark: 0 attendance records. Apart from their GPS points and map views, no record refers to them, and no incident was reported.
+- **What completing would do:** it sends a "Trip completed" message today to the families of all 81 children.
+- **Why they stay open:** each child's boarding and drop-off status is unresolved, and the rule is not to force completion or invent attendance. Both trips are left as they are.
+
+Options:
+1. Leave both trips as they are. `npm run test-records-report` keeps listing them.
+2. Complete both with a reason, accepting the 81 family messages.
+3. Complete them without messages, which needs a separate, approved maintenance step.
+
+**Group E: kept.** All audit entries stay, test entries included, with their expiry unchanged. Storage keeps being watched with `npm run storage-report -- --target atlas`.
 
 ## 1. Summary
 
@@ -78,7 +114,7 @@ The free tier has about 424 MB left. That is room for **about 9 buses** for the 
 
 The ETA predictions (0.64 KB, 30 days) are left out because their number depends on how often families open the map. These are estimates; measure again after two weeks of real use.
 
-## 5. Your decisions
+## 5. Decisions asked for (answered: see the outcome above)
 
 1. Remove groups A to C (81 records) by the procedure in section 2: yes or no.
 2. Complete the two trips left running (group D) through the app with a reason: yes or no.

@@ -61,9 +61,42 @@ The parent's children list read its data in a chain of about ten database round 
 ### Remaining drawbacks found today
 
 - **Atlas latency from this computer:** logins take 2.0 to 2.7 s and pages 1 to 2.5 s at about 150 ms a round trip. The dashboard after a reload is close to 5 s. Deploying the app next to the Atlas cluster removes most of this; measure there before deciding on more work (login and dashboard queries can be combined in the same way as above).
-- **Free tier growth:** at the last 14 days' rate, inflated by automated tests on the shared copy (up to 20,517 audit entries on one day), Atlas would pass 512 MB in about 87 days. Audit entries are 60% of the data. Keep browser tests on the local copies, and decide whether the test-generated audit entries of 18 to 23 December may be removed (needs approval; nothing was deleted).
-- **Older test leftovers in `bell_sim`** (from 18 to 21 December, before the migration): 9 deletion requests and 6 attendance records about removed E2E children, 66 notifications of removed recipients or trips, and 2 trips still marked running from 18 and 21 December. Listed by `npm run test-records-report`; removal needs approval.
+- **Free tier growth:** at the last 14 days' rate, inflated by automated tests on the shared copy (up to 20,517 audit entries on one day), Atlas would pass 512 MB in about 87 days. Audit entries are 60% of the data. Keep browser tests on the local copies. The test-generated audit entries of 17 to 23 December are kept, as decided on 24 December; storage is watched with `npm run storage-report -- --target atlas`.
+- **Older test leftovers in `bell_sim`:** the 81 test records were removed with approval (see below). The 2 trips left running from 18 and 21 December stay open until you decide.
 - **One intermittent backend test:** see the follow-up checks below; not reproduced in 12 later runs.
+
+### Approved cleanup and final verification, 24 December 2026 (evening)
+
+Details are in [test-results/bell-sim-test-leftovers-2026-12-24.md](test-results/bell-sim-test-leftovers-2026-12-24.md).
+
+**Cleanup:** the 81 approved test records were removed from Atlas `bell_sim`:
+- 9 deletion requests;
+- 6 attendance records;
+- 66 notifications.
+
+How it was done:
+- a fresh backup, proven by a local restore (69 of 69 collections identical);
+- a dry run against the exact ids, with every record still matching its evidence and no document in either database mentioning any of them;
+- deletion by id in one transaction, recorded in the audit log as `data.test_records_removed`.
+
+The other 65 collections and the live `bell` database are unchanged, and the 21 relations have no orphans.
+
+**Audit history:** every entry kept, with its expiry unchanged.
+
+**Two trips left running:** not closed, needs the owner's decision. Each was started by the simulation with 39 and 42 children on board and has no boarding or drop-off mark. Completing either would tell all 81 families "Trip completed" today.
+
+**Verification on Atlas after the cleanup:**
+
+| Check | Result |
+|---|---|
+| Browser tests on Atlas (the same 21 as in the morning) | **21 of 21 passed**. The six-role login test took 21 s against its 30 s limit; Atlas now answers this computer in about 60 ms, against 150 ms in the morning |
+| Parent absence flow on Atlas, desktop and phone | 2 of 2 passed |
+| Direct API calls, all six roles | Every role logs in and reads its own account. Only Super Admin gets the audit log, its download and the sessions (200). Transport Admin, Transport Staff, Driver, Parent and Student are refused all three (403). Super Admin sees the cleanup entry |
+| After the tests | Only the audit log (+142), sessions (+49) and login-limit counters (42, expire after 15 minutes) grew. No E2E record is left. Relations have no orphans. Demo database ready |
+
+Side effects:
+- my first API check used wrong demo usernames, so it recorded six failed logins (two each for `driver1`, `parent436` and `student334`) in the audit log;
+- one Super Admin session from a check that stopped half-way was not logged out; it expires by itself.
 
 ### Follow-up checks, 24 December 2026 (afternoon, read-only on Atlas)
 
