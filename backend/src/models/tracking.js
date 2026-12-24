@@ -12,7 +12,22 @@ export const TRIP_STATUSES = ['scheduled', 'ready', 'in_progress', 'interrupted'
 /** A bus is on the road in these states, so it may share its position and nobody else may use it. */
 export const ACTIVE_STATUSES = ['in_progress', 'interrupted'];
 export const POINT_STATES = ['pending', 'arrived', 'departed', 'skipped', 'passed'];
-export const INCIDENT_TYPES = ['delay', 'breakdown', 'accident', 'medical', 'traffic', 'road_closed', 'other'];
+export const INCIDENT_TYPES = [
+  'delay',
+  'breakdown',
+  'accident',
+  'medical',
+  'traffic',
+  'road_closed',
+  'other',
+  'sos',
+  'unaccounted_student',
+  'wrong_bus',
+];
+/** Incidents the office must act on at once: they go to the school's responders and escalate if nobody answers. */
+export const URGENT_TYPES = ['sos', 'accident', 'medical', 'unaccounted_student', 'wrong_bus'];
+/** Who closed a trip with children not accounted for, and what each child's outcome was (owner decision). */
+export const CLOSURE_OUTCOMES = ['handed_to_school', 'collected_by_parent', 'recorded_in_error', 'other'];
 
 /** GeoJSON point: [longitude, latitude]. */
 const point = sub({ type: { type: String, enum: ['Point'], default: 'Point' }, coordinates: { type: [Number], required: true } });
@@ -105,6 +120,27 @@ export const tripSchema = new Schema(
     warnings: [String],
     history: [event],
     corrections: [correction],
+    /**
+     * Set only when an authorised user closed the trip although boarded children had no drop-off. Attendance
+     * rows are not changed: the record stays honest that no drop-off was recorded.
+     */
+    closure: {
+      type: sub({
+        kind: { type: String, enum: ['exception'], required: true },
+        at: { type: Date, required: true },
+        byId: ObjectId,
+        byName: String,
+        children: [
+          sub({
+            studentId: { type: ObjectId, required: true },
+            name: String,
+            outcome: { type: String, enum: CLOSURE_OUTCOMES, required: true },
+            reason: { type: String, required: true, maxlength: 300 },
+          }),
+        ],
+      }),
+      default: null,
+    },
   },
   options,
 );
@@ -199,6 +235,19 @@ export const latestPositionSchema = new Schema(
     approached: [Number],
     /** What was already told about missed stops, early arrivals, leaving the route and unexpected stops (tripWatch.js). */
     watch: { type: Schema.Types.Mixed, default: null },
+    /**
+     * GPS loss and phone-offline episodes, judged by the safety sweep (safetyService.js). Kept apart from "watch",
+     * which every new position rewrites, so a position arriving during a sweep cannot undo an episode.
+     */
+    signal: {
+      type: sub({
+        lost: { type: Boolean, default: false },
+        lostEpisode: { type: Number, default: 0 },
+        offline: { type: Boolean, default: false },
+        offlineEpisode: { type: Number, default: 0 },
+      }),
+      default: null,
+    },
     counts: {
       accepted: { type: Number, default: 0 },
       late: { type: Number, default: 0 },
@@ -246,11 +295,43 @@ export const tripIncidentSchema = new Schema(
     resolution: optionalText(500),
     resolvedAt: when,
     resolvedByName: String,
+    /** Urgent incidents (URGENT_TYPES) go to the school's responders, are acknowledged and escalate (safetyService.js). */
+    urgent: { type: Boolean, default: false },
+    /** The child an unaccounted-student or wrong-bus incident is about. */
+    studentId: { type: ObjectId, default: null },
+    /** The last known position of the bus when it was reported, [longitude, latitude]. */
+    location: { type: [Number], default: undefined },
+    /** Sent by the driver's phone with an SOS, so a retried request after a lost connection stores it once. */
+    requestKey: { type: String, default: null, maxlength: 80 },
+    acknowledgedAt: when,
+    acknowledgedById: { type: ObjectId, default: null },
+    acknowledgedByName: String,
+    escalations: [
+      sub({
+        level: { type: String, enum: ['officials', 'super_admin'], required: true },
+        at: { type: Date, required: true },
+        reason: { type: String, enum: ['unacknowledged', 'not_delivered', 'closure_exception'], required: true },
+        recipients: { type: Number, default: 0 },
+      }),
+    ],
+    /** Whether anyone was reached: "delivered" once a recipient's app answered or a phone alert was sent. */
+    delivery: {
+      type: sub({ state: { type: String, enum: ['pending', 'delivered', 'not_delivered'] }, checkedAt: Date }),
+      default: () => ({ state: 'pending', checkedAt: null }),
+    },
+    familiesToldAt: when,
+    familiesToldByName: String,
   },
   options,
 );
 tripIncidentSchema.index({ tripId: 1, reportedAt: 1 });
 tripIncidentSchema.index({ status: 1, reportedAt: -1 });
+// The safety sweep looks only at urgent incidents nobody has acknowledged.
+tripIncidentSchema.index({ urgent: 1, acknowledgedAt: 1, reportedAt: 1 });
+tripIncidentSchema.index(
+  { tripId: 1, requestKey: 1 },
+  { name: 'one_per_request', unique: true, partialFilterExpression: { requestKey: { $type: 'string' } } },
+);
 
 /** Who looked at where a bus was, when and how. Kept apart from the audit log so it can expire on its own. */
 export const locationAccessSchema = new Schema(

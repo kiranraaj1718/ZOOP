@@ -26,7 +26,10 @@ export const stateOf = (row) =>
  * keep it consistent: absent only if not boarded, dropped off only after boarding. Recording the same thing
  * twice changes nothing and tells nobody twice. The child's parents are told.
  */
-export function createAttendanceService({ notifications = null, cardSecret = null, city = null, absence = null }) {
+/** Marks queued offline on the driver's phone are taken this long after the trip was completed (add-student-safety-alerts). */
+export const LATE_MARK_HOURS = 24;
+
+export function createAttendanceService({ notifications = null, cardSecret = null, city = null, absence = null, safety = null }) {
   async function load(actor, id) {
     const trip = await actor.models.Trip.findById(r.toId(id)).lean();
     if (!trip) throw notFound('This trip was not found.');
@@ -80,14 +83,25 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
     };
   }
 
-  async function record(actor, id, { studentId, event }, request, via = null) {
+  async function record(actor, id, { studentId, event, offline = false, markedAt = null }, request, via = null) {
     const { trip, own, mayRecord } = await load(actor, id);
     if (!mayRecord) throw forbidden('Only the driver of this trip or the office can record attendance.');
-    if (trip.status !== 'in_progress')
+    // A mark saved on the phone while offline still arrives after the trip was completed: it is kept, not lost.
+    const late =
+      offline &&
+      trip.status === 'completed' &&
+      trip.actualEnd &&
+      tripDate(trip).getTime() - trip.actualEnd.getTime() <= LATE_MARK_HOURS * 3_600_000;
+    if (trip.status !== 'in_progress' && !late)
       throw new AppError(409, 'WRONG_STATUS', 'Attendance is recorded while the trip is in progress.');
     if (!(trip.studentIds ?? []).some((other) => same(other, studentId)))
       throw new AppError(409, 'NOT_ON_TRIP', 'This student is not on this trip.');
-    const at = tripDate(trip);
+    // A late mark keeps the time the driver made it, within the trip.
+    const at =
+      late && markedAt
+        ? new Date(Math.min(Math.max(Date.parse(markedAt), trip.actualStart?.getTime() ?? 0), trip.actualEnd.getTime()))
+        : tripDate(trip);
+    if (late) via = 'offline_late';
     const field = FIELD[event];
     let changed = false;
     await r.transact(actor, request, async (session, models) => {
@@ -113,8 +127,10 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
         await models.Trip.updateOne({ _id: trip._id }, { $addToSet: { trackingEndedFor: r.toId(studentId) } }, { session });
       changed = true;
       const target = { type: 'trip', id: String(trip._id), name: `${trip.routeName} ${r.day(trip.serviceDate)}` };
-      return { audit: { action: `attendance.${event}`, target, changes: { studentId, at } } };
+      return { audit: { action: `attendance.${event}`, target, changes: { studentId, at, ...(late && { source: via }) } } };
     });
+    // A boarding that arrives after the trip ended leaves a child without a drop-off: the office must know at once.
+    if (changed && late && event === 'boarded') await unaccountedAfterEnd(actor, trip, studentId);
     if (changed && notifications) {
       const student = await actor.models.Student.findById(r.toId(studentId), { name: 1 }).lean();
       const words = WORDS[event](student?.name ?? 'Your child', clock(at, trip.timeZone));
@@ -126,6 +142,39 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
         .catch(() => {});
     }
     return list(actor, id);
+  }
+
+  async function unaccountedAfterEnd(actor, trip, studentId) {
+    const row = await actor.models.Attendance.findOne({ tripId: trip._id, studentId: r.toId(studentId) }).lean();
+    if (!row?.boarded || row.droppedOff) return;
+    const requestKey = `unaccounted:${studentId}`;
+    let incident = await actor.models.TripIncident.findOne({ tripId: trip._id, requestKey }).lean();
+    if (incident) return;
+    try {
+      [incident] = await actor.models.TripIncident.create([
+        {
+          ...{ tripId: trip._id, schoolId: trip.schoolId, busId: trip.busId, driverId: trip.driverId },
+          ...{ type: 'unaccounted_student', urgent: true, studentId: r.toId(studentId), requestKey },
+          description: 'A boarding saved offline arrived after the trip was completed; there is no drop-off.',
+          ...{ reportedAt: new Date(), reportedById: actor.id, reportedByName: actor.name },
+        },
+      ]);
+    } catch (error) {
+      if (error?.code === 11000) return;
+      throw error;
+    }
+    await safety?.raise(actor.models, incident.toObject());
+  }
+
+  /** The bus a child is on today in this direction, if any: named in a wrong-bus alert. */
+  async function assignedBusOf(models, trip, studentId) {
+    const other = await models.Trip.findOne(
+      { serviceDate: trip.serviceDate, direction: trip.direction, studentIds: r.toId(studentId), _id: r.not(trip._id) },
+      { busId: 1, routeName: 1 },
+    ).lean();
+    if (!other) return null;
+    const bus = await models.Bus.findById(other.busId, { name: 1 }).lean();
+    return `${bus?.name ?? 'a bus'} (${other.routeName})`;
   }
 
   /** History of one student, newest first. Who may see the student was checked by the caller. */
@@ -218,7 +267,35 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
   async function scan(actor, id, { code }, request) {
     const studentId = cardSecret && readCardCode(cardSecret, actor.environment.name, code);
     if (!studentId) throw new AppError(400, 'UNKNOWN_CARD', 'This is not a valid transport card.');
-    const { trip } = await load(actor, id);
+    const { trip, mayRecord } = await load(actor, id);
+    // A real card of a child who is not on this trip: the child may be on the wrong bus. The office is told at once.
+    if (mayRecord && trip.status === 'in_progress' && !(trip.studentIds ?? []).some((other) => same(other, studentId))) {
+      const student = await actor.models.Student.findById(r.toId(studentId), { name: 1 }).lean();
+      if (student) {
+        const assignedBus = await assignedBusOf(actor.models, trip, studentId);
+        const requestKey = `wrong_bus:${studentId}`;
+        if (!(await actor.models.TripIncident.exists({ tripId: trip._id, requestKey }))) {
+          try {
+            const [incident] = await actor.models.TripIncident.create([
+              {
+                ...{ tripId: trip._id, schoolId: trip.schoolId, busId: trip.busId, driverId: trip.driverId },
+                ...{ type: 'wrong_bus', urgent: true, studentId: student._id, requestKey },
+                description: assignedBus ? `Assigned today: ${assignedBus}.` : 'No bus assigned today in this direction.',
+                ...{ reportedAt: new Date(), reportedById: actor.id, reportedByName: actor.name },
+              },
+            ]);
+            await safety?.raise(actor.models, incident.toObject(), { assignedBus });
+          } catch (error) {
+            if (error?.code !== 11000) throw error;
+          }
+        }
+        throw new AppError(
+          409,
+          'WRONG_BUS',
+          `${student.name} is not on this bus${assignedBus ? ` (assigned: ${assignedBus})` : ''}. Keep the child with you and wait for the office: they have been told.`,
+        );
+      }
+    }
     const row = await actor.models.Attendance.findOne({ tripId: trip._id, studentId: r.toId(studentId) }).lean();
     if (row?.droppedOff) throw new AppError(409, 'ALREADY_DONE', 'This student already got off on this trip.');
     if (row?.absent) throw new AppError(409, 'MARKED_ABSENT', 'This student was marked absent.');

@@ -179,7 +179,20 @@ export const INCIDENT_TYPES = [
   { value: 'road_closed', label: 'Road closed' },
   { value: 'other', label: 'Something else' },
 ];
-export const INCIDENT_LABEL = { delay: 'Delay', ...Object.fromEntries(INCIDENT_TYPES.map(({ value, label }) => [value, label])) };
+export const INCIDENT_LABEL = {
+  delay: 'Delay',
+  ...Object.fromEntries(INCIDENT_TYPES.map(({ value, label }) => [value, label])),
+  sos: 'SOS',
+  unaccounted_student: 'Child not accounted for',
+  wrong_bus: 'Child on the wrong bus',
+};
+/** What happened to a child without a drop-off when the office closes a trip by exception. */
+export const CLOSURE_OUTCOMES = [
+  { value: 'handed_to_school', label: 'Handed over at the school' },
+  { value: 'collected_by_parent', label: 'Collected by a parent or guardian' },
+  { value: 'recorded_in_error', label: 'Boarding was recorded by mistake' },
+  { value: 'other', label: 'Something else (explain)' },
+];
 /** Who made an arrival estimate (Phase 9): the active ETA model, or the shared baseline when there is none. */
 export const ETA_METHOD = {
   model: 'AI estimate',
@@ -260,6 +273,19 @@ export const NOTIFICATION_KIND_LABELS = {
   absent: 'Absent',
   deletion_decided: 'Deletion request decided',
   concern_answered: 'Concern answered',
+  sos: 'SOS',
+  accident: 'Accident',
+  medical: 'Medical emergency',
+  unaccounted_student: 'Child not accounted for',
+  wrong_bus: 'Child on the wrong bus',
+  escalation: 'Alert not answered',
+  incident_family: 'Message from the school',
+  gps_lost: 'GPS lost',
+  gps_recovered: 'GPS back',
+  offline: 'Phone offline',
+  back_online: 'Phone back online',
+  speeding: 'Over the speed limit',
+  prolonged_stop: 'Long wait at a stop',
 };
 const TRIP_EVENTS = {
   ...{ planned: 'Planned', replanned: 'Planned again after a route change', ready: 'Ready', started: 'Started' },
@@ -269,6 +295,7 @@ const TRIP_EVENTS = {
     completed: 'Completed',
     cancelled: 'Cancelled',
     reassigned: 'Bus or driver changed',
+    closed_by_exception: 'Closed by exception: a child had no drop-off',
   },
 };
 export const tripEventLabel = (action) => TRIP_EVENTS[action] ?? action;
@@ -347,6 +374,10 @@ const ACTIONS = {
   'trip.delay_reported': 'Delay reported',
   'trip.incident_reported': 'Incident reported',
   'trip.incident_resolved': 'Incident resolved',
+  'trip.sos': 'SOS sent',
+  'trip.closed_by_exception': 'Trip closed by exception',
+  'incident.acknowledged': 'Urgent alert acknowledged',
+  'incident.families_told': 'Families told about an incident',
   'route.version_restored': 'Earlier route version restored',
   'route.deactivated': 'Route taken out of service',
   'route.archived': 'Route archived',

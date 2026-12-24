@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { INCIDENT_TYPES, POINT_STATES, TRIP_STATUSES } from '../models/tracking.js';
+import { CLOSURE_OUTCOMES, INCIDENT_TYPES, POINT_STATES, TRIP_STATUSES, URGENT_TYPES } from '../models/tracking.js';
 import { fields as f } from './accountSchemas.js';
 import { day, optional, version } from './transportSchemas.js';
 
@@ -34,11 +34,38 @@ export const optionalReasonBody = z.strictObject({ reason: optional(300).optiona
 export const skipBody = z.strictObject({ reason });
 export const delayBody = z.strictObject({ minutes: z.number().int().min(1).max(240), reason });
 export const incidentBody = z.strictObject({
-  type: z.enum(INCIDENT_TYPES.filter((type) => type !== 'delay')),
+  // SOS, unaccounted and wrong-bus reports have their own addresses.
+  type: z.enum(INCIDENT_TYPES.filter((type) => !['delay', 'sos', 'unaccounted_student', 'wrong_bus'].includes(type))),
   description: optional(500).default(''),
   interrupt: z.boolean().default(false),
 });
 export const resolveBody = z.strictObject({ version, resolution: text(500) });
+export const sosBody = z.strictObject({
+  requestKey: z
+    .string()
+    .min(8)
+    .max(80)
+    .regex(/^[A-Za-z0-9_-]+$/, 'may contain letters, digits, - and _'),
+  location: z
+    .tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])
+    .nullable()
+    .optional(),
+  description: optional(500).default(''),
+});
+export const stillOnBusBody = z.strictObject({ studentId: id });
+export const closeExceptionBody = z.strictObject({
+  version,
+  children: z
+    .array(
+      z.strictObject({
+        studentId: id,
+        outcome: z.enum(CLOSURE_OUTCOMES),
+        reason: z.string().trim().min(10, 'must have at least 10 characters').max(300),
+      }),
+    )
+    .min(1)
+    .max(100),
+});
 export const reassignBody = z
   .strictObject({ version, busId: id.optional(), driverId: id.optional(), reason })
   .refine((body) => body.busId || body.driverId, { message: 'Choose a bus or a driver', path: ['busId'] });
@@ -144,6 +171,13 @@ const incident = z.object({
   resolution: z.string(),
   resolvedAt: at,
   resolvedBy: z.string(),
+  urgent: z.boolean(),
+  studentId: id.nullable(),
+  acknowledgedAt: at,
+  acknowledgedBy: z.string(),
+  escalations: z.array(z.object({ level: z.string(), at: moment, reason: z.string(), recipients: z.number() })),
+  delivery: z.enum(['pending', 'delivered', 'not_delivered']),
+  familiesToldAt: at,
   version: z.number().int(),
 });
 export const tripResponse = z
@@ -196,6 +230,15 @@ export const tripResponse = z
       .optional(),
     inferredDelayCauses: z.array(z.string()).optional(),
     incidents: z.array(incident).optional(),
+    closure: z
+      .object({
+        kind: z.string(),
+        at: moment,
+        byName: z.string(),
+        children: z.array(z.object({ studentId: id, name: z.string(), outcome: z.string(), reason: z.string() })),
+      })
+      .nullable()
+      .optional(),
   })
   .openapi('Trip');
 export const tripsResponse = z.object({ date: z.string(), items: z.array(tripResponse) }).openapi('Trips');
@@ -232,6 +275,8 @@ export const historyResponse = z.object({
 });
 export const incidentsQuery = z.strictObject({
   status: z.enum(['open', 'resolved']).optional(),
+  /** Only urgent incidents nobody has acknowledged yet: the office banner. */
+  urgent: z.enum(['open']).optional(),
   date: day.optional(),
   schoolId: id.optional(),
 });
@@ -291,3 +336,23 @@ export const summaryResponse = z
     ),
   })
   .openapi('TripSummary');
+
+export const URGENT_INCIDENT_TYPES = URGENT_TYPES;
+export const deviceTokenBody = z.strictObject({
+  token: z.string().min(20).max(4096),
+  platform: z.enum(['web', 'android']),
+});
+export const deviceTokenRemoveBody = z.strictObject({ token: z.string().min(20).max(4096) });
+export const emergencyResponse = z.object({
+  schools: z.array(
+    z.object({
+      schoolId: id,
+      name: z.string(),
+      officePhone: z.string().nullable(),
+      steps: z.string(),
+    }),
+  ),
+  numbers: z.array(z.object({ number: z.string(), label: z.string() })),
+  phoneAlerts: z.object({ configured: z.boolean() }),
+});
+export const incidentResponse = z.object({ incident });

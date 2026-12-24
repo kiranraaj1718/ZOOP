@@ -24,7 +24,9 @@ import { createWeatherService } from './weatherService.js';
 import { createGeocodingService } from './geocodingService.js';
 import { createTrafficService } from './trafficService.js';
 import { createAttendanceService } from './attendanceService.js';
+import { createFcmService, readServiceAccount } from './fcmService.js';
 import { createNotificationService } from './notificationService.js';
+import { createSafetyService } from './safetyService.js';
 import { createPrivacyService } from './privacyService.js';
 import { createConcernService } from './concernService.js';
 import { createTrackService } from './trackService.js';
@@ -47,8 +49,11 @@ export function createServices({
   const auth = createAuthService({ config, environments: database.environments });
   const users = createUserService({ auth, city });
   const notifications = createNotificationService({ logger });
+  // Phone alerts (FCM) and urgent safety alerts (add-student-safety-alerts). Without a key FCM is "not configured".
+  const fcm = createFcmService({ serviceAccount: readServiceAccount(config.FCM_SERVICE_ACCOUNT_JSON), logger });
+  const safety = createSafetyService({ notifications, logger });
   const latestPositions = createLatestPositionCache(cache);
-  const trips = createTripService({ city, osrmClient, notifications, latestPositions });
+  const trips = createTripService({ city, osrmClient, notifications, latestPositions, safety });
   // A published or withdrawn route changes the trips of today and the next days.
   const etaModels = createEtaModelService({ aiClient, logger });
   const tracking = createTrackService({ osrmClient, trips, etaModels, city, notifications, latestPositions });
@@ -135,7 +140,9 @@ export function createServices({
     optimisation: createOptimisationService({ city, routes, osrmClient, aiClient, logger }),
     etaModels,
     notifications,
-    attendance: createAttendanceService({ notifications, cardSecret: config.JWT_SECRET, city, absence }),
+    fcm,
+    safety,
+    attendance: createAttendanceService({ notifications, cardSecret: config.JWT_SECRET, city, absence, safety }),
     absence,
     privacy: createPrivacyService({ family, notifications, city }),
     concerns: createConcernService({ family, notifications, city }),

@@ -117,6 +117,33 @@ function wordsFor(event, trip, point) {
       };
     case 'route_deviation':
       return { title: 'Bus off its route', text: `${tripName(trip)} left its route at ${clock(event.at, trip.timeZone)}.` };
+    case 'speeding':
+      return {
+        title: 'Bus over the speed limit',
+        text: `${tripName(trip)} drove at about ${event.kmh} km/h (limit ${event.limit}) at ${clock(event.at, trip.timeZone)}.`,
+      };
+    case 'prolonged_stop':
+      return {
+        title: 'Long wait at a stop',
+        text: `${tripName(trip)} has waited ${minutes(event.seconds)} min at ${at} (since ${clock(new Date(new Date(event.at) - event.seconds * 1000), trip.timeZone)}).`,
+      };
+    case 'gps_lost':
+      return {
+        title: 'No GPS from a bus',
+        text: `${tripName(trip)} has sent no position for ${minutes(event.seconds)} min. The last position is shown with its time.`,
+      };
+    case 'gps_recovered':
+      return { title: 'GPS back', text: `${tripName(trip)} is sending positions again (${clock(event.at, trip.timeZone)}).` };
+    case 'offline':
+      return {
+        title: "Driver's phone offline",
+        text: `${tripName(trip)}: no contact with the driver's phone for ${minutes(event.seconds)} min. Call the driver.`,
+      };
+    case 'back_online':
+      return {
+        title: "Driver's phone back online",
+        text: `${tripName(trip)} is in contact again (${clock(event.at, trip.timeZone)}).`,
+      };
     case 'unexpected_stop':
       return {
         title: 'Bus stopped away from its stops',
@@ -192,7 +219,11 @@ export function createNotificationService({ logger = null } = {}) {
   }
 
   /** A notification to named people, optionally linked to a student so privacy deletion removes it. */
-  async function toUsers(models, userIds, { eventId, kind, occurredAt, title, text, studentIds = [] }) {
+  async function toUsers(
+    models,
+    userIds,
+    { eventId, kind, occurredAt, title, text, studentIds = [], urgent = false, incidentId = null, tripId = null },
+  ) {
     const expireAt = new Date(Date.now() + RETENTION_DAYS * DAY_MS);
     const linked = studentIds.map((id) => r.toId(id));
     const writes = userIds.map((userId) => ({
@@ -200,7 +231,8 @@ export function createNotificationService({ logger = null } = {}) {
         filter: { _id: `${eventId}:${userId}` },
         update: {
           $setOnInsert: {
-            ...{ eventId, userId, kind, title, text, tripId: null, studentIds: linked, occurredAt, expireAt, readAt: null },
+            ...{ eventId, userId, kind, title, text, studentIds: linked, occurredAt, expireAt, readAt: null },
+            ...{ tripId: tripId ? r.toId(tripId) : null, urgent, incidentId: incidentId ? r.toId(incidentId) : null },
             delivery: { state: 'pending', attempts: 0, nextAttemptAt: new Date(), deliveredAt: null, lastError: null },
           },
         },
@@ -215,6 +247,7 @@ export function createNotificationService({ logger = null } = {}) {
     toUsers,
     tripEvent,
     studentsAt,
+    officeWatchers: (models) => officeWatchers(models),
 
     /** After a change of status: started, completed or cancelled. */
     afterStatus(models, trip, action, { at = new Date(), reason } = {}) {
@@ -318,14 +351,60 @@ export const toResponse = (item) => ({
   tripId: item.tripId ? String(item.tripId) : null,
   occurredAt: item.occurredAt.toISOString(),
   read: Boolean(item.readAt),
+  urgent: Boolean(item.urgent),
+  incidentId: item.incidentId ? String(item.incidentId) : null,
 });
+
+/**
+ * Sends the phone alert of an urgent notification to every registered device of its person, once, and records
+ * the result on the notification. Tokens FCM no longer knows are removed. Never throws.
+ */
+export async function sendPhoneAlert(models, fcm, item, logger = null) {
+  try {
+    if (!fcm?.configured) {
+      await models.Notification.updateOne({ _id: item._id }, { $set: { fcm: { state: 'not_configured', at: new Date() } } });
+      return;
+    }
+    const devices = await models.DeviceToken.find({ userId: item.userId }, { token: 1 }).lean();
+    if (devices.length === 0) {
+      await models.Notification.updateOne({ _id: item._id }, { $set: { fcm: { state: 'no_device', at: new Date() } } });
+      return;
+    }
+    let sent = 0;
+    const errors = [];
+    for (const device of devices) {
+      const answer = await fcm.send(device.token, {
+        ...{ title: item.title, text: item.text, urgent: Boolean(item.urgent) },
+        data: { notificationId: item._id, kind: item.kind, tripId: item.tripId ?? '', incidentId: item.incidentId ?? '' },
+      });
+      if (answer.ok) sent += 1;
+      else {
+        errors.push(answer.error);
+        if (answer.unregistered) await models.DeviceToken.deleteOne({ _id: device._id });
+      }
+    }
+    await models.Notification.updateOne(
+      { _id: item._id },
+      {
+        $set: {
+          fcm: {
+            ...{ state: sent > 0 ? 'sent' : 'failed', at: new Date(), sent, failed: errors.length },
+            error: errors[0]?.slice(0, 200) ?? null,
+          },
+        },
+      },
+    );
+  } catch (error) {
+    logger?.warn({ reason: error.message, id: item._id }, 'phone alert not recorded');
+  }
+}
 
 /**
  * The outbox dispatcher: sends stored notifications to the person's open apps and waits for an acknowledgement.
  * A notification is claimed before it is sent, so two servers never send it at once, and a crash after the claim
  * only delays it. Without an open app it is retried with growing pauses, then left in the person's history.
  */
-export function startDispatcher(io, environments, logger, { everyMs = 1000, ackMs = 3000 } = {}) {
+export function startDispatcher(io, environments, logger, { everyMs = 1000, ackMs = 3000, fcm = null } = {}) {
   let busy = false;
   const backoff = (attempts) => Math.min(60_000, 2000 * 2 ** (attempts - 1));
   async function round() {
@@ -335,12 +414,17 @@ export function startDispatcher(io, environments, logger, { everyMs = 1000, ackM
       for (const { name, models } of environments) {
         for (let sent = 0; sent < 100; sent += 1) {
           const now = new Date();
-          const item = await models.Notification.findOneAndUpdate(
-            { 'delivery.state': 'pending', 'delivery.nextAttemptAt': r.atMost(now) },
-            { $set: { 'delivery.nextAttemptAt': new Date(now.getTime() + 30_000) }, $inc: { 'delivery.attempts': 1 } },
-            { sort: { 'delivery.nextAttemptAt': 1 }, returnDocument: 'after', lean: true },
-          );
+          const claim = (urgent) =>
+            models.Notification.findOneAndUpdate(
+              { ...(urgent && { urgent: true }), 'delivery.state': 'pending', 'delivery.nextAttemptAt': r.atMost(now) },
+              { $set: { 'delivery.nextAttemptAt': new Date(now.getTime() + 30_000) }, $inc: { 'delivery.attempts': 1 } },
+              { sort: { 'delivery.nextAttemptAt': 1 }, returnDocument: 'after', lean: true },
+            );
+          // Urgent safety alerts go first, whatever else is waiting.
+          const item = (await claim(true)) ?? (await claim(false));
           if (!item) break;
+          // The phone alert is sent once, on the first attempt, at the same time as the open apps are told.
+          const phone = item.urgent && item.delivery.attempts === 1 ? sendPhoneAlert(models, fcm, item, logger) : null;
           let answers = [];
           let failure = null;
           try {
@@ -364,6 +448,7 @@ export function startDispatcher(io, environments, logger, { everyMs = 1000, ackM
           );
           if (!delivered && failure)
             logger.debug?.({ environment: name, id: item._id, reason: failure }, 'notification not acknowledged');
+          await phone;
         }
       }
     } catch (error) {

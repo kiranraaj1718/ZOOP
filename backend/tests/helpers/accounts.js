@@ -13,7 +13,14 @@ export const ORIGIN = 'http://127.0.0.1:5273';
 
 /** The complete application on the test databases, with one account for each role. */
 export async function startTestSystem({ osrmClient, aiClient, importHooks, simulatorOptions, cache = null, ...settings } = {}) {
-  const config = { ...integrationConfig(), CORS_ORIGINS: [ORIGIN], RATE_LIMIT_PER_MINUTE: 100_000, ...settings };
+  // The safety sweep runs only when a test asks for a round (io.sweepSafety), so timing stays in the test's hands.
+  const config = {
+    ...integrationConfig(),
+    CORS_ORIGINS: [ORIGIN],
+    RATE_LIMIT_PER_MINUTE: 100_000,
+    SAFETY_SWEEP_SECONDS: 300,
+    ...settings,
+  };
   const { logger, lines } = captureLogs('debug');
   // The tests delete data, so they run on the two test databases only.
   const names = [config.MONGODB_DB_LIVE, config.MONGODB_DB_SIMULATION];
@@ -35,6 +42,8 @@ export async function startTestSystem({ osrmClient, aiClient, importHooks, simul
     family: accounts.family,
     environments,
     logger,
+    fcm: accounts.fcm,
+    safety: accounts.safety,
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { live, simulation } = database.environments;

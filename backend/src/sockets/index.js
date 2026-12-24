@@ -1,6 +1,7 @@
 import { Server } from 'socket.io';
 import { ownClient } from '../middleware/access.js';
 import { startDispatcher } from '../services/notificationService.js';
+import { startSafetySweep } from '../services/safetyService.js';
 import { handleSubscriptions, watchChanges } from './live.js';
 
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
@@ -9,7 +10,10 @@ const LONGEST_TIMER_MS = 2 ** 31 - 1;
  * Real-time channel. A connection needs a valid access token and ends when the token expires or the
  * session ends. The client then connects again with a new token, which repeats every check.
  */
-export function createSocketServer(httpServer, { config, auth, tracking, family, environments = [], logger }) {
+export function createSocketServer(
+  httpServer,
+  { config, auth, tracking, family, environments = [], logger, fcm = null, safety = null },
+) {
   const isOwn = ownClient(config);
   const io = new Server(httpServer, {
     allowRequest: (req, done) => done(null, isOwn(req)),
@@ -52,10 +56,17 @@ export function createSocketServer(httpServer, { config, auth, tracking, family,
   // Live tracking: changes in the database reach the rooms that may hear them.
   const watcher = tracking && environments.length > 0 ? watchChanges(io, environments, logger, family) : null;
   // Notifications from the outbox reach the person's open apps (Phase 10).
-  const dispatcher = environments.length > 0 ? startDispatcher(io, environments, logger) : null;
+  const dispatcher = environments.length > 0 ? startDispatcher(io, environments, logger, { fcm }) : null;
   io.dispatchNotifications = () => dispatcher?.round();
+  // GPS loss, offline phones and unanswered urgent alerts (add-student-safety-alerts).
+  const sweeper =
+    safety && environments.length > 0
+      ? startSafetySweep(environments, safety, logger, { everyMs: (config?.SAFETY_SWEEP_SECONDS ?? 30) * 1000 })
+      : null;
+  io.sweepSafety = () => sweeper?.round();
   io.stopWatching = async () => {
     dispatcher?.stop();
+    sweeper?.stop();
     await watcher?.close();
   };
   return io;

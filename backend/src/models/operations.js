@@ -21,7 +21,23 @@ export const NOTIFICATION_KINDS = [
   'absent',
   'deletion_decided',
   'concern_answered',
+  // Safety (add-student-safety-alerts). Urgent kinds go to the school's responders and escalate.
+  'sos',
+  'accident',
+  'medical',
+  'unaccounted_student',
+  'wrong_bus',
+  'escalation',
+  'incident_family',
+  'gps_lost',
+  'gps_recovered',
+  'offline',
+  'back_online',
+  'speeding',
+  'prolonged_stop',
 ];
+/** Kinds that need an answer from the office now. */
+export const URGENT_KINDS = ['sos', 'accident', 'medical', 'unaccounted_student', 'wrong_bus', 'escalation'];
 
 /**
  * In-app notifications and their outbox in one document (Phase 10). The _id is "<event id>:<recipient>", so one
@@ -52,11 +68,27 @@ export const notificationSchema = new Schema(
       }),
       default: () => ({}),
     },
+    /** Urgent notifications are sent first and also by phone alert (FCM), and belong to an incident. */
+    urgent: { type: Boolean, default: false },
+    incidentId: { type: ObjectId, default: null },
+    /** The phone alert of this notification, when one was attempted. */
+    fcm: {
+      type: sub({
+        state: { type: String, enum: ['not_configured', 'no_device', 'sent', 'failed'] },
+        at: Date,
+        sent: { type: Number, default: 0 },
+        failed: { type: Number, default: 0 },
+        error: { type: String, default: null, maxlength: 200 },
+      }),
+      default: null,
+    },
     expireAt: { type: Date, required: true },
   },
   { strict: 'throw', versionKey: false, timestamps: true },
 );
 notificationSchema.index({ userId: 1, occurredAt: -1 });
+notificationSchema.index({ incidentId: 1 }, { partialFilterExpression: { incidentId: { $type: 'objectId' } } });
+notificationSchema.index({ urgent: 1, 'delivery.state': 1, 'delivery.nextAttemptAt': 1 });
 notificationSchema.index({ userId: 1, readAt: 1 });
 notificationSchema.index({ 'delivery.state': 1, 'delivery.nextAttemptAt': 1 });
 notificationSchema.index({ studentIds: 1 });
@@ -169,3 +201,22 @@ concernSchema.index({ status: 1, updatedAt: -1 });
 concernSchema.index({ parentUserId: 1, updatedAt: -1 });
 concernSchema.index({ studentId: 1 });
 concernSchema.index({ schoolId: 1, status: 1 });
+
+/**
+ * A phone or browser that can receive phone alerts through Firebase Cloud Messaging. Registered by its own user
+ * only; a token that FCM reports as no longer registered is removed. Unused tokens expire after 60 days.
+ */
+export const deviceTokenSchema = new Schema(
+  {
+    userId: { type: ObjectId, required: true },
+    token: { type: String, required: true, maxlength: 4096 },
+    platform: { type: String, enum: ['web', 'android'], required: true },
+    deviceLabel: { type: String, default: '', maxlength: 60 },
+    lastSeenAt: { type: Date, required: true },
+    expireAt: { type: Date, required: true },
+  },
+  { strict: 'throw', versionKey: false, timestamps: true },
+);
+deviceTokenSchema.index({ token: 1 }, { unique: true });
+deviceTokenSchema.index({ userId: 1 });
+deviceTokenSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });

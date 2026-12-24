@@ -7,8 +7,12 @@
   import Field from './Field.svelte';
   import MapPicker from './MapPicker.svelte';
 
-  /** All details of a school. "form" comes from toSchoolForm(). */
-  let { form = $bindable(), action, serviceArea, isNew } = $props();
+  /**
+   * All details of a school. "form" comes from toSchoolForm(). "people" are the active office users who may be
+   * chosen to receive urgent alerts (null when the person may not list users: the choice is then kept as it is).
+   */
+  let { form = $bindable(), action, serviceArea, isNew, people = null } = $props();
+  const toggle = (list, userId, on) => (on ? [...new Set([...list, userId])] : list.filter((other) => other !== userId));
 </script>
 
 <Card title="School">
@@ -88,6 +92,84 @@
       </li>
     {:else}<li class="text-sm text-muted">No holidays yet.</li>{/each}
   </ul>
+</Card>
+<Card title="Safety alerts">
+  <p class="mb-4 text-sm text-muted">
+    Bell helps the transport office notice problems early. It does not guarantee the safety of every child.
+  </p>
+  <div class="grid gap-4 sm:grid-cols-3">
+    <Field
+      label="GPS lost after (minutes)"
+      type="number"
+      min="0.5"
+      max="60"
+      step="0.5"
+      required
+      hint="No new position from a running bus for this long."
+      bind:value={form.safety.gpsLostMinutes}
+      error={action.field('gpsLostAfterSeconds')}
+    />
+    <Field
+      label="Phone offline after (minutes)"
+      type="number"
+      min="1"
+      max="120"
+      step="0.5"
+      required
+      hint="The driver's phone has not reached Bell for this long."
+      bind:value={form.safety.offlineMinutes}
+      error={action.field('offlineAfterSeconds')}
+    />
+    <Field
+      label="Escalate after (minutes)"
+      type="number"
+      min="0.5"
+      max="30"
+      step="0.5"
+      required
+      hint="An urgent alert nobody answered goes to the officials, then to Super Admin."
+      bind:value={form.safety.escalateMinutes}
+      error={action.field('escalateAfterSeconds')}
+    />
+    <Field
+      label="Speed limit for buses, km/h (optional)"
+      type="number"
+      min="10"
+      max="120"
+      hint="Empty: no speeding alerts. Enter the limit that applies to your school buses."
+      bind:value={form.safety.speedLimitKmh}
+      error={action.field('speedLimitKmh')}
+    />
+    <div class="sm:col-span-2">
+      <Field
+        label="Emergency steps for drivers (optional)"
+        textarea
+        maxlength="1000"
+        hint="Shown on the driver's Emergency numbers screen, also without a connection."
+        bind:value={form.safety.emergencySteps}
+        error={action.field('emergencySteps')}
+      />
+    </div>
+  </div>
+  {#if people}
+    {#each [{ key: 'responders', title: 'Told first about urgent alerts', hint: 'Transport office staff. Without anyone chosen, every office user who follows the buses is told.' }, { key: 'officials', title: 'Told when nobody answers', hint: 'School officials, such as the principal. Without anyone chosen, Super Admin is told.' }] as group (group.key)}
+      <fieldset class="mt-5">
+        <legend class="text-sm font-medium">{group.title}</legend>
+        <p class="mb-2 text-sm text-muted">{group.hint}</p>
+        {#if people.length === 0}<p class="text-sm text-muted">There are no active office users.</p>{/if}
+        <div class="grid max-h-56 gap-2 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+          {#each people as person (person.id)}
+            <CheckboxField
+              label={person.name}
+              checked={form[group.key].includes(person.id)}
+              onchange={(event) => (form[group.key] = toggle(form[group.key], person.id, event.currentTarget.checked))}
+            />
+          {/each}
+        </div>
+        {#if action.field(group.key)}<p class="mt-2 text-sm text-bad-700">{action.field(group.key)}</p>{/if}
+      </fieldset>
+    {/each}
+  {/if}
 </Card>
 <Card title="Classes and sections">
   <div class="grid gap-4 sm:grid-cols-2">

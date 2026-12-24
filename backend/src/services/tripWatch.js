@@ -8,7 +8,75 @@ export const STILL_METERS = 30;
 /** Near a planned point (its area plus this margin) waiting is expected, not unexpected. */
 const NEAR_POINT_METERS = 50;
 
-const EMPTY = { missed: [], early: [], offRoute: { episode: 0, active: false }, still: null };
+/** Speeding needs this many readings in a row over the limit, or this long over it; it ends after this long under it. */
+export const SPEEDING_READINGS = 3;
+export const SPEEDING_SECONDS = 30;
+/** A wait at a planned stop is prolonged beyond this many times its dwell, and never under PROLONGED_MIN_SECONDS. */
+export const PROLONGED_DWELL_FACTOR = 3;
+export const PROLONGED_MIN_SECONDS = 300;
+
+const EMPTY = {
+  missed: [],
+  early: [],
+  offRoute: { episode: 0, active: false },
+  still: null,
+  speeding: { episode: 0, active: false, over: 0, overSince: null, underSince: null },
+  prolonged: [],
+  fix: null,
+};
+
+/**
+ * Kilometres per hour of a reading: the phone's own speed (metres per second) when it gives one, otherwise
+ * from the previous accepted position. Null when neither is known.
+ */
+export function speedKmh({ speed, location, recordedAt }, fix) {
+  if (typeof speed === 'number') return speed * 3.6;
+  if (!fix) return null;
+  const seconds = (new Date(recordedAt) - new Date(fix.at)) / 1000;
+  if (seconds < 5) return null;
+  return (straightLineMeters(location, fix.location) / seconds) * 3.6;
+}
+
+/**
+ * Speeding against the school's limit. Only with a limit: no limit is preset (owner decision). Readings whose
+ * accuracy is worse than the allowed maximum are ignored: they neither count nor end an episode.
+ */
+export function speedingOf(before, reading, { speedLimitKmh, maxAccuracyMeters }) {
+  const state = { ...EMPTY.speeding, ...before };
+  if (!speedLimitKmh || reading.kmh === null) return { state, event: null };
+  if (reading.accuracy !== null && reading.accuracy !== undefined && reading.accuracy > maxAccuracyMeters)
+    return { state, event: null };
+  const at = new Date(reading.recordedAt);
+  const over = reading.kmh > speedLimitKmh;
+  if (over) {
+    const overSince = state.overSince ?? at;
+    const count = state.over + 1;
+    const next = { ...state, over: count, overSince, underSince: null };
+    if (!state.active && (count >= SPEEDING_READINGS || (at - new Date(overSince)) / 1000 >= SPEEDING_SECONDS)) {
+      const episode = state.episode + 1;
+      return {
+        state: { ...next, active: true, episode },
+        event: { kind: 'speeding', kmh: Math.round(reading.kmh), limit: speedLimitKmh, episode },
+      };
+    }
+    return { state: next, event: null };
+  }
+  if (!state.active) return { state: { ...state, over: 0, overSince: null, underSince: null }, event: null };
+  const underSince = state.underSince ?? at;
+  if ((at - new Date(underSince)) / 1000 >= SPEEDING_SECONDS)
+    return { state: { ...state, active: false, over: 0, overSince: null, underSince: null }, event: null };
+  return { state: { ...state, underSince }, event: null };
+}
+
+/** A wait inside a planned stop longer than PROLONGED_DWELL_FACTOR times its dwell (at least PROLONGED_MIN_SECONDS). */
+export function prolongedOf(trip, told, inside, recordedAt) {
+  if (!inside || told.includes(inside.index)) return null;
+  const point = trip.points[inside.index];
+  if (!point || point.kind === 'school') return null;
+  const limit = Math.max(PROLONGED_DWELL_FACTOR * (point.dwellSeconds ?? 0), PROLONGED_MIN_SECONDS);
+  const seconds = Math.round((new Date(recordedAt) - new Date(inside.since)) / 1000);
+  return seconds >= limit ? { kind: 'prolonged_stop', index: inside.index, seconds } : null;
+}
 
 /**
  * Deviations the office must know about (requirement DLY-2), besides delays and recovery: a missed stop, an early
@@ -20,7 +88,12 @@ const EMPTY = { missed: [], early: [], offRoute: { episode: 0, active: false }, 
  * - Route deviation: away from the route shape; a new episode starts each time the bus leaves it again.
  * - Unexpected stop: within STILL_METERS for STILL_SECONDS or longer, not near any point of the trip.
  */
-export function watchOf(trip, previous, { location, recordedAt, offRoute }) {
+export function watchOf(
+  trip,
+  previous,
+  { location, recordedAt, offRoute, speed = null, accuracy = null, inside = null },
+  rules = {},
+) {
   const before = { ...EMPTY, ...previous };
   const id = String(trip._id);
   const events = [];
@@ -66,12 +139,33 @@ export function watchOf(trip, previous, { location, recordedAt, offRoute }) {
     }
   }
 
+  // Speeding (only with a school limit) and a prolonged wait at a stop (add-student-safety-alerts).
+  const kmh = speedKmh({ speed, location, recordedAt }, before.fix);
+  const speeding = speedingOf(
+    before.speeding,
+    { kmh, accuracy, recordedAt },
+    {
+      speedLimitKmh: rules.speedLimitKmh ?? null,
+      maxAccuracyMeters: rules.maxAccuracyMeters ?? 100,
+    },
+  );
+  if (speeding.event) events.push({ ...speeding.event, eventId: `speeding:${id}:${speeding.event.episode}` });
+  const prolonged = [...(before.prolonged ?? [])];
+  const waited = prolongedOf(trip, prolonged, inside, recordedAt);
+  if (waited) {
+    prolonged.push(waited.index);
+    events.push({ ...waited, eventId: `prolonged_stop:${id}:${waited.index}` });
+  }
+
   return {
     watch: {
       missed: [...missed].sort((a, b) => a - b),
       early: [...early].sort((a, b) => a - b),
       offRoute: { episode, active },
       still,
+      speeding: speeding.state,
+      prolonged: prolonged.sort((a, b) => a - b),
+      fix: { location, at },
     },
     events,
   };

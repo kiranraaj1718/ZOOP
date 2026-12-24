@@ -10,7 +10,14 @@ import {
   tripSchema,
 } from './tracking.js';
 import { modelVersionSchema } from './ml.js';
-import { absenceNoticeSchema, attendanceSchema, concernSchema, deletionRequestSchema, notificationSchema } from './operations.js';
+import {
+  absenceNoticeSchema,
+  attendanceSchema,
+  concernSchema,
+  deletionRequestSchema,
+  deviceTokenSchema,
+  notificationSchema,
+} from './operations.js';
 import { optimisationRunSchema } from './optimisation.js';
 import { routeSchema, routeVersionSchema, seatAllocationSchema, waitingSchema } from './transport.js';
 
@@ -135,6 +142,27 @@ const schoolSchema = new Schema(
     classes: { type: [String], required: true },
     sections: { type: [String], required: true },
     status: { type: String, enum: ['active', 'inactive'], default: 'active' },
+    /**
+     * Safety thresholds (add-student-safety-alerts). The defaults are provisional (owner decision, 24 December 2026).
+     * No speed limit is preset: speeding alerts stay off until the office enters a limit checked against the rules.
+     */
+    safety: {
+      type: new Schema(
+        {
+          gpsLostAfterSeconds: { type: Number, min: 30, max: 3600, default: 120 },
+          offlineAfterSeconds: { type: Number, min: 60, max: 7200, default: 300 },
+          escalateAfterSeconds: { type: Number, min: 30, max: 1800, default: 120 },
+          speedLimitKmh: { type: Number, min: 10, max: 120, default: null },
+          emergencySteps: optionalText(1000),
+        },
+        { _id: false },
+      ),
+      default: () => ({}),
+    },
+    /** Office users who receive urgent alerts of this school first. */
+    responders: { type: [{ type: ObjectId, ref: 'User' }], default: [] },
+    /** School officials who receive urgent alerts that nobody acknowledged in time. */
+    officials: { type: [{ type: ObjectId, ref: 'User' }], default: [] },
   },
   options,
 );
@@ -407,6 +435,7 @@ const SCHEMAS = {
   OptimisationRun: [optimisationRunSchema, 'optimisationRuns'],
   ModelVersion: [modelVersionSchema, 'modelVersions'],
   Notification: [notificationSchema, 'notifications'],
+  DeviceToken: [deviceTokenSchema, 'deviceTokens'],
   Attendance: [attendanceSchema, 'attendance'],
   AbsenceNotice: [absenceNoticeSchema, 'absenceNotices'],
   DeletionRequest: [deletionRequestSchema, 'deletionRequests'],

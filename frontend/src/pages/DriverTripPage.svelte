@@ -12,6 +12,8 @@
   import Card from '../components/Card.svelte';
   import CheckboxField from '../components/CheckboxField.svelte';
   import Dialog from '../components/Dialog.svelte';
+  import EmergencyPanel from '../components/EmergencyPanel.svelte';
+  import SosButton from '../components/SosButton.svelte';
   import Field from '../components/Field.svelte';
   import Loadable from '../components/Loadable.svelte';
   import Notice from '../components/Notice.svelte';
@@ -101,16 +103,26 @@
           throw new Error(`${left} positions could not be sent yet. Wait for the connection, or complete anyway.`);
       }
       const queuedAttendance = await attendanceQueue.list(id).catch(() => []);
-      if (queuedAttendance.length > 0 && !body?.anyway)
+      if (queuedAttendance.length > 0)
         throw new Error(
-          `${queuedAttendance.length} offline attendance updates could not be sent yet. Wait for the connection, or complete anyway.`,
+          `${queuedAttendance.length} attendance updates are still on this phone. Connect to the internet so they are sent, then complete the trip.`,
         );
     }
-    await api.tripAction(id, action, action === 'complete' ? {} : body);
+    try {
+      await api.tripAction(id, action, action === 'complete' ? {} : body);
+    } catch (error) {
+      // A child boarded and has no drop-off: the trip cannot be completed until each one is accounted for.
+      if (error.code === 'UNACCOUNTED') {
+        unaccounted = (error.details ?? []).map(({ field, message }) => ({ studentId: field, name: message }));
+        dialog = 'unaccounted';
+        refused = true;
+        return;
+      }
+      throw error;
+    }
     if (action === 'complete') {
       await tracker?.stop();
       await gpsQueue.clear(id);
-      await attendanceQueue.clear(id);
     }
     await trip.reload();
   });
@@ -120,6 +132,14 @@
   });
 
   let dialog = $state(null);
+  let unaccounted = $state([]);
+  let refused = false;
+  let officePhone = $state('');
+  const childAct = createAction(async (studentId, choice) => {
+    if (choice === 'got_off') await api.recordAttendance(id, { studentId, event: 'dropped_off' });
+    else await api.stillOnBus(id, { studentId });
+    unaccounted = unaccounted.map((child) => (child.studentId === studentId ? { ...child, done: choice } : child));
+  });
   let form = $state({});
   function open(name, fields = {}) {
     form = { reason: '', minutes: 10, type: 'breakdown', description: '', interrupt: false, anyway: false, ...fields };
@@ -131,13 +151,16 @@
     const work = {
       interrupt: () => act.run('interrupt', { reason: form.reason }),
       complete: () => act.run('complete', { anyway: form.anyway }),
+      unaccounted: () => act.run('complete', { anyway: form.anyway }),
       delay: () => act.run('delay', { minutes: Number(form.minutes), reason: form.reason }),
       incident: () => act.run('incidents', { type: form.type, description: form.description, interrupt: form.interrupt }),
       skip: () => pointAct.run(form.index, 'skip', { reason: form.reason }),
     }[dialog];
+    refused = false;
     const done = await work();
     if (done) message = { delay: 'The delay was reported.', incident: 'The report was sent to the office.' }[dialog] ?? null;
-    return done;
+    // The dialog stays open when completion was refused for a child not accounted for.
+    return refused ? false : done;
   }
 
   const moving = $derived((tracker?.lastFix?.speed ?? 0) > 4);
@@ -206,6 +229,11 @@
         </section>
       {/if}
 
+      {#if running}
+        <SosButton tripId={data.id} incidents={data.incidents} {officePhone} place={tracker?.lastFix?.location ?? null} />
+      {/if}
+      <EmergencyPanel onoffice={(phone) => (officePhone = phone)} />
+
       {#if data.status === 'in_progress' && next}
         <section aria-label="Next stop" class="rounded-xl border-2 border-brand-600 bg-white p-5">
           <p class="text-sm font-semibold text-brand-700 uppercase">{next.state === 'arrived' ? 'At the stop' : 'Next stop'}</p>
@@ -237,7 +265,7 @@
         </section>
       {/if}
 
-      {#if ['in_progress', 'interrupted'].includes(data.status) && !moving}
+      {#if (['in_progress', 'interrupted'].includes(data.status) && !moving) || (data.status === 'completed' && pendingAttendance > 0)}
         <Attendance tripId={data.id} title="Students" onpendingchange={(count) => (pendingAttendance = count)} />
       {/if}
 
@@ -271,6 +299,9 @@
             {#if data.reason}{data.reason}.{/if}
           </p>
           <p class="mt-2 text-sm text-muted">Your position is no longer shared.</p>
+          {#if data.closure}
+            <p class="mt-2 text-sm">Closed by the office ({data.closure.byName}): not every child had a drop-off.</p>
+          {/if}
         </Card>
       {/if}
 
@@ -314,9 +345,16 @@
         delay: 'Report a delay',
         incident: 'Report a problem',
         skip: 'Skip this stop',
+        unaccounted: 'Every child must be accounted for',
       }[dialog] ?? ''}
-      confirmLabel={{ interrupt: 'Interrupt', complete: 'Complete', delay: 'Send', incident: 'Send', skip: 'Skip' }[dialog] ??
-        'OK'}
+      confirmLabel={{
+        interrupt: 'Interrupt',
+        complete: 'Complete',
+        delay: 'Send',
+        incident: 'Send',
+        skip: 'Skip',
+        unaccounted: 'Try to complete again',
+      }[dialog] ?? 'OK'}
       kind={dialog === 'interrupt' ? 'danger' : 'primary'}
       busy={act.busy || pointAct.busy}
       error={act.error ?? pointAct.error}
@@ -324,11 +362,36 @@
     >
       {#if dialog === 'complete'}
         <p>Position sharing ends. Stops not confirmed stay as they are.</p>
-        {#if tracker?.waiting > 0 || pendingAttendance > 0}<CheckboxField
-            label="Complete anyway and discard unsent offline positions or attendance updates"
-            hint="Waiting offline data on this device will be permanently cleared when you complete this trip."
+        {#if tracker?.waiting > 0}<CheckboxField
+            label="Complete anyway and discard the positions not sent yet"
+            hint="The positions still on this phone are cleared. Attendance is never discarded."
             bind:checked={form.anyway}
           />{/if}
+      {:else if dialog === 'unaccounted'}
+        <p>These children got on the bus and have no drop-off. For each child, say what happened.</p>
+        {#if childAct.error}<Notice tone="bad">{childAct.error.message}</Notice>{/if}
+        <ul class="space-y-3">
+          {#each unaccounted as child (child.studentId)}
+            <li class="rounded-lg border border-line p-3">
+              <p class="text-lg font-semibold">{child.name}</p>
+              {#if child.done === 'got_off'}
+                <p class="text-good-700">Marked as got off.</p>
+              {:else if child.done === 'still_on_bus'}
+                <p class="font-semibold text-bad-700">The office was alerted. Keep the child with you and wait for the office.</p>
+              {:else}
+                <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                  <Button kind="primary" busy={childAct.busy} onclick={() => childAct.run(child.studentId, 'got_off')}>
+                    Got off
+                  </Button>
+                  <Button kind="danger" busy={childAct.busy} onclick={() => childAct.run(child.studentId, 'still_on_bus')}>
+                    Still on the bus
+                  </Button>
+                </div>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+        <p class="text-sm text-muted">Only the transport office can close a trip with a child not accounted for.</p>
       {:else if dialog === 'delay'}
         <Field label="Minutes late" type="number" min="1" max="240" required bind:value={form.minutes} />
         <Field label="Reason" required maxlength="300" bind:value={form.reason} />

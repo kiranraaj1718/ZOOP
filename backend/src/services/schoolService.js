@@ -1,9 +1,12 @@
 import { AppError } from '../utils/errors.js';
 import * as r from './records.js';
+import { forgetSafety, SAFETY_DEFAULTS } from './schoolSafety.js';
 
 const target = (school) => ({ type: 'school', id: school._id, name: school.name });
-const fieldsOf = ({ location, holidays, operatingDays, ...rest }) => ({
+const fieldsOf = ({ location, holidays, operatingDays, responders, officials, ...rest }) => ({
   ...rest,
+  ...(responders && { responders: responders.map(r.toId) }),
+  ...(officials && { officials: officials.map(r.toId) }),
   ...(location && { location: r.toPoint(location) }),
   ...(operatingDays && { operatingDays: [...new Set(operatingDays)].sort() }),
   ...(holidays && {
@@ -32,7 +35,40 @@ const toSchool = (school) => ({
   classes: school.classes,
   sections: school.sections,
   status: school.status,
+  safety: {
+    ...{ ...SAFETY_DEFAULTS, emergencySteps: '' },
+    ...Object.fromEntries(Object.entries(school.safety ?? {}).filter(([, value]) => value !== undefined)),
+  },
+  responders: (school.responders ?? []).map(String),
+  officials: (school.officials ?? []).map(String),
 });
+
+/**
+ * Responders and officials must be active office users: a parent or a driver cannot receive office alerts. Only
+ * people being added are checked: someone already chosen who has left keeps no alerts (they are inactive), and
+ * must not block every other change of the school. The office sees them in the list and can remove them.
+ */
+async function checkPeople(models, { responders = [], officials = [] }, session, school = null) {
+  const already = new Set([...(school?.responders ?? []), ...(school?.officials ?? [])].map(String));
+  const added = (list) => list.map(String).filter((value) => !already.has(value));
+  responders = added(responders);
+  officials = added(officials);
+  const wanted = [...new Set([...responders, ...officials])];
+  if (wanted.length === 0) return;
+  const roles = await models.Role.find({ portal: 'admin' }, { key: 1 }).session(session).lean();
+  const found = await models.User.find(
+    { _id: r.ids(wanted.map(r.toId)), status: 'active', role: r.ids(roles.map((role) => role.key)) },
+    { _id: 1 },
+  )
+    .session(session)
+    .lean();
+  const ok = new Set(found.map((user) => String(user._id)));
+  const field = responders.some((value) => !ok.has(String(value))) ? 'responders' : 'officials';
+  if (wanted.some((value) => !ok.has(value)))
+    throw new AppError(400, 'NOT_OFFICE_USER', 'Responders and officials must be active office users.', {
+      details: [{ field, message: 'must be an active office user' }],
+    });
+}
 
 export function createSchoolService({ city }) {
   async function list(actor) {
@@ -70,6 +106,7 @@ export function createSchoolService({ city }) {
   async function create(actor, input, request) {
     const activeCity = r.activeCityOf(actor, city);
     const id = await r.transact(actor, request, async (session, models) => {
+      await checkPeople(models, input, session);
       const school = new models.School(fieldsOf({ city: activeCity.key, timeZone: activeCity.timeZone, ...input }));
       check(school);
       await school.save({ session });
@@ -84,6 +121,9 @@ export function createSchoolService({ city }) {
       const school = await r.load(models.School, id, 'school', session);
       if (activeCity?.key && school.city !== activeCity.key) throw new AppError(404, 'NOT_FOUND', 'This school was not found.');
       r.assertVersion(school, version);
+      await checkPeople(models, input, session, school);
+      // Safety settings that are left out stay as they are.
+      if (input.safety) input = { ...input, safety: { ...(school.safety?.toObject?.() ?? {}), ...input.safety } };
       const changed = r.apply(school, fieldsOf(input));
       check(school);
       if (
@@ -103,6 +143,7 @@ export function createSchoolService({ city }) {
       await school.save({ session });
       return { audit: { action: 'school.updated', target: target(school), changes: { fields: changed } } };
     });
+    forgetSafety(id);
     return get(actor, id);
   }
 

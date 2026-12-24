@@ -21,6 +21,11 @@ export const PERMISSIONS = Object.freeze({
   'allocations.manage': { label: 'Allocate seats and prepare routes', group: 'Transport', phase: 4 },
   'routes.approve': { label: 'Approve routes and changes of the waiting order', group: 'Transport', phase: 4 },
   'trips.manage': { label: 'Create and cancel trips', group: 'Transport', phase: 5 },
+  'trips.close_exception': {
+    label: 'Close a trip although a child has no drop-off (with reasons, escalated)',
+    group: 'Transport',
+    phase: 16,
+  },
   'tracking.view_all': { label: 'Track all buses', group: 'Transport', phase: 5 },
   'simulator.manage': { label: 'Run the simulator', group: 'Transport', phase: 7 },
   'reports.read': { label: 'Export lists and view reports', group: 'Reports', phase: 3 },
@@ -74,6 +79,7 @@ export const SYSTEM_ROLES = Object.freeze([
       // The audit log and the open-sessions overview cover everybody, so only Super Admin has them by default.
       'system.read',
       'routes.approve',
+      'trips.close_exception',
       'tracking.view_all',
       'simulator.manage',
       'reports.read',

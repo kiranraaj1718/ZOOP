@@ -8,16 +8,31 @@
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
+  import { session } from '../stores/session.svelte.js';
   import { fromSchoolForm, toSchoolForm } from '../utils/schoolForm.js';
 
   /** Registers a school, or changes one when the address contains an ID. */
   let { params } = $props();
   const id = $derived(params?.id);
   let form = $state();
+  // People who may receive urgent alerts: active office users. The server checks the choice again.
+  const PORTAL_ROLES = new Set(['parent', 'driver', 'student']);
+  const officePeople = async () => {
+    if (!session.can('users.read')) return null;
+    const answer = await api.users({ status: 'active', limit: 100 });
+    return answer.items.filter((user) => !PORTAL_ROLES.has(user.role)).map(({ id: userId, name }) => ({ id: userId, name }));
+  };
   const page = createResource(async () => {
-    const [city, school] = await Promise.all([api.city(), id && api.school(id)]);
+    const [city, school, people] = await Promise.all([api.city(), id && api.school(id), officePeople()]);
     form = toSchoolForm(school || undefined);
-    return { city, school };
+    // Someone chosen earlier who is not listed (inactive, or beyond the first 100 users) is shown so they can be removed.
+    const known = new Set((people ?? []).map((person) => person.id));
+    const gone = [...new Set([...form.responders, ...form.officials])].filter((userId) => !known.has(userId));
+    const listed = people && [
+      ...people,
+      ...gone.map((userId) => ({ id: userId, name: 'Chosen earlier, not an active office user in this list' })),
+    ];
+    return { city, school, people: listed };
   });
   $effect(() => {
     void id;
@@ -33,7 +48,7 @@
 
 <PageHeading title={id ? 'Edit school' : 'Add school'} text="Times, position, holidays and classes." />
 <Loadable resource={page}>
-  {#snippet children({ city })}
+  {#snippet children({ city, people })}
     <form
       class="space-y-5"
       onsubmit={(event) => {
@@ -41,7 +56,7 @@
         save.run();
       }}
     >
-      <SchoolForm bind:form action={save} serviceArea={city.serviceArea} isNew={!id} />
+      <SchoolForm bind:form action={save} serviceArea={city.serviceArea} isNew={!id} {people} />
       {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
       <div class="flex flex-wrap gap-3">
         <Button type="submit" kind="primary" busy={save.busy}>Save school</Button>

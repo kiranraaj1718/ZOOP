@@ -8,6 +8,7 @@ import { tripDate, tripNow } from './simClock.js';
 import { periodOn } from './seatRules.js';
 import { readSettings } from './settingsService.js';
 import { PLAN_AHEAD_DAYS, planDay, travellersOn } from './tripPlanner.js';
+import { isUrgent } from './safetyService.js';
 import { inferredDelayCauses } from './tripWatch.js';
 import { trackingOf } from './tripView.js';
 
@@ -72,7 +73,7 @@ export async function namesFor(models, trips) {
   };
 }
 
-export function createTripService({ city, osrmClient, notifications = null, latestPositions = null }) {
+export function createTripService({ city, osrmClient, notifications = null, latestPositions = null, safety = null }) {
   const today = () => r.today(city.timeZone);
   const plannedAt = new Map();
 
@@ -128,6 +129,17 @@ export function createTripService({ city, osrmClient, notifications = null, late
         ...{ reassigned: trip.reassigned, plannedStart: trip.plannedStart, plannedEnd: trip.plannedEnd },
         ...{ actualStart: trip.actualStart, actualEnd: trip.actualEnd, reportedDelay: trip.reportedDelay ?? null },
         ...{ reason: trip.reason, warnings: trip.warnings, students: trip.studentIds.length },
+        closure: trip.closure
+          ? {
+              kind: trip.closure.kind,
+              at: trip.closure.at,
+              byName: trip.closure.byName ?? '',
+              children: trip.closure.children.map((child) => ({
+                ...{ studentId: String(child.studentId), name: child.name ?? '' },
+                ...{ outcome: child.outcome, reason: child.reason },
+              })),
+            }
+          : null,
         points: trip.points.map((point, index) => ({
           ...{ index, kind: point.kind, name: point.name, code: point.code ?? '', location: point.location },
           ...{ plannedArrival: point.plannedArrival, students: point.students, state: point.state },
@@ -404,12 +416,186 @@ export function createTripService({ city, osrmClient, notifications = null, late
     move(actor, id, request, {
       ...{ from: ['in_progress', 'interrupted'], to: 'completed', doing: 'be completed', who: ['driver', 'office'] },
       ...{ action: 'completed', reason },
-      check: (trip, _models, _session, { own }) => {
+      check: async (trip, models, session, { own }) => {
         if (own && trip.status === 'interrupted')
           throw new AppError(409, 'WRONG_STATUS', 'Resume the trip first, or ask the office to end it.');
+        // No normal completion while a child who boarded has no drop-off (owner decision, 24 December 2026).
+        const missing = await unaccountedOf(models, trip, session);
+        if (missing.length > 0) throw unaccountedError(missing);
       },
       set: (trip) => ({ actualEnd: tripDate(trip) }),
     }).then((trip) => get(actor, trip._id));
+
+  /** Children marked boarded on this trip who have no drop-off, with their names. */
+  async function unaccountedOf(models, trip, session = null) {
+    const rows = await models.Attendance.find({ tripId: trip._id, boarded: r.trustedNotNull, droppedOff: null }, { studentId: 1 })
+      .session(session)
+      .lean();
+    if (rows.length === 0) return [];
+    const students = await models.Student.find({ _id: r.ids(rows.map((row) => row.studentId)) }, { name: 1 })
+      .session(session)
+      .lean();
+    const name = new Map(students.map((student) => [String(student._id), student.name]));
+    return rows
+      .map((row) => ({ studentId: String(row.studentId), name: name.get(String(row.studentId)) ?? '(removed)' }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  const unaccountedError = (missing) =>
+    new AppError(
+      409,
+      'UNACCOUNTED',
+      `${missing.length === 1 ? '1 child has' : `${missing.length} children have`} no drop-off: ${missing
+        .map((child) => child.name)
+        .join(', ')}. Mark each one as got off, or as still on the bus.`,
+      { details: missing.map((child) => ({ field: child.studentId, message: child.name })) },
+    );
+
+  /**
+   * The authorised exception (owner decision): a user with trips.close_exception closes a trip although children
+   * have no drop-off, with an outcome and a reason for exactly those children. Attendance is not changed; each child
+   * gets an unaccounted-student incident that is escalated to the school officials at once. Fully audited.
+   */
+  async function closeException(actor, id, { version, children }, request) {
+    if (!actor.permissions.has('trips.close_exception'))
+      throw forbidden('Only a user allowed to close trips by exception can do this.');
+    const created = [];
+    let closed;
+    await r.transact(actor, request, async (session, models) => {
+      const trip = await models.Trip.findById(id).session(session);
+      if (!trip) throw notFound('This trip was not found.');
+      r.assertVersion(trip, version);
+      if (!['in_progress', 'interrupted'].includes(trip.status)) throw wrongStatus(trip, 'be closed by exception');
+      const missing = await unaccountedOf(models, trip, session);
+      if (missing.length === 0)
+        throw new AppError(409, 'NOTHING_UNACCOUNTED', 'Every child is accounted for. Complete the trip normally.');
+      const given = new Map(children.map((child) => [String(child.studentId), child]));
+      const expected = new Set(missing.map((child) => child.studentId));
+      if (given.size !== children.length || given.size !== expected.size || [...given.keys()].some((key) => !expected.has(key)))
+        throw new AppError(400, 'CHILDREN_MISMATCH', 'Give an outcome and a reason for exactly each child without a drop-off.', {
+          details: missing.map((child) => ({ field: child.studentId, message: child.name })),
+        });
+      const at = tripDate(trip);
+      const before = trip.status;
+      const listed = missing.map((child) => ({
+        ...{ studentId: r.toId(child.studentId), name: child.name },
+        ...{ outcome: given.get(child.studentId).outcome, reason: given.get(child.studentId).reason },
+      }));
+      trip.set({
+        status: 'completed',
+        actualEnd: at,
+        closure: { kind: 'exception', at: new Date(), byId: r.toId(actor.id), byName: actor.name, children: listed },
+      });
+      trip.history.push({
+        ...{ at: new Date(), action: 'closed_by_exception', from: before, to: 'completed' },
+        ...{ byId: actor.id, byName: actor.name, note: `${listed.length} child(ren) without drop-off` },
+      });
+      await trip.save({ session });
+      for (const child of listed) {
+        const requestKey = `unaccounted:${child.studentId}`;
+        const existing = await models.TripIncident.findOne({ tripId: trip._id, requestKey }).session(session);
+        if (existing) {
+          created.push(existing.toObject());
+          continue;
+        }
+        const [incident] = await models.TripIncident.create(
+          [
+            {
+              ...{ tripId: trip._id, schoolId: trip.schoolId, busId: trip.busId, driverId: trip.driverId },
+              ...{ type: 'unaccounted_student', urgent: true, studentId: child.studentId, requestKey },
+              ...{ description: `Closed by exception: ${child.outcome.replaceAll('_', ' ')}. ${child.reason}`.slice(0, 500) },
+              ...{ reportedAt: new Date(), reportedById: actor.id, reportedByName: actor.name },
+            },
+          ],
+          { session },
+        );
+        created.push(incident.toObject());
+      }
+      closed = trip;
+      return {
+        audit: {
+          action: 'trip.closed_by_exception',
+          target: target(trip),
+          changes: {
+            status: { from: before, to: 'completed' },
+            children: listed.map(({ studentId, outcome, reason }) => ({ studentId: String(studentId), outcome, reason })),
+          },
+          reason: listed
+            .map((child) => `${child.name}: ${child.reason}`)
+            .join('; ')
+            .slice(0, 300),
+        },
+      };
+    });
+    await notifications?.afterStatus(actor.models, closed.toObject(), 'completed', { at: tripDate(closed) });
+    await latestPositions?.forget(actor.environment.name, closed._id);
+    for (const incident of created) {
+      await safety?.raise(actor.models, incident);
+      await safety?.escalateSafely(actor.models, incident, 'officials', 'closure_exception');
+    }
+    return get(actor, closed._id);
+  }
+
+  /** The driver (or office) says a boarded child is still on the bus: an urgent alert, the trip stays running. */
+  async function stillOnBus(actor, id, { studentId }, request) {
+    const { trip, own } = await visible(actor, id);
+    if (!own && !actor.permissions.has('trips.manage')) throw forbidden();
+    if (!['in_progress', 'interrupted'].includes(trip.status)) throw wrongStatus(trip, 'take this report');
+    const missing = await unaccountedOf(actor.models, trip);
+    if (!missing.some((child) => child.studentId === String(studentId)))
+      throw new AppError(409, 'NOT_UNACCOUNTED', 'This child is not on the bus without a drop-off.');
+    const incident = await storeUrgent(actor, trip, request, {
+      ...{ type: 'unaccounted_student', studentId: r.toId(studentId), requestKey: `unaccounted:${studentId}` },
+      description: 'The driver reported the child is still on the bus.',
+    });
+    return { incident: toIncident(incident) };
+  }
+
+  /** Stores an urgent incident once (a retried request with the same key finds the first) and tells the responders. */
+  async function storeUrgent(actor, trip, request, fields) {
+    let incident = fields.requestKey
+      ? await actor.models.TripIncident.findOne({ tripId: trip._id, requestKey: fields.requestKey }).lean()
+      : null;
+    if (incident) return incident;
+    try {
+      await r.transact(actor, request, async (session, models) => {
+        const [created] = await models.TripIncident.create(
+          [
+            {
+              ...{ tripId: trip._id, schoolId: trip.schoolId, busId: trip.busId, driverId: trip.driverId, urgent: true },
+              ...{ reportedAt: new Date(), reportedById: actor.id, reportedByName: actor.name, ...fields },
+            },
+          ],
+          { session },
+        );
+        incident = created.toObject();
+        return {
+          audit: {
+            action: `trip.${fields.type === 'sos' ? 'sos' : 'incident_reported'}`,
+            target: target(trip),
+            changes: { type: fields.type },
+          },
+        };
+      });
+    } catch (error) {
+      if (error?.code !== 11000 || !fields.requestKey) throw error;
+      return actor.models.TripIncident.findOne({ tripId: trip._id, requestKey: fields.requestKey }).lean();
+    }
+    await safety?.raise(actor.models, incident);
+    return incident;
+  }
+
+  /** SOS from the driver of the trip: always allowed while the trip is not over, also when moving. */
+  async function sos(actor, id, { requestKey, location = null, description = '' }, request) {
+    const { trip, own } = await visible(actor, id);
+    if (!own) throw forbidden('Only the driver of this trip can send SOS from it.');
+    if (['completed', 'cancelled'].includes(trip.status)) throw wrongStatus(trip, 'take an SOS; call the office');
+    const latest = await actor.models.LatestPosition.findById(trip._id, { location: 1 }).lean();
+    const incident = await storeUrgent(actor, trip, request, {
+      ...{ type: 'sos', requestKey, description },
+      location: location ?? latest?.location?.coordinates ?? undefined,
+    });
+    return { incident: toIncident(incident) };
+  }
 
   const cancel = (actor, id, { reason }, request) =>
     move(actor, id, request, {
@@ -506,28 +692,34 @@ export function createTripService({ city, osrmClient, notifications = null, late
     const { trip, own } = await visible(actor, id);
     if (!own && !actor.permissions.has('trips.manage')) throw forbidden();
     if (['completed', 'cancelled'].includes(trip.status) && own) throw wrongStatus(trip, 'take new reports');
+    let stored;
     await r.transact(actor, request, async (session, models) => {
-      await models.TripIncident.create(
+      const [created] = await models.TripIncident.create(
         [
           {
             ...{ tripId: trip._id, schoolId: trip.schoolId, busId: trip.busId, driverId: trip.driverId },
             ...{ type, description, reportedAt: new Date(), reportedById: actor.id, reportedByName: actor.name },
+            // An accident or a medical emergency goes to the responders at once and escalates if nobody answers.
+            urgent: isUrgent(type),
           },
         ],
         { session },
       );
+      stored = created.toObject();
       return { audit: { action: 'trip.incident_reported', target: target(trip), changes: { type } } };
     });
+    if (stored.urgent) await safety?.raise(actor.models, stored);
     if (stop && trip.status === 'in_progress') return interrupt(actor, id, { reason: description || type }, request);
     return get(actor, trip._id);
   }
 
-  async function listIncidents(actor, { status, date, schoolId }) {
+  async function listIncidents(actor, { status, date, schoolId, urgent }) {
     if (!isStaff(actor)) throw forbidden();
     const activeCity = r.activeCityOf(actor, city);
     const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
     const filter = {
       ...(status && { status }),
+      ...(urgent === 'open' && { urgent: true, acknowledgedAt: null, status: 'open' }),
       ...schoolFilter,
       ...(date && { reportedAt: trusted({ $gte: r.toDate(date), $lt: r.toDate(r.addDays(date, 1)) }) }),
     };
@@ -702,6 +894,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
   return {
     ...{ ensureDay, forgetPlans, list, summary, get, shape, forDriver, ready, start, interrupt, resume, complete, cancel },
     ...{ stopAction, reportDelay, reportIncident, listIncidents, resolveIncident, reassign, correct, changePoints, visible },
+    ...{ sos, stillOnBus, closeException, unaccountedOf },
     describe: toResponse,
   };
 }
@@ -710,5 +903,12 @@ export const toIncident = (item) => ({
   ...{ id: String(item._id), tripId: String(item.tripId), type: item.type, description: item.description },
   ...{ delayMinutes: item.delayMinutes, reportedAt: item.reportedAt, reportedBy: item.reportedByName ?? '' },
   ...{ status: item.status, resolution: item.resolution, resolvedAt: item.resolvedAt, resolvedBy: item.resolvedByName ?? '' },
-  version: item.__v,
+  urgent: Boolean(item.urgent),
+  studentId: item.studentId ? String(item.studentId) : null,
+  acknowledgedAt: item.acknowledgedAt ?? null,
+  acknowledgedBy: item.acknowledgedByName ?? '',
+  escalations: (item.escalations ?? []).map(({ level, at, reason, recipients }) => ({ level, at, reason, recipients })),
+  delivery: item.delivery?.state ?? 'pending',
+  familiesToldAt: item.familiesToldAt ?? null,
+  version: item.__v ?? 0,
 });

@@ -59,9 +59,28 @@ const schoolFields = {
   holidays: z.array(z.strictObject({ date: day, name: text(80) })).max(100),
   classes: z.array(className).min(1).max(40).refine(unique, 'must not repeat a class'),
   sections: z.array(text(5)).min(1).max(30).refine(unique, 'must not repeat a section'),
+  /** Safety thresholds (add-student-safety-alerts). No speed limit is preset: null leaves speeding alerts off. */
+  safety: z.strictObject({
+    gpsLostAfterSeconds: z.number().int().min(30).max(3600).optional(),
+    offlineAfterSeconds: z.number().int().min(60).max(7200).optional(),
+    escalateAfterSeconds: z.number().int().min(30).max(1800).optional(),
+    speedLimitKmh: z.number().int().min(10).max(120).nullable().optional(),
+    emergencySteps: optional(1000).optional(),
+  }),
+  /** Office users who get urgent alerts first, and school officials who get them when nobody answers. */
+  responders: z.array(id).max(20).refine(unique, 'must not repeat a person'),
+  officials: z.array(id).max(20).refine(unique, 'must not repeat a person'),
 };
 export const createSchoolBody = z.strictObject(
-  withDefaults(schoolFields, { phone: '', transportPhone: '', email: '', holidays: [] }),
+  withDefaults(schoolFields, {
+    phone: '',
+    transportPhone: '',
+    email: '',
+    holidays: [],
+    safety: {},
+    responders: [],
+    officials: [],
+  }),
 );
 export const updateSchoolBody = changeOf({ ...schoolFields, status: activity });
 const school = z.object({
@@ -69,6 +88,15 @@ const school = z.object({
   ...{ id, version, city: z.string(), timeZone: z.string(), phone: z.string(), email: z.string(), status: activity },
   transportPhone: z.string(),
   holidays: z.array(z.object({ date, name: z.string() })),
+  safety: z.object({
+    gpsLostAfterSeconds: z.number(),
+    offlineAfterSeconds: z.number(),
+    escalateAfterSeconds: z.number(),
+    speedLimitKmh: z.number().nullable(),
+    emergencySteps: z.string(),
+  }),
+  responders: z.array(id),
+  officials: z.array(id),
 });
 export const schoolsResponse = z.object({ items: z.array(school) }).openapi('Schools');
 export const schoolResponse = school

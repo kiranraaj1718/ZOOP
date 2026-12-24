@@ -17,7 +17,15 @@
   import { createResource } from '../stores/resource.svelte.js';
   import { session } from '../stores/session.svelte.js';
   import { formatAgo, formatDate, formatDateTime, formatHour } from '../utils/format.js';
-  import { DIRECTION, ETA_QUALITY, INCIDENT_LABEL, TRACKING_STATE, TRIP_STATUS, tripEventLabel } from '../utils/labels.js';
+  import {
+    CLOSURE_OUTCOMES,
+    DIRECTION,
+    ETA_QUALITY,
+    INCIDENT_LABEL,
+    TRACKING_STATE,
+    TRIP_STATUS,
+    tripEventLabel,
+  } from '../utils/labels.js';
   import { isLive, speedText, trackingNow } from '../utils/tracking.js';
 
   /** One trip for the office: how it runs or ran, where the bus is or went, and what was reported. */
@@ -37,6 +45,7 @@
   const canTrack = session.can('tracking.view_all');
   const canManage = session.can('trips.manage');
   const canCorrect = session.can('routes.approve');
+  const canCloseException = session.can('trips.close_exception');
 
   let now = $state(Date.now());
   const clock = setInterval(() => (now = Date.now()), 5000);
@@ -88,7 +97,29 @@
   const act = createAction(async () => {
     const data = trip.data;
     if (dialog === 'cancel') await api.tripAction(id, 'cancel', { reason: form.reason });
-    if (dialog === 'end') await api.tripAction(id, 'complete', { reason: form.reason });
+    if (dialog === 'end') {
+      try {
+        await api.tripAction(id, 'complete', { reason: form.reason });
+      } catch (error) {
+        if (error.code !== 'UNACCOUNTED') throw error;
+        // Not every child got off: only an authorised person may close the trip, with a reason for each child.
+        if (!canCloseException)
+          throw new Error(
+            `${(error.details ?? []).map((detail) => detail.message).join(', ')} boarded and have no drop-off. Ask the driver to mark them, or ask a person allowed to close trips by exception.`,
+            { cause: error },
+          );
+        form.children = (error.details ?? []).map(({ field, message }) => ({
+          ...{ studentId: field, name: message, outcome: 'handed_to_school', reason: '' },
+        }));
+        dialog = 'exception';
+        throw new Error('Not every child got off. Say what happened to each child.', { cause: error });
+      }
+    }
+    if (dialog === 'exception')
+      await api.closeException(id, {
+        version: data.version,
+        children: form.children.map(({ studentId, outcome, reason }) => ({ studentId, outcome, reason })),
+      });
     if (dialog === 'assign')
       await api.reassignTrip(id, {
         version: data.version,
@@ -105,6 +136,11 @@
         changes.actualEnd = iso(form.actualEnd);
       await api.correctTrip(id, { version: data.version, reason: form.reason, ...changes });
     }
+    await trip.reload();
+  });
+  const urgentAct = createAction(async (incident, kind) => {
+    if (kind === 'acknowledge') await api.acknowledgeIncident(incident.id);
+    else await api.tellFamilies(incident.id);
     await trip.reload();
   });
   const resolve = createAction(async (incident, resolution) => {
@@ -287,6 +323,20 @@
           </ul>
         </Card>
       {/if}
+      {#if data.closure}
+        <Notice tone="bad">
+          Closed by exception by {data.closure.byName}, {formatDateTime(data.closure.at)}: not every child had a drop-off.
+          <ul class="mt-2 list-disc pl-5">
+            {#each data.closure.children as child (child.studentId)}
+              <li>
+                {child.name}: {CLOSURE_OUTCOMES.find((outcome) => outcome.value === child.outcome)?.label ?? child.outcome}.
+                {child.reason}
+              </li>
+            {/each}
+          </ul>
+        </Notice>
+      {/if}
+      {#if urgentAct.error}<Notice tone="bad">{urgentAct.error.message}</Notice>{/if}
       {#if data.incidents.length > 0}
         <Card title="Driver reports">
           <ul class="divide-y divide-line text-sm">
@@ -300,7 +350,34 @@
                   {#if incident.status === 'resolved'}<span class="block text-good-700">
                       Resolved by {incident.resolvedBy}: {incident.resolution}
                     </span>{/if}
+                  {#if incident.urgent}
+                    <span class="block">
+                      {#if incident.acknowledgedAt}Seen by {incident.acknowledgedBy}, {formatDateTime(incident.acknowledgedAt)}.
+                      {:else}<strong class="text-bad-700">Not acknowledged yet.</strong>{/if}
+                      {#if incident.delivery === 'not_delivered'}<strong class="text-bad-700">Nobody was reached.</strong>{/if}
+                      {#if incident.escalations.length > 0}Escalated {incident.escalations.length}
+                        {incident.escalations.length === 1 ? 'time' : 'times'}.{/if}
+                      {#if incident.familiesToldAt}Families told {formatDateTime(incident.familiesToldAt)}.{/if}
+                    </span>
+                  {/if}
                 </span>
+                {#if incident.urgent && incident.status === 'open'}
+                  <span class="flex flex-wrap gap-2">
+                    {#if !incident.acknowledgedAt}<Button
+                        kind="danger"
+                        busy={urgentAct.busy}
+                        onclick={() => urgentAct.run(incident, 'acknowledge')}
+                      >
+                        I am handling this
+                      </Button>{/if}
+                    {#if canManage && !incident.familiesToldAt}<Button
+                        busy={urgentAct.busy}
+                        onclick={() => urgentAct.run(incident, 'families')}
+                      >
+                        Tell the families
+                      </Button>{/if}
+                  </span>
+                {/if}
                 {#if canManage && incident.status === 'open'}
                   <Button busy={resolve.busy} onclick={() => resolve.run(incident, 'Handled by the office')}>
                     Mark as resolved
@@ -343,9 +420,16 @@
         end: 'End the trip for the driver?',
         assign: 'Other bus or driver for this trip',
         correct: 'Correct the times',
+        exception: 'Close the trip by exception',
       }[dialog] ?? ''}
-      confirmLabel={{ cancel: 'Cancel trip', end: 'End trip', assign: 'Change', correct: 'Save correction' }[dialog] ?? 'OK'}
-      kind={dialog === 'cancel' ? 'danger' : 'primary'}
+      confirmLabel={{
+        cancel: 'Cancel trip',
+        end: 'End trip',
+        assign: 'Change',
+        correct: 'Save correction',
+        exception: 'Close and alert the officials',
+      }[dialog] ?? 'OK'}
+      kind={['cancel', 'exception'].includes(dialog) ? 'danger' : 'primary'}
       busy={act.busy}
       error={act.error}
       onconfirm={() => act.run()}
@@ -376,8 +460,26 @@
         <p class="text-sm">The old times are kept with your reason.</p>
         <Field label="Real start" type="datetime-local" bind:value={form.actualStart} />
         <Field label="Real end" type="datetime-local" bind:value={form.actualEnd} />
+      {:else if dialog === 'exception'}
+        <p class="text-sm">
+          These children boarded and have no drop-off. Their attendance stays as it is. The school officials are alerted and your
+          reasons are kept in the audit log.
+        </p>
+        {#each form.children as child, index (child.studentId)}
+          <fieldset class="space-y-2 rounded-lg border border-line p-3">
+            <legend class="px-1 font-semibold">{child.name}</legend>
+            <Field label="What happened" options={CLOSURE_OUTCOMES} bind:value={form.children[index].outcome} />
+            <Field
+              label="Reason (at least 10 characters)"
+              required
+              minlength="10"
+              maxlength="300"
+              bind:value={form.children[index].reason}
+            />
+          </fieldset>
+        {/each}
       {/if}
-      <Field label="Reason" required maxlength="300" bind:value={form.reason} />
+      {#if dialog !== 'exception'}<Field label="Reason" required maxlength="300" bind:value={form.reason} />{/if}
     </Dialog>
   {/snippet}
 </Loadable>

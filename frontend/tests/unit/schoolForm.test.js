@@ -7,6 +7,14 @@ const school = {
   ...{ location: [76.96, 11.02], city: 'coimbatore', timeZone: 'Asia/Kolkata', resources: { students: 1 } },
   ...{ openingTime: '08:30', closingTime: '15:30', morningArrival: '08:15', eveningDeparture: '15:45' },
   ...{ operatingDays: [0, 1, 6], holidays: [{ date: '2027-01-15', name: 'Pongal' }], classes: ['1', '2'], sections: ['A'] },
+  safety: {
+    gpsLostAfterSeconds: 90,
+    offlineAfterSeconds: 300,
+    escalateAfterSeconds: 120,
+    speedLimitKmh: 40,
+    emergencySteps: 'Stop.',
+  },
+  ...{ responders: ['u1'], officials: ['u2', 'u3'] },
 };
 
 it('a school comes back from its form unchanged, without the parts that cannot be edited', () => {
@@ -18,4 +26,16 @@ it('a school comes back from its form unchanged, without the parts that cannot b
 it('lists typed by hand are cleaned', () => {
   const form = { ...toSchoolForm(), classes: ' 1, 2 ,,3, ', sections: 'A' };
   expect(fromSchoolForm(form)).toMatchObject({ classes: ['1', '2', '3'], operatingDays: [1, 2, 3, 4, 5] });
+});
+
+it('safety thresholds are edited in minutes, and an empty speed limit means no speeding alerts', () => {
+  const form = toSchoolForm();
+  expect(form.safety).toEqual({
+    ...{ gpsLostMinutes: 2, offlineMinutes: 5, escalateMinutes: 2, speedLimitKmh: '', emergencySteps: '' },
+  });
+  form.safety.gpsLostMinutes = '1.5';
+  expect(fromSchoolForm(form).safety).toEqual({
+    ...{ gpsLostAfterSeconds: 90, offlineAfterSeconds: 300, escalateAfterSeconds: 120, speedLimitKmh: null, emergencySteps: '' },
+  });
+  expect(fromSchoolForm({ ...form, safety: { ...form.safety, speedLimitKmh: 40 } }).safety.speedLimitKmh).toBe(40);
 });

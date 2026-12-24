@@ -333,3 +333,34 @@ The plan was approved with these decisions. The proposals were updated to match 
 ## 17. Register status
 
 Updated after each phase. All items are Open until their phase reports them.
+
+### Phase P0-a: student safety alerts (24 Dec 2026, branch `enhance/safety-security`)
+
+All evidence is automated or simulated on the isolated databases of this worktree. Real phones, locked screens and alerts to real people are not verified and belong to the supervised pilot.
+
+| ID | Status | Implementation | Verification |
+|---|---|---|---|
+| S-01 | Done (automated) | SOS held 2 s, kept on the phone and retried with one request key; urgent alerts to the school's responders (fallback: office users who track buses); acknowledgement; escalation to the officials, then Super Admin; "nobody reached" after 30 s with an immediate escalation and "call now" on the driver's screen | `safety.test.js`, `safety.spec.js` |
+| S-02 | Done (automated) | Completion refused with `UNACCOUNTED` for the driver and the office; per child "Got off" or "Still on the bus" (urgent alert); closure by exception only with `trips.close_exception`, a reason per child, the attendance left unchanged, audit and escalation | `safety.test.js`, `safety.spec.js` |
+| S-03 | Done (automated) | Sweep every 30 s: `gps_lost` and `offline` once per episode, recovery events, office only; thresholds per school (2 and 5 min provisional) | `safety.test.js` |
+| S-04 | Done (automated), no limit set | Speeding only when the school sets a limit (owner decision: no preset until the rules are verified); 3 readings or 30 s, once per episode; nothing shown to the driver | `safety-rules.test.js`, `safety.test.js` |
+| S-05 | Done (automated) | A valid card of a child not on the trip answers `WRONG_BUS`, names the assigned bus and alerts the office once | `safety.test.js` |
+| S-08 | Done (automated) | Attendance is never discarded at completion; late offline marks accepted for 24 h with `offline_late`; a late boarding without a drop-off raises the urgent alert | `safety.test.js` |
+| S-09 | Done (automated) | Prolonged wait at a planned stop (3× dwell, at least 5 min, not the school) | `safety-rules.test.js` |
+| S-10 | Done (automated) | Driver "Emergency numbers": 112, 108, 100, the transport office and the school's steps, kept on the phone for offline use; steps edited on the school page | `safety.test.js` (API), build |
+
+Found and fixed during this phase (F = found during implementation):
+
+| ID | Severity | Finding | Fix |
+|---|---|---|---|
+| F-01 | P0 | The first sweep version failed on every round (`tripNow` returns a number), and the failure also stopped the incident checks of the same round | Fixed. GPS checks and incident checks now run independently; covered by the escalation tests |
+| F-02 | P1 | An escalation recorded before its notice was written would never be sent if writing failed | The step is removed again on failure, so the next sweep retries |
+| F-03 | P1 | A responder who later left would make every later save of the school fail | Only people being added are checked; earlier choices are listed so they can be removed |
+| F-04 | P2 | Speeding judged only on the newest reading of an upload | Kept on purpose: an old offline batch is history; documented |
+
+Open from this phase:
+
+- Existing databases: Transport Admin gets `trips.close_exception` only through the Roles page (roles are created once). Owner approval needed for the live `bell` database.
+- FCM is inactive until a Firebase service account is configured. The web push client is part of add-notification-channels.
+- Office watchers are not school-scoped (all users with `tracking.view_all` in the city). This is existing behaviour. It is used only when a school has no responders.
+- Tamil text for the new screens follows in add-tamil-and-driver-mode.

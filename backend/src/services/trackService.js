@@ -8,6 +8,7 @@ import { BASELINE, estimate } from './etaBaseline.js';
 import { approachesOf, delaysOf } from './notificationService.js';
 import * as r from './records.js';
 import { progressOn, shareAhead, trackOf } from './routeTrack.js';
+import { safetyOf } from './schoolSafety.js';
 import { readSettings } from './settingsService.js';
 import { straightLineMeters } from './stopService.js';
 import { driverOf, isStaff, seesLocation } from './tripService.js';
@@ -274,7 +275,18 @@ export function createTrackService({
     // Missed stops, early arrivals, leaving the route and unexpected stops (DLY-2), only while the trip runs.
     const watched =
       current.status === 'in_progress'
-        ? watchOf(current, latest?.watch, { location: newest.location, recordedAt: newest.recordedAt, offRoute })
+        ? watchOf(
+            current,
+            latest?.watch,
+            {
+              ...{ location: newest.location, recordedAt: newest.recordedAt, offRoute },
+              ...{ speed: newest.speed ?? null, accuracy: newest.accuracy ?? null, inside },
+            },
+            {
+              speedLimitKmh: (await safetyOf(models, trip.schoolId)).speedLimitKmh,
+              maxAccuracyMeters: settings.maxAccuracyMeters,
+            },
+          )
         : { watch: latest?.watch ?? null, events: [] };
     const fields = {
       ...{ location: r.toPoint(newest.location), accuracy: newest.accuracy, speed: newest.speed, heading: newest.heading },

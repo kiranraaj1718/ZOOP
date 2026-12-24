@@ -11,6 +11,7 @@
   import Notice from '../components/Notice.svelte';
   import NotificationBell from '../components/NotificationBell.svelte';
   import Popover from '../components/Popover.svelte';
+  import UrgentBanner from '../components/UrgentBanner.svelte';
   import { menuFor, quickFor, sectionFor } from '../routes.js';
   import { createAction } from '../stores/action.svelte.js';
   import { cityStore } from '../stores/city.svelte.js';
@@ -145,6 +146,9 @@
 
     <main bind:this={main} tabindex="-1" class={['px-4 py-6 outline-none md:px-8 md:py-8', quick.length > 0 && 'max-md:pb-28']}>
       <div class="mx-auto max-w-6xl">
+        {#if user.portal === 'admin' && ['trips.manage', 'tracking.view_all'].some((key) => user.permissions.includes(key))}
+          <UrgentBanner />
+        {/if}
         {#if section}<ModuleTabs tabs={section.tabs} active={section.activeTab} label={section.module.label} />{/if}
         <!-- Office pages wait for the chosen city: rendered before it is known, they would load everything twice. -->
         {#if user.portal !== 'admin' || cityStore.loaded}

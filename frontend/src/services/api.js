@@ -398,6 +398,13 @@ export const api = {
   createDataset: (body) => post('/simulations/datasets', body),
   incidents: (values) => request(`/incidents${query(values)}`),
   resolveIncident: (id, body) => post(`/incidents/${id}/resolve`, body),
+  // Student safety alerts (add-student-safety-alerts).
+  sos: (tripId, body) => post(`/trips/${tripId}/sos`, body),
+  stillOnBus: (tripId, body) => post(`/trips/${tripId}/unaccounted`, body),
+  closeException: (tripId, body) => post(`/trips/${tripId}/close-exception`, body),
+  acknowledgeIncident: (id) => post(`/incidents/${id}/acknowledge`),
+  tellFamilies: (id) => post(`/incidents/${id}/tell-families`),
+  driverEmergency: () => request('/driver/emergency'),
 
   settings: () => request('/settings'),
   updateSettings: (body) => patch('/settings', body),

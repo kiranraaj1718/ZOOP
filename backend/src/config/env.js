@@ -69,6 +69,13 @@ const schema = z
     GEOCODING_ENABLED: z.stringbool().default(true),
     /** TomTom traffic: off without a key (free tier, no card). */
     TOMTOM_API_KEY: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(20).optional()),
+    /**
+     * Phone alerts through Firebase Cloud Messaging (free). The service account key as base64 JSON; without it
+     * phone alerts are "not configured" and alerts still reach open apps (add-student-safety-alerts).
+     */
+    FCM_SERVICE_ACCOUNT_JSON: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(40).optional()),
+    /** How often the safety sweep looks for GPS loss, offline phones and unanswered urgent alerts. */
+    SAFETY_SWEEP_SECONDS: z.coerce.number().int().min(5).max(300).default(30),
   })
   .superRefine((env, context) => {
     if (env.NODE_ENV === 'production' && env.BCRYPT_COST < 12) {

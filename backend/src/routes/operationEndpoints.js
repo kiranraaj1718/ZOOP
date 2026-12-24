@@ -36,7 +36,13 @@ const scanned = tripAttendance
 const studentCard = z
   .object({ studentId: z.string(), name: z.string(), class: z.string(), school: z.string().nullable(), code: z.string() })
   .openapi('StudentCard');
-const recordBody = z.strictObject({ studentId: objectId, event: z.enum(ATTENDANCE_EVENTS) });
+const recordBody = z.strictObject({
+  studentId: objectId,
+  event: z.enum(ATTENDANCE_EVENTS),
+  /** Set by the driver app for a mark it saved offline; such a mark is still taken up to 24 h after the trip. */
+  offline: z.boolean().optional(),
+  markedAt: z.iso.datetime({ offset: true }).optional(),
+});
 const dayQuery = z.strictObject({ date: day, schoolId: objectId.optional() });
 const direction = z.enum(['morning', 'evening']);
 const absenceNotice = z.object({

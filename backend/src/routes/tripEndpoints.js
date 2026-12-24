@@ -1,12 +1,12 @@
 import { idParams } from '../validators/accountSchemas.js';
 import * as s from '../validators/tripSchemas.js';
-import { get, post, put } from './transportEndpoints.js';
+import { get, post, put, remove } from './transportEndpoints.js';
 
 /**
  * Trips, positions and live tracking. Addresses marked "authenticated" are used by drivers for their own trips
  * and by the office; the service checks each trip, and a trip of someone else looks like one that does not exist.
  */
-export function createTripEndpoints({ trips, tracking }) {
+export function createTripEndpoints({ trips, tracking, safety, fcm }) {
   const OWN = 'authenticated';
   const OFFICE = 'trips.manage';
   const trip = { params: idParams, response: s.tripResponse };
@@ -82,6 +82,45 @@ export function createTripEndpoints({ trips, tracking }) {
     post('/trips/:id/corrections', 'routes.approve', 'Trips', 'Correct times of a trip that is over. Old values are kept', {
       ...{ ...trip, body: s.correctionBody },
       handler: ({ actor, params, body, req }) => trips.correct(actor, params.id, body, req),
+    }),
+    // Safety (add-student-safety-alerts)
+    post('/trips/:id/sos', 'own.trips', 'Safety', 'SOS from the driver of the trip. Sent once per request key', {
+      ...{ params: idParams, body: s.sosBody, response: s.incidentResponse, status: 201 },
+      handler: ({ actor, params, body, req }) => trips.sos(actor, params.id, body, req),
+    }),
+    post('/trips/:id/unaccounted', OWN, 'Safety', 'A boarded child is still on the bus: an urgent alert to the office', {
+      ...{ params: idParams, body: s.stillOnBusBody, response: s.incidentResponse, status: 201 },
+      handler: ({ actor, params, body, req }) => trips.stillOnBus(actor, params.id, body, req),
+    }),
+    post(
+      '/trips/:id/close-exception',
+      'trips.close_exception',
+      'Safety',
+      'Close a trip although children have no drop-off: outcome and reason per child, escalated and audited',
+      {
+        ...{ ...trip, body: s.closeExceptionBody },
+        handler: ({ actor, params, body, req }) => trips.closeException(actor, params.id, body, req),
+      },
+    ),
+    post('/incidents/:id/acknowledge', OWN, 'Safety', 'The office takes charge of an urgent alert', {
+      ...{ params: idParams, response: s.okResponse },
+      handler: ({ actor, params, req }) => safety.acknowledge(actor, params.id, req),
+    }),
+    post('/incidents/:id/tell-families', OFFICE, 'Safety', 'Send the prepared message to the families of the trip', {
+      ...{ params: idParams, response: s.okResponse },
+      handler: ({ actor, params, req }) => safety.tellFamilies(actor, params.id, req),
+    }),
+    get('/driver/emergency', 'own.trips', 'Safety', 'Emergency numbers, transport office and steps for the driver', {
+      response: s.emergencyResponse,
+      handler: ({ actor }) => safety.emergencyFor(actor, { fcmConfigured: Boolean(fcm?.configured) }),
+    }),
+    post('/devices', OWN, 'Safety', 'Register this phone or browser for phone alerts', {
+      ...{ body: s.deviceTokenBody, response: s.okResponse },
+      handler: ({ actor, body, req }) => safety.registerDevice(actor, body, req),
+    }),
+    remove('/devices', OWN, 'Safety', 'Stop phone alerts on this phone or browser', {
+      ...{ body: s.deviceTokenRemoveBody, response: s.okResponse },
+      handler: ({ actor, body }) => safety.removeDevice(actor, body),
     }),
     get('/incidents', OWN, 'Trips', 'Reports of drivers, for the office', {
       ...{ query: s.incidentsQuery, response: s.incidentsResponse },

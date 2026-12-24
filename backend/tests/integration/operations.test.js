@@ -177,10 +177,11 @@ describe('QR transport cards: the driver scans, the next step is recorded', () =
     expect(code(await scan(card.body.code))).toBe('ALREADY_DONE');
     expect(await system.models.Notification.countDocuments({ userId: a.account.id, kind: 'boarded' })).toBe(1);
 
-    // A student who is not on this trip: a valid card, refused.
+    // A student who is not on this trip: a valid card, refused, and the office is told the child may be on the
+    // wrong bus (add-student-safety-alerts; it was NOT_ON_TRIP before).
     const outsider = await world.plan.student(school, stops[0]);
     const other = await admin.send('get', `/students/${outsider}/card`);
-    expect(code(await scan(other.body.code))).toBe('NOT_ON_TRIP');
+    expect(code(await scan(other.body.code))).toBe('WRONG_BUS');
   });
 });
 
@@ -321,7 +322,9 @@ describe('Analytics', () => {
     await family(main, 2);
     const { trip, driver } = await world.running(admin, main);
     await mark(driver, trip, a.child, 'boarded');
-    await driver.send('post', `/trips/${trip.id}/complete`);
+    // A trip with a boarded child and no drop-off cannot be completed (add-student-safety-alerts).
+    await mark(driver, trip, a.child, 'dropped_off');
+    expect((await driver.send('post', `/trips/${trip.id}/complete`)).status).toBe(200);
     const { body } = await admin.send('get', `/analytics?from=${today()}&to=${today()}`);
     expect(body.trips).toMatchObject({ planned: 1, completed: 1, delayed: 0, onTimePercent: 100 });
     expect(body.occupancy.averagePercent).toBe(20);
@@ -336,7 +339,9 @@ describe('Analytics', () => {
     const a = await family(main, 1);
     const { trip, driver } = await world.running(admin, main);
     await mark(driver, trip, a.child, 'boarded');
-    await driver.send('post', `/trips/${trip.id}/complete`);
+    // A trip with a boarded child and no drop-off cannot be completed (add-student-safety-alerts).
+    await mark(driver, trip, a.child, 'dropped_off');
+    expect((await driver.send('post', `/trips/${trip.id}/complete`)).status).toBe(200);
     const stored = await system.models.Trip.findById(trip.id).lean();
     const range = `from=${today()}&to=${today()}`;
     const { body } = await admin.send('get', `/analytics?${range}`);

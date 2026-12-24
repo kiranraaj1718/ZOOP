@@ -49,6 +49,8 @@ const io = createSocketServer(server, {
   family: services.family,
   environments,
   logger,
+  fcm: services.fcm,
+  safety: services.safety,
 });
 
 let stopping = false;
