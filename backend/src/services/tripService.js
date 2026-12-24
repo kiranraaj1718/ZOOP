@@ -128,7 +128,8 @@ export function createTripService({ city, osrmClient, notifications = null, late
     const driver = isStaff(actor) ? null : await driverOf(actor);
     return trips.map((trip) => {
       const own = driver && same(driver._id, trip.driverId);
-      const tracking = trackingOf(trip, latestOf.get(String(trip._id)), { location: seesLocation(actor) || own });
+      const sees = seesLocation(actor) || own;
+      const tracking = trackingOf(trip, latestOf.get(String(trip._id)), { location: sees, integrity: sees });
       return {
         ...{ id: String(trip._id), date: r.day(trip.serviceDate), direction: trip.direction, status: trip.status },
         ...{ schoolId: String(trip.schoolId), city: trip.city, version: trip.__v },

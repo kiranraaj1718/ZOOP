@@ -26,6 +26,8 @@
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { createTracker, gpsQueue } from '../stores/tracker.svelte.js';
+  import { nativeGeolocation } from '../services/nativeLocation.js';
+  import PhoneSetup from '../components/PhoneSetup.svelte';
   import { formatAgo, formatDate, formatDelay, formatHour } from '../utils/format.js';
   import { DIRECTION, ETA_METHOD, ETA_QUALITY, INCIDENT_TYPES, TRACKING_STATE, TRIP_STATUS } from '../utils/labels.js';
 
@@ -44,6 +46,11 @@
 
   let tracker = $state.raw(null);
   let trackerTripId = $state(null);
+  // Inside the Android app the location comes from its background service; in a browser, from the browser.
+  let native = $state.raw(undefined);
+  nativeGeolocation()
+    .then((found) => (native = found))
+    .catch(() => (native = null));
   let pendingAttendance = $state(0);
   const running = $derived(['in_progress', 'interrupted'].includes(trip.data?.status));
   // Sharing starts with the trip and ends with it. Nothing is collected before or after.
@@ -53,8 +60,12 @@
       tracker = null;
       trackerTripId = null;
     }
-    if (!running || tracker) return;
-    const created = createTracker({ tripId: id, onAnswer: () => trip.reload() });
+    if (!running || tracker || native === undefined) return;
+    const created = createTracker({
+      tripId: id,
+      ...(native && { geolocation: native, background: true, source: 'phone_android' }),
+      onAnswer: () => trip.reload(),
+    });
     created.start();
     tracker = created;
     trackerTripId = id;
@@ -79,7 +90,8 @@
     return new Promise((resolve) => {
       if (!navigator.geolocation) return resolve('unavailable');
       navigator.geolocation.getCurrentPosition(
-        () => resolve('ok'),
+        // Android's "approximate location" answers with an accuracy of a kilometre or more.
+        (position) => resolve(position.coords.accuracy > 1000 ? 'approximate' : 'ok'),
         (error) => resolve(error.code === 1 ? 'denied' : 'unavailable'),
         { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 },
       );
@@ -92,7 +104,15 @@
     if (action === 'ready' || (action === 'start' && permission !== 'ok')) {
       permission = await checkGps();
       if (permission === 'denied')
-        throw new Error('Location is blocked for this site. Allow it in the browser settings, then try again.');
+        throw new Error(
+          native
+            ? 'Location is not allowed for Bell Driver. Open app settings, allow location, then try again.'
+            : 'Location is blocked for this site. Allow it in the browser settings, then try again.',
+        );
+      if (permission === 'approximate')
+        message = native
+          ? 'Your location is only approximate. Open app settings and turn on Precise location.'
+          : 'Your location is only approximate. Turn on precise location for this browser.';
       if (permission === 'unavailable')
         message = 'Could not verify your GPS signal yet. Check that device location is turned on.';
     }
@@ -164,14 +184,16 @@
   }
 
   const moving = $derived((tracker?.lastFix?.speed ?? 0) > 4);
-  const GPS_TEXT = {
+  const GPS_TEXT = $derived({
     starting: 'Looking for your position…',
     ok: 'Your position is being shared.',
-    denied: 'Location is blocked. Allow it for this site in the browser settings, or the office cannot see the bus.',
+    denied: native
+      ? 'Location is blocked. Open the app settings and allow location, or the office cannot see the bus.'
+      : 'Location is blocked. Allow it for this site in the browser settings, or the office cannot see the bus.',
     unavailable: 'This phone cannot find its position at the moment.',
     inaccurate: 'The position is not precise. Stay in the open if you can.',
     waiting: 'Waiting for the GPS…',
-  };
+  });
 </script>
 
 <Loadable resource={trip} rows={4}>
@@ -200,7 +222,7 @@
             Starts at <strong>{formatHour(data.plannedStart)}</strong> with {data.students} students. Check the bus, then confirm.
           </p>
           <p class="mb-4 text-sm text-muted">
-            Your position is shared only while the trip runs. The browser will ask for permission.
+            Your position is shared only while the trip runs. {native ? 'The app' : 'The browser'} will ask for permission.
           </p>
           <Button kind="primary" icon={CircleCheck} busy={act.busy} onclick={() => act.run('ready')}>The bus is ready</Button>
         </Card>
@@ -210,6 +232,8 @@
           <Button kind="primary" icon={CirclePlay} busy={act.busy} onclick={() => act.run('start')}>Start trip</Button>
         </Card>
       {/if}
+
+      {#if native && ['scheduled', 'ready'].includes(data.status)}<PhoneSetup {native} />{/if}
 
       {#if running && tracker}
         <section aria-label="Position sharing" class="rounded-xl border border-line bg-white p-4 text-sm">
@@ -223,8 +247,15 @@
             <p class="mt-1">No connection to the office. Positions are kept on this phone and sent later.</p>
           {/if}
           {#if tracker.dropped > 0}<p class="mt-1 text-bad-700">{tracker.dropped} old positions had to be dropped.</p>{/if}
-          {#if tracker.screen !== 'kept_on'}
+          {#if tracker.screen === 'background_service'}
+            <p class="mt-1 text-muted">
+              Sharing goes on with the screen locked, as long as the notification "Bell: trip running" is shown.
+            </p>
+          {:else if tracker.screen !== 'kept_on'}
             <p class="mt-1 text-muted">Keep this page open and the screen on: a locked phone stops sharing.</p>
+          {/if}
+          {#if native && tracker.gps === 'denied'}
+            <Button onclick={() => native.openSettings()}>Open app settings</Button>
           {/if}
         </section>
       {/if}

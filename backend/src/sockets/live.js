@@ -107,7 +107,8 @@ export function handleSubscriptions(socket, { tracking, family }) {
 
 /** What every listener gets about a position: no names of students, only the bus and its progress. */
 export function positionMessage(trip, latest) {
-  const { summary, estimates } = trackingOf(trip, latest, { location: true });
+  // Only the office and the trip's driver are in these rooms, so the mock-location flag may go with it.
+  const { summary, estimates } = trackingOf(trip, latest, { location: true, integrity: true });
   return {
     tripId: String(trip._id),
     schoolId: String(trip.schoolId),

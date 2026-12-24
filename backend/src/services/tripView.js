@@ -29,7 +29,8 @@ export function trackingState(trip, latest, now = tripNow(trip)) {
  * Estimates are given only while the position is at most five minutes old. Older ones would look precise
  * while saying nothing.
  */
-export function trackingOf(trip, latest, { location, now = tripNow(trip) }) {
+/** integrity: also the sender kind and the mock-location flag, for the office and the trip's driver only (C1). */
+export function trackingOf(trip, latest, { location, integrity = false, now = tripNow(trip) }) {
   const state = trackingState(trip, latest, now);
   const positionAge = age(latest?.recordedAt, now);
   const active = ACTIVE_STATUSES.includes(trip.status);
@@ -72,6 +73,7 @@ export function trackingOf(trip, latest, { location, now = tripNow(trip) }) {
         ? {
             location: latest.location.coordinates,
             ...{ accuracy: latest.accuracy, speed: latest.speed, heading: latest.heading },
+            ...(integrity ? { source: latest.source ?? 'phone_web', mock: latest.mock ?? null } : { source: null, mock: null }),
           }
         : null,
     progressMeters: latest?.progress?.meters ?? null,

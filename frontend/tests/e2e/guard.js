@@ -13,6 +13,7 @@ export async function checkTarget(env = loadEnv(), fetchImpl = fetch) {
     } catch (error) {
       throw new Error(
         `The browser tests stopped: ${base} does not answer (${error.message}). Start this checkout with npm start.`,
+        { cause: error },
       );
     }
     return { instance: answer.headers.get('x-bell-instance'), database: answer.headers.get('x-bell-database') };

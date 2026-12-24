@@ -205,6 +205,7 @@
                   <span class="font-semibold">{item.bus.name} · {item.route.name}</span>
                   <span class="flex flex-wrap gap-1.5">
                     {#if item.tracking.offRoute}<StatusBadge tone="bad" label="Off route" />{/if}
+                    {#if item.tracking.position?.mock}<StatusBadge tone="warn" label="Location may be simulated" />{/if}
                     {#if item.tracking.clock}<StatusBadge tone="neutral" label="Simulated" />{/if}
                     <StatusBadge {...TRACKING_STATE[item.tracking.state]} />
                   </span>

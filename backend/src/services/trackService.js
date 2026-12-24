@@ -107,6 +107,7 @@ export function createTrackService({
       await models.GpsPoint.create({
         ...{ tripId: trip._id, eventId: point.eventId, busId: trip.busId, location: r.toPoint(point.location) },
         ...{ accuracy: point.accuracy, speed: point.speed, heading: point.heading, recordedAt: new Date(point.recordedAt) },
+        ...{ source: point.source ?? 'phone_web', mock: point.mock ?? null },
         ...{ receivedAt, quality, expireAt: new Date(receivedAt.getTime() + settings.gpsRetentionDays * DAY_MS) },
       });
       return true;
@@ -199,7 +200,14 @@ export function createTrackService({
           continue;
         }
         // Three points that agree with each other replace the reference. The two earlier ones were refused before.
-        accepted = [...suspects.slice(0, -1).map((item, index) => ({ ...item, eventId: `${point.eventId}~${index}` })), point];
+        // The earlier agreeing points came from the same sender: they carry its source and mock flag.
+        accepted = [
+          ...suspects.slice(0, -1).map((item, index) => ({
+            ...{ ...item, source: point.source, mock: point.mock },
+            eventId: `${point.eventId}~${index}`,
+          })),
+          point,
+        ];
         suspects = [];
       }
       for (const item of accepted) {
@@ -290,6 +298,7 @@ export function createTrackService({
         : { watch: latest?.watch ?? null, events: [] };
     const fields = {
       ...{ location: r.toPoint(newest.location), accuracy: newest.accuracy, speed: newest.speed, heading: newest.heading },
+      ...{ source: newest.source ?? 'phone_web', mock: newest.mock ?? null },
       ...{ recordedAt: new Date(newest.recordedAt), receivedAt: new Date(), inside, eta },
       progress: progress === null ? null : { meters: Math.round(progress), offRoute },
       ...{ delays: delayed.delays, approached: close.approached, watch: watched.watch },
@@ -477,7 +486,7 @@ export function createTrackService({
     if (!own && !seesLocation(actor)) throw forbidden();
     const points = await actor.models.GpsPoint.find(
       { tripId: trip._id, quality: r.ids(['live', 'late', 'after_end']) },
-      { location: 1, recordedAt: 1, speed: 1, accuracy: 1, quality: 1 },
+      { location: 1, recordedAt: 1, speed: 1, accuracy: 1, quality: 1, mock: 1 },
     )
       .sort({ recordedAt: 1 })
       .limit(20_000)
@@ -488,6 +497,7 @@ export function createTrackService({
       points: points.map((point) => ({
         location: point.location.coordinates,
         ...{ recordedAt: point.recordedAt, speed: point.speed, accuracy: point.accuracy, quality: point.quality },
+        mock: point.mock ?? null,
       })),
     };
   }

@@ -16,15 +16,23 @@ const ANSWERED = ['accepted', 'late', 'inaccurate', 'duplicate', 'rejected'];
  * with the time they were taken, and are sent when the connection is back.
  *
  * Browsers stop pages that are not visible, so the screen is kept on while sharing, if the browser allows it.
+ * In the Android app ("background": its location service keeps running with the screen locked) that is not needed.
  */
-export function createTracker({ tripId, interval = 10, geolocation = globalThis.navigator?.geolocation, onAnswer }) {
+export function createTracker({
+  tripId,
+  interval = 10,
+  geolocation = globalThis.navigator?.geolocation,
+  background = false,
+  source = 'phone_web',
+  onAnswer,
+}) {
   let gps = $state('starting'); // starting, ok, denied, unavailable, inaccurate, waiting
   let connection = $state('online'); // online, offline
   let lastFix = $state.raw(null);
   let lastSent = $state.raw(null);
   let waiting = $state(0);
   let dropped = $state(0);
-  let screen = $state('unknown'); // kept_on, not_supported, released
+  let screen = $state('unknown'); // kept_on, not_supported, released, background_service
   let stopped = $state(false);
   let lastQueued = 0;
   let watchId = null;
@@ -33,6 +41,7 @@ export function createTracker({ tripId, interval = 10, geolocation = globalThis.
   let sending = false;
 
   async function keepScreenOn() {
+    if (background) return (screen = 'background_service');
     if (!navigator.wakeLock) return (screen = 'not_supported');
     try {
       wakeLock = await navigator.wakeLock.request('screen');
@@ -58,6 +67,9 @@ export function createTracker({ tripId, interval = 10, geolocation = globalThis.
       accuracy: Number.isFinite(accuracy) && accuracy >= 0 ? Math.round(accuracy * 10) / 10 : null,
       speed: Number.isFinite(speed) && speed >= 0 ? speed : null,
       heading: Number.isFinite(heading) && heading >= 0 ? heading : null,
+      source,
+      // Only the Android app can tell a mock location; a browser cannot.
+      mock: typeof position.mocked === 'boolean' ? position.mocked : null,
     };
     gps = accuracy > 100 ? 'inaccurate' : 'ok';
   }

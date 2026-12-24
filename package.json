@@ -6,7 +6,8 @@
   "description": "School transport operations, route optimisation and live ETA platform",
   "workspaces": [
     "backend",
-    "frontend"
+    "frontend",
+    "driver-app"
   ],
   "engines": {
     "node": ">=24.2"

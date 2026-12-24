@@ -25,9 +25,14 @@ Positions from the Android app SHALL use the existing endpoint, offline queue, e
 
 ### Requirement: Permission setup before the first trip
 
-The app SHALL refuse to start a trip until precise location is granted. It SHALL show missing background permission or battery optimisation as a warning and report `background_denied` in `gpsState`.
+The app SHALL refuse to start a trip while location is not allowed, and SHALL warn when the location is only approximate. Before a trip it SHALL list the phone settings that sharing needs (location, notifications, battery unrestricted, maker autostart) with a way into the app's settings. Because the foreground service shares while the app is not in front, the app SHALL NOT ask for location "all the time".
 
-#### Scenario: Background permission refused
+#### Scenario: Location refused
 
-- **WHEN** a driver grants location only while using the app
-- **THEN** the trip can start, a warning stays visible, and the office trip view shows "Background location not allowed"
+- **WHEN** a driver refuses the location permission and taps Start
+- **THEN** the trip does not start and the driver is told to allow location in the app settings, with a button that opens them
+
+#### Scenario: Approximate location
+
+- **WHEN** the phone gives a position with an accuracy worse than 1 km
+- **THEN** the driver is told to turn on precise location

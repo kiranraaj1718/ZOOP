@@ -7,3 +7,5 @@ data/demo/
 docs/
 test-results/
 playwright-report/
+driver-app/android/
+driver-app/capacitor.config.json

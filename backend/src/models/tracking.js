@@ -192,6 +192,9 @@ export const gpsPointSchema = new Schema(
     accuracy: { type: Number, default: null },
     speed: { type: Number, default: null },
     heading: { type: Number, default: null },
+    source: { type: String, enum: ['phone_web', 'phone_android', 'vehicle_device'], default: 'phone_web' },
+    /** Android reported a mock location provider; null when the sender cannot tell. Kept and marked, never dropped. */
+    mock: { type: Boolean, default: null },
     /** Time on the phone when the position was taken. */
     recordedAt: { type: Date, required: true },
     receivedAt: { type: Date, required: true },
@@ -232,6 +235,8 @@ export const latestPositionSchema = new Schema(
     accuracy: { type: Number, default: null },
     speed: { type: Number, default: null },
     heading: { type: Number, default: null },
+    source: { type: String, default: null },
+    mock: { type: Boolean, default: null },
     recordedAt: { type: Date, default: null },
     receivedAt: { type: Date, default: null },
     /** Metres along the road shape of the version, and whether the bus is away from it. */

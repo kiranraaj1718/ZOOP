@@ -498,3 +498,48 @@ describe('live tracking', () => {
     expect(log.body.items.map((item) => item.channel).sort()).toEqual(['history', 'live']);
   });
 });
+
+describe('Android app positions (C1)', () => {
+  it('stores the source and a mock-location flag, keeps marked points, and shows them to the office', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    const first = { ...gps(stopPlaces[0], { north: 20, secondsAgo: 20 }), source: 'phone_android', mock: false };
+    const mocked = { ...gps(stopPlaces[0], { north: 60, secondsAgo: 10 }), source: 'phone_android', mock: true };
+    expect(results(await send(driver, trip.id, [first, mocked]))).toEqual(['accepted', 'accepted']);
+    const stored = await system.models.GpsPoint.find({ tripId: trip.id }).sort({ recordedAt: 1 }).lean();
+    expect(stored.map((p) => [p.source, p.mock])).toEqual([
+      ['phone_android', false],
+      ['phone_android', true],
+    ]);
+    const { body } = await admin.send('get', `/trips/${trip.id}`);
+    expect(body.tracking.position).toMatchObject({ source: 'phone_android', mock: true });
+    const history = await admin.send('get', `/trips/${trip.id}/positions`);
+    expect(history.body.points.map((p) => p.mock)).toEqual([false, true]);
+  });
+
+  it('never tells families whether the location is from a mock provider', async () => {
+    const main = await route();
+    const child = await world.plan.student(school, stops[0], { name: 'Followed Child' });
+    expect((await world.plan.seat(admin, { studentId: child, direction: main.direction, routeId: main.id })).status).toBe(201);
+    const parent = await system.loginAs(await system.addUser('parent', {}, { children: [child] }));
+    const { trip, driver } = await world.running(admin, main);
+    const mocked = { ...gps(stopPlaces[0], { north: 20 }), source: 'phone_android', mock: true };
+    expect(results(await send(driver, trip.id, mocked))).toEqual(['accepted']);
+    const live = await parent.send('get', `/parent/children/${child}/live`);
+    expect(live.status).toBe(200);
+    expect(JSON.stringify(live.body)).not.toContain('phone_android');
+    expect(JSON.stringify(live.body)).not.toContain('"mock":true');
+    expect((await admin.send('get', `/trips/${trip.id}`)).body.tracking.position.mock).toBe(true);
+  });
+
+  it('marks browser points as phone_web with an unknown mock flag', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    expect(results(await send(driver, trip.id, gps(stopPlaces[0], { north: 20 })))).toEqual(['accepted']);
+    expect(await latestOf(trip.id)).toMatchObject({ source: 'phone_web', mock: null });
+  });
+
+  it('refuses another sender kind on the phone endpoint', async () => {
+    const { trip, driver } = await world.running(admin, await route());
+    const device = { ...gps(stopPlaces[0], { north: 20 }), source: 'vehicle_device' };
+    expect((await send(driver, trip.id, device)).status).toBe(400);
+  });
+});

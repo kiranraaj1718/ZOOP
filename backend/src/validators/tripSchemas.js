@@ -111,6 +111,10 @@ const gpsPoint = z.strictObject({
   accuracy: z.number().min(0).max(100_000).nullable().default(null),
   speed: z.number().min(0).max(200).nullable().default(null).openapi({ description: 'Metres per second' }),
   heading: z.number().min(0).max(360).nullable().default(null),
+  /** Which kind of sender took it (C1). A vehicle device gets its own endpoint later, never this one. */
+  source: z.enum(['phone_web', 'phone_android']).default('phone_web'),
+  /** Android's "this location is from a mock provider". null: the sender cannot tell (browsers). */
+  mock: z.boolean().nullable().default(null),
 });
 export const positionsBody = z.strictObject({
   points: z
@@ -153,6 +157,8 @@ export const tracking = z.object({
       accuracy: z.number().nullable(),
       speed: z.number().nullable(),
       heading: z.number().nullable(),
+      source: z.string().nullable(),
+      mock: z.boolean().nullable(),
     })
     .nullable(),
   progressMeters: z.number().nullable(),
@@ -291,6 +297,7 @@ export const historyResponse = z.object({
       speed: z.number().nullable(),
       accuracy: z.number().nullable(),
       quality: z.string(),
+      mock: z.boolean().nullable(),
     }),
   ),
 });

@@ -266,6 +266,7 @@
               <dt class="text-muted">Position</dt>
               <dd class="mt-1">
                 <StatusBadge {...TRACKING_STATE[tracking.state]} />
+                {#if tracking.position?.mock}<StatusBadge tone="warn" label="Location may be simulated" />{/if}
                 <span class="block text-muted">
                   Updated {formatAgo(tracking.ageSeconds)}{#if speedText(tracking)}, {speedText(tracking)}{/if}
                 </span>

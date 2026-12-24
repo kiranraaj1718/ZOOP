@@ -11,7 +11,10 @@ const openMenu = async (page) => {
 };
 const menuItems = async (page) => {
   await openMenu(page);
-  return page.getByRole('navigation', { name: 'Main' }).getByRole('link').allInnerTexts();
+  const links = page.getByRole('navigation', { name: 'Main' }).getByRole('link');
+  // allInnerTexts does not wait: on a phone the menu's links appear just after the tap.
+  await expect(links.first()).toBeVisible();
+  return links.allInnerTexts();
 };
 
 test('the login page explains a wrong password without saying what was wrong', async ({ page }) => {
