@@ -1,6 +1,50 @@
 # Final report: Phases 9–15 and the integration round
 
-## 0. Final verification, 23 December 2026 (read this first)
+## Pilot readiness enhancements, 24 December 2026 (branch `enhance/pilot-readiness`, read this first)
+
+Approved change: `openspec/changes/prepare-pilot-readiness/` (all four areas, with the owner's decisions of 23 December). Built on its own branch from `398a941`, which stays the rollback baseline on `main`. Nothing was pushed, merged or deployed. Atlas data was not changed.
+
+### What was added
+
+| Area | Result |
+|---|---|
+| 1. Login history and sessions (Super Admin only) | Role recorded also on failed logins and logouts of known accounts; device (browser and system) on every audit entry; User Sessions shows open, ended and expired sessions, who ended one and why, with search and filters by role, device and last activity; ended and expired sessions kept 90 days (the existing 7-day index is changed in place, nothing deleted). Older entries show "role not recorded" or "device not recorded"; nothing is filled in afterwards |
+| 2. Simpler office screens | Dashboard starts with "Needs attention"; charts, map, activity and conditions are sections opened on demand (the map loads only when opened); seat allocation shows School, Direction and Search with the rest under "More filters"; plain words on AI Optimisation; notifications filtered by kind and marked read per kind; on phones a one-row top bar and scrolling tab strips |
+| 3. Parent absence notice and contact | Parents tell the office a child is not travelling (morning, evening or both, today to 14 days ahead, optional reason) and can take it back until the trip starts; then they get the office number. The driver sees "Parent: not travelling" without the reason and confirms announced children absent in one tap (boarded children skipped). The office's Attendance page lists the day's notices with the reason and can show only those children. Optional transport office phone per school; a Transport office card for parents and students; no driver's own number |
+| 4. Retention and storage | New audit entries kept 90 days (`AUDIT_RETENTION_DAYS`), new GPS history 30 days (`gpsRetentionDays`); existing records keep their own expiry. `npm run storage-report` (read-only) projects the databases against the Atlas Free tier. Railway plan added to [18 Deployment plan](18-deployment-plan.md) section 9 |
+
+### Faults found and fixed during this work
+
+| Fault | Fix |
+|---|---|
+| Two status messages announced at once in the new absence form (nested live regions) | Removed the extra roles; the message component already announces |
+| The dashboard and analytics browser tests expected charts drawn on load (charts are now opened on demand) and checked the layout while a chart was still at print width after print emulation | The tests open the sections; the analytics test waits until the chart has been redrawn, then runs the same layout and accessibility checks |
+| The database document said location access logs follow the GPS setting | They are kept a fixed 180 days; corrected |
+| The storage report printed a long driver trace when it could not connect | One line with the host name only |
+
+### Test results (24 December 2026, this computer; local MongoDB, isolated test copies)
+
+| Suite | Result |
+|---|---|
+| Backend unit and integration | **1,751 passed**, 0 failed (46 files) |
+| Frontend unit | **74 passed** |
+| Scripts | **43 passed** |
+| Python AI | **70 passed** |
+| Browser (Playwright, phone, tablet and desktop; restored copies `bell_test` and `bell_test_sim`) | **243 passed, 0 failed, 12 skipped by design** (tests that change shared state run in one browser; phone-only layouts) |
+| Lint (ESLint and Prettier) and production build | Clean; build succeeds |
+
+New tests cover: login history and the three session views; refusal of every audit and session view to the five other roles through the API and the pages; the session index change keeping every document; parent ownership, other roles refused, city isolation, the 14-day and trip-started rules, cancelling, one-tap confirmation, audit entries without the reason, the daily limit, contacts, and deletion of a child's notices with the child's data; existing audit entries keeping their expiry after starting with 90 days; and the storage report changing nothing (database hashes and counts before and after).
+
+### Storage (local copy of the migrated data, read-only)
+
+83.4 MB of data and indexes now (16% of 512 MB). At the growth of the last 14 days, which is inflated by automated tests and simulations (for example 4,301 audit entries and 2,182 GPS points a day on average), the projection is 226 MB in 30 days, 428 MB in 90 days and the limit in about 217 days. A real school's day differs; measure again after a pilot week.
+
+### Not done yet (blocked)
+
+- **Atlas check of the new code:** Atlas refuses this computer's current IP (`223.236.155.201`) at the TLS handshake; the temporary `0.0.0.0/0` entry has expired. The approved Atlas run (new `absenceNotices` collection, new indexes, the session history change to 90 days) and the Atlas storage report wait for that address to be allowed.
+- **Demo app:** stopped by the computer's shutdown on 23 December at 23:37; restart it on Atlas after the address is allowed.
+
+## 0. Final verification, 23 December 2026
 
 Everything in this section was run on 23 December 2026 against `main` at `7dd1369` plus the fixes listed below. Coimbatore is the demonstration city; Chennai data and its OSRM router are kept and were not changed.
 
