@@ -436,6 +436,46 @@ Found while building it:
 | F-19 | P2 | The new-device notice would go to parents and drivers on every new phone, which is noise | Office accounts only, and only for a device not seen in the last 20 sessions |
 | F-20 | P1 | The API documentation page needs scripts, so a strict policy for every answer would break it | Strict policy everywhere except `/api/v1/docs`, which exists outside production only |
 | F-21 | P2 | The browser check of the policy needs the production build, but the backend accepts only its configured origin | The built app is served by `vite preview` on the same port, with the same policy |
-| F-22 | P2 | A role chosen on the Add user page was once shown as "Choose a role" again on a phone-sized screen (not reproduced in 4 later runs) | Watched: the test now checks the chosen value before going on |
+| F-22 | P2 | A role chosen on the Add user page was once shown as "Choose a role" again on a phone-sized screen (not reproduced in 4 later runs) | Investigated 24 Dec: not reproduced in 120 tries on a phone-sized screen, and the page never rebuilt by itself. One real cause with exactly this symptom was found: a login in another tab of the same browser rebuilt every tab, so a half-filled form came back as "Choose a role". Fixed: a tab now stays as it is when the same person logged in, and follows only another person or an ended session. The new browser test fails on the old code (role "" instead of the choice). Whether this was the trigger of the single failed run cannot be proven: tests normally run in separate browser contexts. The check of the chosen value stays |
 
 Still open in this phase: X-07 (privacy notice with parent acknowledgement, DPA template), X-08 (`pip-audit`), X-05 (self-service recovery, needs SMS or email), the s3 backup adapter (needs the owner's storage choice), the weekly restore schedule on the server and the stored health history.
+
+*Update, 24 December 2026 evening:* that list is now closed except X-05. Details follow.
+
+### Phase P0-b completed: backups off-site, restore, privacy, client address (24 Dec 2026, commits 6d9f004 and 5d72cc0)
+
+| ID | Status | Implementation | Verification |
+|---|---|---|---|
+| B-01 | Done (automated, not yet against a real bucket) | S3-compatible off-site copy (provider-independent; Cloudflare R2 preferred by the owner): SigV4 without an SDK, upload checked by the storage (SHA-256) and read back, manifest last, `daily/` and `weekly/`, retention that never removes the newest verified backup; `npm run backup-job` for a Railway cron (daily backup, weekly restore check into a temporary mongod); every run in `backupRuns` (now with an expiry index) with alerts when failed or missing | `s3.test.mjs` (AWS SigV4 test vectors), `backup-offsite.test.mjs`, `backup-drill.test.mjs` (real mongodump and restore on the isolated MongoDB, fake S3) |
+| B-01 (restore) | Done (automated) | `npm run restore -- --suffix`: a real restore into new databases only; never over an existing database; after a failure only what it created is removed | `backup-drill.test.mjs` |
+| B-01 (least privilege) | Done on the isolated MongoDB | `bellBackupJob` role: read both databases, insert into `bell.backupRuns` only; every other write refused (code 13). Atlas steps in docs/18 | `backup-drill.test.mjs` |
+| R-02 | Done (automated) | Health of every part sampled each minute into `healthChecks` (7 days); history with share running, changes and gaps on the Super Admin Status page | `health-history.test.js` (4) |
+| X-07 | Done (automated); texts need legal review | Versioned privacy notice per school; each parent of a child there reads and accepts each version once before using the app (API `403 PRIVACY_NOTICE_DUE`); deletion requests stay open; acknowledgements stored and audited; publishing needs `settings.manage` for the school. DPA template `docs/24`, marked for legal review | `privacy-notice.test.js` (4); `parent.spec.js` on 3 screen sizes |
+| X-08 | Done | `npm audit`: 0. `npm run audit:python` (pip-audit 2.10.1 on the hashed `uv.lock` export): lightgbm 4.7.0 CVE-2026-92786, no fix released; not reachable (no SHAP, models only from checksum-verified own files): reviewed exception until 31 Jan 2027, guarded by a test | `audit-python.test.mjs`, `test_audit_exception.py` |
+| X-02 (Railway) | Done (automated); to check after deploying | Railway documents only `X-Real-IP`. `CLIENT_IP_HEADER=x-real-ip`: the address only from that header, `X-Forwarded-For` ignored. `npm run check-client-address` for the deployed site (prints FAIL against a local backend that trusts loopback, as it should) | `client-ip-header.test.js` (4), `env.test.js`, `client-address.test.mjs` |
+| X-01 (only one Super Admin) | Done (automated) | `npm run create-admin -- --reset-second-factor --reason`: refused while another active Super Admin exists; ends the sessions; audited as "Server console" | `mfa.test.js` (2) |
+| X-05 | Open | Self-service password recovery needs an SMS or email channel | Phase 2, `add-notification-channels` |
+
+Found while building it:
+
+| ID | Severity | Finding | Fix |
+|---|---|---|---|
+| F-23 | P1 | `backupRuns` had no expiry index: the run history would grow without limit | TTL index on `expireAt` (400 days) |
+| F-24 | P1 | Recovering from a disaster needed hand-written decryption code: there was no real restore command | `npm run restore` (above) |
+| F-25 | P2 | A login in another tab of the same browser rebuilt every tab, so a half-filled form was lost (same symptom as F-22) | A tab stays as it is when the same person logged in; it follows another person or an ended session. `accounts.spec.js`: the new test fails on the old code |
+| F-26 | P2 | `vite preview` without `BACKEND_URL` proxies to port 4100, the main checkout's demo backend on Atlas. Found before any browser test ran: only a health read and one anonymous request to an unknown route went there (no data written) | The preview for the production-build run is started with `BACKEND_URL` of this worktree; recorded here so the procedure of F-21 names it |
+
+### Phase B regression (24 Dec 2026 evening, isolated MongoDB on 27038)
+
+| Check | Result |
+|---|---|
+| Backend (Vitest, all files) | 1,947 passed, 3 skipped (57 files) |
+| Frontend (Vitest) | 75 passed; production build succeeds |
+| Scripts (node:test) | 67 passed |
+| Python (pytest) | 70 passed, 2 skipped (no generated dataset in this worktree) |
+| Browser, production build with the security policy (`E2E_CSP=true`, `vite preview` proxied to this worktree's backend), 3 screen sizes, 4 workers | **285 passed, 0 failed, 12 skipped** (7.4 min). The skips are tests limited to one screen size by design. Policy check: 0 violations on the pages of all six demo roles |
+| Lint (ESLint, Prettier), OpenSpec | Clean; 10 of 10 changes valid (`--strict`) |
+| Administrative trip closure | Notifications can be held back only in the simulation database (`403 SUPPRESSION_NOT_ALLOWED` on live data); a child who boarded without a drop-off needs an outcome and becomes an urgent incident; open urgent incidents stay open and must be confirmed as reviewed (`admin-closure.test.js`) |
+| Leftovers after the browser run | None: no e2e users, E2E schools, notices or acknowledgements in either database |
+
+All of this is automated testing on one computer. None of it is a real-world check: no real bucket, Railway deployment, phone or vehicle was involved.

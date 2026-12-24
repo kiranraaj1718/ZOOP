@@ -135,6 +135,36 @@ test('a logout in one tab logs out the other tab', async ({ page, context }) => 
   await expectHeading(page, 'Log in');
 });
 
+// Found while investigating F-22: a login in another tab rebuilt every tab, and a half-filled form was lost.
+test('a login in another tab keeps this tab as it is, unless another person logged in', async ({ page, context }) => {
+  await login(page, PEOPLE.admin, { path: '/users/new' });
+  await page.getByLabel('Role').selectOption({ label: 'Transport Staff' });
+  await page.getByLabel('Name', { exact: true }).fill('Half-filled form');
+  const second = await context.newPage();
+  await second.goto('/');
+  await expectHeading(second, 'Dashboard');
+  // What a login in the second tab tells the others; the login cookie still belongs to the same person.
+  const tell = () => second.evaluate(() => new BroadcastChannel('bell-session').postMessage('changed'));
+  const renewed = page.waitForResponse((answer) => answer.url().endsWith('/api/v1/auth/refresh'));
+  await tell();
+  expect((await renewed).status()).toBe(200);
+  await expect(page.getByLabel('Role')).toHaveValue('transport_staff');
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Half-filled form');
+
+  // Now another person logs in in this browser: this tab follows.
+  const answer = await withoutSecrets(
+    context.request.post('/api/v1/auth/login', {
+      headers: { 'X-Requested-With': 'bell' },
+      data: { email: PEOPLE.driver, password: passwordFor(PEOPLE.driver), environment: 'simulation' },
+    }),
+  );
+  expect(answer.status()).toBe(200);
+  await tell();
+  // The tab is now the driver's, on the same address, which a driver may not open.
+  await expectHeading(page, 'No access');
+  await expect(page.getByLabel('Role')).toHaveCount(0);
+});
+
 test('an ended session leads to the login page and back to the same place', async ({ page, request }) => {
   await login(page, PEOPLE.admin);
   await expectHeading(page, 'Dashboard');

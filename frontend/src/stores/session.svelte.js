@@ -87,7 +87,20 @@ whenSessionEnds(() => {
   if (status === 'user') becomeGuest('Your session has ended. Please log in again.');
 });
 if (tabs)
-  tabs.onmessage = () => {
+  tabs.onmessage = async () => {
+    // A login in another tab as the same person must not rebuild this tab: that lost half-filled forms (found while
+    // investigating F-22). Only another person, or a session that ended, starts this tab again.
+    if (status === 'user' && user) {
+      try {
+        const answer = await renew();
+        if (answer.user.id === user.id && answer.user.environment === user.environment) {
+          user = answer.user;
+          return;
+        }
+      } catch {
+        // Ended or unreachable: start() below decides what to show.
+      }
+    }
     setAccessToken(null);
     session.start();
   };
