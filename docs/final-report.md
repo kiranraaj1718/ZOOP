@@ -2,7 +2,7 @@
 
 ## Pilot readiness enhancements, 24 December 2026 (branch `enhance/pilot-readiness`, read this first)
 
-Approved change: `openspec/changes/prepare-pilot-readiness/` (all four areas, with the owner's decisions of 23 December). Built on its own branch from `398a941`, which stays the rollback baseline on `main`. Nothing was pushed, merged or deployed. Atlas data was not changed.
+Approved change: `openspec/changes/prepare-pilot-readiness/` (all four areas, with the owner's decisions of 23 December). Built on its own branch from `398a941`, which stays the rollback baseline on `main`. Nothing was pushed, merged or deployed. On Atlas only the approved additions were made (below); no record was changed or removed.
 
 ### What was added
 
@@ -39,10 +39,31 @@ New tests cover: login history and the three session views; refusal of every aud
 
 83.4 MB of data and indexes now (16% of 512 MB). At the growth of the last 14 days, which is inflated by automated tests and simulations (for example 4,301 audit entries and 2,182 GPS points a day on average), the projection is 226 MB in 30 days, 428 MB in 90 days and the limit in about 217 days. A real school's day differs; measure again after a pilot week.
 
-### Not done yet (blocked)
+### Atlas verification (24 December 2026, approved additions; this computer's IP allowed)
 
-- **Atlas check of the new code:** Atlas refuses this computer's current IP (`223.236.155.201`) at the TLS handshake; the temporary `0.0.0.0/0` entry has expired. The approved Atlas run (new `absenceNotices` collection, new indexes, the session history change to 90 days) and the Atlas storage report wait for that address to be allowed.
-- **Demo app:** stopped by the computer's shutdown on 23 December at 23:37; restart it on Atlas after the address is allowed.
+| Step | Result |
+|---|---|
+| Connection | Atlas reachable from the newly allowed IP; round trip from this mobile network about 150 ms (73 to 228 ms) |
+| Before any change | `bell` 33 collections, 274 documents; `bell_sim` 34 collections, 109,784 documents; counts, index lists and a hash of every record id written down |
+| Backup | Fresh `mongodump` of both databases (`.data/backups/atlas-snapshot-2026-12-24T06-13-21-728Z`, not in Git), proven by restoring it into the local test copies: all 67 collections identical in count and id hash |
+| Expected changes (dry check) | Exactly the approved ones, in both databases: the `absenceNotices` collection with its indexes, the sessions index on `revokedAt` + `lastUsedAt`, and the session expiry from 604,800 s (7 days) to 7,776,000 s (90 days) |
+| Applied | `npm run prepare-database -- --apply`; the dry check then reports nothing missing |
+| Records preserved | After the change every collection has the same count and the same record ids as before; the only differences are the three index changes above and the new empty collection |
+| App on Atlas | Started from this branch; the backend's only database connections go to the three Atlas nodes |
+| Browser tests on Atlas (tests that create only E2E records, removed afterwards; the notification test that would mark the demo notifications read was left out) | 20 of 21 passed on desktop: every role's home page, a typed address refused, login and logout, audit filters and download, ending a session, the session views, the retention notice, and Transport Admin, Transport Staff, Driver, Parent and Student refused the audit log and sessions. The parent absence flow passed on desktop and phone. The six-role login test passed in one run and ran out of its 30-second budget in the next: it logs in six people one after the other, at 2.0 to 2.7 s a login on this link |
+| After the tests | Compared with the state after the change: only the audit log (+150), sessions (+83), login-limit counters (17, expire in 15 minutes) and today's 32 planned trips grew. No E2E record is left; the absence notices the tests made were removed (the browser test cleanup gained that step today) |
+| Storage on Atlas | 87.7 MB of data and indexes (17% of 512 MB). New audit entries now expire after 90 days and ended sessions after 90 days; older audit entries keep their December 2027 date |
+
+### Faster parent pages on a distant database
+
+The parent's children list read its data in a chain of about ten database round trips. The reads that do not need each other's answers now run at the same time. Measured on Atlas from this computer at a similar round trip: warm calls 890 ms instead of 1,550 to 2,070 ms; the first call of a day, which also plans the day, 4.2 s instead of 5.7 s. Same answers: the family, student portal, absence, notification, operations, tracking and multi-city suites pass.
+
+### Remaining drawbacks found today
+
+- **Atlas latency from this computer:** logins take 2.0 to 2.7 s and pages 1 to 2.5 s at about 150 ms a round trip. The dashboard after a reload is close to 5 s. Deploying the app next to the Atlas cluster removes most of this; measure there before deciding on more work (login and dashboard queries can be combined in the same way as above).
+- **Free tier growth:** at the last 14 days' rate, inflated by automated tests on the shared copy (up to 20,517 audit entries on one day), Atlas would pass 512 MB in about 87 days. Audit entries are 60% of the data. Keep browser tests on the local copies, and decide whether the test-generated audit entries of 18 to 23 December may be removed (needs approval; nothing was deleted).
+- **Older test leftovers in `bell_sim`** (from 18 to 21 December, before the migration): 9 deletion requests and 6 attendance records about removed E2E children, 66 notifications of removed recipients or trips, and 2 trips still marked running from 18 and 21 December. Listed by `npm run test-records-report`; removal needs approval.
+- **One intermittent backend test:** "the live list and the history of a trip need the right to track all buses" failed once in four runs of a group of suites and passed in all other runs, including both full-suite runs; it does not use the changed code.
 
 ## 0. Final verification, 23 December 2026
 
