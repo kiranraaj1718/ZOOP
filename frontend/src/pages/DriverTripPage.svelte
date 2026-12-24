@@ -265,7 +265,7 @@
         </section>
       {/if}
 
-      {#if (['in_progress', 'interrupted'].includes(data.status) && !moving) || (data.status === 'completed' && pendingAttendance > 0)}
+      {#if (['in_progress', 'interrupted'].includes(data.status) && !moving) || (['completed', 'closed'].includes(data.status) && pendingAttendance > 0)}
         <Attendance tripId={data.id} title="Students" onpendingchange={(count) => (pendingAttendance = count)} />
       {/if}
 
@@ -291,15 +291,22 @@
         {/if}
       {/if}
 
-      {#if data.status === 'completed' || data.status === 'cancelled'}
+      {#if data.status === 'completed' || data.status === 'cancelled' || data.status === 'closed'}
         <Card>
           <p>
-            {data.status === 'completed' ? 'Completed' : 'Cancelled'}{data.actualEnd ? ` at ${formatHour(data.actualEnd)}` : ''}.
+            {#if data.status === 'closed'}
+              Closed by the transport office{data.closure?.byName ? ` (${data.closure.byName})` : ''}: this trip was not
+              completed.
+            {:else}
+              {data.status === 'completed' ? 'Completed' : 'Cancelled'}{data.actualEnd
+                ? ` at ${formatHour(data.actualEnd)}`
+                : ''}.
+            {/if}
             {#if data.actualStart}Started at {formatHour(data.actualStart)}.{/if}
             {#if data.reason}{data.reason}.{/if}
           </p>
           <p class="mt-2 text-sm text-muted">Your position is no longer shared.</p>
-          {#if data.closure}
+          {#if data.closure?.kind === 'exception'}
             <p class="mt-2 text-sm">Closed by the office ({data.closure.byName}): not every child had a drop-off.</p>
           {/if}
         </Card>

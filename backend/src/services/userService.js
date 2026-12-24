@@ -18,7 +18,9 @@ const toUser = (user, role) => ({
   phone: user.phone ?? null,
   role: { key: user.role, name: role?.name ?? user.role },
   grants: user.grants ?? [],
+  schoolIds: (user.schoolIds ?? []).map(String),
   status: user.status,
+  mfaEnabled: Boolean(user.mfaEnabledAt),
   lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
   createdAt: user.createdAt.toISOString(),
 });
@@ -31,6 +33,26 @@ async function readRole(models, key, session = null) {
   const role = await models.Role.findOne({ key }).session(session).lean();
   if (!role) throw new AppError(400, 'UNKNOWN_ROLE', 'This role does not exist.');
   return role;
+}
+
+/**
+ * The schools an office user answers for. Only office accounts have them; every school must exist. The change is
+ * kept in the audit as IDs (no personal data), and the save happens with the rest of the update.
+ */
+async function schoolChange(models, user, role, schoolIds, session) {
+  if (role.portal !== 'admin')
+    throw new AppError(400, 'NOT_OFFICE_USER', 'Only office users answer for schools.', {
+      details: [{ field: 'schoolIds', message: 'is only for office users' }],
+    });
+  const found = await models.School.countDocuments({ _id: trusted({ $in: schoolIds }) }).session(session);
+  if (found !== schoolIds.length)
+    throw new AppError(400, 'UNKNOWN_SCHOOL', 'A chosen school does not exist.', {
+      details: [{ field: 'schoolIds', message: 'contains an unknown school' }],
+    });
+  const from = (user.schoolIds ?? []).map(String);
+  if (from.length === schoolIds.length && from.every((value) => schoolIds.includes(value))) return null;
+  user.set({ schoolIds });
+  return { from, to: schoolIds };
 }
 
 /** Makes changes that depend on this role wait for each other. */
@@ -132,7 +154,7 @@ async function releaseBus(models, userId, session) {
   return String(bus._id);
 }
 
-export function createUserService({ auth, city }) {
+export function createUserService({ auth, city, mfa = null }) {
   const today = () => todayIn(city.timeZone);
   /** Runs a change to one account, with its audit entry, as a single transaction. */
   async function change(actor, id, request, work) {
@@ -243,11 +265,12 @@ export function createUserService({ auth, city }) {
     return { user: await get(actor, id), link: link.given };
   }
 
-  async function update(actor, id, { profile, ...fields }, request) {
+  async function update(actor, id, { profile, schoolIds, ...fields }, request) {
     await change(actor, id, request, async ({ user, role, models, session }) => {
       const before = { email: user.email, name: user.name, phone: user.phone };
       user.set(fields);
       const changed = Object.keys(before).filter((field) => before[field] !== user[field]);
+      const schools = schoolIds && (await schoolChange(models, user, role, schoolIds, session));
       await user.save({ session });
       if (profile) {
         checkProfile(role.portal, profile);
@@ -261,7 +284,8 @@ export function createUserService({ auth, city }) {
         changed.push(`${type} details`);
       }
       // Which fields changed is recorded, but not the personal values themselves.
-      return { audit: { action: 'user.updated', changes: { fields: changed } } };
+      if (schools) changed.push('schools');
+      return { audit: { action: 'user.updated', changes: { fields: changed, ...(schools && { schools }) } } };
     });
     return get(actor, id);
   }
@@ -361,6 +385,7 @@ export function createUserService({ auth, city }) {
       permissions: [...permissions],
       environment: environment.name,
       profile: await profileOf(models, id, role.portal, today()),
+      mfa: mfa?.status(actor) ?? { enabled: Boolean(user.mfaEnabledAt), required: false, setupOnly: false },
     };
   }
 

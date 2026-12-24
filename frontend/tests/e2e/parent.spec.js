@@ -1,6 +1,12 @@
 import { apiOf, expect, expectGoodLayout, expectHeading, login, PEOPLE, test } from './helpers.js';
 import { prepareFamily } from './trip.js';
 
+/**
+ * The first map of a page loads the map code on demand. Measured on 24 Dec 2026: 1.5 to 2.6 s (28 runs, 4 parallel
+ * workers), but once over 5 s early in a cold full run. The product is not at fault; the first marker gets 15 s.
+ */
+const MAP_READY_MS = 15_000;
+
 const head = (page) => page.getByRole('region', { name: 'Morning transport' }).first();
 
 test('a parent follows the bus from before the start until the trip ends', async ({ page, request }, info) => {
@@ -22,7 +28,7 @@ test('a parent follows the bus from before the start until the trip ends', async
   await expect(head(page).getByText(/Pickup in about/)).toBeVisible({ timeout: 10_000 });
   await expect(head(page).getByText(/On time|Approaching/)).toBeVisible();
   const map = page.getByRole('region', { name: 'Map of your bus' });
-  await expect(map.getByTitle('Your bus, current position')).toBeVisible();
+  await expect(map.getByTitle('Your bus, current position')).toBeVisible({ timeout: MAP_READY_MS });
   const details = page.getByRole('region', { name: 'Morning details' });
   await expect(details).toContainText('Stops before yours');
   await expect(details).toContainText(/Last GPS update\s*\d+ s ago/);
@@ -59,7 +65,7 @@ test('an old position is shown as old, and a lost connection is explained', asyn
   await send();
   await login(page, parentEmail, { path: '/track' });
   const map = page.getByRole('region', { name: 'Map of your bus' });
-  await expect(map.getByTitle('Your bus, current position')).toBeVisible();
+  await expect(map.getByTitle('Your bus, current position')).toBeVisible({ timeout: MAP_READY_MS });
   // The bus sends nothing more: the screen notices by itself.
   await expect(map.getByTitle('Your bus, old position, not live')).toBeVisible({ timeout: 75_000 });
   await expect(head(page).getByText('Offline')).toBeVisible();
@@ -80,9 +86,9 @@ test('two children share one bus, and switching between them is easy', async ({ 
     .click();
   await send();
   const map = page.getByRole('region', { name: 'Map of your bus' });
-  await expect(map.getByTitle('Your bus, current position')).toBeVisible();
+  await expect(map.getByTitle('Your bus, current position')).toBeVisible({ timeout: MAP_READY_MS });
   await page.getByRole('radio', { name: own[1].name }).check({ force: true });
-  await expect(map.getByTitle('Your bus, current position')).toBeVisible();
+  await expect(map.getByTitle('Your bus, current position')).toBeVisible({ timeout: MAP_READY_MS });
   await expectGoodLayout(page);
 });
 
@@ -91,16 +97,23 @@ test('a deactivated parent is logged out, and nothing stays in the browser', asy
   await start();
   await send();
   await login(page, parentEmail, { path: '/track' });
-  await expect(page.getByRole('region', { name: 'Map of your bus' }).getByTitle('Your bus, current position')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Map of your bus' }).getByTitle('Your bus, current position')).toBeVisible({
+    timeout: MAP_READY_MS,
+  });
   const superAdmin = await apiOf(request, PEOPLE.superAdmin);
   await superAdmin('POST', `/users/${parentId}/deactivate`, { reason: 'E2E' });
   await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible({ timeout: 15_000 });
-  const kept = await page.evaluate(async () => ({
-    storage: JSON.stringify({ ...localStorage, ...sessionStorage }),
-    caches: (await caches.keys()).length,
-  }));
+  const kept = await page.evaluate(async () => {
+    const names = await caches.keys();
+    const urls = [];
+    for (const name of names) for (const request of await (await caches.open(name)).keys()) urls.push(request.url);
+    return { storage: JSON.stringify({ ...localStorage, ...sessionStorage }), names, urls };
+  });
   expect(kept.storage).not.toMatch(/location|E2E|\d{2}\.\d{4}/);
-  expect(kept.caches).toBe(0);
+  // The production build keeps the application files for offline start (docs/17), never answers of the server or
+  // map tiles. The development server has no service worker, so there are no caches at all.
+  expect(kept.names.filter((name) => !['bell-shell-v1', 'bell-assets-v1'].includes(name))).toEqual([]);
+  expect(kept.urls.filter((url) => /\/api\/|socket\.io|tile\.openstreetmap/.test(url))).toEqual([]);
 });
 
 test('the other pages of a parent explain the planned transport', async ({ page }) => {

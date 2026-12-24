@@ -17,7 +17,7 @@ const visit = z
 export const LEG_STATUSES = [
   ...['scheduled', 'on_the_way', 'on_time', 'approaching', 'delayed', 'arrived', 'stop_completed', 'stop_missed'],
   'dropped_off',
-  ...['gps_lost', 'offline', 'interrupted', 'completed', 'cancelled'],
+  ...['gps_lost', 'offline', 'interrupted', 'completed', 'cancelled', 'closed'],
 ];
 const leg = z
   .object({
@@ -93,7 +93,7 @@ export const scheduleResponse = z
 export const historyQuery = z.strictObject({ ...page, direction: direction.optional() });
 export const historyResponse = pageOf(
   z.object({
-    ...{ id, date, direction, outcome: z.enum(['completed', 'cancelled']), bus, stop: visit, school: visit },
+    ...{ id, date, direction, outcome: z.enum(['completed', 'cancelled', 'closed']), bus, stop: visit, school: visit },
     ...{ startedAt: at, endedAt: at, delaySeconds: n.nullable(), reportedDelayMinutes: n.nullable() },
   }),
 ).openapi('ChildHistory');

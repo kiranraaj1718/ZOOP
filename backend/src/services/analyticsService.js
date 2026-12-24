@@ -57,12 +57,22 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
     const byDay = new Map();
     for (const trip of trips) {
       const day = r.day(trip.serviceDate);
-      const row = byDay.get(day) ?? { date: day, planned: 0, completed: 0, delayed: 0, cancelled: 0, busesUsed: new Set() };
+      const row = byDay.get(day) ?? {
+        date: day,
+        planned: 0,
+        completed: 0,
+        delayed: 0,
+        cancelled: 0,
+        closed: 0,
+        busesUsed: new Set(),
+      };
       row.planned += 1;
       if (trip.status === 'completed') row.completed += 1;
       if (trip.status === 'cancelled') row.cancelled += 1;
+      // Closed administratively: abandoned, so neither completed nor counted as on time or late.
+      if (trip.status === 'closed') row.closed += 1;
       if (late.includes(trip)) row.delayed += 1;
-      if (['completed', 'in_progress', 'interrupted'].includes(trip.status)) row.busesUsed.add(String(trip.busId));
+      if (['completed', 'closed', 'in_progress', 'interrupted'].includes(trip.status)) row.busesUsed.add(String(trip.busId));
       byDay.set(day, row);
     }
     const fleet = buses.filter((bus) => bus.state !== 'inactive').length;
@@ -132,6 +142,8 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
         planned: trips.length,
         completed: completed.length,
         cancelled: trips.filter((trip) => trip.status === 'cancelled').length,
+        // Abandoned and closed by an administrator: not completed, and not part of the on-time figure.
+        closedAdministratively: trips.filter((trip) => trip.status === 'closed').length,
         delayed: late.length,
         onTimePercent: share(completed.length - late.length, completed.length),
         delayRule: 'Completed more than 5 minutes after the planned end',
@@ -240,11 +252,13 @@ export function createAnalyticsService({ etaModels = null, city = null }) {
         completed: 0,
         delayed: 0,
         cancelled: 0,
+        closed: 0,
         minutes: 0,
       };
       row.trips += 1;
       if (trip.status === 'completed') row.completed += 1;
       if (trip.status === 'cancelled') row.cancelled += 1;
+      if (trip.status === 'closed') row.closed += 1;
       if (late.includes(trip)) row.delayed += 1;
       row.minutes += minutesOf(trip) ?? 0;
       byDriver.set(key, row);

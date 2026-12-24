@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { missingParts, prepareDatabase } from '../../src/models/prepare.js';
 import { createDatabase } from '../../src/services/database.js';
+import { rolesOf } from '../../src/services/databaseAccess.js';
 import { captureLogs } from '../helpers/app.js';
 import { integrationConfig } from '../helpers/config.js';
 
@@ -78,6 +79,30 @@ describe('MongoDB', () => {
     const production = createDatabase(config, captureLogs().logger);
     await production.connect();
     expect((await production.check()).transactions).toBe(true);
+    await production.close();
+  });
+
+  it('reads the roles of the database user, which holds no administrative role here', async () => {
+    const { roles, admin } = await rolesOf(database.live.db);
+    expect(roles.length).toBeGreaterThan(0);
+    expect(admin).toEqual([]);
+  });
+
+  it('refuses for good, in production, a database user with administrative roles', async () => {
+    const { logger, lines } = captureLogs();
+    const refusals = [];
+    const config = { ...integrationConfig(), isProduction: true, SIMULATION_ENABLED: false };
+    const production = createDatabase(config, logger, {
+      readRoles: async () => ({ roles: ['root'], admin: ['root'], broad: [] }),
+      onRefused: (error) => refusals.push(error.message),
+    });
+    await production.connect();
+    expect(refusals).toEqual([expect.stringContaining('administrative roles (root)')]);
+    await expect(production.check()).rejects.toThrow();
+    // The message names the problem, never the address or its password.
+    const text = JSON.stringify(lines);
+    expect(text).toContain('MongoDB connection refused');
+    expect(text).not.toContain(config.MONGODB_URI);
     await production.close();
   });
 

@@ -32,7 +32,8 @@ describe('every address and every role', () => {
 
   it('only login addresses are open', () => {
     const open = endpoints.filter((endpoint) => endpoint.access === 'public').map((endpoint) => endpoint.path);
-    expect(open).toEqual(['/auth/login', '/auth/refresh', '/auth/logout', '/auth/set-password']);
+    // /auth/mfa is the second login step: it needs the signed challenge that only a correct password gives.
+    expect(open).toEqual(['/auth/login', '/auth/mfa', '/auth/refresh', '/auth/logout', '/auth/set-password']);
   });
 
   it.each(closed.map((endpoint) => [endpoint.method, endpoint.path]))('%s %s refuses visitors', async (method, path) => {

@@ -290,7 +290,7 @@ export function createFamilyService({ city, trips, latestPositions = null }) {
     await ownChild(actor, childId, 'request');
     const filter = {
       ...{ studentIds: r.toId(childId), serviceDate: r.atMost(r.toDate(today())) },
-      ...{ status: r.ids(['completed', 'cancelled']), ...(direction && { direction }) },
+      ...{ status: r.ids(['completed', 'cancelled', 'closed']), ...(direction && { direction }) },
     };
     const [found, total, seats] = await Promise.all([
       models.Trip.find(filter, { history: 0, corrections: 0, studentIds: 0, warnings: 0 })

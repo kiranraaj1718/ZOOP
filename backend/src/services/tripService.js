@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { SUPER_ADMIN } from '../config/permissions.js';
 import { AppError, notFound } from '../utils/errors.js';
 import { forbidden } from './accessService.js';
 import { busProblems, driverProblems } from './eligibility.js';
@@ -8,9 +9,10 @@ import { tripDate, tripNow } from './simClock.js';
 import { periodOn } from './seatRules.js';
 import { readSettings } from './settingsService.js';
 import { PLAN_AHEAD_DAYS, planDay, travellersOn } from './tripPlanner.js';
-import { isUrgent } from './safetyService.js';
+import { isUrgent, mayHandleSchool } from './safetyService.js';
 import { inferredDelayCauses } from './tripWatch.js';
 import { trackingOf } from './tripView.js';
+import { ENDED_STATUSES } from '../models/tracking.js';
 
 const { trusted } = mongoose;
 const STAFF = ['trips.manage', 'tracking.view_all'];
@@ -21,6 +23,7 @@ const LABEL = {
   interrupted: 'interrupted',
   completed: 'completed',
   cancelled: 'cancelled',
+  closed: 'closed administratively',
 };
 const same = (a, b) => String(a ?? '') === String(b ?? '');
 const target = (trip) => ({
@@ -32,6 +35,8 @@ const wrongStatus = (trip, doing) => new AppError(409, 'WRONG_STATUS', `A trip t
 const needsReason = () =>
   new AppError(400, 'REASON_REQUIRED', 'Please give a reason.', { details: [{ field: 'reason', message: 'is required' }] });
 const PLAN_MEMORY_MS = 30_000;
+/** A trip with no activity for this long, or from an earlier day, may be closed administratively. */
+export const ABANDONED_MS = 60 * 60_000;
 
 /** Turns a refusal of the database into the rule that was broken. */
 function busyError(error) {
@@ -102,7 +107,12 @@ export function createTripService({ city, osrmClient, notifications = null, late
   async function visible(actor, id) {
     const trip = await actor.models.Trip.findById(id).lean();
     if (!trip) throw notFound('This trip was not found.');
-    if (isStaff(actor)) return { trip, own: false };
+    if (isStaff(actor)) {
+      // The office of one city does not see the trips of another, also not by ID.
+      const cityKey = r.activeCityOf(actor, city)?.key;
+      if (cityKey && trip.city && trip.city !== cityKey) throw notFound('This trip was not found.');
+      return { trip, own: false };
+    }
     const driver = await driverOf(actor);
     if (driver && same(driver._id, trip.driverId)) return { trip, own: true, driver };
     throw notFound('This trip was not found.');
@@ -134,6 +144,11 @@ export function createTripService({ city, osrmClient, notifications = null, late
               kind: trip.closure.kind,
               at: trip.closure.at,
               byName: trip.closure.byName ?? '',
+              ...(trip.closure.kind === 'administrative' && {
+                reason: trip.closure.reason ?? '',
+                notifications: trip.closure.notifications ?? { safety: 'none_needed', families: 'not_sent' },
+                openIncidents: trip.closure.openIncidents ?? 0,
+              }),
               children: trip.closure.children.map((child) => ({
                 ...{ studentId: String(child.studentId), name: child.name ?? '' },
                 ...{ outcome: child.outcome, reason: child.reason },
@@ -170,7 +185,9 @@ export function createTripService({ city, osrmClient, notifications = null, late
     const items = await models.TripIncident.find({ tripId: r.ids(tripIds) })
       .sort({ reportedAt: 1 })
       .lean();
-    return items.map(toIncident);
+    const urgentIds = items.filter((item) => item.urgent).map((item) => item._id);
+    const reach = urgentIds.length ? await reachOf(models, urgentIds) : new Map();
+    return items.map((item) => ({ ...toIncident(item), reach: reach.get(String(item._id)) ?? null }));
   }
 
   // Reading
@@ -197,9 +214,12 @@ export function createTripService({ city, osrmClient, notifications = null, late
   }
 
   async function get(actor, id) {
-    const { trip } = await visible(actor, id);
+    const { trip, own } = await visible(actor, id);
     const [item] = await toResponse(actor, [trip], { detail: true });
-    return { ...item, incidents: await incidentsOf(actor.models, [trip._id]) };
+    // Urgent incidents name children: only the driver of the trip and the people who handle its school see them.
+    const shown = own || mayHandleSchool(actor, trip.schoolId);
+    const incidents = (await incidentsOf(actor.models, [trip._id])).filter((incident) => shown || !incident.urgent);
+    return { ...item, incidents };
   }
 
   /** The road shape and points, for the map. Comes from the version, which never changes. */
@@ -450,6 +470,47 @@ export function createTripService({ city, osrmClient, notifications = null, late
       { details: missing.map((child) => ({ field: child.studentId, message: child.name })) },
     );
 
+  /** The outcome and reason given for exactly each child without a drop-off, or a refusal that names them. */
+  function childOutcomes(missing, children) {
+    const given = new Map(children.map((child) => [String(child.studentId), child]));
+    const expected = new Set(missing.map((child) => child.studentId));
+    if (given.size !== children.length || given.size !== expected.size || [...given.keys()].some((key) => !expected.has(key)))
+      throw new AppError(400, 'CHILDREN_MISMATCH', 'Give an outcome and a reason for exactly each child without a drop-off.', {
+        details: missing.map((child) => ({ field: child.studentId, message: child.name })),
+      });
+    return missing.map((child) => ({
+      ...{ studentId: r.toId(child.studentId), name: child.name },
+      ...{ outcome: given.get(child.studentId).outcome, reason: given.get(child.studentId).reason },
+    }));
+  }
+
+  /** One unaccounted-student incident per listed child (once: a retry finds the earlier one). Inside the transaction. */
+  async function unaccountedIncidents(models, trip, listed, actor, session, { prefix, suppressed = false }) {
+    const created = [];
+    for (const child of listed) {
+      const requestKey = `unaccounted:${child.studentId}`;
+      const existing = await models.TripIncident.findOne({ tripId: trip._id, requestKey }).session(session);
+      if (existing) {
+        created.push(existing.toObject());
+        continue;
+      }
+      const [incident] = await models.TripIncident.create(
+        [
+          {
+            ...{ tripId: trip._id, schoolId: trip.schoolId, busId: trip.busId, driverId: trip.driverId },
+            ...{ type: 'unaccounted_student', urgent: true, studentId: child.studentId, requestKey },
+            ...{ description: `${prefix}: ${child.outcome.replaceAll('_', ' ')}. ${child.reason}`.slice(0, 500) },
+            ...{ reportedAt: new Date(), reportedById: actor.id, reportedByName: actor.name },
+            notificationsSuppressed: suppressed,
+          },
+        ],
+        { session },
+      );
+      created.push(incident.toObject());
+    }
+    return created;
+  }
+
   /**
    * The authorised exception (owner decision): a user with trips.close_exception closes a trip although children
    * have no drop-off, with an outcome and a reason for exactly those children. Attendance is not changed; each child
@@ -458,6 +519,8 @@ export function createTripService({ city, osrmClient, notifications = null, late
   async function closeException(actor, id, { version, children }, request) {
     if (!actor.permissions.has('trips.close_exception'))
       throw forbidden('Only a user allowed to close trips by exception can do this.');
+    const { trip: seen } = await visible(actor, id);
+    if (!mayHandleSchool(actor, seen.schoolId)) throw notFound('This trip was not found.');
     const created = [];
     let closed;
     await r.transact(actor, request, async (session, models) => {
@@ -468,18 +531,9 @@ export function createTripService({ city, osrmClient, notifications = null, late
       const missing = await unaccountedOf(models, trip, session);
       if (missing.length === 0)
         throw new AppError(409, 'NOTHING_UNACCOUNTED', 'Every child is accounted for. Complete the trip normally.');
-      const given = new Map(children.map((child) => [String(child.studentId), child]));
-      const expected = new Set(missing.map((child) => child.studentId));
-      if (given.size !== children.length || given.size !== expected.size || [...given.keys()].some((key) => !expected.has(key)))
-        throw new AppError(400, 'CHILDREN_MISMATCH', 'Give an outcome and a reason for exactly each child without a drop-off.', {
-          details: missing.map((child) => ({ field: child.studentId, message: child.name })),
-        });
+      const listed = childOutcomes(missing, children);
       const at = tripDate(trip);
       const before = trip.status;
-      const listed = missing.map((child) => ({
-        ...{ studentId: r.toId(child.studentId), name: child.name },
-        ...{ outcome: given.get(child.studentId).outcome, reason: given.get(child.studentId).reason },
-      }));
       trip.set({
         status: 'completed',
         actualEnd: at,
@@ -490,26 +544,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
         ...{ byId: actor.id, byName: actor.name, note: `${listed.length} child(ren) without drop-off` },
       });
       await trip.save({ session });
-      for (const child of listed) {
-        const requestKey = `unaccounted:${child.studentId}`;
-        const existing = await models.TripIncident.findOne({ tripId: trip._id, requestKey }).session(session);
-        if (existing) {
-          created.push(existing.toObject());
-          continue;
-        }
-        const [incident] = await models.TripIncident.create(
-          [
-            {
-              ...{ tripId: trip._id, schoolId: trip.schoolId, busId: trip.busId, driverId: trip.driverId },
-              ...{ type: 'unaccounted_student', urgent: true, studentId: child.studentId, requestKey },
-              ...{ description: `Closed by exception: ${child.outcome.replaceAll('_', ' ')}. ${child.reason}`.slice(0, 500) },
-              ...{ reportedAt: new Date(), reportedById: actor.id, reportedByName: actor.name },
-            },
-          ],
-          { session },
-        );
-        created.push(incident.toObject());
-      }
+      created.push(...(await unaccountedIncidents(models, trip, listed, actor, session, { prefix: 'Closed by exception' })));
       closed = trip;
       return {
         audit: {
@@ -526,11 +561,127 @@ export function createTripService({ city, osrmClient, notifications = null, late
         },
       };
     });
-    await notifications?.afterStatus(actor.models, closed.toObject(), 'completed', { at: tripDate(closed) });
+    // "Trip completed" goes only to the families of children who got off: for a child not accounted for it would
+    // read as a safe arrival. Those families hear from the office, which decides what to tell them.
+    const unaccounted = new Set(created.map((incident) => String(incident.studentId)));
+    const accounted = closed.toObject();
+    accounted.studentIds = (accounted.studentIds ?? []).filter((studentId) => !unaccounted.has(String(studentId)));
+    await notifications?.afterStatus(actor.models, accounted, 'completed', { at: tripDate(closed) });
     await latestPositions?.forget(actor.environment.name, closed._id);
     for (const incident of created) {
       await safety?.raise(actor.models, incident);
       await safety?.escalateSafely(actor.models, incident, 'officials', 'closure_exception');
+    }
+    return get(actor, closed._id);
+  }
+
+  /**
+   * Administrative closure of an abandoned, interrupted or historical trip that was never completed (status
+   * "closed", not "completed"). Needs trips.close_admin and a reason. The student safety rules still apply: a child
+   * who boarded without a drop-off needs an outcome and a reason and becomes an urgent incident, exactly as in the
+   * closure by exception, and urgent incidents that are already open stay open. Attendance, positions and history
+   * are kept. Families get no "trip completed". Notifications can be held back only in the simulation data, as
+   * authorised maintenance; real trips always send their safety alerts.
+   */
+  async function closeAdmin(actor, id, body, request) {
+    const { version, reason, children = [], openIncidentsReviewed = false, suppressNotifications = false } = body;
+    if (!actor.permissions.has('trips.close_admin'))
+      throw forbidden('Only a user allowed to close trips administratively can do this.');
+    const { trip: seen } = await visible(actor, id);
+    if (!mayHandleSchool(actor, seen.schoolId)) throw notFound('This trip was not found.');
+    // The simulation database holds only simulated people and trips: the one place where alerts may be held back.
+    const simulated = actor.environment.name === 'simulation';
+    if (suppressNotifications && !simulated)
+      throw forbidden(
+        'Notifications can be held back only for trips in the simulation data. Real trips always send their safety alerts.',
+        'SUPPRESSION_NOT_ALLOWED',
+      );
+    let created = [];
+    let closed;
+    await r.transact(actor, request, async (session, models) => {
+      const trip = await models.Trip.findById(id).session(session);
+      if (!trip) throw notFound('This trip was not found.');
+      r.assertVersion(trip, version);
+      if (!['ready', 'in_progress', 'interrupted'].includes(trip.status)) throw wrongStatus(trip, 'be closed administratively');
+      if (
+        trip.simulationRunId &&
+        (await models.SimulationRun.exists({ _id: trip.simulationRunId, active: true }).session(session))
+      )
+        throw new AppError(409, 'SIMULATION_RUNNING', 'The simulation that drives this trip is still running. Stop it first.');
+      // Only a trip that is really abandoned: its day is over, or nothing has happened on it for an hour (real time,
+      // because a simulated clock can stand still). A trip in use is completed normally.
+      const latest = await models.LatestPosition.findById(trip._id, { updatedAt: 1 }).session(session).lean();
+      const lastActivity = Math.max(trip.updatedAt?.getTime() ?? 0, latest?.updatedAt?.getTime() ?? 0);
+      const pastDay = r.day(trip.serviceDate) < dayAt(Date.now(), trip.timeZone);
+      if (!pastDay && Date.now() - lastActivity < ABANDONED_MS)
+        throw new AppError(
+          409,
+          'TRIP_STILL_ACTIVE',
+          'This trip was in use during the last hour. Complete it normally, or close it later if it stays abandoned.',
+        );
+      const missing = await unaccountedOf(models, trip, session);
+      const listed = missing.length ? childOutcomes(missing, children) : [];
+      if (!missing.length && children.length)
+        throw new AppError(400, 'CHILDREN_MISMATCH', 'Every child is accounted for: no outcomes are needed.');
+      const open = await models.TripIncident.find({ tripId: trip._id, urgent: true, status: 'open' }, { type: 1 })
+        .session(session)
+        .lean();
+      if (open.length && !openIncidentsReviewed)
+        throw new AppError(
+          409,
+          'OPEN_INCIDENTS',
+          `${open.length === 1 ? '1 safety incident is' : `${open.length} safety incidents are`} still open on this trip. They stay open after the closure; confirm that you have reviewed them.`,
+          { details: open.map((incident) => ({ field: String(incident._id), message: incident.type })) },
+        );
+      const notifications = {
+        safety: listed.length ? (suppressNotifications ? 'suppressed_simulation' : 'sent') : 'none_needed',
+        families: suppressNotifications ? 'suppressed_simulation' : 'not_sent',
+      };
+      const before = trip.status;
+      trip.set({
+        status: 'closed',
+        closure: {
+          ...{ kind: 'administrative', at: new Date(), byId: r.toId(actor.id), byName: actor.name, reason },
+          ...{ children: listed, notifications, openIncidents: open.length + listed.length },
+        },
+      });
+      trip.history.push({
+        ...{ at: new Date(), action: 'closed_administratively', from: before, to: 'closed' },
+        ...{ byId: actor.id, byName: actor.name, note: reason.slice(0, 300) },
+      });
+      try {
+        await trip.save({ session });
+      } catch (error) {
+        throw busyError(error);
+      }
+      created = await unaccountedIncidents(models, trip, listed, actor, session, {
+        ...{ prefix: 'Closed administratively', suppressed: suppressNotifications },
+      });
+      closed = trip;
+      return {
+        audit: {
+          action: 'trip.closed_administratively',
+          target: target(trip),
+          changes: {
+            status: { from: before, to: 'closed' },
+            children: listed.map(({ studentId, outcome, reason: why }) => ({
+              studentId: String(studentId),
+              outcome,
+              reason: why,
+            })),
+            openIncidents: open.length,
+            notifications,
+            simulation: simulated,
+          },
+          reason: reason.slice(0, 300),
+        },
+      };
+    });
+    await latestPositions?.forget(actor.environment.name, closed._id);
+    // Safety alerts for children without a drop-off, as in the closure by exception; none when held back.
+    for (const incident of created) {
+      await safety?.raise(actor.models, incident);
+      await safety?.escalateSafely(actor.models, incident, 'officials', 'administrative_closure');
     }
     return get(actor, closed._id);
   }
@@ -547,7 +698,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
       ...{ type: 'unaccounted_student', studentId: r.toId(studentId), requestKey: `unaccounted:${studentId}` },
       description: 'The driver reported the child is still on the bus.',
     });
-    return { incident: toIncident(incident) };
+    return { incident: await withReach(actor.models, incident) };
   }
 
   /** Stores an urgent incident once (a retried request with the same key finds the first) and tells the responders. */
@@ -555,7 +706,12 @@ export function createTripService({ city, osrmClient, notifications = null, late
     let incident = fields.requestKey
       ? await actor.models.TripIncident.findOne({ tripId: trip._id, requestKey: fields.requestKey }).lean()
       : null;
-    if (incident) return incident;
+    // A retry finds the first one. Telling the responders again is harmless (one notification per person) and
+    // covers a server that stopped between storing the incident and telling them.
+    if (incident) {
+      await safety?.raise(actor.models, incident);
+      return incident;
+    }
     try {
       await r.transact(actor, request, async (session, models) => {
         const [created] = await models.TripIncident.create(
@@ -578,7 +734,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
       });
     } catch (error) {
       if (error?.code !== 11000 || !fields.requestKey) throw error;
-      return actor.models.TripIncident.findOne({ tripId: trip._id, requestKey: fields.requestKey }).lean();
+      incident = await actor.models.TripIncident.findOne({ tripId: trip._id, requestKey: fields.requestKey }).lean();
     }
     await safety?.raise(actor.models, incident);
     return incident;
@@ -588,13 +744,13 @@ export function createTripService({ city, osrmClient, notifications = null, late
   async function sos(actor, id, { requestKey, location = null, description = '' }, request) {
     const { trip, own } = await visible(actor, id);
     if (!own) throw forbidden('Only the driver of this trip can send SOS from it.');
-    if (['completed', 'cancelled'].includes(trip.status)) throw wrongStatus(trip, 'take an SOS; call the office');
+    if (ENDED_STATUSES.includes(trip.status)) throw wrongStatus(trip, 'take an SOS; call the office');
     const latest = await actor.models.LatestPosition.findById(trip._id, { location: 1 }).lean();
     const incident = await storeUrgent(actor, trip, request, {
       ...{ type: 'sos', requestKey, description },
       location: location ?? latest?.location?.coordinates ?? undefined,
     });
-    return { incident: toIncident(incident) };
+    return { incident: await withReach(actor.models, incident) };
   }
 
   const cancel = (actor, id, { reason }, request) =>
@@ -691,7 +847,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
   async function reportIncident(actor, id, { type, description, interrupt: stop }, request) {
     const { trip, own } = await visible(actor, id);
     if (!own && !actor.permissions.has('trips.manage')) throw forbidden();
-    if (['completed', 'cancelled'].includes(trip.status) && own) throw wrongStatus(trip, 'take new reports');
+    if (ENDED_STATUSES.includes(trip.status) && own) throw wrongStatus(trip, 'take new reports');
     let stored;
     await r.transact(actor, request, async (session, models) => {
       const [created] = await models.TripIncident.create(
@@ -717,10 +873,17 @@ export function createTripService({ city, osrmClient, notifications = null, late
     if (!isStaff(actor)) throw forbidden();
     const activeCity = r.activeCityOf(actor, city);
     const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
+    // A person assigned to schools sees the reports of those schools only.
+    const assigned = actor.role?.key === SUPER_ADMIN ? [] : (actor.user?.schoolIds ?? []);
     const filter = {
       ...(status && { status }),
+      // "open": nobody has acknowledged yet. "active": not resolved, acknowledged or not.
       ...(urgent === 'open' && { urgent: true, acknowledgedAt: null, status: 'open' }),
+      ...(urgent === 'active' && { urgent: true, status: 'open' }),
       ...schoolFilter,
+      ...(assigned.length && {
+        $and: [{ schoolId: r.ids(assigned.filter((school) => !schoolId || String(school) === String(schoolId))) }],
+      }),
       ...(date && { reportedAt: trusted({ $gte: r.toDate(date), $lt: r.toDate(r.addDays(date, 1)) }) }),
     };
     const items = await actor.models.TripIncident.find(filter).sort({ reportedAt: -1 }).limit(200).lean();
@@ -745,12 +908,29 @@ export function createTripService({ city, osrmClient, notifications = null, late
     };
   }
 
+  /** A report of a trip in the actor's city and of a school the actor may handle; otherwise "not found". */
+  async function reportOfOffice(actor, incident, session) {
+    const cityKey = r.activeCityOf(actor, city)?.key;
+    const school = await actor.models.School.findById(incident.schoolId, { city: 1 }).session(session).lean();
+    if ((cityKey && school?.city !== cityKey) || !mayHandleSchool(actor, incident.schoolId))
+      throw notFound('This report was not found.');
+  }
+
   async function resolveIncident(actor, id, { version, resolution }, request) {
     await r.transact(actor, request, async (session, models) => {
       const incident = await r.load(models.TripIncident, id, 'report', session);
+      await reportOfOffice(actor, incident, session);
       r.assertVersion(incident, version);
       if (incident.status === 'resolved') throw new AppError(409, 'WRONG_STATUS', 'This report is already resolved.');
-      incident.set({ status: 'resolved', resolution, resolvedAt: new Date(), resolvedByName: actor.name });
+      // An urgent incident (a child not accounted for, an SOS) stays active until someone says how it ended.
+      if (incident.urgent && resolution.trim().length < 10)
+        throw new AppError(400, 'RESOLUTION_REQUIRED', 'Say how this was resolved, in at least 10 characters.', {
+          details: [{ field: 'resolution', message: 'must say how this was resolved (at least 10 characters)' }],
+        });
+      incident.set({
+        ...{ status: 'resolved', resolution, resolvedAt: new Date(), resolvedByName: actor.name },
+        resolvedById: r.toId(actor.id),
+      });
       await incident.save({ session });
       return { audit: { action: 'trip.incident_resolved', target: { type: 'incident', id: incident._id, name: incident.type } } };
     });
@@ -815,7 +995,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
     const others = await models.Trip.find({
       _id: r.not(trip._id),
       serviceDate: trip.serviceDate,
-      status: r.notIn(['cancelled', 'completed']),
+      status: r.notIn(ENDED_STATUSES),
       $or: [{ busId: trip.busId }, { driverId: trip.driverId }],
     })
       .session(session)
@@ -840,7 +1020,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
     await r.transact(actor, request, async (session, models) => {
       const trip = await r.load(models.Trip, id, 'trip', session);
       r.assertVersion(trip, version);
-      if (!['completed', 'cancelled'].includes(trip.status))
+      if (!ENDED_STATUSES.includes(trip.status))
         throw new AppError(
           409,
           'WRONG_STATUS',
@@ -894,9 +1074,46 @@ export function createTripService({ city, osrmClient, notifications = null, late
   return {
     ...{ ensureDay, forgetPlans, list, summary, get, shape, forDriver, ready, start, interrupt, resume, complete, cancel },
     ...{ stopAction, reportDelay, reportIncident, listIncidents, resolveIncident, reassign, correct, changePoints, visible },
-    ...{ sos, stillOnBus, closeException, unaccountedOf },
+    ...{ sos, stillOnBus, closeException, closeAdmin, unaccountedOf },
     describe: toResponse,
   };
+}
+
+/**
+ * How far the alerts of urgent incidents got: how many people were told, and how many of them were reached (an open
+ * app confirmed it, a phone alert was accepted, or the person read it). Acknowledgement is separate: a person acted.
+ */
+export async function reachOf(models, incidentIds) {
+  const rows = await models.Notification.aggregate([
+    { $match: { incidentId: { $in: incidentIds } } },
+    {
+      $group: {
+        _id: '$incidentId',
+        told: { $sum: 1 },
+        reached: {
+          $sum: {
+            $cond: [
+              {
+                $or: [
+                  { $eq: ['$delivery.state', 'delivered'] },
+                  { $eq: ['$fcm.state', 'sent'] },
+                  { $ne: [{ $ifNull: ['$readAt', null] }, null] },
+                ],
+              },
+              1,
+              0,
+            ],
+          },
+        },
+      },
+    },
+  ]);
+  return new Map(rows.map((row) => [String(row._id), { told: row.told, reached: row.reached }]));
+}
+
+async function withReach(models, incident) {
+  const reach = await reachOf(models, [incident._id]);
+  return { ...toIncident(incident), reach: reach.get(String(incident._id)) ?? { told: 0, reached: 0 } };
 }
 
 export const toIncident = (item) => ({

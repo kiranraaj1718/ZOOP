@@ -66,6 +66,22 @@ export const closeExceptionBody = z.strictObject({
     .min(1)
     .max(100),
 });
+/** Administrative closure of an abandoned trip (trips.close_admin). */
+const childOutcome = z.strictObject({
+  studentId: id,
+  outcome: z.enum(CLOSURE_OUTCOMES),
+  reason: z.string().trim().min(10, 'must have at least 10 characters').max(300),
+});
+export const closeAdminBody = z.strictObject({
+  version,
+  reason: z.string().trim().min(10, 'must have at least 10 characters').max(500),
+  /** Needed exactly for the children who boarded without a drop-off. */
+  children: z.array(childOutcome).max(100).default([]),
+  /** Urgent incidents still open on the trip stay open; the closure needs confirmation that they were reviewed. */
+  openIncidentsReviewed: z.boolean().default(false),
+  /** Only in the simulation data (maintenance): record without alerting anyone. Refused for real trips. */
+  suppressNotifications: z.boolean().default(false),
+});
 export const reassignBody = z
   .strictObject({ version, busId: id.optional(), driverId: id.optional(), reason })
   .refine((body) => body.busId || body.driverId, { message: 'Choose a bus or a driver', path: ['busId'] });
@@ -178,6 +194,8 @@ const incident = z.object({
   escalations: z.array(z.object({ level: z.string(), at: moment, reason: z.string(), recipients: z.number() })),
   delivery: z.enum(['pending', 'delivered', 'not_delivered']),
   familiesToldAt: at,
+  /** Urgent only: people told about it, and how many of them were reached. Acknowledgement is separate. */
+  reach: z.object({ told: z.number().int(), reached: z.number().int() }).nullable().optional(),
   version: z.number().int(),
 });
 export const tripResponse = z
@@ -232,9 +250,12 @@ export const tripResponse = z
     incidents: z.array(incident).optional(),
     closure: z
       .object({
-        kind: z.string(),
+        kind: z.enum(['exception', 'administrative']),
         at: moment,
         byName: z.string(),
+        reason: z.string().optional(),
+        notifications: z.object({ safety: z.string(), families: z.string() }).optional(),
+        openIncidents: z.number().optional(),
         children: z.array(z.object({ studentId: id, name: z.string(), outcome: z.string(), reason: z.string() })),
       })
       .nullable()
@@ -276,7 +297,7 @@ export const historyResponse = z.object({
 export const incidentsQuery = z.strictObject({
   status: z.enum(['open', 'resolved']).optional(),
   /** Only urgent incidents nobody has acknowledged yet: the office banner. */
-  urgent: z.enum(['open']).optional(),
+  urgent: z.enum(['open', 'active']).optional(),
   date: day.optional(),
   schoolId: id.optional(),
 });
@@ -324,6 +345,7 @@ export const summaryResponse = z
       interrupted: count,
       completed: count,
       cancelled: count,
+      closed: count,
     }),
     total: count,
     notStartedLate: count,

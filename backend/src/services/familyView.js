@@ -32,6 +32,7 @@ const isCompleted = (trip, index) => {
 export function followable(trip, index) {
   if (trip.status === 'completed') return { allowed: false, reason: 'trip_completed' };
   if (trip.status === 'cancelled') return { allowed: false, reason: 'trip_cancelled' };
+  if (trip.status === 'closed') return { allowed: false, reason: 'trip_closed' };
   if (!ACTIVE_STATUSES.includes(trip.status)) return { allowed: false, reason: 'not_started' };
   // Without the own location on the trip it is unknown when to stop, so nothing is shown.
   if (index < 0) return { allowed: false, reason: 'stop_not_on_trip' };
@@ -41,7 +42,7 @@ export function followable(trip, index) {
 }
 
 function statusOf(trip, { allowed, reason }, target, freshness, { estimated, delaySeconds, remainingStops }, tolerance, now) {
-  if (['completed', 'cancelled', 'interrupted'].includes(trip.status)) return trip.status;
+  if (['completed', 'cancelled', 'closed', 'interrupted'].includes(trip.status)) return trip.status;
   if (trip.status !== 'in_progress') return 'scheduled';
   if (reason === 'stop_completed') return 'stop_completed';
   if (reason === 'dropped_off') return 'dropped_off';

@@ -1,3 +1,4 @@
+import { transportOf } from '../services/databaseAccess.js';
 import { z } from 'zod';
 
 const port = z.coerce.number().int().min(1).max(65535);
@@ -26,6 +27,36 @@ const schema = z
     ACCESS_TOKEN_MINUTES: z.coerce.number().positive().max(60).default(15),
     SESSION_IDLE_HOURS: z.coerce.number().positive().default(12),
     SESSION_MAX_HOURS: z.coerce.number().positive().default(168),
+    /**
+     * Office (admin portal) sessions are shorter: a stolen office cookie opens student and family records. Phones
+     * of drivers and parents keep the longer times above (harden-security-and-recovery).
+     */
+    SESSION_IDLE_HOURS_OFFICE: z.coerce.number().positive().default(2),
+    SESSION_MAX_HOURS_OFFICE: z.coerce.number().positive().default(12),
+    /** Open sessions per account; a new login ends the oldest beyond this. */
+    SESSION_LIMIT: z.coerce.number().int().min(1).max(200).optional(),
+    /**
+     * Roles that must use a second factor (authenticator app). Production always includes super_admin; outside
+     * production the default is none, so the demo and the automated tests log in with a password alone.
+     */
+    MFA_REQUIRED_ROLES: z
+      .string()
+      .optional()
+      .transform((value) =>
+        value === undefined
+          ? undefined
+          : value
+              .split(',')
+              .map((role) => role.trim())
+              .filter(Boolean),
+      ),
+    /** 32 bytes as base64: encrypts the authenticator secrets. Required in production. */
+    MFA_ENCRYPTION_KEY: z.preprocess((value) => (value === '' ? undefined : value), z.base64().optional()),
+    /**
+     * Which proxies may tell the client's address (X-Forwarded-For). Login limits depend on it. "loopback" for a
+     * proxy on the same computer; a number of hops (1 on Railway, whose edge is the only proxy); or addresses.
+     */
+    TRUST_PROXY: z.string().trim().min(1).optional(),
     BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(600),
     /** The project's own local MongoDB (port 27018). Always the database of the automated tests. */
@@ -64,6 +95,8 @@ const schema = z
     ),
     /** Days new audit entries are kept before the expiry index deletes them. */
     AUDIT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(90),
+    /** Storage of the database plan, for the 70 % / 85 % alerts. Atlas Free tier: 512. */
+    STORAGE_LIMIT_MB: z.coerce.number().int().min(64).max(4_000_000).default(512),
     /** Public services (docs/16-atlas-and-public-apis.md). Weather and place search need no key. */
     WEATHER_ENABLED: z.stringbool().default(true),
     GEOCODING_ENABLED: z.stringbool().default(true),
@@ -80,6 +113,36 @@ const schema = z
   .superRefine((env, context) => {
     if (env.NODE_ENV === 'production' && env.BCRYPT_COST < 12) {
       context.addIssue({ code: 'custom', path: ['BCRYPT_COST'], message: 'must be at least 12 in production' });
+    }
+    if (env.MFA_ENCRYPTION_KEY && Buffer.from(env.MFA_ENCRYPTION_KEY, 'base64').length !== 32) {
+      context.addIssue({ code: 'custom', path: ['MFA_ENCRYPTION_KEY'], message: 'must be 32 bytes as base64' });
+    }
+    if (env.NODE_ENV === 'production') {
+      // The database connection must be encrypted, unless the database runs on this server (harden-security 3.3).
+      const uriName = env.MONGODB_TARGET === 'atlas' ? 'MONGODB_ATLAS_URI' : 'MONGODB_URI';
+      if (env[uriName] && transportOf(env[uriName]) === 'none')
+        context.addIssue({
+          code: 'custom',
+          path: [uriName],
+          message: 'must use TLS in production (mongodb+srv:// or tls=true), unless the database is on this server',
+        });
+      if (!env.MFA_ENCRYPTION_KEY)
+        context.addIssue({ code: 'custom', path: ['MFA_ENCRYPTION_KEY'], message: 'is needed in production' });
+      // Behind Railway or another proxy every visitor would otherwise share the proxy's address, and one
+      // person's failed logins would lock everyone out. Production must say which proxy to believe.
+      if (!env.TRUST_PROXY)
+        context.addIssue({
+          code: 'custom',
+          path: ['TRUST_PROXY'],
+          message: 'is needed in production: 1 behind Railway, or "loopback" behind a proxy on the same server',
+        });
+    }
+    if (env.TRUST_PROXY && !/^(loopback|\d{1,2}|[\d.:a-f/, ]+)$/i.test(env.TRUST_PROXY)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['TRUST_PROXY'],
+        message: 'must be "loopback", a number of proxies, or proxy addresses (never "true")',
+      });
     }
     if (env.REDIS_ENABLED && !env.REDIS_URL) {
       context.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'is needed when REDIS_ENABLED is true' });
@@ -124,5 +187,12 @@ export function loadConfig(source = process.env) {
     MONGODB_URI: atlas ? result.data.MONGODB_ATLAS_URI : result.data.MONGODB_URI,
     isProduction,
     SIMULATION_ENABLED: result.data.SIMULATION_ENABLED ?? !isProduction,
+    // 5 in production; outside it the demo and the parallel browser tests log the same people in many times.
+    SESSION_LIMIT: result.data.SESSION_LIMIT ?? (isProduction ? 5 : 100),
+    MFA_REQUIRED_ROLES: [...new Set([...(result.data.MFA_REQUIRED_ROLES ?? []), ...(isProduction ? ['super_admin'] : [])])],
+    // A number of proxy hops is passed to Express as a number; other values as they are.
+    TRUST_PROXY: /^\d+$/.test(result.data.TRUST_PROXY ?? '')
+      ? Number(result.data.TRUST_PROXY)
+      : (result.data.TRUST_PROXY ?? 'loopback'),
   });
 }

@@ -35,6 +35,11 @@ export const NOTIFICATION_KINDS = [
   'back_online',
   'speeding',
   'prolonged_stop',
+  // Account security (harden-security-and-recovery): an office sign-in from a device not seen recently.
+  'new_device',
+  // Storage and backup watch (harden-security-and-recovery), for people with "system.recovery".
+  'storage_alert',
+  'backup_alert',
 ];
 /** Kinds that need an answer from the office now. */
 export const URGENT_KINDS = ['sos', 'accident', 'medical', 'unaccounted_student', 'wrong_bus', 'escalation'];

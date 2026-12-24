@@ -79,9 +79,16 @@ test('a route is drawn, checked and approved, then one seat is shared out fairly
   await page.getByRole('button', { name: `Move ${stops[1].name} up` }).press('Enter');
   await expect(order(page)).toHaveText([new RegExp(stops[1].name), new RegExp(stops[0].name)]);
   if (info.project.name === 'desktop') {
-    await order(page).nth(1).dragTo(order(page).nth(0));
+    // Drag by the grip at the left edge: the middle of a row can be its "Seconds at" field, and dragging a field
+    // does not move the row. The arrival times are added after the road check, which changes the row layout, so
+    // the drag waits for them (it failed once under a full parallel run, 24 Dec 2026).
+    const grip = { sourcePosition: { x: 12, y: 18 }, targetPosition: { x: 12, y: 18 } };
+    await expect(order(page).nth(0)).toContainText('about');
+    await expect(order(page).nth(1)).toContainText('about');
+    await order(page).nth(1).dragTo(order(page).nth(0), grip);
     await expect(order(page)).toHaveText([new RegExp(stops[0].name), new RegExp(stops[1].name)]);
-    await order(page).nth(1).dragTo(order(page).nth(0));
+    await expect(order(page).nth(1)).toContainText('about');
+    await order(page).nth(1).dragTo(order(page).nth(0), grip);
   }
   await expect(page.getByText(/km by road, about/)).toBeVisible();
 

@@ -11,7 +11,7 @@ The backend SHALL trust forwarded client addresses only from the configured `TRU
 
 ### Requirement: Secure database connection in production
 
-In production the backend SHALL refuse to start when the MongoDB connection does not use TLS or the database user holds a cluster-wide administrative role.
+In production the backend SHALL refuse to start when the MongoDB connection does not use TLS, unless every database host is on the same machine (loopback), or when the database user holds a cluster-wide administrative role.
 
 #### Scenario: Admin user configured
 

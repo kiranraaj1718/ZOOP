@@ -76,7 +76,16 @@ export function createEndpoints({
     {
       ...{ method: 'post', path: '/auth/login', access: 'public', tag: 'Login', summary: 'Log in' },
       ...{ body: s.loginBody, response: s.loginResponse },
-      handler: async ({ body, req, res }) => sendLogin(res, await auth.login(body, req)),
+      handler: async ({ body, req, res }) => {
+        const result = await auth.login(body, req);
+        // With a second factor the password step only returns a challenge: no cookie, no access yet.
+        return result.mfaRequired ? result : sendLogin(res, result);
+      },
+    },
+    {
+      ...{ method: 'post', path: '/auth/mfa', access: 'public', tag: 'Login', summary: 'Second step of a login: the code' },
+      ...{ body: s.mfaLoginBody, response: s.sessionResponse },
+      handler: async ({ body, req, res }) => sendLogin(res, await auth.completeMfa(body, req)),
     },
     {
       ...{ method: 'post', path: '/auth/refresh', access: 'public', tag: 'Login', summary: 'Renew access with the login cookie' },
@@ -117,7 +126,38 @@ export function createEndpoints({
     {
       ...{ method: 'get', path: '/me', access: 'authenticated', tag: 'Own account', summary: 'Own account and permissions' },
       response: s.meResponse,
+      duringMfaSetup: true,
       handler: ({ actor }) => users.me(actor),
+    },
+    // Second factor (harden-security-and-recovery). Open to a session that may only set it up.
+    {
+      ...{ method: 'get', path: '/me/mfa', access: 'authenticated', tag: 'Own account', summary: 'Own second factor' },
+      ...{ response: s.mfaStatusResponse, duringMfaSetup: true },
+      handler: ({ actor }) => transport.mfa.details(actor),
+    },
+    {
+      ...{ method: 'post', path: '/me/mfa/setup', access: 'authenticated', tag: 'Own account' },
+      summary: 'Start setting up an authenticator app (needs the password)',
+      ...{ body: s.mfaPasswordBody, response: s.mfaSetupResponse, duringMfaSetup: true },
+      handler: ({ actor, body, req }) => transport.mfa.startSetup(actor, body, req),
+    },
+    {
+      ...{ method: 'post', path: '/me/mfa/confirm', access: 'authenticated', tag: 'Own account' },
+      summary: 'Turn the second factor on with the first code; returns the recovery codes once',
+      ...{ body: s.mfaConfirmBody, response: s.recoveryCodesResponse, duringMfaSetup: true },
+      handler: ({ actor, body, req }) => transport.mfa.confirm(actor, body, req),
+    },
+    {
+      ...{ method: 'post', path: '/me/mfa/recovery-codes', access: 'authenticated', tag: 'Own account' },
+      summary: 'New recovery codes (needs password and code); the old ones stop working',
+      ...{ body: s.mfaChangeBody, response: s.recoveryCodesResponse },
+      handler: ({ actor, body, req }) => transport.mfa.renewRecoveryCodes(actor, body, req),
+    },
+    {
+      ...{ method: 'delete', path: '/me/mfa', access: 'authenticated', tag: 'Own account' },
+      summary: 'Turn the second factor off (needs password and code); refused for roles that require it',
+      body: s.mfaChangeBody,
+      handler: ({ actor, body, req }) => transport.mfa.disable(actor, body, req),
     },
     {
       ...{
@@ -138,6 +178,12 @@ export function createEndpoints({
         await transport.parents.updateOwn(actor, body, req);
         return users.me(actor);
       },
+    },
+    {
+      ...{ method: 'post', path: '/users/:id/mfa/reset', access: 'users.manage_admins', tag: 'Users' },
+      summary: "Remove another person's second factor (Super Admin only, with a reason); their sessions end",
+      ...{ params: s.idParams, body: s.mfaResetBody },
+      handler: ({ actor, params, body, req }) => transport.mfa.reset(actor, params.id, body, req),
     },
     {
       ...{ method: 'get', path: '/me/sessions', access: 'authenticated', tag: 'Own account', summary: 'Own active sessions' },
@@ -326,6 +372,14 @@ export function createEndpoints({
       },
       params: s.idParams,
       handler: ({ actor, params, req }) => users.endSession(actor, params.id, req),
+    },
+
+    // Storage and backup checks (harden-security-and-recovery): Super Admin by default.
+    {
+      ...{ method: 'get', path: '/system/recovery', access: 'system.recovery', tag: 'System' },
+      summary: 'Database storage against the plan limit, and the latest restore check of a backup',
+      response: s.recoveryResponse,
+      handler: () => transport.recovery.overview(),
     },
 
     ...createTransportEndpoints(transport),

@@ -4,12 +4,17 @@ import { recordAudit } from '../services/auditService.js';
 import { unauthenticated } from '../services/authService.js';
 
 /** Finds the logged-in user. Nothing sent by the client decides what that user may do. */
-export const authenticated = (auth) => async (req, _res, next) => {
-  const [scheme, token] = (req.get('authorization') ?? '').split(' ');
-  if (scheme !== 'Bearer' || !token) throw unauthenticated();
-  req.actor = await auth.authenticate(token);
-  next();
-};
+export const authenticated =
+  (auth, { duringMfaSetup = false } = {}) =>
+  async (req, _res, next) => {
+    const [scheme, token] = (req.get('authorization') ?? '').split(' ');
+    if (scheme !== 'Bearer' || !token) throw unauthenticated();
+    req.actor = await auth.authenticate(token);
+    // A required second factor is not set up yet: only the set-up itself and the own account are open.
+    if (req.actor.mfaSetupOnly && !duringMfaSetup)
+      throw forbidden('Set up your second factor first (My account).', 'MFA_SETUP_REQUIRED');
+    next();
+  };
 
 export const requirePermission = (permission) => async (req, _res, next) => {
   if (!req.actor.permissions.has(permission)) {
@@ -55,9 +60,9 @@ export function ownClientsOnly(config) {
 }
 
 /** The checks for one access rule. An address without a valid rule stops the server from starting. */
-export function guards({ access, also }, { auth, config }) {
+export function guards({ access, also, duringMfaSetup = false }, { auth, config }) {
   if (access === 'public') return [sameSite(config.CORS_ORIGINS)];
-  if (access === 'authenticated') return [authenticated(auth)];
+  if (access === 'authenticated') return [authenticated(auth, { duringMfaSetup })];
   const needed = [access, also].filter(Boolean);
   for (const permission of needed)
     if (!ALL_PERMISSIONS.includes(permission)) throw new Error(`Unknown access rule: ${permission}`);

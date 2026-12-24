@@ -2,6 +2,7 @@
   import Siren from '@lucide/svelte/icons/siren';
   import { onMount } from 'svelte';
   import { api } from '../services/api.js';
+  import { formatHour } from '../utils/format.js';
 
   /**
    * SOS for the driver (add-student-safety-alerts). Held for two seconds so a pocket or a brush does not send it;
@@ -24,7 +25,9 @@
   let started = 0;
 
   const newKey = () => `sos-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
-  const sent = $derived(sentId ? incidents.find((item) => item.id === sentId) : null);
+  let received = $state.raw(null);
+  // The newest view of the SOS: from the trip (read again every 15 s), else the server's first answer.
+  const sent = $derived(sentId ? (incidents.find((item) => item.id === sentId) ?? received) : null);
   const delivery = $derived(sent?.delivery ?? 'pending');
 
   function tick() {
@@ -104,6 +107,7 @@
       const where = keptPlace ?? place;
       const answer = await api.sos(tripId, { requestKey, ...(where && { location: where }) });
       sentId = answer.incident.id;
+      received = answer.incident;
       state = 'sent';
       forget();
     } catch (error) {
@@ -144,20 +148,32 @@
     <Siren size={28} aria-hidden="true" />
     <span class="relative">{state === 'sending' ? 'Sending SOS…' : 'SOS'}</span>
   </button>
-  <p id="sos-hint" class="mt-2 text-sm text-muted">Press and hold for 2 seconds. The transport office is alerted at once.</p>
+  <p id="sos-hint" class="mt-2 text-sm text-muted">
+    Press and hold for 2 seconds. Bell alerts the transport office as soon as this phone has a connection.
+  </p>
 
   <div aria-live="assertive" class="mt-2 space-y-2">
     {#if failure}<p class="font-semibold text-bad-700">{failure}</p>{/if}
     {#if state === 'waiting_retry'}
-      <p class="font-semibold text-bad-700">No connection: the SOS is not sent yet. Trying again. Call now:</p>
-    {:else if state === 'sent' && delivery === 'not_delivered'}
-      <p class="font-semibold text-bad-700">The SOS was sent but nobody in the office has seen it yet. Call now:</p>
-    {:else if state === 'sent' && sent?.acknowledgedAt}
-      <p class="font-semibold text-good-700">
-        The office has seen your SOS{sent.acknowledgedBy ? ` (${sent.acknowledgedBy})` : ''}.
+      <p class="font-semibold text-bad-700">
+        SOS NOT SENT. Nobody has been contacted yet. It is kept on this phone and sent when the connection returns. Call now:
       </p>
-    {:else if state === 'sent'}
-      <p class="font-semibold">SOS sent. Waiting for the office to answer. If you are in danger, call 112.</p>
+    {:else if state === 'sent' && sent}
+      <!-- Four separate steps: an SOS that left the phone is not yet one that somebody has seen. -->
+      <ol class="space-y-1 text-sm" aria-label="SOS progress">
+        <li>✓ Received by Bell at {formatHour(sent.reportedAt)}.</li>
+        <li class={delivery === 'not_delivered' ? 'font-semibold text-bad-700' : ''}>
+          {#if sent.reach?.reached > 0}✓ Reached {sent.reach.reached} of {sent.reach.told} office people.
+          {:else if delivery === 'not_delivered'}✗ Nobody in the office has been reached.
+          {:else}… Being delivered to {sent.reach?.told ?? 'the'} office people.{/if}
+        </li>
+        <li class={sent.acknowledgedAt ? 'font-semibold text-good-700' : ''}>
+          {#if sent.acknowledgedAt}✓ {sent.acknowledgedBy || 'The office'} is handling it ({formatHour(sent.acknowledgedAt)}).
+          {:else}… Nobody has answered yet.{/if}
+        </li>
+      </ol>
+      {#if delivery === 'not_delivered'}<p class="font-semibold text-bad-700">Call now:</p>
+      {:else if !sent.acknowledgedAt}<p class="text-sm">If you are in danger, call 112 now. Do not wait.</p>{/if}
     {/if}
     {#if state === 'waiting_retry' || (state === 'sent' && delivery === 'not_delivered')}
       <div class="grid gap-2 sm:grid-cols-2">

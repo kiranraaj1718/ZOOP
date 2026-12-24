@@ -1,4 +1,4 @@
-import { ACTIVE_STATUSES } from '../models/tracking.js';
+import { ACTIVE_STATUSES, ENDED_STATUSES } from '../models/tracking.js';
 import { BASELINE } from './etaBaseline.js';
 import { clockOf, tripNow } from './simClock.js';
 
@@ -12,7 +12,7 @@ const age = (moment, now) => (moment ? Math.max(0, Math.round((now - new Date(mo
  * offline: no contact for over 60 seconds. waiting: running, but no position yet.
  */
 export function trackingState(trip, latest, now = tripNow(trip)) {
-  if (trip.status === 'completed' || trip.status === 'cancelled') return 'ended';
+  if (ENDED_STATUSES.includes(trip.status)) return 'ended';
   if (!ACTIVE_STATUSES.includes(trip.status)) return 'not_started';
   const contact = age(latest?.lastContactAt, now);
   const position = age(latest?.recordedAt, now);

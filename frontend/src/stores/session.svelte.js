@@ -62,8 +62,16 @@ export const session = {
       else status = 'unreachable';
     }
   },
+  /** Returns the challenge when the account has a second factor; the login then ends with completeMfa. */
   async login(details) {
-    becomeUser(await api.login(details));
+    const answer = await api.login(details);
+    if (answer.mfaRequired) return answer;
+    becomeUser(answer);
+    tabs?.postMessage('changed');
+    return null;
+  },
+  async completeMfa(details) {
+    becomeUser(await api.completeMfa(details));
     tabs?.postMessage('changed');
   },
   async logout() {

@@ -2,7 +2,31 @@ import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../../src/config/env.js';
 import { unitEnv } from '../helpers/config.js';
 
+/** What production needs besides the unit settings (harden-security-and-recovery). */
+const PRODUCTION = {
+  NODE_ENV: 'production',
+  BCRYPT_COST: '12',
+  TRUST_PROXY: '1',
+  MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+};
+
 describe('loadConfig', () => {
+  it.each([
+    ['mongodb://u:p@db.example.com:27017/x', false],
+    ['mongodb+srv://u:p@c.example.net/?tls=false', false],
+    ['mongodb+srv://u:p@c.example.net/', true],
+    ['mongodb://u:p@db.example.com:27017/x?tls=true', true],
+    ['mongodb://127.0.0.1:27017/?replicaSet=rs', true],
+  ])('in production needs TLS to a database on another server: %s', (MONGODB_URI, accepted) => {
+    const load = () => loadConfig({ ...unitEnv, ...PRODUCTION, MONGODB_URI });
+    if (accepted) expect(load).not.toThrow();
+    else {
+      expect(load).toThrow('must use TLS in production');
+      // The address and its password are not repeated in the message.
+      expect(load).not.toThrow('u:p@');
+    }
+  });
+
   it('accepts valid settings and splits the list of origins', () => {
     const config = loadConfig({ ...unitEnv, CORS_ORIGINS: 'http://a.test, http://b.test' });
     expect(config.CORS_ORIGINS).toEqual(['http://a.test', 'http://b.test']);
@@ -25,16 +49,35 @@ describe('loadConfig', () => {
   });
 
   it('switches simulated logins off in production unless asked for', () => {
-    const production = { ...unitEnv, NODE_ENV: 'production', BCRYPT_COST: '12' };
+    const production = { ...unitEnv, ...PRODUCTION };
     expect(loadConfig(production).SIMULATION_ENABLED).toBe(false);
     expect(loadConfig({ ...production, SIMULATION_ENABLED: 'true' }).SIMULATION_ENABLED).toBe(true);
     expect(loadConfig(unitEnv).SIMULATION_ENABLED).toBe(true);
   });
 
   it('allows the standard MongoDB port in production', () => {
-    expect(() =>
-      loadConfig({ ...unitEnv, NODE_ENV: 'production', BCRYPT_COST: '12', MONGODB_URI: 'mongodb://db:27017/' }),
-    ).not.toThrow();
+    expect(() => loadConfig({ ...unitEnv, ...PRODUCTION, MONGODB_URI: 'mongodb://db:27017/?tls=true' })).not.toThrow();
+  });
+
+  it('needs a proxy setting and an MFA key in production, and always requires a second factor for Super Admin', () => {
+    const { TRUST_PROXY, MFA_ENCRYPTION_KEY, ...rest } = PRODUCTION;
+    expect(() => loadConfig({ ...unitEnv, ...rest, MFA_ENCRYPTION_KEY })).toThrow('TRUST_PROXY');
+    expect(() => loadConfig({ ...unitEnv, ...rest, TRUST_PROXY })).toThrow('MFA_ENCRYPTION_KEY');
+    const config = loadConfig({ ...unitEnv, ...PRODUCTION, MFA_REQUIRED_ROLES: 'transport_admin' });
+    expect(config.MFA_REQUIRED_ROLES.sort()).toEqual(['super_admin', 'transport_admin']);
+    expect(config.TRUST_PROXY).toBe(1);
+    expect(loadConfig(unitEnv).MFA_REQUIRED_ROLES).toEqual([]);
+    expect(loadConfig(unitEnv).TRUST_PROXY).toBe('loopback');
+  });
+
+  it.each(['true', 'yes', '*'])('refuses a proxy setting that would believe anyone: %s', (TRUST_PROXY) => {
+    expect(() => loadConfig({ ...unitEnv, TRUST_PROXY })).toThrow('TRUST_PROXY');
+  });
+
+  it('refuses an MFA key that is not 32 bytes', () => {
+    expect(() => loadConfig({ ...unitEnv, MFA_ENCRYPTION_KEY: Buffer.alloc(16).toString('base64') })).toThrow(
+      'MFA_ENCRYPTION_KEY',
+    );
   });
 
   it('refuses one database for both real and simulated data', () => {

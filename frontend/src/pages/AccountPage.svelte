@@ -8,6 +8,7 @@
   import Notice from '../components/Notice.svelte';
   import PageHeading from '../components/PageHeading.svelte';
   import Pages from '../components/Pages.svelte';
+  import SecondFactor from '../components/SecondFactor.svelte';
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
@@ -91,6 +92,8 @@
       <Button type="submit" kind="primary" busy={savePassword.busy} disabled={!passwords.valid}>Change password</Button>
     </form>
   </Card>
+
+  {#if user.portal === 'admin' || user.mfa?.enabled}<SecondFactor />{/if}
 
   <Card title="Where you are logged in">
     {#if endSession.error}<Notice tone="bad">{endSession.error.message}</Notice>{/if}

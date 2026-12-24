@@ -142,6 +142,14 @@ A 2 GB server (about USD 10–12) runs the demo but is tight during route optimi
 | `MONGODB_TARGET` | `atlas` | Uses `MONGODB_ATLAS_URI` (secret, server only) |
 | `AUDIT_RETENTION_DAYS` | `365` | 30 to 3,650; MongoDB deletes older audit entries itself |
 | `CORS_ORIGINS` | `https://<domain>` | Must be the public HTTPS origin; the API refuses requests from other origins |
+| `TRUST_PROXY` | `loopback` (Caddy on the server) or `1` (one proxy, e.g. Railway) | Required in production; `true` is refused |
+| `MFA_ENCRYPTION_KEY` | 32 random bytes, base64 (secret) | Required in production; encrypts second-factor secrets. Losing it means every second factor must be reset |
+| `MFA_REQUIRED_ROLES` | e.g. `transport_admin` | Optional; Super Admin always needs a second factor in production |
+| `SESSION_IDLE_HOURS_OFFICE`, `SESSION_MAX_HOURS_OFFICE` | `2`, `12` (defaults) | Shorter sessions for office accounts |
+| `SESSION_LIMIT` | `5` (production default) | Oldest session ends when a person opens more |
+| `STORAGE_LIMIT_MB` | `512` (Atlas Free tier) | For the 70 % / 85 % storage alerts |
+| `BACKUP_ENCRYPTION_KEY` | 32 random bytes, base64 (secret) | On the computer that makes and checks backups only; keep a copy apart from the backups |
+| `BACKUP_DIR` | a folder outside the server, or one a cloud drive syncs | Where `npm run backup` writes |
 
 ### Services and automatic recovery (systemd)
 
@@ -173,6 +181,11 @@ WantedBy=multi-user.target
 <domain> {
   encode zstd gzip
   root * /opt/bell/frontend/dist
+  # Same policy as shared/csp.js (a test keeps the two equal). The backend sets its own, stricter one on /api.
+  header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+  header Strict-Transport-Security "max-age=31536000"
+  header X-Content-Type-Options "nosniff"
+  header Referrer-Policy "no-referrer"
   handle /api/* { reverse_proxy 127.0.0.1:4100 }
   handle /socket.io/* { reverse_proxy 127.0.0.1:4100 }
   handle { try_files {path} /index.html

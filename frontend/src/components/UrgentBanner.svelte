@@ -11,13 +11,16 @@
    * until someone acknowledges: an SOS must not be missed because the person was on another page. Acknowledging
    * tells the others that someone is on it. The family message is sent from the trip page, when the office decides to.
    */
-  let items = $state([]);
+  let active = $state([]);
+  // Not acknowledged yet: shown large. Acknowledged but not resolved (a child may still be missing): one line each.
+  const items = $derived(active.filter((item) => !item.acknowledgedAt));
+  const handling = $derived(active.filter((item) => item.acknowledgedAt));
   let error = $state('');
   let busy = $state('');
 
   async function load() {
     try {
-      items = (await api.incidents({ urgent: 'open' })).items;
+      active = (await api.incidents({ urgent: 'active' })).items;
       error = '';
     } catch (reason) {
       // Never hide that alerts could not be checked.
@@ -48,7 +51,7 @@
   const DELIVERY = { not_delivered: 'Nobody was reached', delivered: '', pending: '' };
 </script>
 
-{#if items.length > 0 || error}
+{#if active.length > 0 || error}
   <section aria-label="Urgent alerts" class="mb-6 space-y-2">
     {#if error}<p role="status" class="rounded-lg bg-bad-50 p-3 text-sm font-semibold text-bad-700">{error}</p>{/if}
     <div role="alert" class="space-y-2">
@@ -93,6 +96,19 @@
         </div>
       {/each}
     </div>
+    {#if handling.length > 0}
+      <ul class="rounded-xl border border-bad-700 bg-white p-3 text-sm" aria-label="Safety incidents not resolved yet">
+        {#each handling as item (item.id)}
+          <li class="flex flex-wrap items-center justify-between gap-2 py-1">
+            <span>
+              <strong>{INCIDENT_LABEL[item.type] ?? item.type}</strong>, {item.trip?.route ?? 'a trip'}: being handled by
+              {item.acknowledgedBy || 'the office'}, not resolved yet.
+            </span>
+            {#if item.trip}<Button href="#/trips/{item.trip.id}">Open the trip</Button>{/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
     <p class="text-xs text-muted">Bell assists the transport office. It does not guarantee that every danger is noticed.</p>
   </section>
 {/if}

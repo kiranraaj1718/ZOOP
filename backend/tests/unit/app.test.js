@@ -106,7 +106,10 @@ describe('protection', () => {
   it('sets security headers and does not name the framework', async () => {
     const { app } = createTestApp();
     const { headers } = await get(app, '/city').expect(200);
-    expect(headers['content-security-policy']).toBeDefined();
+    // Data only: nothing may load or run, and no page may frame an answer.
+    expect(headers['content-security-policy']).toBe(
+      "default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'",
+    );
     expect(headers['x-content-type-options']).toBe('nosniff');
     expect(headers['x-powered-by']).toBeUndefined();
     expect(headers['cache-control']).toBe('no-store');
@@ -172,11 +175,20 @@ describe('API description', () => {
     expect(Object.keys(body.paths)).toEqual(expect.arrayContaining(['/health', '/auth/login', '/users/{id}/role', '/city']));
     expect(body.paths['/users'].post.description).toContain('users.manage');
     expect(body.paths['/users'].post.security).toEqual([{ accessToken: [] }]);
-    await request(app).get('/api/v1/docs/').expect(200);
+    const docs = await request(app).get('/api/v1/docs/').expect(200);
+    // The documentation page needs its scripts, so it keeps helmet's default policy (outside production only).
+    expect(docs.headers['content-security-policy']).toContain("script-src 'self'");
   });
 
   it('is not available in production', async () => {
-    const { app } = createTestApp({ env: { NODE_ENV: 'production', BCRYPT_COST: '12' } });
+    const { app } = createTestApp({
+      env: {
+        NODE_ENV: 'production',
+        BCRYPT_COST: '12',
+        TRUST_PROXY: '1',
+        MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+      },
+    });
     for (const path of ['/openapi.json', '/docs/']) await get(app, path).expect(404);
   });
 });

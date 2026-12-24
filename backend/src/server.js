@@ -6,6 +6,7 @@ import { createAiClient } from './services/aiClient.js';
 import { configureAudit } from './services/auditService.js';
 import { createCache } from './services/cache.js';
 import { createDatabase } from './services/database.js';
+import { startRecoveryWatch } from './services/recoveryService.js';
 import { createHealthService } from './services/healthService.js';
 import { createServices } from './services/index.js';
 import { createOsrmClient, createOsrmRouter } from './services/osrmClient.js';
@@ -26,7 +27,8 @@ try {
 
 const logger = createLogger({ level: config.LOG_LEVEL });
 configureAudit({ retentionDays: config.AUDIT_RETENTION_DAYS });
-const database = createDatabase(config, logger);
+// A database user with administrative roles stops the server (production only).
+const database = createDatabase(config, logger, { onRefused: () => shutdown('database user refused', 1) });
 const cache = createCache(config, logger);
 const allCities = loadCities();
 const clientsByCity = { [city.key]: createOsrmClient({ baseUrl: config.OSRM_URL }) };
@@ -53,12 +55,16 @@ const io = createSocketServer(server, {
   safety: services.safety,
 });
 
+// Storage and backup alerts for Super Admin, every six hours (the first round a minute after start).
+const recoveryWatch = startRecoveryWatch(services.recovery, logger);
+
 let stopping = false;
 async function shutdown(reason, exitCode = 0) {
   if (stopping) return;
   stopping = true;
   logger.info({ reason }, 'backend stopping');
   setTimeout(() => process.exit(1), SHUTDOWN_LIMIT_MS).unref();
+  recoveryWatch.stop();
   await services.simulator.close();
   await io.stopWatching();
   await io.close(); // Also closes the HTTP server.

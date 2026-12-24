@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { assertProjectMongo, loadAdminEnv } from './env.mjs';
 import { fromRoot } from './paths.mjs';
+import { spawn } from 'node:child_process';
 import { run } from './run.mjs';
 
 /** The MongoDB Database Tools (mongodump, mongorestore), from MONGO_TOOLS_PATH or their usual install folder. */
@@ -16,6 +17,43 @@ export function findTool(name) {
     .find((file) => existsSync(file));
   if (!found) throw new Error(`${name}.exe was not found. Install the MongoDB Database Tools or set MONGO_TOOLS_PATH.`);
   return found;
+}
+
+/**
+ * Starts a tool with its standard input and output as streams, for backups that are encrypted on the way.
+ * `target` "local" logs in as the project's administrator; "atlas" uses MONGODB_ATLAS_URI. The login goes through
+ * a config file only this run can read, removed when the tool ends. Resolves when the tool ends with code 0.
+ */
+export function streamTool(env, tool, args, { target = 'local' } = {}) {
+  let uri;
+  if (target === 'atlas') {
+    if (!env.MONGODB_ATLAS_URI) throw new Error('There is no MONGODB_ATLAS_URI in .env.');
+    uri = env.MONGODB_ATLAS_URI;
+  } else {
+    assertProjectMongo(env.MONGODB_URI);
+    const admin = loadAdminEnv();
+    const port = new URL(env.MONGODB_URI).port;
+    uri = `mongodb://${encodeURIComponent(admin.MONGO_ADMIN_USER)}:${encodeURIComponent(admin.MONGO_ADMIN_PASSWORD)}@127.0.0.1:${port}/?authSource=admin&directConnection=true`;
+  }
+  mkdirSync(fromRoot('.data'), { recursive: true });
+  const config = fromRoot('.data', `tools-${randomBytes(6).toString('hex')}.yml`);
+  writeFileSync(config, `uri: "${uri.replace(/"/g, '\\"')}"\n`, { mode: 0o600 });
+  const child = spawn(findTool(tool), [`--config=${config}`, ...args], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  let log = '';
+  child.stderr.on('data', (chunk) => {
+    log = (log + chunk).slice(-4000);
+  });
+  const secrets = [uri, ...uri.matchAll(/:\/\/[^:]*:([^@]*)@/g).map((m) => m[1])].filter(Boolean);
+  const hide = (text) => secrets.reduce((out, secret) => out.split(secret).join('***'), text);
+  const done = new Promise((resolve, reject) => {
+    child.on('error', (error) => reject(new Error(hide(error.message))));
+    child.on('close', (code) => {
+      rmSync(config, { force: true });
+      if (code === 0) resolve(hide(log));
+      else reject(new Error(`${tool} exited with code ${code}\n${hide(log)}`));
+    });
+  });
+  return { child, done };
 }
 
 /**

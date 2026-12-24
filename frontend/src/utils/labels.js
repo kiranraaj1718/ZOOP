@@ -152,6 +152,8 @@ export const TRIP_STATUS = {
   interrupted: { tone: 'bad', label: 'Interrupted' },
   completed: { tone: 'neutral', label: 'Completed' },
   cancelled: { tone: 'neutral', label: 'Cancelled' },
+  // Abandoned and ended by an administrator: not a completed trip.
+  closed: { tone: 'warn', label: 'Closed by the office' },
 };
 export const TRIP_STATUSES = Object.entries(TRIP_STATUS).map(([value, { label }]) => ({ value, label }));
 /** How current a bus's position is. An old one is never shown as live. */
@@ -228,6 +230,11 @@ export const CHILD_STATUS = {
   interrupted: { tone: 'bad', label: 'Trip interrupted', text: 'The trip is interrupted. The transport office is informed.' },
   completed: { tone: 'neutral', label: 'Trip completed', text: 'The trip has ended.' },
   cancelled: { tone: 'bad', label: 'Cancelled', text: 'This trip was cancelled. Please ask the transport office.' },
+  closed: {
+    tone: 'warn',
+    label: 'Closed by the office',
+    text: 'The transport office closed this trip record. Please ask the office if you have a question.',
+  },
 };
 export const CHILD_TRANSPORT = {
   seat: { tone: 'good', label: 'Has a seat' },
@@ -286,6 +293,9 @@ export const NOTIFICATION_KIND_LABELS = {
   back_online: 'Phone back online',
   speeding: 'Over the speed limit',
   prolonged_stop: 'Long wait at a stop',
+  new_device: 'Sign-in from a new device',
+  storage_alert: 'Database storage',
+  backup_alert: 'Backup check',
 };
 const TRIP_EVENTS = {
   ...{ planned: 'Planned', replanned: 'Planned again after a route change', ready: 'Ready', started: 'Started' },
@@ -296,6 +306,7 @@ const TRIP_EVENTS = {
     cancelled: 'Cancelled',
     reassigned: 'Bus or driver changed',
     closed_by_exception: 'Closed by exception: a child had no drop-off',
+    closed_administratively: 'Closed by the office (abandoned trip)',
   },
 };
 export const tripEventLabel = (action) => TRIP_EVENTS[action] ?? action;
@@ -314,6 +325,15 @@ const ACTIONS = {
   'auth.password_reset': 'New password set after a reset',
   'auth.session_ended': 'Session ended by its user',
   'auth.token_reused': 'Copied login detected',
+  'auth.mfa_challenge': 'Password right, code asked',
+  'auth.mfa_code': 'Wrong code at login',
+  'auth.mfa_setup_started': 'Second factor set-up started',
+  'auth.mfa_enabled': 'Second factor turned on',
+  'auth.mfa_disabled': 'Second factor turned off',
+  'auth.mfa_reset': 'Second factor reset by a Super Admin',
+  'auth.mfa_recovery_used': 'Recovery code used',
+  'auth.mfa_recovery_renewed': 'New recovery codes made',
+  'auth.mfa_changed': 'Second factor change refused',
   'access.denied': 'Access denied',
   'profile.updated': 'Own profile changed',
   'user.created': 'Account created',
@@ -376,6 +396,7 @@ const ACTIONS = {
   'trip.incident_resolved': 'Incident resolved',
   'trip.sos': 'SOS sent',
   'trip.closed_by_exception': 'Trip closed by exception',
+  'trip.closed_administratively': 'Abandoned trip closed by the office',
   'incident.acknowledged': 'Urgent alert acknowledged',
   'incident.families_told': 'Families told about an incident',
   'route.version_restored': 'Earlier route version restored',

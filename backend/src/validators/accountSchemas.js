@@ -80,6 +80,12 @@ export const createUserBody = z.strictObject({
 });
 export const updateUserBody = z.strictObject({
   email: email.optional(),
+  /** Office users only: the schools this person answers for. Child safety alerts follow this list. */
+  schoolIds: z
+    .array(id)
+    .max(50)
+    .refine((list) => new Set(list).size === list.length, 'must not repeat a school')
+    .optional(),
   name: text(100).optional(),
   phone: phone.optional(),
   profile: z.discriminatedUnion('type', [staffProfile, driverProfile]).optional(),
@@ -102,6 +108,8 @@ export const updateRoleBody = z.strictObject({
   description: description.optional(),
   permissions: permissionList.optional(),
   grantable: permissionList.optional(),
+  /** Needed when a permission of REASON_NEEDED (roleService.js) is added; kept in the audit. */
+  reason: z.string().trim().max(200).optional(),
 });
 
 export const usersQuery = z.strictObject({ ...page, search, role: key.optional(), status: status.optional() });
@@ -197,7 +205,16 @@ const profile = z
   ])
   .nullable();
 const person = { id, email: z.string(), name: z.string(), phone: z.string().nullable(), role: roleName };
-const user = z.object({ ...person, grants: z.array(permission), status, lastLoginAt: time.nullable(), createdAt: time });
+const user = z.object({
+  ...person,
+  grants: z.array(permission),
+  schoolIds: z.array(id),
+  status,
+  /** Whether the person uses a second factor (never the secret). */
+  mfaEnabled: z.boolean(),
+  lastLoginAt: time.nullable(),
+  createdAt: time,
+});
 
 export const userResponse = user
   .extend({ portal, permissions: z.array(permission), profile, activeSessions: z.number().int(), canManage: z.boolean() })
@@ -211,10 +228,72 @@ export const summaryResponse = z
 const link = z.object({ token: z.string(), purpose: z.enum(['activate', 'reset']), expiresAt: time });
 export const linkResponse = z.object({ link }).openapi('OneTimeLink');
 export const createdUserResponse = z.object({ user: userResponse, link }).openapi('CreatedUser');
+const mfaState = z.object({ enabled: z.boolean(), required: z.boolean(), setupOnly: z.boolean() });
 export const meResponse = z
-  .object({ ...person, username: z.string().nullable(), portal, permissions: z.array(permission), environment, profile })
+  .object({
+    ...person,
+    username: z.string().nullable(),
+    portal,
+    permissions: z.array(permission),
+    environment,
+    profile,
+    mfa: mfaState,
+  })
   .openapi('Me');
-export const loginResponse = z.object({ accessToken: z.string(), user: meResponse }).openapi('Login');
+/** A login answers with access, or (with a second factor) with a challenge for POST /auth/mfa. */
+export const loginResponse = z
+  .union([
+    z.object({ accessToken: z.string(), user: meResponse }),
+    z.object({ mfaRequired: z.literal(true), challenge: z.string(), expiresInSeconds: z.number().int() }),
+  ])
+  .openapi('Login');
+export const sessionResponse = z.object({ accessToken: z.string(), user: meResponse }).openapi('Session');
+
+// Second factor (harden-security-and-recovery)
+const totp = z.string().regex(/^\d{6}$/, 'must be the 6-digit code from the app');
+export const mfaLoginBody = z
+  .strictObject({
+    challenge: z.string().min(20).max(2000),
+    code: totp.optional(),
+    recoveryCode: z.string().trim().min(10).max(20).optional(),
+  })
+  .refine((body) => Boolean(body.code) !== Boolean(body.recoveryCode), { message: 'give either a code or a recovery code' });
+export const mfaPasswordBody = z.strictObject({ password: z.string().min(1).max(200) });
+export const mfaConfirmBody = z.strictObject({ code: totp });
+export const mfaChangeBody = z.strictObject({ password: z.string().min(1).max(200), code: totp });
+export const mfaResetBody = z.strictObject({ reason: z.string().trim().min(10, 'must have at least 10 characters').max(300) });
+export const mfaStatusResponse = mfaState
+  .extend({ enabledAt: time.nullable(), recoveryCodesLeft: z.number().int() })
+  .openapi('SecondFactor');
+const recoveryLevel = z.enum(['ok', 'warn', 'critical']);
+export const recoveryResponse = z
+  .object({
+    checkedAt: time,
+    storage: z.object({
+      usedBytes: z.number(),
+      limitBytes: z.number(),
+      share: z.number(),
+      level: recoveryLevel,
+      databases: z.array(z.object({ name: z.string(), bytes: z.number() })),
+    }),
+    backups: z.object({
+      level: recoveryLevel,
+      reason: z.enum(['never_checked', 'check_failed', 'check_overdue']).nullable(),
+      lastCheck: z
+        .object({
+          at: time,
+          ok: z.boolean(),
+          backupAt: time.nullable(),
+          target: z.string().nullable(),
+          seconds: z.number().nullable(),
+        })
+        .nullable(),
+      lastPassedAt: time.nullable(),
+    }),
+  })
+  .openapi('StorageAndBackups');
+export const mfaSetupResponse = z.object({ secret: z.string(), uri: z.string() }).openapi('SecondFactorSetup');
+export const recoveryCodesResponse = z.object({ recoveryCodes: z.array(z.string()) }).openapi('RecoveryCodes');
 export const sessionsResponse = z
   .object({
     items: z.array(
@@ -230,6 +309,8 @@ export const roleResponse = z
     system: z.boolean(),
     permissions: z.array(permission),
     grantable: z.array(permission),
+    /** Standard roles: permissions of this version's defaults that the stored role lacks, for review. */
+    newDefaults: z.array(permission),
     users: z.number().int(),
   })
   .openapi('Role');

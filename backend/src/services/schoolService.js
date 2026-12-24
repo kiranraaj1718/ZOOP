@@ -58,15 +58,18 @@ async function checkPeople(models, { responders = [], officials = [] }, session,
   const roles = await models.Role.find({ portal: 'admin' }, { key: 1 }).session(session).lean();
   const found = await models.User.find(
     { _id: r.ids(wanted.map(r.toId)), status: 'active', role: r.ids(roles.map((role) => role.key)) },
-    { _id: 1 },
+    { _id: 1, schoolIds: 1 },
   )
     .session(session)
     .lean();
-  const ok = new Set(found.map((user) => String(user._id)));
+  // Someone assigned only to other schools may not receive this school's child safety alerts.
+  const forThisSchool = (user) =>
+    !(user.schoolIds ?? []).length || (school && user.schoolIds.some((other) => String(other) === String(school._id)));
+  const ok = new Set(found.filter(forThisSchool).map((user) => String(user._id)));
   const field = responders.some((value) => !ok.has(String(value))) ? 'responders' : 'officials';
   if (wanted.some((value) => !ok.has(value)))
-    throw new AppError(400, 'NOT_OFFICE_USER', 'Responders and officials must be active office users.', {
-      details: [{ field, message: 'must be an active office user' }],
+    throw new AppError(400, 'NOT_OFFICE_USER', 'Responders and officials must be active office users of this school.', {
+      details: [{ field, message: 'must be an active office user who is not assigned only to other schools' }],
     });
 }
 

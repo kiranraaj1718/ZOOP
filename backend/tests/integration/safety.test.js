@@ -88,13 +88,15 @@ describe('Urgent alerts reach the responders and escalate', () => {
     expect(await system.models.AuditLog.countDocuments({ action: 'incident.acknowledged' })).toBe(1);
   });
 
-  it('falls back to every office user who tracks buses when the school has no responder', async () => {
+  it('falls back to Super Admin, not to the whole office, when nobody is designated or assigned for the school', async () => {
+    const superAdmin = await system.addUser('super_admin');
     const main = await world.route(admin, { schoolId: school, stops });
     const { trip, driver } = await world.running(admin, main);
     const parent = await child(main, 1);
     await driver.send('post', `/trips/${trip.id}/incidents`, { type: 'medical' });
     const adminUser = await system.models.User.findOne({ role: 'transport_admin' }).lean();
-    expect(await kindsOf(adminUser._id)).toContain('medical');
+    expect(await kindsOf(adminUser._id)).not.toContain('medical');
+    expect(await kindsOf(superAdmin.id)).toContain('medical');
     // Families are never told automatically about urgent incidents.
     expect((await kindsOf(parent.account.id)).filter((kind) => kind === 'medical' || kind === 'incident_family')).toEqual([]);
   });
@@ -148,6 +150,7 @@ describe('Urgent alerts reach the responders and escalate', () => {
   });
 
   it('records the phone alert of an urgent notification: not configured without FCM credentials', async () => {
+    await system.addUser('super_admin');
     const main = await world.route(admin, { schoolId: school, stops });
     const { trip, driver } = await world.running(admin, main);
     await driver.send('post', `/trips/${trip.id}/sos`, { requestKey: 'sos-test-0003' });
@@ -241,6 +244,7 @@ describe('No trip completes with a child unaccounted for', () => {
   });
 
   it('raises an urgent alert when the driver says a child is still on the bus, and the trip stays running', async () => {
+    await system.addUser('super_admin');
     const main = await world.route(admin, { schoolId: school, stops });
     const a = await child(main, 1, 'Anu');
     const { trip, driver } = await world.running(admin, main);
@@ -253,8 +257,8 @@ describe('No trip completes with a child unaccounted for', () => {
     await driver.send('post', `/trips/${trip.id}/unaccounted`, { studentId: a.id });
     expect(await system.models.TripIncident.countDocuments({ type: 'unaccounted_student' })).toBe(1);
     expect((await system.models.Trip.findById(trip.id).lean()).status).toBe('in_progress');
-    const adminUser = await system.models.User.findOne({ role: 'transport_admin' }).lean();
-    expect(await kindsOf(adminUser._id)).toContain('unaccounted_student');
+    const responsible = await system.models.User.findOne({ role: 'super_admin' }).lean();
+    expect(await kindsOf(responsible._id)).toContain('unaccounted_student');
   });
 
   it('allows the closure exception only with the permission, a reason per child, escalation and audit', async () => {

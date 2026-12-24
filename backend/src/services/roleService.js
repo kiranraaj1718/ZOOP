@@ -1,7 +1,19 @@
-import { isOwnPermission, PERMISSIONS, SUPER_ADMIN } from '../config/permissions.js';
+import { isOwnPermission, PERMISSIONS, SUPER_ADMIN, SYSTEM_ROLES } from '../config/permissions.js';
 import { AppError, notFound } from '../utils/errors.js';
 import { covers, forbidden } from './accessService.js';
 import { recordAudit } from './auditService.js';
+
+/**
+ * Permissions in this version's defaults of a standard role that the stored role lacks. Roles are created once, so
+ * an existing database never gets new permissions by itself: Super Admin reviews and grants each one here.
+ */
+const newDefaultsOf = (role) => {
+  if (!role.system || role.key === SUPER_ADMIN) return [];
+  const defaults = SYSTEM_ROLES.find((item) => item.key === role.key)?.permissions ?? [];
+  return defaults.filter((permission) => !role.permissions.includes(permission));
+};
+/** Permissions whose grant to a role needs a written reason in the audit (safety exceptions). */
+export const REASON_NEEDED = ['trips.close_exception', 'trips.close_admin'];
 
 const toRole = (role, users = 0) => ({
   key: role.key,
@@ -11,6 +23,7 @@ const toRole = (role, users = 0) => ({
   system: role.system,
   permissions: [...role.permissions],
   grantable: [...role.grantable],
+  newDefaults: newDefaultsOf(role),
   users,
 });
 
@@ -61,7 +74,7 @@ export function createRoleService({ auth }) {
     return toRole(role);
   }
 
-  async function update(actor, key, input, request) {
+  async function update(actor, key, { reason = '', ...input }, request) {
     const { models, environment } = actor;
     let users;
     let result;
@@ -71,11 +84,20 @@ export function createRoleService({ auth }) {
       const from = current();
       role.set(input);
       checkPermissions(actor, role);
+      const added = role.permissions.filter((permission) => !from.permissions.includes(permission));
+      const needsReason = added.filter((permission) => REASON_NEEDED.includes(permission));
+      if (needsReason.length && reason.trim().length < 10)
+        throw new AppError(400, 'REASON_REQUIRED', `Say why this role gets ${needsReason.join(', ')} (at least 10 characters).`, {
+          details: [{ field: 'reason', message: 'must say why (at least 10 characters)' }],
+        });
       await role.save({ session });
       await recordAudit(
         models,
         request,
-        { action: 'role.updated', actor, target: targetOf(role), changes: { from, to: current() } },
+        {
+          ...{ action: 'role.updated', actor, target: targetOf(role), changes: { from, to: current(), added } },
+          ...(reason.trim() && { reason: reason.trim() }),
+        },
         session,
       );
       users = await models.User.find({ role: key }, { _id: 1 }, { session }).lean();

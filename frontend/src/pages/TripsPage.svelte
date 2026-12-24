@@ -93,7 +93,11 @@
         value={data.statuses.in_progress + data.statuses.interrupted}
         detail="{data.statuses.interrupted} interrupted"
       />
-      <StatCard label="Completed" value={data.statuses.completed} detail="{data.statuses.cancelled} cancelled" />
+      <StatCard
+        label="Completed"
+        value={data.statuses.completed}
+        detail="{data.statuses.cancelled} cancelled{data.statuses.closed ? `, ${data.statuses.closed} closed by the office` : ''}"
+      />
       <StatCard label="Not started on time" value={data.notStartedLate} detail="More than 10 minutes after the planned start" />
       <StatCard label="Sharing GPS" value={data.sharingGps} detail="Position under a minute old" />
       <StatCard label="Without current position" value={data.stale} detail="Running, but GPS lost or no connection" />

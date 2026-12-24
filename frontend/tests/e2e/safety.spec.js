@@ -8,9 +8,14 @@ import { prepareFamily } from './trip.js';
  */
 async function acknowledgeAll(request, tripId) {
   const admin = await apiOf(request, PEOPLE.admin);
-  const { items } = await admin('GET', '/incidents?urgent=open');
-  for (const item of items.filter((incident) => incident.trip?.id === tripId))
-    await admin('POST', `/incidents/${item.id}/acknowledge`);
+  const { items } = await admin('GET', '/incidents?urgent=active');
+  for (const item of items.filter((incident) => incident.trip?.id === tripId)) {
+    if (!item.acknowledgedAt) await admin('POST', `/incidents/${item.id}/acknowledge`);
+    const current = (await admin('GET', `/trips/${tripId}`)).incidents.find((incident) => incident.id === item.id);
+    await admin('POST', `/incidents/${item.id}/resolve`, {
+      ...{ version: current.version, resolution: 'Browser test finished; nothing happened.' },
+    });
+  }
 }
 
 test('the driver holds SOS, and the office sees it on every page until someone acknowledges', async ({
@@ -31,12 +36,14 @@ test('the driver holds SOS, and the office sees it on every page until someone a
     await page.keyboard.down('Space');
     await page.waitForTimeout(500);
     await page.keyboard.up('Space');
-    await expect(page.getByText(/SOS sent/)).toBeHidden();
+    await expect(page.getByText(/Received by Bell/)).toBeHidden();
     // Held for two seconds: sent.
     await page.keyboard.down('Space');
     await page.waitForTimeout(2300);
     await page.keyboard.up('Space');
-    await expect(page.getByText(/SOS sent\. Waiting for the office/)).toBeVisible({ timeout: 15_000 });
+    const progress = page.getByRole('list', { name: 'SOS progress' });
+    await expect(progress).toContainText('Received by Bell at', { timeout: 15_000 });
+    await expect(progress).toContainText('Nobody has answered yet.');
     await expectGoodLayout(page);
 
     const office = await browser.newPage();
@@ -46,9 +53,11 @@ test('the driver holds SOS, and the office sees it on every page until someone a
     await expect(card).toContainText('SOS');
     await card.getByRole('button', { name: 'I am handling this' }).click();
     await expect(card).toBeHidden();
+    // Acknowledged is not resolved: it stays listed until someone says how it ended.
+    await expect(banner.getByRole('list', { name: 'Safety incidents not resolved yet' })).toContainText(family.name);
     await office.close();
     // The driver learns that the office has seen it (the trip is read again every 15 seconds).
-    await expect(page.getByText(/The office has seen your SOS/)).toBeVisible({ timeout: 30_000 });
+    await expect(progress).toContainText('is handling it', { timeout: 30_000 });
   } finally {
     await acknowledgeAll(request, family.trip.id);
   }
@@ -110,5 +119,71 @@ test('only an authorised office user closes a trip by exception, with a reason f
     await expectGoodLayout(page);
   } finally {
     await acknowledgeAll(request, family.trip.id);
+  }
+});
+
+test('an SOS without a connection says that nobody has been contacted, and is sent once when it returns', async ({
+  page,
+  context,
+  request,
+}, info) => {
+  test.setTimeout(180_000);
+  const family = await prepareFamily(request, info);
+  await family.start();
+  try {
+    await login(page, family.email, { path: `/drive/${family.trip.id}` });
+    await expectHeading(page, family.name);
+    await context.setOffline(true);
+    const sos = page.getByRole('button', { name: 'SOS' });
+    await sos.focus();
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(2300);
+    await page.keyboard.up('Space');
+    await expect(page.getByText('SOS NOT SENT. Nobody has been contacted yet.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Call 112' })).toBeVisible();
+    await expect(page.getByText(/Received by Bell/)).toBeHidden();
+    await context.setOffline(false);
+    await expect(page.getByRole('list', { name: 'SOS progress' })).toContainText('Received by Bell at', { timeout: 20_000 });
+    const admin = await apiOf(request, PEOPLE.admin);
+    const sent = (await admin('GET', '/incidents?urgent=active')).items.filter(
+      (item) => item.trip?.id === family.trip.id && item.type === 'sos',
+    );
+    expect(sent).toHaveLength(1);
+  } finally {
+    await acknowledgeAll(request, family.trip.id);
+  }
+});
+
+test('only a person allowed to close abandoned trips sees the closure, and a trip still in use is refused', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  test.setTimeout(180_000);
+  const family = await prepareFamily(request, info);
+  await family.start();
+  try {
+    // Transport Admin does not have trips.close_admin by default.
+    const office = await browser.newPage();
+    await login(office, PEOPLE.admin, { path: `/trips/${family.trip.id}` });
+    await expectHeading(office, family.trip.route.name);
+    await expect(office.getByRole('button', { name: 'End trip for the driver' })).toBeVisible();
+    await expect(office.getByRole('button', { name: 'Close abandoned trip' })).toHaveCount(0);
+    await office.close();
+
+    await login(page, PEOPLE.superAdmin, { path: `/trips/${family.trip.id}` });
+    await expectHeading(page, family.trip.route.name);
+    await page.getByRole('button', { name: 'Close abandoned trip' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('It is marked "Closed by the office", not completed.');
+    // The browser tests use the simulation data: only there may notifications be held back.
+    await expect(dialog.getByText('Simulation data only')).toBeVisible();
+    await dialog.getByLabel('Reason (at least 10 characters)').fill('Left running by the browser test.');
+    await dialog.getByRole('button', { name: 'Close trip' }).click();
+    await expect(dialog).toContainText('This trip was in use during the last hour.');
+    await expectGoodLayout(page);
+    expect((await family.api('GET', `/trips/${family.trip.id}`)).status).toBe('in_progress');
+  } finally {
+    await family.driver('POST', `/trips/${family.trip.id}/complete`, {});
   }
 });

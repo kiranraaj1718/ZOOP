@@ -87,11 +87,13 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
     const { trip, own, mayRecord } = await load(actor, id);
     if (!mayRecord) throw forbidden('Only the driver of this trip or the office can record attendance.');
     // A mark saved on the phone while offline still arrives after the trip was completed: it is kept, not lost.
+    // Also after an administrative closure, counted from the closure (real time): the marks are history to keep.
     const late =
       offline &&
-      trip.status === 'completed' &&
-      trip.actualEnd &&
-      tripDate(trip).getTime() - trip.actualEnd.getTime() <= LATE_MARK_HOURS * 3_600_000;
+      ((trip.status === 'completed' &&
+        trip.actualEnd &&
+        tripDate(trip).getTime() - trip.actualEnd.getTime() <= LATE_MARK_HOURS * 3_600_000) ||
+        (trip.status === 'closed' && trip.closure?.at && Date.now() - trip.closure.at.getTime() <= LATE_MARK_HOURS * 3_600_000));
     if (trip.status !== 'in_progress' && !late)
       throw new AppError(409, 'WRONG_STATUS', 'Attendance is recorded while the trip is in progress.');
     if (!(trip.studentIds ?? []).some((other) => same(other, studentId)))

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { createModels } from '../models/index.js';
 import { missingParts, prepareDatabase } from '../models/prepare.js';
+import { rolesOf } from './databaseAccess.js';
 
 // Query filters built from user input cannot contain MongoDB operators such as $gt or $where.
 mongoose.set('sanitizeFilter', true);
@@ -11,8 +12,9 @@ const RETRY_DELAY_MS = 5000;
 /**
  * Connects to MongoDB. Real and simulated data are separate databases that share one connection pool.
  * The server starts even if MongoDB is down and keeps trying, so health checks can report the problem.
+ * In production a database user with administrative roles is refused for good: onRefused stops the server.
  */
-export function createDatabase(config, logger) {
+export function createDatabase(config, logger, { onRefused = () => {}, readRoles = rolesOf } = {}) {
   const live = mongoose.createConnection();
   // Queries fail at once while disconnected, instead of waiting in memory.
   live.set('bufferCommands', false);
@@ -42,6 +44,7 @@ export function createDatabase(config, logger) {
         autoIndex: false,
         autoCreate: false,
       });
+      if (config.isProduction) await checkUser();
       for (const { name, models } of used) {
         // A production database is never changed automatically. Somebody prepares it on purpose.
         if (!config.isProduction) await prepareDatabase(models);
@@ -53,11 +56,30 @@ export function createDatabase(config, logger) {
       prepared = true;
     } catch (error) {
       if (closing) return;
+      if (error.refused) {
+        logger.fatal({ reason: error.message }, 'MongoDB connection refused');
+        await live.close().catch(() => {});
+        return onRefused(error);
+      }
       logger.error({ reason: error.message }, 'MongoDB connection failed; trying again');
       // After a failure half way, start again from a closed connection.
       await live.close().catch(() => {});
       if (!closing) retryTimer = setTimeout(connect, RETRY_DELAY_MS);
     }
+  }
+
+  /** The app's database user may not administer the cluster (harden-security-and-recovery 3.3). */
+  async function checkUser() {
+    const { admin, broad } = await readRoles(live.db);
+    if (admin.length > 0) {
+      const error = new Error(
+        `the database user has administrative roles (${admin.join(', ')}): give it readWrite on the Bell databases only`,
+      );
+      error.refused = true;
+      throw error;
+    }
+    if (broad.length > 0)
+      logger.warn({ roles: broad }, 'the database user can reach every database; readWrite on the Bell databases is enough');
   }
 
   return {

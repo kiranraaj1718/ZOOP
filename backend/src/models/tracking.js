@@ -8,7 +8,13 @@ const sub = (fields) => new Schema(fields, { _id: false });
 const optionalText = (maxlength) => ({ type: String, trim: true, maxlength, default: '' });
 const when = { type: Date, default: null };
 
-export const TRIP_STATUSES = ['scheduled', 'ready', 'in_progress', 'interrupted', 'completed', 'cancelled'];
+/**
+ * "closed": ended by an administrator because it was abandoned or interrupted and never completed (administrative
+ * closure). It is not a successful completion: reports, on-time figures and the ETA model leave it out.
+ */
+export const TRIP_STATUSES = ['scheduled', 'ready', 'in_progress', 'interrupted', 'completed', 'cancelled', 'closed'];
+/** States in which a trip is over. */
+export const ENDED_STATUSES = ['completed', 'cancelled', 'closed'];
 /** A bus is on the road in these states, so it may share its position and nobody else may use it. */
 export const ACTIVE_STATUSES = ['in_progress', 'interrupted'];
 export const POINT_STATES = ['pending', 'arrived', 'departed', 'skipped', 'passed'];
@@ -121,15 +127,27 @@ export const tripSchema = new Schema(
     history: [event],
     corrections: [correction],
     /**
-     * Set only when an authorised user closed the trip although boarded children had no drop-off. Attendance
-     * rows are not changed: the record stays honest that no drop-off was recorded.
+     * Set when an authorised user closed the trip although boarded children had no drop-off ("exception", status
+     * completed), or ended an abandoned trip ("administrative", status closed). Attendance rows are never changed:
+     * the record stays honest that no drop-off was recorded.
      */
     closure: {
       type: sub({
-        kind: { type: String, enum: ['exception'], required: true },
+        kind: { type: String, enum: ['exception', 'administrative'], required: true },
         at: { type: Date, required: true },
         byId: ObjectId,
         byName: String,
+        /** Administrative closure: why, and what was told to whom. */
+        reason: { type: String, maxlength: 500 },
+        notifications: {
+          type: sub({
+            safety: { type: String, enum: ['sent', 'none_needed', 'suppressed_simulation'] },
+            families: { type: String, enum: ['not_sent', 'suppressed_simulation'] },
+          }),
+          default: undefined,
+        },
+        /** Urgent incidents still open at closure: they stay open until a person resolves them. */
+        openIncidents: { type: Number },
         children: [
           sub({
             studentId: { type: ObjectId, required: true },
@@ -287,6 +305,11 @@ export const tripIncidentSchema = new Schema(
     driverId: { type: ObjectId, required: true },
     type: { type: String, enum: INCIDENT_TYPES, required: true },
     description: optionalText(500),
+    /**
+     * Only in the simulation data, when an administrator closed an abandoned simulated trip as maintenance: the
+     * incident is recorded and stays open, but nobody is alerted and it does not escalate. Never set for real data.
+     */
+    notificationsSuppressed: { type: Boolean, default: false },
     delayMinutes: { type: Number, default: null },
     reportedAt: { type: Date, required: true },
     reportedById: ObjectId,
@@ -295,6 +318,7 @@ export const tripIncidentSchema = new Schema(
     resolution: optionalText(500),
     resolvedAt: when,
     resolvedByName: String,
+    resolvedById: { type: ObjectId, default: null },
     /** Urgent incidents (URGENT_TYPES) go to the school's responders, are acknowledged and escalate (safetyService.js). */
     urgent: { type: Boolean, default: false },
     /** The child an unaccounted-student or wrong-bus incident is about. */
@@ -310,7 +334,11 @@ export const tripIncidentSchema = new Schema(
       sub({
         level: { type: String, enum: ['officials', 'super_admin'], required: true },
         at: { type: Date, required: true },
-        reason: { type: String, enum: ['unacknowledged', 'not_delivered', 'closure_exception'], required: true },
+        reason: {
+          type: String,
+          enum: ['unacknowledged', 'not_delivered', 'closure_exception', 'administrative_closure'],
+          required: true,
+        },
         recipients: { type: Number, default: 0 },
       }),
     ],

@@ -364,3 +364,78 @@ Open from this phase:
 - FCM is inactive until a Firebase service account is configured. The web push client is part of add-notification-channels.
 - Office watchers are not school-scoped (all users with `tracking.view_all` in the city). This is existing behaviour. It is used only when a school has no responders.
 - Tamil text for the new screens follows in add-tamil-and-driver-mode.
+
+### Phase P0-a follow-up: incident scoping, delivery stages and verification (24 Dec 2026)
+
+Owner requests 1–8 of 24 Dec. Automated or simulated on the isolated databases (port 27038) only.
+
+| ID | Status | Implementation | Verification |
+|---|---|---|---|
+| S-11 (request 1) | Done (automated) | Office users get school duties (`schoolIds`, set on the user's page, audited). Routing of a child safety alert: the school's responders, then the staff assigned to that school with tracking or trip rights, then Super Admin. Office users assigned only to other schools are never told, including for GPS loss. A designated responder assigned only to another school is refused when saving the school. | `safety-scope.test.js` (routing, Super Admin fallback, refusal) |
+| S-12 (request 2) | Done (automated) | Direct API checks: another school's staff get 404 for the incident list, the trip, acknowledge, tell families, resolve and close by exception. Another city's staff get 404 for the trip and its incidents. | `safety-scope.test.js` (8 API tests) |
+| S-13 (request 3) | Done (automated) | The SOS screen shows four stages: saved on the phone or sending, received by Bell (time), reached N of M office people (or "nobody reached"), and who is handling it (acknowledgement). A person counts as reached when the phone alert was delivered or they opened the alert in Bell. | `safety-scope.test.js` (reach), `safety.spec.js` |
+| S-14 (request 4) | Done (automated) | Offline SOS: "SOS NOT SENT. Nobody has been contacted yet", with the emergency numbers, until the server confirms receipt | `safety.spec.js` (offline test) |
+| S-15 (request 5) | Done (automated) | Escalation retried after a failed notice; two concurrent sweeps produce one escalation; after a restart, an incident with no notices is raised again; a retried SOS with the same key raises it again but creates one incident; failed delivery → `not_delivered` → immediate escalation → `delivered` once someone opens it | `safety-scope.test.js` (5 tests) |
+| S-16 (requests 6, 7) | Done (automated) | After closure by exception the attendance is unchanged (deep-equal), no `dropped_off` is written, the unaccounted family gets no "trip completed", and the incident stays in the active list until resolved. Resolving an urgent incident needs a written resolution of at least 10 characters and records who resolved it. | `safety-scope.test.js` |
+| S-17 (request 8) | Done (automated); live not changed | Controlled migration on the Roles page: the "New in this version, not granted yet" notice lists defaults a stored role lacks; granting `trips.close_exception` requires a reason of at least 10 characters, which is audited with the added permission. Live Atlas roles are not changed (owner instruction). | `safety-scope.test.js` (role test), build |
+
+Found and fixed during the follow-up:
+
+| ID | Severity | Finding | Fix |
+|---|---|---|---|
+| F-05 | P0 | Existing gap: office staff could open another city's trip by ID (`visible()` checked only schools for some roles) | Cross-city trips answer 404; tested |
+| F-06 | P0 | Existing gap: resolving an incident did not check the city or school of the office user | `reportOfOffice` checks both; tested |
+| F-07 | P0 | "Trip completed" was sent to the families of unaccounted children after a closure by exception, falsely suggesting a safe drop-off | Sent only to accounted children; tested |
+| F-08 | P1 | An urgent incident saved just before a restart, without notices, would never alert anyone | The sweep raises incidents that have no notices; tested |
+| F-09 | P1 | An urgent incident could be resolved with no explanation | Resolution text required (10+ characters); `resolvedById` recorded |
+| F-10 | P2 | The mobile parent map test failed once in a cold, parallel first run (5 s wait). 28 timed reruns showed the marker in 1.5–2.6 s. | First-marker waits raised to 15 s with a comment; cause: CPU contention in the cold first run, not a product defect |
+| F-11 | Legal | Retention conflicts: DPDP Rules 2025 r.6(1)(e)/8(3) suggest 1 year of logs, CERT-In 180 days in India, against Bell's 90-day audit and session history; Railway Asia is Singapore | Not changed (needs owner approval). See docs/22 §4 |
+| F-12 | Legal | TN Rule 6(16): speed governor 40 km/h within Corporation limits, 50 km/h elsewhere. Bell has one limit per school | Proposal: per-zone limit. Needs approval. See docs/22 §1 |
+| F-13 | Product | Bell's SOS is not the statutory AIS-140 panic button and does not reach the State control centre | Wording on the SOS screen and in documents; dedicated-device adapter later. See docs/22 §2 |
+
+Still open after the follow-up:
+
+- Live `bell` roles: grant through the Roles page once a real Super Admin exists (approved, not done).
+- Office users in existing databases have no school duties yet (`schoolIds` empty). Until the Super Admin assigns schools on each user's page or names responders on each school's page, child safety alerts go to Super Admin only. A user with no school duties can still open and handle incidents of their own city, which is the existing access. GPS-loss notices still reach them. Action before a pilot: name responders and officials for every school.
+- FCM inactive until a Firebase service account is configured.
+
+### Owner-reported drawback: no safe closure of abandoned trips (24 Dec 2026)
+
+| ID | Status | Implementation | Verification |
+|---|---|---|---|
+| S-18 | Done (automated) | Administrative closure: status `closed`, distinct from completed; `trips.close_admin` (Super Admin by default; granting needs a reason); reason required; only abandoned trips (earlier day or no activity for an hour, real time; refused while its simulation runs); the closure-by-exception safety rules reused (outcome per child, urgent incident raised and escalated, open incidents confirmed and kept open); notifications held back only in the simulation data; attendance, GPS and history kept; bus and driver released; audit with person, time, reason and notification decision; school scoping | `admin-closure.test.js` (13), `safety.spec.js` |
+
+Found while building it:
+
+| ID | Severity | Finding | Fix |
+|---|---|---|---|
+| F-14 | P1 | A closure by exception is stored as `completed`, so reports count it as a normal completion | Kept as it is (the trip did end, with unaccounted children recorded); administrative closures use `closed`. Owner decision whether exception closures should also leave the on-time figures |
+| F-15 | P1 | The restart recovery of the safety sweep would have alerted for incidents recorded deliberately without alerts | The sweep skips `notificationsSuppressed` incidents, and raise/escalate refuse them, so no path sends them |
+| F-16 | P2 | A paused simulated clock never reaches the next day, so "abandoned" cannot use trip time | Real time is used: the last real change of the trip or of its position |
+| F-17 | P2 | Browser test of the route order dragged from the middle of the row (a number field) and failed once under a full parallel run | Drags from the grip after the arrival times appear; 6 of 6 parallel repeats pass |
+
+The two unfinished simulation trips on Atlas are not touched; they are to be handled after this feature is integrated (owner).
+
+### Phase P0-b: security and recovery (24 Dec 2026)
+
+| ID | Status | Implementation | Verification |
+|---|---|---|---|
+| X-01 | Done (automated) | Second factor (authenticator app, RFC 6238): encrypted secret (`MFA_ENCRYPTION_KEY`), codes refused when replayed, 10 hashed recovery codes shown once; login challenge then `POST /auth/mfa` with its own attempt limits; Super Admin required in production (`MFA_REQUIRED_ROLES` adds others) and limited to the set-up screen until done; reset of another person's factor only by a Super Admin with a reason | `totp.test.js` (15), `mfa.test.js` (10), `accounts.spec.js` (set-up, code login, recovery code, reset; 3 screen sizes) |
+| X-01 (sessions) | Done (automated) | Sessions: office idle limit 2 h and 12 h maximum; at most 5 sessions in production (oldest ended); all sessions end on a second-factor change or reset; notice for an office sign-in from a new device | `mfa.test.js` |
+| X-02 | Done (automated) | `TRUST_PROXY` (production refuses to start without it, and refuses "true"); limits and audit networks use the address the proxy added | `env.test.js`, `proxy.test.js` (2) |
+| X-06 | Done (automated) | One content security policy (`shared/csp.js`) for `vite preview`, the Caddyfile in docs/18 (kept equal by a test) and a strict data-only policy on every API answer | `app.test.js`; `csp.spec.js` on the production build: pages of all five roles, 3 sizes, 0 violations, with a control that a blocked inline script is reported |
+| X-03 | Partly done | Production start refuses a database address without TLS (except the same server) and a database user with administrative roles; the message names the problem, never the address; recommendations in docs/23. The Atlas IP list itself is the owner's step | `env.test.js`, `database.test.js` |
+| B-01, B-02 | B-02 done, B-01 partly | Encrypted backups with signed manifest and restore check (B-01); storage alerts at 70 %/85 % and backup alerts (failed, overdue, never checked) to Super Admin, once a day per problem, on a Status page card (B-02) | `backup.test.mjs` (6), `recovery.test.js` (5); weekly schedule and off-site storage open |
+| Decision 11 (legal) | Researched and documented; legal review open | `docs/22-legal-verification.md`, `docs/23-secure-atlas-access.md`; nothing changed in Atlas | Review by the owner and a lawyer |
+
+Found while building it:
+
+| ID | Severity | Finding | Fix |
+|---|---|---|---|
+| F-18 | P1 | A session limit of 5 outside production would end sessions of the parallel browser tests | 5 in production, 100 elsewhere (`SESSION_LIMIT`) |
+| F-19 | P2 | The new-device notice would go to parents and drivers on every new phone, which is noise | Office accounts only, and only for a device not seen in the last 20 sessions |
+| F-20 | P1 | The API documentation page needs scripts, so a strict policy for every answer would break it | Strict policy everywhere except `/api/v1/docs`, which exists outside production only |
+| F-21 | P2 | The browser check of the policy needs the production build, but the backend accepts only its configured origin | The built app is served by `vite preview` on the same port, with the same policy |
+| F-22 | P2 | A role chosen on the Add user page was once shown as "Choose a role" again on a phone-sized screen (not reproduced in 4 later runs) | Watched: the test now checks the chosen value before going on |
+
+Still open in this phase: X-07 (privacy notice with parent acknowledgement, DPA template), X-08 (`pip-audit`), X-05 (self-service recovery, needs SMS or email), the s3 backup adapter (needs the owner's storage choice), the weekly restore schedule on the server and the stored health history.

@@ -43,6 +43,9 @@
                 <StatusBadge {...TRIP_STATUS[trip.outcome]} />
               </div>
               <p class="text-muted">{trip.bus?.name}</p>
+              {#if trip.outcome === 'closed'}
+                <p class="mt-2">The transport office closed this trip record. Please ask the office if you have a question.</p>
+              {/if}
               {#if trip.outcome === 'completed'}
                 <dl class="mt-3 grid gap-3 sm:grid-cols-2">
                   {#each trip.direction === 'morning' ? [trip.stop, trip.school] : [trip.school, trip.stop] as place, index (index)}

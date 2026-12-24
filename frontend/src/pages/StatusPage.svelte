@@ -10,6 +10,7 @@
   import PageHeading from '../components/PageHeading.svelte';
   import Skeleton from '../components/Skeleton.svelte';
   import StatusBadge from '../components/StatusBadge.svelte';
+  import StorageAndBackups from '../components/StorageAndBackups.svelte';
   import { api } from '../services/api.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { session } from '../stores/session.svelte.js';
@@ -117,6 +118,8 @@
       </li>
     {/each}
   </ul>
+
+  {#if session.can('system.recovery')}<div class="mt-4"><StorageAndBackups /></div>{/if}
 
   {#if session.can('settings.manage')}
     <a

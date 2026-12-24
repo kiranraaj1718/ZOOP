@@ -11,7 +11,7 @@
 
   const { user, status } = $derived(session);
   // A different user or different permissions need a fresh set of pages.
-  const userKey = $derived(user && `${user.environment}.${user.id}.${user.permissions}`);
+  const userKey = $derived(user && `${user.environment}.${user.id}.${user.permissions}.${user.mfa?.setupOnly}`);
 
   $effect(() => {
     if (status === 'user' && router.location === '/login') push('/');
@@ -37,6 +37,10 @@
 {:else if status === 'guest'}
   <!-- The address stays as it is, so the user continues on the same page after logging in. -->
   <LoginPage />
+{:else if user?.mfa?.setupOnly}
+  {#await import('./pages/MfaSetupPage.svelte') then { default: MfaSetupPage }}
+    <MfaSetupPage />
+  {/await}
 {:else}
   {#key userKey}
     {#await import('./layouts/AppLayout.svelte') then { default: AppLayout }}

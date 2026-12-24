@@ -2,6 +2,7 @@
   import ActivityList from './ActivityList.svelte';
   import Button from './Button.svelte';
   import Card from './Card.svelte';
+  import CheckboxField from './CheckboxField.svelte';
   import ChildrenEditor from './ChildrenEditor.svelte';
   import Dialog from './Dialog.svelte';
   import Field from './Field.svelte';
@@ -31,10 +32,14 @@
   let page = $state(1);
   const activity = createResource(() => api.userActivity(id, { page, limit: 10 }));
   const seesActivity = session.can('audit.read');
+  const isSuperAdmin = session.user?.role.key === 'super_admin';
 
+  // The schools an office user answers for: child safety alerts follow this list.
+  const schools = createResource(async () => (await api.schools()).items);
   $effect(() => {
     account.reload();
     if (session.can('roles.read')) choices.reload();
+    schools.reload();
   });
   $effect(() => {
     void page;
@@ -50,8 +55,9 @@
   const manageable = $derived(account.data?.canManage);
 
   function open(name) {
-    const { name: fullName, email, phone, role, grants, profile } = account.data;
+    const { name: fullName, email, phone, role, grants, profile, schoolIds } = account.data;
     form = {
+      schoolIds: [...schoolIds],
       ...{ name: fullName, email, phone: phone ?? '', role: role.key, grants: [...grants], reason: '' },
       profile: { ...emptyProfile(), ...profile },
       children: (profile?.children ?? []).map((child) => ({ ...child })),
@@ -86,9 +92,14 @@
       return api.setRole(id, { role: form.role, grants: form.grants.filter((permission) => grantable.includes(permission)) });
     }, 'The role is saved and applies at once.'),
     children: change(() => api.setChildren(id, toChildLinks(form.children)), 'The children are saved.'),
+    schools: change(() => api.updateUser(id, { schoolIds: form.schoolIds }), 'The schools are saved and apply at once.'),
     deactivate: change(() => api.deactivate(id, form.reason), 'The account is inactive and all its sessions have ended.'),
     reactivate: change(() => api.reactivate(id), 'The account can be used again.'),
     sessions: change(() => api.endSessions(id), 'All sessions of this user have ended.'),
+    mfaReset: change(
+      () => api.resetMfa(id, { reason: form.reason }),
+      'The second factor is removed and all sessions have ended. The person sets up a new one at the next login.',
+    ),
     reset: change(async () => {
       ({ link } = await api.resetPassword(id));
     }, null),
@@ -151,6 +162,10 @@
               <dt>Active sessions</dt>
               <dd>{user.activeSessions}</dd>
             </div>
+            <div>
+              <dt>Second factor</dt>
+              <dd>{user.mfaEnabled ? 'On (authenticator app)' : 'Off'}</dd>
+            </div>
             {#if user.profile?.type === 'driver'}
               <div>
                 <dt>Licence number</dt>
@@ -208,6 +223,24 @@
           {/if}
         </Card>
 
+        {#if user.portal === 'admin'}
+          <Card title="Schools">
+            {#snippet action()}
+              {#if manageable && schools.data}<Button onclick={() => open('schools')}>Change schools</Button>{/if}
+            {/snippet}
+            {#if user.schoolIds.length === 0}
+              <p class="text-sm">No school duties. Child safety alerts go only to people assigned to the school.</p>
+            {:else}
+              <ul class="list-disc space-y-1 pl-5 text-sm">
+                {#each user.schoolIds as schoolId (schoolId)}
+                  <li>{schools.data?.find((school) => school.id === schoolId)?.name ?? 'A school of another city'}</li>
+                {/each}
+              </ul>
+              <p class="mt-2 text-sm text-muted">Safety alerts and incidents of other schools are not shown to this person.</p>
+            {/if}
+          </Card>
+        {/if}
+
         {#if user.profile?.type === 'parent'}
           <Card title="Children">
             {#snippet action()}
@@ -236,6 +269,10 @@
                   {user.status === 'invited' ? 'New activation link' : 'Reset password'}
                 </Button>
                 {#if user.activeSessions > 0}<Button onclick={() => open('sessions')}>End sessions</Button>{/if}
+                <!-- Only a Super Admin resets another person's second factor (lost phone and recovery codes). -->
+                {#if user.mfaEnabled && isSuperAdmin && user.id !== session.user.id}
+                  <Button onclick={() => open('mfaReset')}>Reset second factor</Button>
+                {/if}
                 <Button kind="danger" onclick={() => open('deactivate')}>Deactivate</Button>
               {/if}
             </div>
@@ -278,6 +315,26 @@
       {/if}
     {/snippet}
     {#snippet childrenForm()}<ChildrenEditor bind:children={form.children} />{/snippet}
+    {#snippet schoolsForm()}
+      <p class="text-sm">
+        The person gets the child safety alerts of these schools, and sees only their safety incidents. With none chosen, they get
+        no automatic child safety alerts.
+      </p>
+      <fieldset class="grid gap-2 sm:grid-cols-2">
+        <legend class="sr-only">Schools</legend>
+        {#each schools.data ?? [] as school (school.id)}
+          <CheckboxField
+            label={school.name}
+            checked={form.schoolIds.includes(school.id)}
+            onchange={(event) =>
+              (form.schoolIds = event.currentTarget.checked
+                ? [...new Set([...form.schoolIds, school.id])]
+                : form.schoolIds.filter((other) => other !== school.id))}
+          />
+        {/each}
+      </fieldset>
+      {#if actions.schools.field('schoolIds')}<p class="text-sm text-bad-700">{actions.schools.field('schoolIds')}</p>{/if}
+    {/snippet}
     {#snippet deactivateForm()}
       <p>
         {user.name} is logged out everywhere at once and cannot log in. Nothing is deleted, and you can reactivate the account.
@@ -289,13 +346,22 @@
       <p>You get a link that works once, to pass on to {user.name}. The present password stops working and all sessions end.</p>
     {/snippet}
     {#snippet sessionsText()}<p>{user.name} is logged out on every device, but can log in again.</p>{/snippet}
+    {#snippet mfaResetForm()}
+      <p>
+        Only when {user.name} lost the phone and the recovery codes. Check who is asking, for example by calling the person. All sessions
+        end, and the reason is kept in the audit log.
+      </p>
+      <Field label="Reason (at least 10 characters)" required minlength="10" maxlength="300" bind:value={form.reason} />
+    {/snippet}
 
     {@render confirm('edit', 'Edit details', 'Save', 'primary', editForm)}
     {#if choices.data}{@render confirm('role', 'Change role', 'Save', 'primary', roleForm)}{/if}
     {@render confirm('children', 'Change children', 'Save', 'primary', childrenForm)}
+    {@render confirm('schools', 'Schools of this person', 'Save', 'primary', schoolsForm)}
     {@render confirm('deactivate', `Deactivate ${user.name}?`, 'Deactivate', 'danger', deactivateForm)}
     {@render confirm('reactivate', `Reactivate ${user.name}?`, 'Reactivate', 'primary', reactivateText)}
     {@render confirm('reset', `Get a new link for ${user.name}?`, 'Get link', 'primary', resetText)}
     {@render confirm('sessions', `End all sessions of ${user.name}?`, 'End sessions', 'primary', sessionsText)}
+    {@render confirm('mfaReset', `Reset the second factor of ${user.name}?`, 'Reset', 'danger', mfaResetForm)}
   {/snippet}
 </Loadable>

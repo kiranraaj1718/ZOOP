@@ -41,3 +41,54 @@ Attendance marks queued on the driver's phone SHALL be accepted for up to 24 hou
 
 - **WHEN** a phone reconnects 30 minutes after completion and sends two queued drop-off marks
 - **THEN** both are stored with `offline_late`
+
+### Requirement: Closure by exception keeps the incident open
+
+A closure by exception SHALL NOT change attendance, SHALL NOT record a drop-off, SHALL NOT tell an unaccounted child's family that the trip completed, and SHALL leave the incident active until a person resolves it with a written resolution.
+
+#### Scenario: Closed by exception
+
+- **WHEN** an authorised user closes a trip by exception
+- **THEN** attendance is unchanged, the unaccounted family gets no completion notice, and the incident stays in the active list
+
+#### Scenario: Resolve without explanation
+
+- **WHEN** someone resolves an urgent incident with fewer than 10 characters of resolution
+- **THEN** the server answers 400 `RESOLUTION_REQUIRED`
+
+### Requirement: Reviewed grant of the exception permission
+
+Existing roles SHALL NOT gain `trips.close_exception` automatically. The Roles page SHALL list new default permissions that a stored role lacks, and granting this permission SHALL require a reason of at least 10 characters, which is audited.
+
+#### Scenario: Grant without reason
+
+- **WHEN** a Super Admin adds `trips.close_exception` to a role without a reason
+- **THEN** the server answers 400 `REASON_REQUIRED`
+
+### Requirement: Administrative closure of abandoned trips
+
+A user with `trips.close_admin` SHALL be able to close an abandoned trip (its day is over, or nothing happened on it for an hour) with a written reason. The trip SHALL get the status `closed`, which reports, on-time figures and the ETA model SHALL NOT count as completed. Attendance, positions and history SHALL be kept, bus and driver released, and the audit SHALL record person, time, reason and notification decision.
+
+#### Scenario: Trip still in use
+
+- **WHEN** the trip changed or sent a position during the last hour and its day is not over
+- **THEN** the server answers 409 `TRIP_STILL_ACTIVE`
+
+#### Scenario: Other school
+
+- **WHEN** an office user assigned only to another school closes the trip
+- **THEN** the server answers 404
+
+### Requirement: Administrative closure keeps the safety rules
+
+An administrative closure SHALL apply the rules of the closure by exception: each child who boarded without a drop-off needs an outcome and a reason and becomes an urgent incident; open urgent incidents stay open and need confirmation. Families SHALL NOT be told the trip completed. Notifications SHALL be held back only for trips in the simulation data.
+
+#### Scenario: Child without a drop-off
+
+- **WHEN** a boarded child has no drop-off and no outcome is given
+- **THEN** the server answers 400 `CHILDREN_MISMATCH`; with outcomes, each child becomes an urgent incident that is raised, escalated and stays open
+
+#### Scenario: Holding back notifications
+
+- **WHEN** notifications are to be held back for a trip in the real data
+- **THEN** the server answers 403 `SUPPRESSION_NOT_ALLOWED`; in the simulation data the incidents are recorded open but nobody is alerted and they never escalate

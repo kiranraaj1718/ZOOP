@@ -13,6 +13,8 @@ export const PERMISSIONS = Object.freeze({
   'roles.manage': { label: 'Create and change roles', group: 'Users', phase: 2 },
   'audit.read': { label: 'View the audit log', group: 'System', phase: 2 },
   'system.read': { label: 'View dashboard, schools and system status', group: 'System', phase: 2 },
+  // harden-security-and-recovery: database size and backup checks; Super Admin by default.
+  'system.recovery': { label: 'View storage use and backup checks', group: 'System', phase: 16 },
   'settings.manage': { label: 'Change schools and settings', group: 'System', phase: 3 },
   'students.read': { label: 'View students and stops', group: 'Students', phase: 2 },
   'students.manage': { label: 'Create, change and import students and stops', group: 'Students', phase: 3 },
@@ -23,6 +25,11 @@ export const PERMISSIONS = Object.freeze({
   'trips.manage': { label: 'Create and cancel trips', group: 'Transport', phase: 5 },
   'trips.close_exception': {
     label: 'Close a trip although a child has no drop-off (with reasons, escalated)',
+    group: 'Transport',
+    phase: 16,
+  },
+  'trips.close_admin': {
+    label: 'Close abandoned or interrupted trips administratively (reason required, audited)',
     group: 'Transport',
     phase: 16,
   },

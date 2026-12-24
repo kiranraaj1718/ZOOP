@@ -247,7 +247,7 @@ export function createNotificationService({ logger = null } = {}) {
     toUsers,
     tripEvent,
     studentsAt,
-    officeWatchers: (models) => officeWatchers(models),
+    officeWatchers: (models, schoolId) => officeWatchers(models, schoolId),
 
     /** After a change of status: started, completed or cancelled. */
     afterStatus(models, trip, action, { at = new Date(), reason } = {}) {
@@ -275,7 +275,7 @@ export function createNotificationService({ logger = null } = {}) {
      */
     afterWatch(models, trip, events, at) {
       return safely('watch', async () => {
-        const office = await officeWatchers(models);
+        const office = await officeWatchers(models, trip.schoolId);
         for (const event of events) {
           const point = event.index === undefined ? null : trip.points[event.index];
           const words = wordsFor({ ...event, at }, trip, point);
@@ -323,11 +323,21 @@ export function createNotificationService({ logger = null } = {}) {
   };
 
   /** Active people who may track all buses: the office that has to act on a deviation. */
-  async function officeWatchers(models) {
+  /**
+   * Office users who follow the buses. For a trip of a school, people assigned only to other schools are left out:
+   * they must not learn about another school's buses and children.
+   */
+  async function officeWatchers(models, schoolId = null) {
     const roles = new Map((await models.Role.find({}).lean()).map((role) => [role.key, role]));
-    const users = await models.User.find({ status: 'active', role: r.ids([...roles.keys()]) }, { role: 1, grants: 1 }).lean();
+    const users = await models.User.find(
+      { status: 'active', role: r.ids([...roles.keys()]) },
+      { role: 1, grants: 1, schoolIds: 1 },
+    ).lean();
+    const ofSchool = (user) =>
+      !schoolId || !(user.schoolIds ?? []).length || user.schoolIds.some((other) => String(other) === String(schoolId));
     return users
       .filter((user) => effectivePermissions(roles.get(user.role), user.grants ?? []).has('tracking.view_all'))
+      .filter(ofSchool)
       .map((user) => user._id);
   }
 

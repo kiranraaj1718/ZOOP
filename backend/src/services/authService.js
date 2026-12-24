@@ -6,6 +6,7 @@ import { createPasswords, randomToken, sameText, sha256, sign } from '../utils/s
 import { effectivePermissions } from './accessService.js';
 import { createAttemptLimiter } from './attemptLimiter.js';
 import { networkOf, recordAudit } from './auditService.js';
+import { deviceLabel } from '../utils/device.js';
 
 const { trusted } = mongoose;
 const HOUR_MS = 3600_000;
@@ -13,6 +14,11 @@ const HOUR_MS = 3600_000;
 const RENEW_OVERLAP_MS = 10_000;
 const LINK_HOURS = { activate: 72, reset: 24 };
 const TOKEN = { algorithm: 'HS256', issuer: 'bell', audience: 'bell-api' };
+/** The second step of a login with a second factor: proves the password was right, gives no access. */
+const CHALLENGE = { algorithm: 'HS256', issuer: 'bell', audience: 'bell-mfa' };
+const CHALLENGE_SECONDS = 300;
+/** A login from a device label not seen in this many earlier sessions tells the person. */
+const KNOWN_DEVICE_SESSIONS = 20;
 const ID = /^[0-9a-f]{24}$/;
 const DEMO_ONLY_PASSWORDS = new Set(['student', 'parent', 'driver']);
 
@@ -20,7 +26,7 @@ export const unauthenticated = (code = 'UNAUTHENTICATED', message = 'Please log 
 const sessionEnded = () => unauthenticated('SESSION_ENDED', 'Your session has ended. Please log in again.');
 const wrongLogin = () => unauthenticated('INVALID_CREDENTIALS', 'The email or password is wrong, or the account is not active.');
 
-export function createAuthService({ config, environments }) {
+export function createAuthService({ config, environments, mfa: mfaOf = null }) {
   const passwords = createPasswords(config.BCRYPT_COST);
   const limiters = Object.fromEntries(
     Object.values(environments).map(({ name, models }) => [name, createAttemptLimiter(models)]),
@@ -56,8 +62,16 @@ export function createAuthService({ config, environments }) {
       expiresIn: Math.round(config.ACCESS_TOKEN_MINUTES * 60),
     });
 
-  const idleEnd = (now, absoluteEnd) =>
-    new Date(Math.min(now.getTime() + config.SESSION_IDLE_HOURS * HOUR_MS, absoluteEnd.getTime()));
+  /** Office (admin portal) accounts have shorter sessions: they open student and family records. */
+  const lifetimeOf = (portal) =>
+    portal === 'admin'
+      ? {
+          idle: config.SESSION_IDLE_HOURS_OFFICE ?? config.SESSION_IDLE_HOURS,
+          max: config.SESSION_MAX_HOURS_OFFICE ?? config.SESSION_MAX_HOURS,
+        }
+      : { idle: config.SESSION_IDLE_HOURS, max: config.SESSION_MAX_HOURS };
+  const idleEnd = (now, absoluteEnd, idleHours = config.SESSION_IDLE_HOURS) =>
+    new Date(Math.min(now.getTime() + idleHours * HOUR_MS, absoluteEnd.getTime()));
 
   /** Ends sessions inside a transaction. Call announce() after it has been saved. */
   /** `by` is the person who ended them, when a person did; kept so the session history says who. */
@@ -91,6 +105,8 @@ export function createAuthService({ config, environments }) {
       String(user._id) === String(userId) &&
       user.status === 'active';
     if (!valid || !role) throw sessionEnded();
+    // A Super Admin (or other required role) without a second factor may only set one up.
+    const setupOnly = session.scope === 'mfa_setup';
     return {
       id: String(user._id),
       name: user.name,
@@ -99,7 +115,8 @@ export function createAuthService({ config, environments }) {
       models,
       user,
       role,
-      permissions: effectivePermissions(role, user.grants),
+      permissions: setupOnly ? new Set() : effectivePermissions(role, user.grants),
+      mfaSetupOnly: setupOnly,
     };
   }
 
@@ -127,7 +144,7 @@ export function createAuthService({ config, environments }) {
     const identifier = rawIdentifier.trim().toLowerCase().replace(/\s+/g, ' ');
     const isEmail = identifier.includes('@');
     if (!isEmail && (name !== 'simulation' || config.isProduction)) throw wrongLogin();
-    const { models, transaction } = environment;
+    const { models } = environment;
     const filter = isEmail ? { email: identifier } : { username: identifier };
     const user = await models.User.findOne(filter).select('+passwordHash').lean();
     const target = user && { type: 'user', id: user._id, name: user.name };
@@ -162,12 +179,81 @@ export function createAuthService({ config, environments }) {
       throw wrongLogin();
     }
 
+    await succeeded();
+    if (user.mfaEnabledAt) {
+      // The password was right; the session is created only after the code (POST /auth/mfa).
+      await recordAudit(models, request, {
+        action: 'auth.mfa_challenge',
+        actor: { id: user._id, name: user.name },
+        actorRole: user.role,
+      });
+      return { mfaRequired: true, challenge: challengeFor(environment, user), expiresInSeconds: CHALLENGE_SECONDS };
+    }
+    const scope = mfaOf?.()?.required(user.role) ? 'mfa_setup' : 'full';
+    return createSession(environment, user, request, { scope });
+  }
+
+  /** A short-lived signed note that the password of this account was right. Changing the password voids it. */
+  const passwordMark = (user) => sha256(`mark:${user.passwordHash}`).slice(0, 16);
+  const challengeFor = (environment, user) =>
+    jwt.sign({ env: environment.name, pm: passwordMark(user) }, config.JWT_SECRET, {
+      ...CHALLENGE,
+      subject: String(user._id),
+      expiresIn: CHALLENGE_SECONDS,
+    });
+
+  /** Second step of a login with a second factor: the challenge and a code (or a recovery code). */
+  async function completeMfa({ challenge, code, recoveryCode }, request) {
+    let payload;
+    try {
+      payload = jwt.verify(challenge, config.JWT_SECRET, {
+        algorithms: [CHALLENGE.algorithm],
+        issuer: CHALLENGE.issuer,
+        audience: CHALLENGE.audience,
+      });
+    } catch {
+      throw unauthenticated('CHALLENGE_EXPIRED', 'The login took too long. Please log in again.');
+    }
+    const environment = environmentOf(payload.env);
+    if (!environment || !ID.test(payload.sub ?? '')) throw unauthenticated();
+    const { models } = environment;
+    const succeeded = await limiters[environment.name]({
+      [`mfa-login:${payload.sub}`]: 5,
+      [`mfa-login-from:${request.ip}`]: 50,
+    });
+    const user = await models.User.findById(payload.sub).select('+passwordHash +mfa').lean();
+    if (!user || user.status !== 'active' || !user.mfaEnabledAt || passwordMark(user) !== payload.pm)
+      throw unauthenticated('CHALLENGE_EXPIRED', 'The login took too long. Please log in again.');
+    await mfaOf().useCode(models, user, { code, recoveryCode }, request);
+    await succeeded();
+    return createSession(environment, user, request, { scope: 'full', mfa: true });
+  }
+
+  /**
+   * Creates the session of a login: ends the oldest beyond SESSION_LIMIT, and tells the person when the device was
+   * not seen in their recent sessions.
+   */
+  async function createSession(environment, user, request, { scope = 'full', mfa = false } = {}) {
+    const { models, transaction } = environment;
+    const role = await models.Role.findOne({ key: user.role }, { portal: 1 }).lean();
+    const lifetime = lifetimeOf(role?.portal);
     const now = new Date();
     const sessionId = new mongoose.Types.ObjectId();
-    const token = refreshToken(name, sessionId);
-    const absoluteExpiresAt = new Date(now.getTime() + config.SESSION_MAX_HOURS * HOUR_MS);
+    const token = refreshToken(environment.name, sessionId);
+    const absoluteExpiresAt = new Date(now.getTime() + lifetime.max * HOUR_MS);
+    const device = request.get('user-agent')?.slice(0, 200);
+    const label = deviceLabel(device);
+    const earlier = await models.Session.find({ userId: user._id }, { device: 1 })
+      .sort({ _id: -1 })
+      .limit(KNOWN_DEVICE_SESSIONS)
+      .lean();
+    // Office accounts only: they open other people's records, so a sign-in from somewhere new matters most there.
+    const newDevice =
+      role?.portal === 'admin' && earlier.length > 0 && label && !earlier.some((other) => deviceLabel(other.device) === label);
+    const target = { type: 'user', id: user._id, name: user.name };
+    let limited = [];
     await transaction(async (session) => {
-      // Matches nothing if the account was deactivated or its password changed since it was read above.
+      // Matches nothing if the account was deactivated or its password changed since it was read.
       const { matchedCount } = await models.User.updateOne(
         { _id: user._id, status: 'active', passwordHash: user.passwordHash },
         { $set: { lastLoginAt: now } },
@@ -182,19 +268,46 @@ export function createAuthService({ config, environments }) {
             tokenHash: sha256(token),
             rotatedAt: now,
             lastUsedAt: now,
-            device: request.get('user-agent')?.slice(0, 200),
+            device,
             network: networkOf(request.ip),
             role: user.role,
-            expiresAt: idleEnd(now, absoluteExpiresAt),
+            scope,
+            ...(mfa && { mfaAt: now }),
+            expiresAt: idleEnd(now, absoluteExpiresAt, lifetime.idle),
             absoluteExpiresAt,
           },
         ],
         { session },
       );
+      // At most SESSION_LIMIT open sessions: the oldest others end.
+      const open = await models.Session.find(
+        { userId: user._id, revokedAt: null, expiresAt: trusted({ $gt: now }), _id: trusted({ $ne: sessionId }) },
+        { _id: 1 },
+      )
+        .sort({ lastUsedAt: -1 })
+        .session(session)
+        .lean();
+      limited = open.slice(Math.max(0, config.SESSION_LIMIT - 1)).map((other) => other._id);
+      if (limited.length) await endSessions(models, { _id: trusted({ $in: limited }) }, 'session limit', session);
       const actor = { id: user._id, name: user.name };
-      await recordAudit(models, request, { action: 'auth.login', actor, actorRole: user.role, target }, session);
+      await recordAudit(
+        models,
+        request,
+        {
+          ...{ action: 'auth.login', actor, actorRole: user.role, target },
+          ...((mfa || scope !== 'full' || limited.length) && {
+            changes: {
+              ...(mfa && { secondFactor: true }),
+              ...(scope !== 'full' && { scope }),
+              ...(limited.length && { endedOldest: limited.length }),
+            },
+          }),
+        },
+        session,
+      );
     });
-    await succeeded();
+    for (const id of limited) announce({ sessionId: String(id) });
+    if (newDevice) await tellNewDevice(models, user, sessionId, label, now);
     const actor = await loadActor(environment, user._id, sessionId);
     return {
       actor,
@@ -202,6 +315,33 @@ export function createAuthService({ config, environments }) {
       refreshExpiresAt: absoluteExpiresAt,
       accessToken: accessToken(environment, user._id, sessionId),
     };
+  }
+
+  /** In-app notice to the person: a login from a device not seen recently. Never blocks the login. */
+  async function tellNewDevice(models, user, sessionId, label, at) {
+    try {
+      await models.Notification.updateOne(
+        { _id: `login:${sessionId}:${user._id}` },
+        {
+          $setOnInsert: {
+            ...{ eventId: `login:${sessionId}`, userId: user._id, kind: 'new_device', occurredAt: at, readAt: null },
+            title: 'New sign-in to your account',
+            text: `Someone signed in from ${label} at ${at.toISOString().slice(11, 16)} UTC. If it was not you, change your password and end your other sessions.`,
+            ...{ studentIds: [], tripId: null, urgent: false, incidentId: null },
+            delivery: { state: 'pending', attempts: 0, nextAttemptAt: at, deliveredAt: null, lastError: null },
+            expireAt: new Date(at.getTime() + 90 * 24 * HOUR_MS),
+          },
+        },
+        { upsert: true },
+      );
+    } catch {
+      // A notice that cannot be written must not stop the login.
+    }
+  }
+
+  async function idleHoursOf(environment, session) {
+    const role = session.role && (await environment.models.Role.findOne({ key: session.role }, { portal: 1 }).lean());
+    return lifetimeOf(role?.portal).idle;
   }
 
   async function refresh(oldToken, request) {
@@ -224,7 +364,7 @@ export function createAuthService({ config, environments }) {
           previousHash: oldHash,
           rotatedAt: now,
           lastUsedAt: now,
-          expiresAt: idleEnd(now, current.absoluteExpiresAt),
+          expiresAt: idleEnd(now, current.absoluteExpiresAt, await idleHoursOf(environment, current)),
         },
       },
       { returnDocument: 'after' },
@@ -341,5 +481,9 @@ export function createAuthService({ config, environments }) {
     await succeeded();
   }
 
-  return { authenticate, login, refresh, logout, changePassword, createLink, useLink, endSessions, announce, events, passwords };
+  const limiterOf = (name) => limiters[name];
+  return {
+    ...{ authenticate, login, completeMfa, refresh, logout, changePassword, createLink, useLink },
+    ...{ endSessions, announce, events, passwords, limiterOf },
+  };
 }

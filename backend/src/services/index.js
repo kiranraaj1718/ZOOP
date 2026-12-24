@@ -1,5 +1,6 @@
 import { createAllocationService } from './allocationService.js';
 import { createAuthService } from './authService.js';
+import { createMfaService } from './mfaService.js';
 import { createEtaModelService } from './etaModelService.js';
 import { createDashboardService } from './dashboardService.js';
 import { createDriverService } from './driverService.js';
@@ -26,6 +27,7 @@ import { createTrafficService } from './trafficService.js';
 import { createAttendanceService } from './attendanceService.js';
 import { createFcmService, readServiceAccount } from './fcmService.js';
 import { createNotificationService } from './notificationService.js';
+import { createRecoveryService } from './recoveryService.js';
 import { createSafetyService } from './safetyService.js';
 import { createPrivacyService } from './privacyService.js';
 import { createConcernService } from './concernService.js';
@@ -46,8 +48,11 @@ export function createServices({
   simulatorOptions,
   cache = null,
 }) {
-  const auth = createAuthService({ config, environments: database.environments });
-  const users = createUserService({ auth, city });
+  // The second factor needs the auth service (passwords, sessions) and the login needs it back: wired lazily.
+  let mfa = null;
+  const auth = createAuthService({ config, environments: database.environments, mfa: () => mfa });
+  mfa = createMfaService({ config, auth });
+  const users = createUserService({ auth, city, mfa });
   const notifications = createNotificationService({ logger });
   // Phone alerts (FCM) and urgent safety alerts (add-student-safety-alerts). Without a key FCM is "not configured".
   const fcm = createFcmService({ serviceAccount: readServiceAccount(config.FCM_SERVICE_ACCOUNT_JSON), logger });
@@ -117,6 +122,7 @@ export function createServices({
   const quotaStore = makeQuotaStore(city);
   return {
     auth,
+    mfa,
     users,
     roles: createRoleService({ auth }),
     schools: createSchoolService({ city }),
@@ -142,6 +148,7 @@ export function createServices({
     notifications,
     fcm,
     safety,
+    recovery: createRecoveryService({ config, database, notifications, logger }),
     attendance: createAttendanceService({ notifications, cardSecret: config.JWT_SECRET, city, absence, safety }),
     absence,
     privacy: createPrivacyService({ family, notifications, city }),

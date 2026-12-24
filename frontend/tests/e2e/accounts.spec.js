@@ -369,3 +369,79 @@ test('the notification panel and account menu work with the keyboard', async ({ 
   await expect(page.getByRole('link', { name: 'All notifications' })).toBeHidden();
   await expect(button).toBeFocused();
 });
+
+// Second factor (harden-security-and-recovery): an office account turns it on from its account page, then logs in
+// with the code from the app, and with a recovery code when the phone is lost. A fresh account, so the codes of
+// other tests are not touched.
+test('an office account turns on the second factor and logs in with a code', async ({ page, browser }, info) => {
+  test.setTimeout(120_000);
+  const { codeAt, fromBase32, stepOf } = await import('../../../backend/src/utils/totp.js');
+  const email = `e2e-mfa-${unique(info)}@example.com`.toLowerCase();
+  await login(page, PEOPLE.superAdmin, { path: '/users' });
+  await page.getByRole('link', { name: 'Add user' }).click();
+  await page.getByLabel('Role').selectOption({ label: 'Transport Admin' });
+  await expect(page.getByLabel('Role')).toHaveValue('transport_admin');
+  await page.getByLabel('Name', { exact: true }).fill('Second Factor Test');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Employee code').fill(`E2E-${unique(info)}`);
+  await page.getByLabel('Job title').fill('Transport officer');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  const link = await page.getByLabel('One-time link').inputValue();
+
+  const other = await browser.newContext();
+  const person = await other.newPage();
+  await person.goto(link);
+  await person.getByLabel('New password', { exact: true }).fill('four-unrelated-words');
+  await person.getByLabel('Repeat new password', { exact: true }).fill('four-unrelated-words');
+  await person.getByRole('button', { name: 'Save password' }).click();
+  await person.getByRole('button', { name: 'Go to login' }).click();
+  await login(person, email, { password: 'four-unrelated-words', path: '/account' });
+
+  const card = person.locator('section').filter({ has: person.getByRole('heading', { name: /Second factor/ }) });
+  await card.getByLabel('Password').fill('four-unrelated-words');
+  await card.getByRole('button', { name: 'Set up' }).click();
+  await expect(card.getByRole('img', { name: 'QR code for the authenticator app' })).toBeVisible();
+  const secret = fromBase32((await card.locator('.font-mono').first().innerText()).trim());
+  await card.getByLabel('Code shown in the app').fill(codeAt(secret, stepOf(Date.now()) + 5));
+  await card.getByRole('button', { name: 'Turn on' }).click();
+  await expect(card.getByRole('alert')).toBeVisible(); // A code from the future is refused.
+  await card.getByLabel('Code shown in the app').fill(codeAt(secret, stepOf(Date.now())));
+  await card.getByRole('button', { name: 'Turn on' }).click();
+  const codeItems = card.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem');
+  await expect(codeItems).toHaveCount(10);
+  const codes = await codeItems.allInnerTexts();
+  await expectGoodLayout(person);
+  await card.getByRole('button', { name: 'I have kept them' }).click();
+  await expect(card.getByText('10 recovery codes left.')).toBeVisible();
+
+  // A new login asks for the code. The code just used is refused (a code works once), so the test waits for the next.
+  await person.getByRole('button', { name: /Account menu for/ }).click();
+  await person.getByRole('button', { name: 'Log out' }).click();
+  await login(person, email, { password: 'four-unrelated-words' });
+  await expectHeading(person, 'Enter your code');
+  await expect(person.getByLabel('Code from the app')).toHaveAttribute('autocomplete', 'one-time-code');
+  await expectGoodLayout(person);
+  await person.getByLabel('Code from the app').fill(codeAt(secret, stepOf(Date.now()) - 20));
+  await person.getByRole('button', { name: 'Continue' }).click();
+  await expect(person.getByRole('alert')).toBeVisible();
+  await expectHeading(person, 'Enter your code');
+  await person.getByRole('button', { name: /Use a recovery code/ }).click();
+  await person.getByLabel('Recovery code').fill(codes[0]);
+  await person.getByRole('button', { name: 'Continue' }).click();
+  await expect(person.getByRole('heading', { level: 1 })).not.toHaveText('Enter your code');
+  await other.close();
+
+  // The Super Admin sees that it is on, and can reset it with a reason.
+  await page.getByRole('link', { name: 'Open account' }).click();
+  await expect(page.getByText('On (authenticator app)')).toBeVisible();
+  await page.getByRole('button', { name: 'Reset second factor' }).click();
+  await page
+    .getByRole('dialog')
+    .getByLabel(/Reason/)
+    .fill('Lost phone, checked by a call');
+  await page.getByRole('dialog').getByRole('button', { name: 'Reset' }).click();
+  await expect(page.getByText(/The second factor is removed/)).toBeVisible();
+  await page.getByRole('button', { name: 'Deactivate' }).click();
+  await page.getByRole('dialog').getByLabel('Reason').fill('End of the browser test');
+  await page.getByRole('dialog').getByRole('button', { name: 'Deactivate' }).click();
+});

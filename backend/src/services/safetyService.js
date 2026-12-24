@@ -2,7 +2,7 @@ import { SUPER_ADMIN } from '../config/permissions.js';
 import { deviceLabel } from '../utils/device.js';
 import { URGENT_TYPES } from '../models/tracking.js';
 import { AppError, notFound } from '../utils/errors.js';
-import { forbidden } from './accessService.js';
+import { effectivePermissions, forbidden } from './accessService.js';
 import * as r from './records.js';
 import { safetyOf } from './schoolSafety.js';
 import { tripNow } from './simClock.js';
@@ -14,6 +14,18 @@ const STAFF = ['trips.manage', 'tracking.view_all'];
 const clock = (date, timeZone = 'Asia/Kolkata') =>
   new Date(date).toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const tripName = (trip) => `${trip.routeName} (${trip.direction})`;
+const sameId = (a, b) => String(a) === String(b);
+const assignedTo = (user, schoolId) => (user.schoolIds ?? []).some((other) => sameId(other, schoolId));
+
+/**
+ * Whether an office user may handle the safety incidents of a school: Super Admin always; a person assigned to
+ * schools only for those; a person without school duties as before (the office of the whole city).
+ */
+export function mayHandleSchool(actor, schoolId) {
+  if (actor.role?.key === SUPER_ADMIN) return true;
+  const schools = actor.user?.schoolIds ?? [];
+  return schools.length === 0 || schools.some((other) => sameId(other, schoolId));
+}
 
 /** What the office is told about an urgent incident. Plain words; the driver's phone is given so they can call. */
 export function urgentWords(incident, { trip, bus, driver, student, assignedBus }) {
@@ -56,25 +68,43 @@ export function urgentWords(incident, { trip, bus, driver, student, assignedBus 
 export function createSafetyService({ notifications, logger = null }) {
   const safely = (what, work) => work().catch((error) => logger?.warn({ reason: error.message, what }, 'safety alert failed'));
 
-  async function activeAdmins(models, userIds) {
+  /** Designated people who are still active office users and not assigned only to other schools. */
+  async function designated(models, userIds, schoolId) {
     if (!userIds.length) return [];
     const roles = await models.Role.find({ portal: 'admin' }, { key: 1 }).lean();
     const users = await models.User.find(
       { _id: r.ids(userIds.map(r.toId)), status: 'active', role: r.ids(roles.map((role) => role.key)) },
-      { _id: 1 },
+      { _id: 1, schoolIds: 1 },
     ).lean();
-    return users.map((user) => user._id);
+    return users.filter((user) => !(user.schoolIds ?? []).length || assignedTo(user, schoolId)).map((user) => user._id);
   }
 
-  /** Who is told at each step. Without designated people the step falls back, so an alert never goes to nobody. */
+  /** Active office staff assigned to this school who may act on trips or follow the buses. */
+  async function assignedStaff(models, schoolId) {
+    const roles = new Map((await models.Role.find({ portal: 'admin' }).lean()).map((role) => [role.key, role]));
+    const users = await models.User.find(
+      { schoolIds: r.toId(schoolId), status: 'active', role: r.ids([...roles.keys()]) },
+      { role: 1, grants: 1 },
+    ).lean();
+    return users
+      .filter((user) => STAFF.some((permission) => effectivePermissions(roles.get(user.role), user.grants ?? []).has(permission)))
+      .map((user) => user._id);
+  }
+
+  /**
+   * Who is told at each step. Child safety alerts name children, so they go only to people responsible for the
+   * school: its designated responders, else its assigned staff, else Super Admin. Never to the whole office.
+   */
   async function recipientsOf(models, schoolId, level) {
     const safety = await safetyOf(models, schoolId);
     if (level === 'responders') {
-      const responders = await activeAdmins(models, safety.responders);
-      return responders.length ? responders : notifications.officeWatchers(models);
+      const responders = await designated(models, safety.responders, schoolId);
+      if (responders.length) return responders;
+      const staff = await assignedStaff(models, schoolId);
+      if (staff.length) return staff;
     }
     if (level === 'officials') {
-      const officials = await activeAdmins(models, safety.officials);
+      const officials = await designated(models, safety.officials, schoolId);
       if (officials.length) return officials;
     }
     const admins = await models.User.find({ role: SUPER_ADMIN, status: 'active' }, { _id: 1 }).lean();
@@ -92,6 +122,8 @@ export function createSafetyService({ notifications, logger = null }) {
 
   /** Tells the responders of an urgent incident that was just stored. Safe to call again for the same incident. */
   function raise(models, incident, extra = {}) {
+    // Recorded without alerts (closed simulated trip, maintenance): never sent, whoever asks.
+    if (incident.notificationsSuppressed) return Promise.resolve();
     return safely('raise', async () => {
       const facts = { ...(await context(models, incident)), ...extra };
       const words = urgentWords(incident, facts);
@@ -106,6 +138,7 @@ export function createSafetyService({ notifications, logger = null }) {
 
   /** One escalation step, sent once: the conditional update makes a second sweep or server a no-op. */
   async function escalate(models, incident, level, reason) {
+    if (incident.notificationsSuppressed) return;
     const users = await recipientsOf(models, incident.schoolId, level);
     const { modifiedCount } = await models.TripIncident.updateOne(
       { _id: incident._id, 'escalations.level': r.not(level) },
@@ -147,6 +180,7 @@ export function createSafetyService({ notifications, logger = null }) {
   async function officeIncident(actor, id, session = null) {
     if (!STAFF.some((permission) => actor.permissions.has(permission))) throw forbidden();
     const incident = await r.load(actor.models.TripIncident, id, 'report', session);
+    if (!mayHandleSchool(actor, incident.schoolId)) throw notFound('This report was not found.');
     const cityKey = r.activeCityOf(actor, null)?.key;
     if (cityKey) {
       const school = await actor.models.School.findById(incident.schoolId, { city: 1 }).session(session).lean();
@@ -244,25 +278,36 @@ export function createSafetyService({ notifications, logger = null }) {
 
   /** Urgent incidents nobody acknowledged: the delivery check, then escalation to officials and Super Admin. */
   async function sweepIncidents(models) {
-    const open = await models.TripIncident.find({ urgent: true, acknowledgedAt: null, status: 'open' })
+    // Incidents of closed simulated trips that an administrator recorded without alerts are left out.
+    const open = await models.TripIncident.find({
+      ...{ urgent: true, acknowledgedAt: null, status: 'open' },
+      notificationsSuppressed: r.not(true),
+    })
       .sort({ reportedAt: 1 })
       .limit(200)
       .lean();
     const now = Date.now();
     for (const incident of open) {
       const elapsed = (now - new Date(incident.reportedAt).getTime()) / 1000;
+      // Nobody was ever told (the server stopped right after storing it): tell the responders now.
+      if (!(await models.Notification.exists({ incidentId: incident._id }))) await raise(models, incident);
       const { escalateAfterSeconds } = await safetyOf(models, incident.schoolId);
-      if ((incident.delivery?.state ?? 'pending') === 'pending' && elapsed >= DELIVERY_CHECK_SECONDS) {
+      // Delivered as soon as one person is reached; "not delivered" after DELIVERY_CHECK_SECONDS without anyone,
+      // which escalates at once. A late reach still turns "not delivered" into "delivered", for the record.
+      const state = incident.delivery?.state ?? 'pending';
+      if (state !== 'delivered') {
         const reached = await models.Notification.exists({
           incidentId: incident._id,
           $or: [{ 'delivery.state': 'delivered' }, { 'fcm.state': 'sent' }, { readAt: r.trustedNotNull }],
         });
-        const state = reached ? 'delivered' : 'not_delivered';
-        const { modifiedCount } = await models.TripIncident.updateOne(
-          { _id: incident._id, 'delivery.state': 'pending' },
-          { $set: { delivery: { state, checkedAt: new Date() } } },
-        );
-        if (modifiedCount === 1 && state === 'not_delivered') await escalate(models, incident, 'officials', 'not_delivered');
+        const next = reached ? 'delivered' : elapsed >= DELIVERY_CHECK_SECONDS ? 'not_delivered' : 'pending';
+        if (next !== state) {
+          const { modifiedCount } = await models.TripIncident.updateOne(
+            { _id: incident._id, 'delivery.state': state === 'pending' ? r.ids(['pending', null]) : state },
+            { $set: { delivery: { state: next, checkedAt: new Date() } } },
+          );
+          if (modifiedCount === 1 && next === 'not_delivered') await escalate(models, incident, 'officials', 'not_delivered');
+        }
       }
       const levels = new Set((incident.escalations ?? []).map((step) => step.level));
       if (elapsed >= escalateAfterSeconds && !levels.has('officials'))

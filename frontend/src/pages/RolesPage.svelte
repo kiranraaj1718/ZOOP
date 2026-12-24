@@ -37,12 +37,17 @@
 
   const mayEdit = (role) => session.can('roles.manage') && role.key !== 'super_admin' && role.key !== session.user.role.key;
 
+  /** Permissions whose grant needs a written reason (kept in the audit). The server checks the same list. */
+  const REASON_NEEDED = ['trips.close_exception'];
   let dialog = $state(null);
   let form = $state({});
   let message = $state(null);
-  function open(name, role) {
+  let original = [];
+  const addsSensitive = $derived((form.permissions ?? []).some((key) => REASON_NEEDED.includes(key) && !original.includes(key)));
+  function open(name, role, extra = {}) {
     const source = role ?? { key: '', name: '', description: '', portal: 'admin', permissions: [], grantable: [] };
-    form = { ...source, permissions: [...source.permissions], grantable: [...source.grantable] };
+    original = [...source.permissions];
+    form = { ...source, permissions: [...source.permissions], grantable: [...source.grantable], reason: '', ...extra };
     message = null;
     save.clear();
     remove.clear();
@@ -62,12 +67,19 @@
       data.data.permissions.filter((item) => list.includes(item.key) && allowedIn(portal, item)).map((item) => item.key);
     const permissions = fits(form.permissions);
     const grantable = fits(form.grantable).filter((permission) => !permissions.includes(permission));
-    const body = { name, description, permissions, grantable };
+    const body = { name, description, permissions, grantable, ...(form.reason?.trim() && { reason: form.reason.trim() }) };
     if (key) await api.updateRole(key, body);
     else await api.createRole({ ...body, key: keyFrom(name), portal });
     message = `The role ${name} is saved. It applies at once.`;
     await data.reload();
   });
+  // A permission that this version added to a standard role: reviewed and granted one at a time, with a reason.
+  const grant = createAction(async () => {
+    await api.updateRole(form.key, { permissions: [...original, form.adding], reason: form.reason.trim() });
+    message = `${form.name} now has: ${labelOf(form.adding)}. The change is in the audit log.`;
+    await data.reload();
+  });
+  const labelOf = (key) => data.data?.permissions.find((item) => item.key === key)?.label ?? key;
   const remove = createAction(async () => {
     await api.deleteRole(form.key);
     message = `The role ${form.name} is deleted.`;
@@ -92,6 +104,24 @@
               {role.users.toLocaleString('en-IN')}
               {role.users === 1 ? 'user' : 'users'}{role.system ? '' : ', custom role'}
             </p>
+            {#if mayEdit(role) && role.newDefaults.length > 0}
+              <div class="mt-3 rounded-lg bg-warn-50 p-3 text-sm">
+                <p class="font-medium">New in this version, not granted yet:</p>
+                <ul class="mt-1 space-y-2">
+                  {#each role.newDefaults as key (key)}
+                    <li class="flex flex-wrap items-center justify-between gap-2">
+                      <span>{labelOf(key)}</span>
+                      <Button
+                        aria-label="Review {labelOf(key)} for {role.name}"
+                        onclick={() => open('grant', role, { adding: key })}
+                      >
+                        Review
+                      </Button>
+                    </li>
+                  {/each}
+                </ul>
+              </div>
+            {/if}
             {#if mayEdit(role)}
               <div class="mt-4 flex gap-2">
                 <Button aria-label="Edit {role.name}" onclick={() => open('edit', role)}>Edit</Button>
@@ -150,6 +180,16 @@
       <Field label="Description" maxlength="200" bind:value={form.description} />
       {#if !form.key}<Field label="Area" options={AREAS} bind:value={form.portal} />{/if}
       <PermissionList label="Everyone with this role may" permissions={offered(permissions)} bind:selected={form.permissions} />
+      {#if addsSensitive}
+        <Field
+          label="Why does this role get the safety exception? (at least 10 characters)"
+          required
+          minlength="10"
+          maxlength="200"
+          bind:value={form.reason}
+          error={save.field('reason')}
+        />
+      {/if}
       {#if form.portal === 'admin'}
         <PermissionList
           label="Can be granted to single users of this role"
@@ -157,6 +197,33 @@
           bind:selected={form.grantable}
         />
       {/if}
+    </Dialog>
+    <Dialog
+      title="Grant to {form.name}: {labelOf(form.adding)}"
+      confirmLabel="Grant"
+      bind:open={() => dialog === 'grant', (value) => (dialog = value ? 'grant' : null)}
+      busy={grant.busy}
+      error={grant.error}
+      onconfirm={() => grant.run()}
+    >
+      <p class="text-sm">
+        This version gives standard {form.name} roles this permission. Existing databases keep their roles as they were until you grant
+        it here. Everyone with the role gets it at once; people assigned to schools use it only for those schools.
+      </p>
+      {#if form.adding === 'trips.close_exception'}
+        <p class="text-sm">
+          It lets them close a trip when a child has no drop-off, with a reason for each child. The officials are alerted, the
+          attendance stays as recorded and the child's incident stays open until it is resolved.
+        </p>
+      {/if}
+      <Field
+        label="Reason (at least 10 characters, kept in the audit log)"
+        required
+        minlength="10"
+        maxlength="200"
+        bind:value={form.reason}
+        error={grant.field('reason')}
+      />
     </Dialog>
     <Dialog
       title="Delete the role {form.name}?"

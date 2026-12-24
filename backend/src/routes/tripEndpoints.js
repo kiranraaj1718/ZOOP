@@ -102,6 +102,16 @@ export function createTripEndpoints({ trips, tracking, safety, fcm }) {
         handler: ({ actor, params, body, req }) => trips.closeException(actor, params.id, body, req),
       },
     ),
+    post(
+      '/trips/:id/close-admin',
+      'trips.close_admin',
+      'Safety',
+      'Close an abandoned or interrupted trip administratively: reason required, safety rules kept, audited',
+      {
+        ...{ ...trip, body: s.closeAdminBody },
+        handler: ({ actor, params, body, req }) => trips.closeAdmin(actor, params.id, body, req),
+      },
+    ),
     post('/incidents/:id/acknowledge', OWN, 'Safety', 'The office takes charge of an urgent alert', {
       ...{ params: idParams, response: s.okResponse },
       handler: ({ actor, params, req }) => safety.acknowledge(actor, params.id, req),

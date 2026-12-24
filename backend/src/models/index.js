@@ -52,6 +52,12 @@ const userSchema = new Schema(
     role: { type: String, required: true },
     /** Permissions added to this one user. Must be in the role's "grantable" list. */
     grants: permissionList,
+    /**
+     * Office users only: the schools this person answers for (add-student-safety-alerts). Child safety alerts go
+     * only to people assigned to the school or designated as its responders. Empty: no school duties, so no
+     * automatic child safety alerts; the person's other office access is unchanged.
+     */
+    schoolIds: { type: [{ type: ObjectId, ref: 'School' }], default: [] },
     status: { type: String, enum: ['invited', 'active', 'inactive'], required: true, default: 'invited' },
     // Secrets are left out of every query unless asked for by name.
     passwordHash: { type: String, select: false },
@@ -62,11 +68,25 @@ const userSchema = new Schema(
       select: false,
     },
     lastLoginAt: Date,
+    /** When the second factor was turned on; empty when it is off (harden-security-and-recovery). */
+    mfaEnabledAt: { type: Date, default: undefined },
+    /**
+     * The authenticator secret, encrypted with MFA_ENCRYPTION_KEY; a set-up waiting for its first code; the last
+     * time step used (no replay); recovery codes as hashes. Never read unless asked for by name.
+     */
+    mfa: {
+      type: new Schema(
+        { secret: String, pending: String, pendingAt: Date, lastStep: Number, recovery: { type: [String], default: undefined } },
+        { _id: false },
+      ),
+      select: false,
+    },
   },
   options,
 );
 userSchema.index({ role: 1, status: 1, name: 1 });
 userSchema.index({ name: 1, _id: 1 });
+userSchema.index({ schoolIds: 1, status: 1 });
 userSchema.index({ username: 1 }, { unique: true, partialFilterExpression: { username: { $type: 'string' } } });
 userSchema.index({ 'link.hash': 1 }, { unique: true, partialFilterExpression: { 'link.hash': { $type: 'string' } } });
 
@@ -89,6 +109,10 @@ const sessionSchema = new Schema(
     revokedByName: { type: String, maxlength: 100 },
     /** Role key at login (recorded since the pilot readiness update); older sessions show "Not recorded". */
     role: { type: String, maxlength: 60 },
+    /** "mfa_setup": a required second factor is not set up yet; the session may only set it up. */
+    scope: { type: String, enum: ['full', 'mfa_setup'], default: 'full' },
+    /** When the second factor was checked for this session. */
+    mfaAt: { type: Date, default: undefined },
   },
   options,
 );

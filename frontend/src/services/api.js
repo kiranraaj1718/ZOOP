@@ -191,6 +191,15 @@ export const api = {
   logout: () => send('/auth/logout', { method: 'POST' }),
   setPassword: (body) => send('/auth/set-password', { method: 'POST', body }),
   changePassword: (body) => post('/auth/change-password', body),
+  // Second factor (harden-security-and-recovery)
+  completeMfa: (body) => send('/auth/mfa', { method: 'POST', body }),
+  mfaStatus: () => request('/me/mfa'),
+  mfaSetup: (body) => post('/me/mfa/setup', body),
+  mfaConfirm: (body) => post('/me/mfa/confirm', body),
+  mfaRecoveryCodes: (body) => post('/me/mfa/recovery-codes', body),
+  mfaDisable: (body) => request('/me/mfa', { method: 'DELETE', body }),
+  resetMfa: (userId, body) => post(`/users/${userId}/mfa/reset`, body),
+  recovery: () => request('/system/recovery'),
 
   updateMe: (body) => patch('/me', body),
   updateParent: (body) => patch('/me/parent', body),
@@ -402,6 +411,7 @@ export const api = {
   sos: (tripId, body) => post(`/trips/${tripId}/sos`, body),
   stillOnBus: (tripId, body) => post(`/trips/${tripId}/unaccounted`, body),
   closeException: (tripId, body) => post(`/trips/${tripId}/close-exception`, body),
+  closeAdmin: (tripId, body) => post(`/trips/${tripId}/close-admin`, body),
   acknowledgeIncident: (id) => post(`/incidents/${id}/acknowledge`),
   tellFamilies: (id) => post(`/incidents/${id}/tell-families`),
   driverEmergency: () => request('/driver/emergency'),

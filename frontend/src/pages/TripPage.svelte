@@ -46,6 +46,20 @@
   const canManage = session.can('trips.manage');
   const canCorrect = session.can('routes.approve');
   const canCloseException = session.can('trips.close_exception');
+  const canCloseAdmin = session.can('trips.close_admin');
+  // Notifications may be held back only in the simulation data; real trips always send their safety alerts.
+  const simulated = $derived(session.user?.environment === 'simulation');
+  const SAFETY_DECISION = {
+    sent: 'Safety alerts sent',
+    none_needed: 'No safety alert needed',
+    suppressed_simulation: 'Safety alerts held back (simulation data)',
+  };
+  const FAMILY_DECISION = { not_sent: 'Families not told', suppressed_simulation: 'Families not told (simulation data)' };
+  function openCloseAdmin() {
+    act.clear();
+    form = { reason: '', children: [], openIncidents: [], openIncidentsReviewed: false, suppressNotifications: false };
+    dialog = 'closeAdmin';
+  }
 
   let now = $state(Date.now());
   const clock = setInterval(() => (now = Date.now()), 5000);
@@ -115,6 +129,30 @@
         throw new Error('Not every child got off. Say what happened to each child.', { cause: error });
       }
     }
+    if (dialog === 'resolve') {
+      await api.resolveIncident(form.incident.id, { version: form.incident.version, resolution: form.resolution });
+    }
+    if (dialog === 'closeAdmin') {
+      try {
+        await api.closeAdmin(id, {
+          version: data.version,
+          reason: form.reason,
+          children: form.children.map(({ studentId, outcome, reason }) => ({ studentId, outcome, reason })),
+          openIncidentsReviewed: form.openIncidentsReviewed,
+          suppressNotifications: simulated && form.suppressNotifications,
+        });
+      } catch (error) {
+        // The safety rules still apply: each child without a drop-off needs an outcome, and open incidents a check.
+        if (error.code === 'CHILDREN_MISMATCH' && error.details?.length) {
+          form.children = error.details.map(({ field, message }) => ({
+            ...{ studentId: field, name: message, outcome: 'handed_to_school', reason: '' },
+          }));
+          throw new Error('These children boarded and have no drop-off. Say what happened to each child.', { cause: error });
+        }
+        if (error.code === 'OPEN_INCIDENTS') form.openIncidents = error.details ?? [];
+        throw error;
+      }
+    }
     if (dialog === 'exception')
       await api.closeException(id, {
         version: data.version,
@@ -143,6 +181,12 @@
     else await api.tellFamilies(incident.id);
     await trip.reload();
   });
+  /** An urgent incident is resolved only with words on how it ended (for a child: where the child is now). */
+  function openResolve(incident) {
+    act.clear();
+    form = { incident, resolution: '' };
+    dialog = 'resolve';
+  }
   const resolve = createAction(async (incident, resolution) => {
     await api.resolveIncident(incident.id, { version: incident.version, resolution });
     await trip.reload();
@@ -160,7 +204,10 @@
           <Button kind="danger" onclick={() => open('cancel')}>Cancel trip</Button>
         {/if}
         {#if canManage && running}<Button onclick={() => open('end')}>End trip for the driver</Button>{/if}
-        {#if canCorrect && ['completed', 'cancelled'].includes(data.status)}<Button onclick={() => open('correct')}>
+        {#if canCloseAdmin && ['ready', 'in_progress', 'interrupted'].includes(data.status)}
+          <Button kind="danger" onclick={openCloseAdmin}>Close abandoned trip</Button>
+        {/if}
+        {#if canCorrect && ['completed', 'cancelled', 'closed'].includes(data.status)}<Button onclick={() => open('correct')}>
             Correct times
           </Button>{/if}
       </div>
@@ -323,7 +370,28 @@
           </ul>
         </Card>
       {/if}
-      {#if data.closure}
+      {#if data.closure?.kind === 'administrative'}
+        <Notice tone="info">
+          Closed by the office as an abandoned trip by {data.closure.byName}, {formatDateTime(data.closure.at)}. This trip was not
+          completed. Reason: {data.closure.reason}
+          <span class="mt-1 block">
+            {SAFETY_DECISION[data.closure.notifications?.safety] ?? ''} · {FAMILY_DECISION[
+              data.closure.notifications?.families
+            ] ?? ''}{#if data.closure.openIncidents}
+              · {data.closure.openIncidents} safety {data.closure.openIncidents === 1 ? 'incident' : 'incidents'} left open{/if}
+          </span>
+          {#if data.closure.children.length}
+            <ul class="mt-2 list-disc pl-5">
+              {#each data.closure.children as child (child.studentId)}
+                <li>
+                  {child.name}: {CLOSURE_OUTCOMES.find((outcome) => outcome.value === child.outcome)?.label ?? child.outcome}.
+                  {child.reason}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </Notice>
+      {:else if data.closure}
         <Notice tone="bad">
           Closed by exception by {data.closure.byName}, {formatDateTime(data.closure.at)}: not every child had a drop-off.
           <ul class="mt-2 list-disc pl-5">
@@ -378,7 +446,9 @@
                       </Button>{/if}
                   </span>
                 {/if}
-                {#if canManage && incident.status === 'open'}
+                {#if canManage && incident.status === 'open' && incident.urgent}
+                  <Button onclick={() => openResolve(incident)}>Resolve…</Button>
+                {:else if canManage && incident.status === 'open'}
                   <Button busy={resolve.busy} onclick={() => resolve.run(incident, 'Handled by the office')}>
                     Mark as resolved
                   </Button>
@@ -421,6 +491,8 @@
         assign: 'Other bus or driver for this trip',
         correct: 'Correct the times',
         exception: 'Close the trip by exception',
+        closeAdmin: 'Close this abandoned trip?',
+        resolve: 'Resolve this incident',
       }[dialog] ?? ''}
       confirmLabel={{
         cancel: 'Cancel trip',
@@ -428,8 +500,10 @@
         assign: 'Change',
         correct: 'Save correction',
         exception: 'Close and alert the officials',
+        closeAdmin: 'Close trip',
+        resolve: 'Resolve',
       }[dialog] ?? 'OK'}
-      kind={['cancel', 'exception'].includes(dialog) ? 'danger' : 'primary'}
+      kind={['cancel', 'exception', 'closeAdmin'].includes(dialog) ? 'danger' : 'primary'}
       busy={act.busy}
       error={act.error}
       onconfirm={() => act.run()}
@@ -479,7 +553,72 @@
           </fieldset>
         {/each}
       {/if}
-      {#if dialog !== 'exception'}<Field label="Reason" required maxlength="300" bind:value={form.reason} />{/if}
+      {#if dialog === 'closeAdmin'}
+        <p class="text-sm">
+          For a trip that was left running or interrupted and never completed. It is marked "Closed by the office", not completed.
+          Attendance, positions and history are kept, and families are not told the trip completed.
+        </p>
+        <Field
+          label="Reason (at least 10 characters)"
+          textarea
+          required
+          minlength="10"
+          maxlength="500"
+          bind:value={form.reason}
+          error={act.field('reason')}
+        />
+        {#if form.children.length}
+          <p class="text-sm">
+            These children boarded and have no drop-off. Each one is reported to the school as an urgent safety incident that
+            stays open until someone resolves it.
+          </p>
+          {#each form.children as child, index (child.studentId)}
+            <fieldset class="space-y-2 rounded-lg border border-line p-3">
+              <legend class="px-1 font-semibold">{child.name}</legend>
+              <Field label="What happened" options={CLOSURE_OUTCOMES} bind:value={form.children[index].outcome} />
+              <Field
+                label="Reason (at least 10 characters)"
+                required
+                minlength="10"
+                maxlength="300"
+                bind:value={form.children[index].reason}
+              />
+            </fieldset>
+          {/each}
+        {/if}
+        {#if form.openIncidents.length}
+          <label class="flex min-h-11 items-center gap-3 text-sm">
+            <input type="checkbox" class="size-5 accent-brand-700" bind:checked={form.openIncidentsReviewed} />
+            I have reviewed the {form.openIncidents.length} open safety
+            {form.openIncidents.length === 1 ? 'incident' : 'incidents'}. They stay open after the closure.
+          </label>
+        {/if}
+        {#if simulated}
+          <label class="flex min-h-11 items-center gap-3 text-sm">
+            <input type="checkbox" class="size-5 accent-brand-700" bind:checked={form.suppressNotifications} />
+            Simulation data only: record without sending any notification (maintenance)
+          </label>
+        {/if}
+      {/if}
+      {#if dialog === 'resolve'}
+        <p class="text-sm">
+          {INCIDENT_LABEL[form.incident?.type]}. Say how it ended. For a child: where the child is now and who confirmed it.
+        </p>
+        <Field
+          label="How it was resolved (at least 10 characters)"
+          textarea
+          required
+          minlength="10"
+          maxlength="500"
+          bind:value={form.resolution}
+          error={act.field('resolution')}
+        />
+      {:else if !['exception', 'closeAdmin'].includes(dialog)}<Field
+          label="Reason"
+          required
+          maxlength="300"
+          bind:value={form.reason}
+        />{/if}
     </Dialog>
   {/snippet}
 </Loadable>

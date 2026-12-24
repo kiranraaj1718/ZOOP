@@ -9,7 +9,7 @@ export const DAILY_LIMIT = 20;
 const KEEP_DAYS = 90;
 const DAY_MS = 86_400_000;
 /** A trip in one of these states has started: from then on the office has to be called. */
-const STARTED = ['in_progress', 'interrupted', 'completed'];
+const STARTED = ['in_progress', 'interrupted', 'completed', 'closed'];
 
 const toNotice = (notice) => ({
   id: String(notice._id),

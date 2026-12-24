@@ -1,0 +1,78 @@
+<script>
+  import Card from './Card.svelte';
+  import Notice from './Notice.svelte';
+  import Skeleton from './Skeleton.svelte';
+  import StatusBadge from './StatusBadge.svelte';
+  import { api } from '../services/api.js';
+  import { createResource } from '../stores/resource.svelte.js';
+  import { formatDateTime } from '../utils/format.js';
+
+  /**
+   * Database storage against the plan limit, and the latest restore check of a backup (harden-security-and-recovery).
+   * Shown to people with "system.recovery" (Super Admin by default).
+   */
+  const state = createResource(api.recovery);
+  $effect(() => {
+    state.reload();
+  });
+
+  const TONE = { ok: 'good', warn: 'warn', critical: 'bad' };
+  const STORAGE_LABEL = { ok: 'Enough space', warn: 'Filling up', critical: 'Nearly full' };
+  const BACKUP_LABEL = { ok: 'Checked', warn: 'Needs a check', critical: 'Check failed' };
+  const BACKUP_TEXT = {
+    never_checked: 'No backup has been restored and checked yet. A backup counts only once it restores completely.',
+    check_failed: 'The last restore check failed: the latest backup may not be usable. Make a new backup and check it today.',
+    check_overdue: 'Backups are checked weekly, and the last check is more than 8 days old. Run the restore check.',
+  };
+  const mb = (bytes) => `${Math.round(bytes / 1024 / 1024)} MB`;
+</script>
+
+<Card title="Storage and backups">
+  {#if state.error}
+    <Notice tone="bad">{state.error.message}</Notice>
+  {:else if !state.data}
+    <Skeleton class="h-24 w-full" />
+  {:else}
+    {@const { storage, backups } = state.data}
+    <div class="grid gap-5 sm:grid-cols-2">
+      <div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-medium">Database storage</h3>
+          <StatusBadge tone={TONE[storage.level]} label={STORAGE_LABEL[storage.level]} />
+        </div>
+        <p class="mt-2 text-sm">
+          {mb(storage.usedBytes)} of {mb(storage.limitBytes)} ({Math.round(storage.share * 100)} %)
+        </p>
+        <div
+          class="mt-2 h-2 overflow-hidden rounded bg-line"
+          role="meter"
+          aria-label="Database storage used"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow={Math.min(100, Math.round(storage.share * 100))}
+        >
+          <div
+            class={['h-full', { ok: 'bg-brand-700', warn: 'bg-warn-700', critical: 'bg-bad-700' }[storage.level]]}
+            style:width="{Math.min(100, storage.share * 100)}%"
+          ></div>
+        </div>
+        <p class="mt-2 text-sm text-muted">An alert goes to Super Admin at 70 % and at 85 %.</p>
+      </div>
+      <div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-medium">Backups</h3>
+          <StatusBadge tone={TONE[backups.level]} label={BACKUP_LABEL[backups.level]} />
+        </div>
+        {#if backups.lastCheck}
+          <p class="mt-2 text-sm">
+            Last restore check {formatDateTime(backups.lastCheck.at)}: {backups.lastCheck.ok ? 'passed' : 'failed'}.
+          </p>
+        {/if}
+        {#if backups.lastPassedAt && !backups.lastCheck?.ok}
+          <p class="text-sm">Last passed: {formatDateTime(backups.lastPassedAt)}.</p>
+        {/if}
+        {#if backups.reason}<p class="mt-2 text-sm text-muted">{BACKUP_TEXT[backups.reason]}</p>{/if}
+      </div>
+    </div>
+  {/if}
+</Card>

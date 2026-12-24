@@ -86,3 +86,31 @@ A scan of a valid transport card for a student not on the trip SHALL create a `w
 
 - **WHEN** a driver scans the card of a student allocated to another bus
 - **THEN** the scan is refused, the office gets an urgent alert naming both buses, and no attendance row is created
+
+### Requirement: Incident information stays within the school
+
+Child safety incidents SHALL be sent and shown only to people responsible for that school: its designated responders and officials, office users assigned to that school, and Super Admin. Office users assigned only to other schools, and staff of other cities, SHALL NOT receive or open them.
+
+#### Scenario: Fallback without responders
+
+- **WHEN** a school has no responders and an urgent incident is raised
+- **THEN** it goes to office users assigned to that school with tracking or trip rights, or to Super Admin when there are none, and never to users assigned only to other schools
+
+#### Scenario: Direct API access from another school
+
+- **WHEN** an office user assigned only to another school lists, opens, acknowledges, resolves or closes by exception a trip or incident of this school
+- **THEN** the server answers 404
+
+### Requirement: SOS stages shown honestly
+
+The SOS screen SHALL show separately whether the SOS is only on the phone, received by the server, delivered to how many office people, and acknowledged by a person. An SOS not yet received SHALL say that nobody has been contacted.
+
+#### Scenario: Offline SOS
+
+- **WHEN** the driver holds SOS without a connection
+- **THEN** the screen says the SOS is not sent and nobody has been contacted yet, and shows the emergency numbers
+
+#### Scenario: Restart before notices
+
+- **WHEN** the server stops after saving an urgent incident but before writing its notices
+- **THEN** the next safety check raises it again, once
