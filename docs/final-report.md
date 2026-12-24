@@ -63,7 +63,51 @@ The parent's children list read its data in a chain of about ten database round 
 - **Atlas latency from this computer:** logins take 2.0 to 2.7 s and pages 1 to 2.5 s at about 150 ms a round trip. The dashboard after a reload is close to 5 s. Deploying the app next to the Atlas cluster removes most of this; measure there before deciding on more work (login and dashboard queries can be combined in the same way as above).
 - **Free tier growth:** at the last 14 days' rate, inflated by automated tests on the shared copy (up to 20,517 audit entries on one day), Atlas would pass 512 MB in about 87 days. Audit entries are 60% of the data. Keep browser tests on the local copies, and decide whether the test-generated audit entries of 18 to 23 December may be removed (needs approval; nothing was deleted).
 - **Older test leftovers in `bell_sim`** (from 18 to 21 December, before the migration): 9 deletion requests and 6 attendance records about removed E2E children, 66 notifications of removed recipients or trips, and 2 trips still marked running from 18 and 21 December. Listed by `npm run test-records-report`; removal needs approval.
-- **One intermittent backend test:** "the live list and the history of a trip need the right to track all buses" failed once in four runs of a group of suites and passed in all other runs, including both full-suite runs; it does not use the changed code.
+- **One intermittent backend test:** see the follow-up checks below; not reproduced in 12 later runs.
+
+### Follow-up checks, 24 December 2026 (afternoon, read-only on Atlas)
+
+**Atlas browser test timeout: network latency multiplied by sequential round trips.** It is not a test-design or functional fault. The test "each role logs in and sees its home" logs in all six roles in turn:
+- locally it takes 6.2 to 6.6 s;
+- on Atlas it takes 31 to 37 s, against its 30 s limit.
+
+Server-side, a login on Atlas took a median of 2,240 ms (90th percentile 3,027 ms):
+- the password check (bcrypt cost 12) takes 319 ms and does not depend on the database;
+- the rest is about 13 database steps that run one after another (user, rate-limit counters, a transaction writing the session and the audit entry, limiter release, loading the actor), each paying one round trip of 60 to 150 ms from this computer.
+
+The test was not changed. Each role's login also passes separately on Atlas. The fix, if hosting near Atlas does not remove it, is to combine those login steps.
+
+**Intermittent backend test:** "the live list and the history of a trip need the right to track all buses, and each look is recorded" (`backend/tests/integration/tracking.test.js`).
+- It failed once, at about 12:10 IST, and its failure output was not kept.
+- It has since passed in every run:
+  - 2 reruns of the same seven-suite group;
+  - 2 runs of the tracking suite alone (27 of 27);
+  - 8 back-to-back runs of the seven-suite group (82 of 82 each);
+  - the full backend suite (1,751 of 1,751).
+- The code it tests waits for the access record before answering, so no cause was found and no code was changed.
+
+Four other failures in the first repeat loop came from the computer sleeping, 13:01 to 16:23 ("server monitor timeout"), not from the code.
+
+**Test leftovers and test audit entries:** an exact inventory and a cleanup proposal are in [test-results/bell-sim-test-leftovers-2026-12-24.md](test-results/bell-sim-test-leftovers-2026-12-24.md). They cover:
+- 81 test records with ids and evidence, none referred to by any other record;
+- 2 trips left running;
+- 41,547 audit entries made by or about tests, 67% of the audit log.
+
+Nothing was deleted.
+
+**Storage:** 87.6 MB of 512 MB (17%) on 24 December. For real use, one bus with 40 children needs about 42 MB at steady state (GPS 30 days, audit and notifications 90 days), plus 4.6 MB a year of trips. The free tier therefore holds a pilot of about 9 buses; a larger fleet needs a paid tier or a longer GPS interval. The calculation is in the same document.
+
+### Remaining performance and verification limits
+
+- **Atlas latency from this computer:** about 60 ms per round trip on the current network, up to 150 ms earlier.
+  - Server medians on Atlas: dashboard 3.1 s, seat allocation summary 2.9 s, driver trips 2.2 s, parent children 0.9 s (after the change above), session check 0.6 s.
+  - Hosting next to the cluster should remove most of this, but it has not been measured there.
+- **Mobile network IP changes:** Atlas refused this computer three times on 23 and 24 December because the public IP changed after a reconnect or sleep. The demo needs a current Atlas access entry. Railway's Hobby plan has no fixed outgoing IP.
+- **Not verified:**
+  - Redis on Linux (only Memurai on Windows has been tested);
+  - background GPS on real phones;
+  - real buses and real devices;
+  - Railway hosting.
 
 ## 0. Final verification, 23 December 2026
 
