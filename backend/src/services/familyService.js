@@ -113,33 +113,46 @@ export function createFamilyService({ city, trips, latestPositions = null }) {
     const date = today();
     // Planning a day looks at every route. A check after a live change must not wait for that.
     if (plan) await trips.ensureDay(actor, date);
-    const students = await studentsById(models, childIds.map(r.toId));
-    const [seats, waiting, settings] = await Promise.all([
-      models.SeatAllocation.find({ studentId: r.ids(childIds), ...currentOrLater(date) }, { events: 0 })
-        .sort({ startDate: 1 })
-        .lean(),
-      models.Waiting.find({ studentId: r.ids(childIds), status: 'waiting' }, { studentId: 1, direction: 1, expiresOn: 1 }).lean(),
-      readSettings(models),
+    // The reads below that do not need each other's answers are made at the same time: each round trip to a
+    // cloud database costs about 0.1 to 0.2 s, so a chain of them was most of a parent's waiting time.
+    const [students, [seats, waiting, settings]] = await Promise.all([
+      studentsById(models, childIds.map(r.toId)),
+      Promise.all([
+        models.SeatAllocation.find({ studentId: r.ids(childIds), ...currentOrLater(date) }, { events: 0 })
+          .sort({ startDate: 1 })
+          .lean(),
+        models.Waiting.find(
+          { studentId: r.ids(childIds), status: 'waiting' },
+          { studentId: 1, direction: 1, expiresOn: 1 },
+        ).lean(),
+        readSettings(models),
+      ]),
     ]);
     // Seats of a child never overlap and are sorted by their first day, so the first one is today's or the next.
     const seatFor = (id, direction) =>
       seats.find((seat) => String(seat.studentId) === id && seat.direction === direction) ?? null;
-    const todays = await models.Trip.find(
-      { serviceDate: r.toDate(date), routeId: r.ids(seats.map((seat) => seat.routeId)) },
-      { history: 0, corrections: 0, studentIds: 0, warnings: 0 },
-    ).lean();
-    const tripOf = new Map(todays.map((trip) => [String(trip.routeId), trip]));
-    const activeTripIds = todays.filter((trip) => trip.active).map((trip) => trip._id);
-    const [latest, tripBuses, tripDrivers] = await Promise.all([
-      latestPositions
-        ? latestPositions.find(models, actor.environment.name, activeTripIds)
-        : models.LatestPosition.find({ _id: r.ids(activeTripIds) }).lean(),
-      models.Bus.find({ _id: r.ids(todays.map((trip) => trip.busId)) }, { name: 1, registrationNumber: 1 }).lean(),
-      models.Driver.find({ _id: r.ids(todays.map((trip) => trip.driverId)) }, { userId: 1 }).lean(),
+    /** Today's trips of the seats, with their positions, buses and drivers. */
+    async function todaysTrips() {
+      const todays = await models.Trip.find(
+        { serviceDate: r.toDate(date), routeId: r.ids(seats.map((seat) => seat.routeId)) },
+        { history: 0, corrections: 0, studentIds: 0, warnings: 0 },
+      ).lean();
+      const activeTripIds = todays.filter((trip) => trip.active).map((trip) => trip._id);
+      const [latest, tripBuses, tripDrivers] = await Promise.all([
+        latestPositions
+          ? latestPositions.find(models, actor.environment.name, activeTripIds)
+          : models.LatestPosition.find({ _id: r.ids(activeTripIds) }).lean(),
+        models.Bus.find({ _id: r.ids(todays.map((trip) => trip.busId)) }, { name: 1, registrationNumber: 1 }).lean(),
+        models.Driver.find({ _id: r.ids(todays.map((trip) => trip.driverId)) }, { userId: 1 }).lean(),
+      ]);
+      const users = byId(await models.User.find({ _id: r.ids(tripDrivers.map((driver) => driver.userId)) }, { name: 1 }).lean());
+      return { todays, users, latestOf: byId(latest), busMap: byId(tripBuses), driverMap: byId(tripDrivers) };
+    }
+    const [{ todays, users, latestOf, busMap, driverMap }, planFor] = await Promise.all([
+      todaysTrips(),
+      plansFor(models, seats, [date, ...new Set(seats.map((seat) => seatRange(seat).from))]),
     ]);
-    const users = byId(await models.User.find({ _id: r.ids(tripDrivers.map((driver) => driver.userId)) }, { name: 1 }).lean());
-    const [latestOf, busMap, driverMap] = [byId(latest), byId(tripBuses), byId(tripDrivers)];
-    const planFor = await plansFor(models, seats, [date, ...new Set(seats.map((seat) => seatRange(seat).from))]);
+    const tripOf = new Map(todays.map((trip) => [String(trip.routeId), trip]));
 
     return students.map((student) => {
       const id = String(student._id);
