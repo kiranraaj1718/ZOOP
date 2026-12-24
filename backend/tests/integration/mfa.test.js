@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { codeAt, fromBase32, stepOf } from '../../src/utils/totp.js';
 import { PASSWORD, startTestSystem } from '../helpers/accounts.js';
+import { resetSecondFactor } from '../../../scripts/create-admin.mjs';
 
 /**
  * Second factor and sessions (harden-security-and-recovery), through the API: Super Admin must set up a factor
@@ -218,5 +219,49 @@ describe('Sessions', () => {
     expect(forStaff).toHaveLength(1);
     expect(forStaff[0].text).toMatch(/Android/);
     expect(forParent).toHaveLength(0);
+  });
+});
+
+describe('console reset when only one Super Admin exists', () => {
+  const reset = (input) =>
+    resetSecondFactor({ environment: system.database.environments.live, auth: system.accounts.auth }, input);
+
+  it('removes the factor of the only Super Admin, ends the sessions and is audited', async () => {
+    const { user, browser } = await enrolledSuperAdmin();
+    expect((await browser.send('get', '/users')).status).toBe(200);
+    await expect(reset({ email: user.email, reason: 'short' })).rejects.toThrow('at least 10 characters');
+    await reset({ email: user.email, reason: 'Lost phone and recovery codes' });
+
+    expect((await browser.send('get', '/users')).status).toBe(401);
+    const stored = await system.models.User.findById(user.id).select('+mfa').lean();
+    expect([stored.mfa, stored.mfaEnabledAt]).toEqual([undefined, undefined]);
+    // The password still works and leads to a new set-up, nothing more.
+    const { first } = await login(user.email);
+    expect(first.body.user.mfa).toEqual({ enabled: false, required: true, setupOnly: true });
+    const [entry] = await system.models.AuditLog.find({ action: 'auth.mfa_reset' }).lean();
+    expect(entry).toMatchObject({
+      ...{ actorId: null, actorName: 'Server console', targetType: 'user', targetId: user.id },
+      reason: 'create-admin command: Lost phone and recovery codes',
+    });
+    const ended = await system.models.Session.find({ userId: user.id, revokedReason: 'second factor reset' }).lean();
+    expect(ended.length).toBeGreaterThan(0);
+    expect(ended.every((s) => s.revokedByName === 'Server console')).toBe(true);
+  });
+
+  it('is refused while another active Super Admin exists, and for other accounts', async () => {
+    const { user } = await enrolledSuperAdmin();
+    const other = await system.addUser('super_admin');
+    await expect(reset({ email: user.email, reason: 'Lost phone and recovery codes' })).rejects.toThrow(
+      'Another active Super Admin exists',
+    );
+    expect((await system.models.User.findById(user.id).lean()).mfaEnabledAt).toBeInstanceOf(Date);
+    await system.models.User.updateOne({ _id: other.id }, { $set: { status: 'inactive' } });
+    const admin = await system.addUser('transport_admin');
+    await expect(reset({ email: admin.email, reason: 'Lost phone and recovery codes' })).rejects.toThrow(
+      'not an active Super Admin',
+    );
+    await expect(reset({ email: other.email, reason: 'Lost phone and recovery codes' })).rejects.toThrow(
+      'not an active Super Admin',
+    );
   });
 });

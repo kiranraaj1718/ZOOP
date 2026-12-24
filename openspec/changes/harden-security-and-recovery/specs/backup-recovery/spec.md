@@ -69,12 +69,15 @@ The database user of the backup job SHALL be able only to read the application d
 - **THEN** the database refuses it
 
 ### Requirement: Real restore into new databases
+
 The system SHALL offer a restore command that checks a backup's signature and hashes, restores it into new databases whose names the operator chooses, and compares them with the manifest. It SHALL never overwrite or drop an existing database, and after a failure it SHALL remove only the databases it created.
 
 #### Scenario: Restore after a disaster
+
 - **WHEN** the operator runs the restore with a new name suffix
 - **THEN** both databases are restored under the new names, match the manifest, and the existing databases are unchanged
 
 #### Scenario: Name already in use
+
 - **WHEN** a database with the chosen name already exists
 - **THEN** the restore stops before writing anything and that database is unchanged

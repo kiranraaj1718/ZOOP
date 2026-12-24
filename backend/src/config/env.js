@@ -57,6 +57,14 @@ const schema = z
      * proxy on the same computer; a number of hops (1 on Railway, whose edge is the only proxy); or addresses.
      */
     TRUST_PROXY: z.string().trim().min(1).optional(),
+    // A header that the hosting's edge proxy always sets to the client's address, for example "x-real-ip" on
+    // Railway. When set, it is the only source of the client address and X-Forwarded-For is ignored.
+    CLIENT_IP_HEADER: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9-]{1,64}$/, 'must be a header name such as x-real-ip')
+      .optional(),
     BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(600),
     /** The project's own local MongoDB (port 27018). Always the database of the automated tests. */
@@ -132,13 +140,20 @@ const schema = z
         context.addIssue({ code: 'custom', path: ['MFA_ENCRYPTION_KEY'], message: 'is needed in production' });
       // Behind Railway or another proxy every visitor would otherwise share the proxy's address, and one
       // person's failed logins would lock everyone out. Production must say which proxy to believe.
-      if (!env.TRUST_PROXY)
+      if (!env.TRUST_PROXY && !env.CLIENT_IP_HEADER)
         context.addIssue({
           code: 'custom',
           path: ['TRUST_PROXY'],
-          message: 'is needed in production: 1 behind Railway, or "loopback" behind a proxy on the same server',
+          message:
+            'or CLIENT_IP_HEADER is needed in production: CLIENT_IP_HEADER=x-real-ip on Railway, or TRUST_PROXY=loopback behind a proxy on the same server',
         });
     }
+    if (env.TRUST_PROXY && env.CLIENT_IP_HEADER)
+      context.addIssue({
+        code: 'custom',
+        path: ['CLIENT_IP_HEADER'],
+        message: 'cannot be combined with TRUST_PROXY: choose the one that matches the hosting',
+      });
     if (env.TRUST_PROXY && !/^(loopback|\d{1,2}|[\d.:a-f/, ]+)$/i.test(env.TRUST_PROXY)) {
       context.addIssue({
         code: 'custom',

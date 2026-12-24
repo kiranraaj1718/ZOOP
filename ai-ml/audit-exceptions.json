@@ -1,0 +1,14 @@
+{
+  "about": "Known vulnerabilities in the AI service's locked Python packages that were reviewed and do not affect Bell. npm run audit:python fails on any other finding, on an exception past its review date, and as soon as a fixed version exists.",
+  "exceptions": [
+    {
+      "id": "CVE-2026-92786",
+      "aliases": ["GHSA-fhjh-xqqj-cjf5"],
+      "package": "lightgbm",
+      "version": "4.7.0",
+      "reviewedAt": "2026-12-24",
+      "reviewBy": "2027-01-31",
+      "reason": "Needs a crafted text model file and SHAP contributions (pred_contrib). Bell never computes SHAP values (only Booster.predict) and loads models only from its own ai-ml/artifacts folder after checking their SHA-256 against the metadata; nobody can upload a model. No fixed version exists yet (checked 24 Dec 2026): upgrade as soon as one does."
+    }
+  ]
+}

@@ -70,6 +70,15 @@ describe('loadConfig', () => {
     expect(loadConfig(unitEnv).TRUST_PROXY).toBe('loopback');
   });
 
+  it('accepts CLIENT_IP_HEADER instead of TRUST_PROXY in production (Railway), never both, and only a header name', () => {
+    const railway = { ...unitEnv, ...PRODUCTION, CLIENT_IP_HEADER: 'X-Real-IP' };
+    delete railway.TRUST_PROXY;
+    const config = loadConfig(railway);
+    expect(config.CLIENT_IP_HEADER).toBe('x-real-ip');
+    expect(() => loadConfig({ ...unitEnv, ...PRODUCTION, CLIENT_IP_HEADER: 'x-real-ip' })).toThrow('cannot be combined');
+    expect(() => loadConfig({ ...unitEnv, CLIENT_IP_HEADER: 'x-real-ip: 1.2.3.4' })).toThrow('CLIENT_IP_HEADER');
+  });
+
   it.each(['true', 'yes', '*'])('refuses a proxy setting that would believe anyone: %s', (TRUST_PROXY) => {
     expect(() => loadConfig({ ...unitEnv, TRUST_PROXY })).toThrow('TRUST_PROXY');
   });

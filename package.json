@@ -42,7 +42,9 @@
     "test:gps-load": "node scripts/gps-load-test.mjs",
     "dataset": "node scripts/generate-dataset.mjs",
     "evaluate-optimisation": "node scripts/evaluate-optimisation.mjs",
-    "restore": "node scripts/restore.mjs"
+    "restore": "node scripts/restore.mjs",
+    "check-client-address": "node scripts/check-client-address.mjs",
+    "audit:python": "node scripts/audit-python.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

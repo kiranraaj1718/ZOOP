@@ -8,7 +8,7 @@ Rollback baseline: `4c6f185`. All tests run on the isolated MongoDB of this work
 - [x] 1.2 Login challenge and `POST /auth/mfa`; attempt limiter for codes; enrolment-only session for unenrolled Super Admin
 - [x] 1.3 Account security page: enrol, recovery codes once, disable (not for Super Admin); Super Admin reset of another user's factor
 - [ ] 1.4 Recovery rules: office-assisted link as today; Super Admin only by another Super Admin; self-service only with a configured channel (adapter interface, disabled). Done: office link, reset of a second factor only by another Super Admin with a reason. Open: the self-service channel adapter (waits for add-notification-channels)
-- [ ] 1.5 Only one Super Admin: `npm run create-admin -- --reset-second-factor --reason` resets the factor from the server console when no other active Super Admin exists; ends sessions; audited; tested
+- [x] 1.5 Only one Super Admin: `npm run create-admin -- --reset-second-factor --reason` resets the factor from the server console when no other active Super Admin exists; ends sessions; audited; tested
 
 ## 2. Sessions (0.5 d)
 
@@ -19,7 +19,7 @@ Rollback baseline: `4c6f185`. All tests run on the isolated MongoDB of this work
 - [x] 3.1 `TRUST_PROXY`; production refuses without it; tests with forwarded addresses
 - [x] 3.2 Explicit CSP; production-build browser check with 0 violations
 - [x] 3.3 Production start checks: TLS on the URI, no admin roles for the app user
-- [ ] 3.4 `CLIENT_IP_HEADER` (Railway: `x-real-ip`); production needs it or `TRUST_PROXY`; tests with forged `X-Forwarded-For` and `X-Real-IP`; `npm run check-client-address` for the deployed site
+- [x] 3.4 `CLIENT_IP_HEADER` (Railway: `x-real-ip`); production needs it or `TRUST_PROXY`; tests with forged `X-Forwarded-For` and `X-Real-IP`; `npm run check-client-address` for the deployed site
 
 ## 4. Backups, storage, restore (1.5 d)
 
@@ -37,10 +37,10 @@ Rollback baseline: `4c6f185`. All tests run on the isolated MongoDB of this work
 ## 6. Privacy and legal (1.5 d)
 
 - [x] 6.1 Versioned privacy notice per school; parent acknowledgement at login
-- [ ] 6.2 `docs/22-legal-verification.md` from authoritative sources (gazette, MeitY); DPA template marked for legal review. Done: docs/22. Open: the DPA template
+- [x] 6.2 `docs/22-legal-verification.md` from authoritative sources (gazette, MeitY); DPA template marked for legal review: `docs/24-data-processing-agreement-template.md`
 
 - [x] 6.3 `docs/23-secure-atlas-access.md`: secure Atlas access recommendations (nothing changed in Atlas)
 
 ## 7. Dependency audit (0.2 d)
 
-- [ ] 7.1 `pip-audit` through `uv` next to `npm audit`
+- [x] 7.1 `pip-audit` through `uv` next to `npm audit`: `npm run audit:python` (pip-audit 2.10.1 on the hashed export of `uv.lock`); 24 Dec: npm 0 findings, Python 1 (lightgbm 4.7.0 CVE-2026-92786, no fix released, not reachable in Bell: reviewed exception until 2027-01-31, guarded by a test)

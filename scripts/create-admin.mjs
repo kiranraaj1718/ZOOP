@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { recordAudit } from '../backend/src/services/auditService.js';
+import * as r from '../backend/src/services/records.js';
 import { createUserBody } from '../backend/src/validators/accountSchemas.js';
 
 /**
@@ -38,14 +39,58 @@ export async function createAdmin({ environment, auth }, input) {
   return link.given;
 }
 
+/**
+ * The only Super Admin lost the authenticator and the recovery codes (harden-security-and-recovery 1.5). Whoever can
+ * run commands on the server removes the second factor; the next login with the password asks for a new set-up.
+ * While another active Super Admin exists this is refused: that person resets it in the app, with the audit trail of
+ * a named person. The person's sessions end, and the reset is audited with the reason.
+ */
+export async function resetSecondFactor({ environment, auth }, input) {
+  const { models, transaction } = environment;
+  const email = createUserBody.shape.email.parse(input.email);
+  const reason = String(input.reason ?? '').trim();
+  if (reason.length < 10) throw new Error('Please add a reason of at least 10 characters: --reason "Lost phone and codes"');
+  const user = await models.User.findOne({ email }, { name: 1, role: 1, status: 1, mfaEnabledAt: 1 }).lean();
+  if (!user || user.role !== 'super_admin' || user.status !== 'active')
+    throw new Error('This account is not an active Super Admin.');
+  if (!user.mfaEnabledAt) throw new Error('This account has no second factor. Use --email alone for a password link.');
+  const others = await models.User.countDocuments({ role: 'super_admin', status: 'active', _id: r.not(user._id) });
+  if (others) throw new Error('Another active Super Admin exists. That person resets the second factor under Users, in the app.');
+  const by = { id: null, name: 'Server console' };
+  const target = { type: 'user', id: user._id, name: user.name };
+  await transaction(async (session) => {
+    await models.User.updateOne({ _id: user._id }, { $unset: { mfa: 1, mfaEnabledAt: 1 } }, { session });
+    await auth.endSessions(models, { userId: user._id }, 'second factor reset', session, by);
+    const entry = { action: 'auth.mfa_reset', actor: by, target, reason: `create-admin command: ${reason}` };
+    await recordAudit(models, null, entry, session);
+  });
+  auth.announce?.({ userId: String(user._id) });
+}
+
 async function main() {
   const { openAccounts } = await import('./lib/accounts.mjs');
   const { loadEnv } = await import('./lib/env.mjs');
-  const { values } = parseArgs({ options: { email: { type: 'string' }, name: { type: 'string' } } });
-  if (!values.email) throw new Error('Usage: npm run create-admin -- --email you@school.example --name "Your Name"');
+  const { values } = parseArgs({
+    options: {
+      email: { type: 'string' },
+      name: { type: 'string' },
+      'reset-second-factor': { type: 'boolean', default: false },
+      reason: { type: 'string' },
+    },
+  });
+  if (!values.email)
+    throw new Error(
+      'Usage: npm run create-admin -- --email you@school.example --name "Your Name"\n' +
+        '   or: npm run create-admin -- --email you@school.example --reset-second-factor --reason "Lost phone and codes"',
+    );
   const env = loadEnv();
   const { database, accounts, close } = await openAccounts(env);
   try {
+    if (values['reset-second-factor']) {
+      await resetSecondFactor({ environment: database.environments.live, auth: accounts.auth }, values);
+      console.log('Second factor removed and sessions ended. Log in with the password and set up a new second factor.');
+      return;
+    }
     const link = await createAdmin({ environment: database.environments.live, auth: accounts.auth }, values);
     console.log('Open this link to choose a password. It works once:\n');
     console.log(`  http://127.0.0.1:${env.FRONTEND_PORT}/#/set-password?token=${link.token}\n`);

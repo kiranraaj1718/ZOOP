@@ -142,7 +142,8 @@ A 2 GB server (about USD 10–12) runs the demo but is tight during route optimi
 | `MONGODB_TARGET` | `atlas` | Uses `MONGODB_ATLAS_URI` (secret, server only) |
 | `AUDIT_RETENTION_DAYS` | `365` | 30 to 3,650; MongoDB deletes older audit entries itself |
 | `CORS_ORIGINS` | `https://<domain>` | Must be the public HTTPS origin; the API refuses requests from other origins |
-| `TRUST_PROXY` | `loopback` (Caddy on the server) or `1` (one proxy, e.g. Railway) | Required in production; `true` is refused |
+| `TRUST_PROXY` | `loopback` (Caddy on the server) | Production needs this or `CLIENT_IP_HEADER`, not both; `true` is refused |
+| `CLIENT_IP_HEADER` | `x-real-ip` on Railway | The client address comes only from this header; `X-Forwarded-For` is ignored. Check with `npm run check-client-address` after deploying |
 | `MFA_ENCRYPTION_KEY` | 32 random bytes, base64 (secret) | Required in production; encrypts second-factor secrets. Losing it means every second factor must be reset |
 | `MFA_REQUIRED_ROLES` | e.g. `transport_admin` | Optional; Super Admin always needs a second factor in production |
 | `SESSION_IDLE_HOURS_OFFICE`, `SESSION_MAX_HOURS_OFFICE` | `2`, `12` (defaults) | Shorter sessions for office accounts |
@@ -313,7 +314,7 @@ The owner chose Railway for the application services and the existing MongoDB At
 
 - **Region:** Railway's only Asia region is Singapore. There is no Mumbai region. Pages make several database requests in a row, so the distance between Singapore and the Atlas cluster's region matters: measure page times after deployment (the browser suite and `npm run storage-report` both run against the deployed setup) rather than assuming.
 - **Atlas network access:** static outbound IPs are a Pro plan feature (a stable set of shared IPv4 addresses per service; all must be allowed in Atlas). On the Hobby plan there is no fixed address, and Atlas would have to allow `0.0.0.0/0`, protected only by the database password and TLS. Recommended: Pro plan with the static addresses allowed as `/32` entries, and the temporary `0.0.0.0/0` entry removed.
-- **Proxy addresses:** the backend trusts forwarded client addresses only from loopback. Behind Railway's edge proxy, the trusted proxy setting must be configured so that login limits count per client and the audit log records the right network. This is a small configuration change to make and test in the deployment phase.
+- **Proxy addresses:** Railway's documentation (checked 24 December 2026) names only `X-Real-IP` for the client address and says nothing about how its edge treats `X-Forwarded-For`, so `TRUST_PROXY=1` would rely on undocumented behaviour. Set `CLIENT_IP_HEADER=x-real-ip` instead: the address then comes only from that header, and a forged `X-Forwarded-For` counts for nothing (tested). Whether the edge overwrites a visitor's own `X-Real-IP` can only be seen on the deployed site: run `npm run check-client-address -- --url https://<name>.up.railway.app` after deploying. It must print PASS (the 6th of 6 failed logins for a made-up account, each with forged addresses, is refused). Run against a local backend with the default setting it prints FAIL, as it should.
 - **Production mode and data:** `NODE_ENV=production` refuses to start until the database is prepared. Run `npm run prepare-database` against Atlas from the developer machine first, after a backup. Decide demo mode (`SIMULATION_ENABLED=true`) or real mode.
 - **Not verified yet:** official Redis on Linux, the OSRM map built on Linux, background GPS on locked phones, and real vehicles.
 
@@ -331,9 +332,9 @@ Atlas stays on the Free tier (0). With the new retention (audit 90 days, GPS 30 
 ### Sequence (after approval)
 
 1. `npm run backup` and an Atlas export; `npm run storage-report -- --target atlas`.
-2. Create the Railway project and the four services in Singapore; set variables in Railway (never in Git): `NODE_ENV`, `JWT_SECRET`, `MONGODB_TARGET=atlas`, `MONGODB_ATLAS_URI`, `AI_INTERNAL_KEY`, `AI_SERVICE_URL` and `OSRM_URL` as private addresses, `REDIS_URL`, `CORS_ORIGINS` with the `*.up.railway.app` address, `AUDIT_RETENTION_DAYS=90`.
+2. Create the Railway project and the four services in Singapore; set variables in Railway (never in Git): `NODE_ENV`, `JWT_SECRET`, `MONGODB_TARGET=atlas`, `MONGODB_ATLAS_URI`, `AI_INTERNAL_KEY`, `AI_SERVICE_URL` and `OSRM_URL` as private addresses, `REDIS_URL`, `CORS_ORIGINS` with the `*.up.railway.app` address, `CLIENT_IP_HEADER=x-real-ip`, `AUDIT_RETENTION_DAYS=90`.
 3. Allow the static outbound addresses in Atlas (Pro), then `npm run prepare-database` against Atlas.
-4. Deploy; check `/api/v1/health/ready`, the role logins, a trip with GPS, an optimisation and the ETA; run the browser suite against the address and record the page times.
+4. Deploy; run `npm run check-client-address -- --url <address>` (must PASS); check `/api/v1/health/ready`, the role logins, a trip with GPS, an optimisation and the ETA; run the browser suite against the address and record the page times.
 5. Remove the temporary `0.0.0.0/0` Atlas entry.
 
 **Rollback:** redeploy the previous Railway deployment (Railway keeps earlier deployments), or stop the services and keep using the local setup at commit `398a941` with `MONGODB_TARGET=local`. Atlas data is not changed by a rollback; the new `absenceNotices` collection and indexes are ignored by the older code.
