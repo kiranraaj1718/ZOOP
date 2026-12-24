@@ -1,0 +1,335 @@
+# 21 Product audit and improvement plan (24 December 2026)
+
+Status: **analysis and proposals only. Nothing in the application was changed.** Approval is needed before any implementation (see section 14).
+
+Audited: branch `enhance/pilot-readiness` at `6ccb3ea`, which is `main` (`398a941`) plus the four approved pilot-readiness sections. Coimbatore is the only demonstration city.
+
+Method: every finding below was checked in the code, the existing reports or a command run today. The file and line are given where it matters. Competitor and regulation statements come from public web sources (listed in section 15). They are marked "verify" where only secondary sources were found. No load test, device test or usability test was run for this audit, and figures from earlier runs carry their date.
+
+## 1. Summary
+
+Bell is a mature demonstration platform. It covers all six portals, route planning with approval, OR-Tools optimisation, a LightGBM ETA with a baseline fallback, live tracking with stale-position handling, attendance (manual, QR, offline queue), in-app notifications with deduplication, audit logging, sessions, privacy deletion and multi-city isolation. The suites show 1,694 backend tests, 214 browser tests and 70 Python tests, and `npm audit` reports 0 vulnerabilities (24 Dec).
+
+It is **not ready for real students**. These are the gaps that matter most, in order:
+
+1. **Safety alerts are passive.** A driver's "accident" or "medical" report is stored and audited, but nobody is notified (`tripService.js:505-523`, and `notificationService.js` has no incident kind). The office learns of it only when it next opens the Trips page.
+2. **A trip can be completed with children still on board.** `complete` checks only the trip status (`tripService.js:403-412`), not whether every boarded child got off.
+3. **Losing the bus's signal raises no alert.** `trackingState` already works out `gps_lost` and `offline` (`tripView.js:13-24`), but no event or notification follows.
+4. **GPS stops when the driver's phone locks.** Browser geolocation stops in the background, as the known limitation in `final-report.md` records.
+5. **Notifications are in-app only.** A parent whose app is closed gets no delay or emergency message.
+6. **There is no Tamil** anywhere in the interface (no i18n at all).
+7. **Recovery and security for a real pilot are not in place:**
+   - Atlas M0 has no automatic backups; `npm run backup` is manual from this computer.
+   - Super Admin has no second factor.
+   - Behind Railway's proxy, client IPs are not trusted (`app.js:14`), so login limits would count everyone as one client.
+   - The temporary Atlas `0.0.0.0/0` entry and the live `bell` role correction are still open.
+8. **Nothing has been tested with real phones, vehicles or users.**
+
+Proposed: eight OpenSpec changes (section 12), in four phases. The pilot-readiness change finishes first. Then come P0 safety and recovery (about 9 developer-days), P1 operations and experience (about 21), and P2 evidence and scale (about 5). A supervised one-bus pilot of 2–4 weeks follows. Running costs stay at **about USD 20–40 a month** on Railway Pro with Atlas M0. Every paid item is optional and listed in section 11.
+
+## 2. What already works (kept, reused)
+
+| Area | Evidence |
+|---|---|
+| Document expiry blocks trips (licence, insurance, fitness, registration) | `services/eligibility.js:19-34` |
+| GPS plausibility: jump filter, accuracy limit, service area, duplicate and late points, conditional "newest wins" | `trackService.js:41-60`, Phase 5/14 tests |
+| Stale positions are never shown as live (live < 20 s, delayed < 60 s, then gps_lost/offline; no ETA after 5 min) | `tripView.js:13-60` |
+| Deviation events: missed stop, early arrival, route deviation, unexpected stop (180 s within 30 m away from points), with stable IDs | `tripWatch.js:1-80` |
+| Delay detection over 5 min with recovery; approach and arrival notices; one per event and person | `notificationService.js`, Phase 10 |
+| Attendance: boarded / got off / absent, QR card, offline queue, NOT_ON_TRIP refusal | `attendanceService.js:85-110,190-224` |
+| Substitute bus and driver per trip (`reassign`, audited) | `tripService.js:571-613` |
+| Holidays per school; trip cancellation per trip with family notice | `models/index.js:134`, `tripService.js:414` |
+| Maintenance records with cost, one workshop visit at a time | `models/index.js:288-307` |
+| AI fallbacks: ETA model 1.5 s then baseline; OSRM 5 s timeout; weather 2-min back-off; Redis optional | `aiClient.js`, `osrmClient.js`, final report |
+| Security basics: helmet, CORS list, attempt limiter in MongoDB, 12-character passwords, one-time links, session revocation, token-reuse detection, audit with /24 network | `app.js`, `attemptLimiter.js`, `authService.js` |
+| Privacy: parents only their children, live location only during the trip and until drop-off, location-access log, scoped deletion | Phase 13 |
+| Parent absence notice, transport office contact, Super Admin-only audit and sessions, retention 90/30 days, storage report | `prepare-pilot-readiness` §1–4 |
+
+## 3. Competitive comparison
+
+Sources are vendor material and press, so the claims are the vendors' own. "Bell" means the code as of today.
+
+| Capability | Transfinder (Routefinder + Stopfinder) | Edulog (routing, driver tablet, ridership) | Indian GPS/RFID products (CampusBox, Zeliot, TRAKOM and similar) | Bell today |
+|---|---|---|---|---|
+| Live tracking, multi-child | Yes | Yes | Yes (hardware GPS) | **Yes** |
+| Background / hardware tracking | Telematics or tablets | Tablets/MDTs | Dedicated GPS units, often AIS-140 | **No** (browser only) |
+| Stop geofence alerts to parents | Yes (GeoAlerts) | Yes | Yes, usually SMS | **Yes**, in-app only |
+| Push or SMS | Push | Push | SMS is standard | **No** |
+| Ridership (board/exit) | Driver tools | Yes, with wrong-bus and missed-stop flags | RFID card | **Yes** (manual, QR); wrong bus refused but not reported |
+| SOS / emergency | Not in sources | Not in sources | SOS button is common | **No** (incident form, silent) |
+| Route optimisation, what-if | Yes | Yes | Rare | **Yes** (OR-Tools, approval workflow, comparison) |
+| ETA prediction | Schedule-based | Yes | Basic | **Yes** (baseline + ML, honest freshness) |
+| Parent forms to the office | Yes | Yes | Rare | **Yes** (concerns, absence notice) |
+| Local language | Spanish etc. | Multi-language | Varies | **No Tamil** |
+| Turn-by-turn for substitutes | Yes | Yes | No | **Partial** (stop list and map, no voice) |
+| Attendant / handover | Not in sources | Not in sources | Some | **No** |
+
+Bell's advantages are its explainable, approval-gated optimisation, honest staleness, privacy controls and audit, and a much lower cost. Its competitive gaps are background or hardware GPS, push or SMS, a one-tap SOS, wrong-bus reporting, Tamil, and attendants with handover. Only these gaps are proposed. Features seen elsewhere are not adopted if they add little for 20 buses (for example vendor telematics integrations, stop-arm cameras or conduct reports).
+
+## 4. Regulatory and privacy context (deployment region: Tamil Nadu, India)
+
+These need a legal check before go-live; they are not legal advice.
+
+- **TN Motor Vehicles (Regulation and Control of School Buses) Special Rules, 2012** and amendments (verify the current text):
+  - an **attendant** on every school bus, with a female attendant on girls-only buses;
+  - the attendant checks that an authorised person receives each child;
+  - a speed governor (40 km/h within Corporation limits is reported);
+  - reported later amendments add cameras and sensors.
+
+  Bell today has no attendant role and no handover record.
+- **DPDP Act 2023 and DPDP Rules 2025** (notified 13 Nov 2025; most obligations apply after 18 months, about May 2027):
+  - verifiable parental consent for anyone under 18, with exemptions for educational institutions and real-time safety tracking whose exact scope must be checked;
+  - the school is likely the data fiduciary and Bell its processor.
+
+  Bell has deletion requests and minimal data, but no recorded privacy notice or consent, and no processor agreement template.
+- **AIS-140** vehicle tracking devices are required for public service vehicles in many states (verify whether TN school buses fall under it). If they do, a dedicated device may be legally required anyway, which affects the GPS choice (section 6).
+
+## 5. Drawback register
+
+Short change names below map to section 12: safety-alerts = `add-student-safety-alerts`, security-recovery = `harden-security-and-recovery`, background-gps = `add-android-background-tracking`, notification-channels = `add-notification-channels`, tamil-driver-mode = `add-tamil-and-driver-mode`, fleet-compliance = `add-fleet-compliance-operations`, capacity = `verify-capacity-and-scale`, ai-real-trips = `evaluate-ai-on-real-trips`; "ops" and "pilot" are deployment-phase or pilot tasks, not code changes.
+
+Severity: **P0** is critical safety, security, reliability or data integrity; **P1** is essential operations or experience; **P2** is competitive, automation or scale; **P3** is optional. Status: all are **Open** unless marked. "Change" names the OpenSpec proposal of section 12. The detailed solution, acceptance criteria and tests are in each proposal's `specs/` and `tasks.md`.
+
+| ID | Sev | Drawback (root cause, evidence) | Affected | Existing fallback | Immediate step | Permanent solution | Change | Effort |
+|---|---|---|---|---|---|---|---|---|
+| S-01 | P0 | Incident reports (accident, medical, breakdown) notify nobody; there is no one-tap SOS. Root cause: `reportIncident` writes a record and audit only (`tripService.js:505-523`) | Driver, office, parents | Dashboard count `openIncidents`; driver may phone | Pilot rule: driver phones the office for any emergency | SOS button (one tap plus hold-to-confirm, works offline by queuing and showing a call button); urgent office notifications for SOS, accident and medical; escalation to Super Admin and the school contact if unacknowledged in 2 min; acknowledgement record | safety-alerts | 2 d |
+| S-02 | P0 | A trip completes with boarded children not marked off. Root cause: `complete` checks status only (`tripService.js:403-412`) | Students, parents, office | None | Pilot rule: driver walks the bus before completing | End-of-trip check lists children "boarded, not off"; the driver must mark each one or confirm "bus checked empty"; an unaccounted child raises an urgent office alert; the office sees "unaccounted" until resolved | safety-alerts | 1.5 d |
+| S-03 | P0 | No alert on GPS loss or phone offline. Root cause: the state is derived per view (`tripView.js:13-24`), with no event | Office, parents | Parents see "last seen" honestly | Office watches Live Tracking | `gps_lost` and `offline` events after 2 and 5 min (configurable) to the office, once per episode, with recovery; parents see the existing honest state and get no alarm | safety-alerts | 1 d |
+| S-04 | P1 | No speeding alert: speed is stored but used only as a 120 km/h jump filter (`settingsService.js:23`) | Students, office | None | None | Sustained over the limit (default 40 km/h, school setting; 3 readings or 30 s) creates an office event once per episode, with no driver notification while moving; weekly report per driver | safety-alerts | 1 d |
+| S-05 | P1 | A wrong-bus scan is refused (`attendanceService.js:89`) but not reported | Student, office, parents | Driver sees the refusal | None | `wrong_bus` office event with the child's correct bus; the driver gets the "Not on this bus: tell the office" screen | safety-alerts | 0.5 d |
+| S-06 | P1 | No attendant role or handover record (TN rule) | Young students, office | None | Paper register | Attendant profile and per-trip assignment; the evening drop-off records "handed to parent / authorised person / brought back to school"; "no adult at stop" goes to the office | fleet-compliance | 2 d |
+| S-07 | P1 | The driver can open every dialog while moving, and reporting needs typing (`DriverTripPage.svelte:256,335`) | Driver | Training | Pilot rule: only stationary use | Moving guard (speed > 10 km/h): only SOS and "I've stopped" stay active; reports become one-tap presets | tamil-driver-mode | 1 d |
+| S-08 | P1 | "Complete anyway" discards unsent offline attendance (`DriverTripPage.svelte:328`) | Attendance integrity | A warning text | Train drivers to wait | Keep the queue after completion; the server accepts late marks for 24 h after completion with `source: offline_late`, audited | safety-alerts | 0.5 d |
+| S-09 | P2 | A long stop at a planned stop is not reported (only stops away from points) | Office | Delay alert covers most cases | None | Prolonged dwell (over 3× planned dwell and at least 5 min) office event | safety-alerts | 0.5 d |
+| S-10 | P1 | No emergency procedures or emergency numbers for the driver | Driver | None | Printed card | "Emergency" screen: 112/108/100, school transport office, steps; editable per school | safety-alerts | 0.5 d |
+| S-11 | P1 | Document expiry shows on the dashboard only; there is no advance reminder | Office | Trips are blocked when expired (good) | None | Notifications at 30, 15, 7 and 1 days to the office | fleet-compliance | 0.5 d |
+| G-01 | P0* | Browser GPS stops in the background or with the screen locked (final report §8) | All tracking | Wake lock keeps the screen on; offline queue | Driver keeps the screen on with the phone on a charger | Android app via Capacitor with a foreground-service background location plugin (section 6); the PWA remains for parents and office | background-gps | 6 d |
+| G-02 | P1 | No mock-location detection | Integrity | Jump filter, service area | None | Android `isFromMockProvider` flag stored per point; the office sees "Location may be simulated"; the point is kept and marked, never silently dropped | background-gps | 0.5 d |
+| G-03 | P2 | No ingestion from a dedicated GPS device | Reliability | — | — | Optional device ingestion endpoint (per-bus key, same validation) if AIS-140 is required | background-gps (design only) | 2 d if chosen |
+| G-04 | P0* | Never tested on a real phone or vehicle | Everyone | Simulator | — | Real-device test plan: Android 12–15, locked screen, 2 h trips, tunnels, battery | background-gps, pilot | Pilot |
+| X-01 | P0 | No second factor for Super Admin | System | 12-char passwords, rate limit | — | TOTP (RFC 6238, no paid service), 10 recovery codes, required for Super Admin, optional for Transport Admin | security-recovery | 2 d |
+| X-02 | P0 | Proxy trust is `loopback` (`app.js:14`); on Railway every client looks like the proxy | Login limits, audit | — | — | `TRUST_PROXY` setting (hop count), tested; refuse to start in production without it | security-recovery | 0.5 d |
+| X-03 | P0 | Atlas allows `0.0.0.0/0` (temporary); Hobby plan has no fixed IP | Database | Password and TLS | Remove the entry when not testing | Railway Pro static IPs as `/32`; least-privilege DB user per environment | security-recovery (ops) | Ops |
+| X-04 | P1 | Live `bell` role: Transport Admin still holds `audit.read` | Privacy | No real users yet | — | Correct via the Roles page after the first real Super Admin (approval) | ops | Ops |
+| X-05 | P1 | No self-service password recovery (office-issued link only) | All users | Office reset link | — | After email (N-01), "Forgot password" by email for office roles; parents and drivers keep office reset (no email assumed) | notification-channels | 0.5 d |
+| X-06 | P1 | Production CSP not verified with map tiles and the served frontend (`helmet()` defaults) | Browser security | Helmet defaults | — | Explicit CSP for tiles, sockets and self; checked by the browser suite in production mode | security-recovery | 0.5 d |
+| X-07 | P1 | No privacy notice or consent record (DPDP) and no processor agreement | Parents, school | Minimal data, deletion requests | — | Privacy notice versioned per school; parent acknowledgement at first login, stored; consent withdrawal path; DPA template (needs legal review) | security-recovery | 1.5 d |
+| X-08 | P2 | Python dependencies not audited | AI service | Pinned `uv.lock` | — | `pip-audit` via `uv` in the test script | security-recovery | 0.2 d |
+| B-01 | P0 | No automatic backups (M0 has none); manual from this PC | All data | Manual `npm run backup` with restore-check | Run backup daily by hand during pilot | Scheduled daily `mongodump` from a Railway cron service to owner-chosen storage, encrypted; weekly automated restore-check into a scratch database; alert on failure | security-recovery | 1.5 d |
+| B-02 | P1 | Storage alert is manual (`storage-report`) | Database | Report script | Weekly manual report | Daily check; Super Admin alert at 70 % and 85 % of the configured quota | security-recovery | 0.5 d |
+| B-03 | P1 | Atlas latency from Railway Singapore unmeasured; pages make 10–25 sequential queries | Office pages | Query reduction `b114e78` | — | Measure after deploy; if p95 > 1.5 s, move Atlas region or batch queries | capacity | in 3 d |
+| B-04 | P3 | Test leftovers in `bell_sim` | Demo data | Analytics skip them | — | Owner decides | ops | — |
+| R-01 | P1 | One backend instance only (no Socket.IO adapter; in-process dispatcher) | Scale, restarts | Railway restart; clients reconnect | Accept for 20 buses | Document; adapter only if more than one instance is needed (P2) | capacity | — |
+| R-02 | P1 | No external monitoring or alerting | Operations | `/health/ready` | — | Free external uptime check (approval) plus an in-app "service status" for Super Admin with history | security-recovery | 0.5 d |
+| R-03 | P1 | Official Redis on Linux unverified | Cache | `REDIS_ENABLED=false` works | Deploy with Redis off | Verify on Railway, keep the fallback test | ops | 0.3 d |
+| R-04 | P2 | Offline, parent and office screens show no data | Parents | Offline notice | — | Cache the last view with an "as of" time; never shown as live | notification-channels | 1 d |
+| N-01 | P1 | In-app notifications only (`ParentPreferences.svelte:12-14` shows "coming soon") | Parents, office | Next visit shows them | — | Web Push (VAPID, free) to installed PWA and browsers; email optional via a free tier; SMS only for SOS/unaccounted, optional and paid (approval) | notification-channels | 3 d |
+| N-02 | P1 | Parents cannot choose kinds (all or nothing) | Parents | — | — | Per-kind preferences; safety kinds cannot be turned off | notification-channels | 0.5 d |
+| N-03 | P1 | No announcements (e.g. rain holiday, route change) and no bulk day cancellation | Parents, office | Per-trip cancel | — | Announcements to a school, route or direction; "cancel all trips on a date" with one family notice each | notification-channels, fleet-compliance | 1.5 d |
+| U-01 | P1 | No Tamil, no i18n | Drivers, parents | — | — | Dictionary-based i18n (no new dependency), English and Tamil for driver, parent and student screens and notification texts; office later | tamil-driver-mode | 4 d + review |
+| U-02 | P1 | No dedicated driver mode (shared 16-px-icon buttons) | Drivers | Responsive layout | — | Driver mode: 56 px targets, one primary action, high contrast, icons with words | tamil-driver-mode | 1 d |
+| U-03 | P1 | No usability testing with real people | All roles | axe-core 0 violations | — | Scripted sessions: 3 drivers, 5 parents, 2 office users; task success and time recorded | pilot | Pilot |
+| O-01 | P2 | No fuel or odometer log (fuel is estimated) | Office | Estimate labelled | — | Fuel fill and odometer entries per bus; real km/litre in Analytics | fleet-compliance | 1 d |
+| O-02 | P3 | No transport fees or general expenses | Accounts | — | — | Optional module later (schools often use their ERP) | — | — |
+| A-01 | P2 | ETA advantage is not certain and simulated only | Parents | Baseline fallback, honest labels | Keep the baseline default | Shadow comparison on real pilot trips (predictions already stored in `etaPredictions`); switch only if the model beats the baseline on at least 12 real days | ai-real-trips | 1.5 d |
+| A-02 | P2 | Optimiser judged on synthetic routes only | Office | Approval workflow, manual planning | — | Compare with the real current routes of the pilot school before any recommendation | ai-real-trips | 0.5 d |
+| P-01 | P1 | Load evidence covers 20 buses, 200 parents and 5 office screens only (21 Dec) | Scale | — | — | Load tests at 20 buses / 1,000 parents, 50, and 100; 500 only modelled; measured on the deployed setup | capacity | 2 d |
+| D-01 | P1 | Not deployed; OSRM Linux map build, AI image and rollback are unrehearsed | Everyone | Local setup | — | Deployment phase (already planned, docs/18 §9) | ops | 2 d |
+| W-01 | P0* | No real-world operation | Everyone | Simulator | — | Supervised pilot: 1 bus, 1 route, 2–4 weeks, paper backup in parallel | pilot | 2–4 weeks |
+
+\* G-01, G-04 and W-01 are **P0 for real operation** and P1 for demonstrations.
+
+**Pilot-readiness change, section 5** (regression, Atlas smoke test, documentation) is still open. It is Phase 0.
+
+## 6. GPS architecture options
+
+| Option | Background and locked screen | Cost | Reliability | Effort | Verdict |
+|---|---|---|---|---|---|
+| PWA (today) | **No.** Stops when the screen is locked or the app is switched | 0 | Depends on the driver keeping the screen on | 0 | Demo only |
+| **Capacitor Android app**, `@capacitor-community/background-geolocation` (free, foreground service) | Yes on Android (persistent notification); `useLegacyBridge` needed against the 5-minute stop | Google Play one-time USD 25, or sideload for the pilot at 0 | Good once tuned; OEM battery killers (Xiaomi, Oppo, Vivo) need a "don't optimise" step in setup | 6 d | **Recommended** for the pilot |
+| Capacitor iOS | Possible with "Always" permission | Apple Developer USD 99 a year | Reviews and permission prompts are harder | +4 d | Only if drivers use iPhones |
+| Native Kotlin app | Yes | USD 25 | Best control | 15+ d, second codebase | Not justified |
+| Dedicated GPS device (AIS-140) | Yes, independent of the driver | About ₹3,000–8,000 a bus plus a data SIM (estimate, verify) | Highest; also covers a possible legal requirement | 2 d ingestion | **Recommended if AIS-140 applies**, with the phone kept for attendance |
+
+The same server rules apply in every case:
+
+- The point is validated, deduplicated and accepted only if newer.
+- Mock locations are flagged.
+- No artificial coordinates are ever created, and positions older than 20 s are not shown as live.
+
+## 7. Student safety plan
+
+Principle: Bell **assists** the transport office. It does not guarantee safety. The app says so on the driver's Emergency screen, in the parent help and in the office alert list. The attendant and driver stay responsible.
+
+- **Phase 1 (P0):**
+  - SOS and urgent incident alerts with escalation (S-01);
+  - end-of-trip "no child left" check (S-02);
+  - GPS-loss and offline alerts (S-03);
+  - offline attendance kept after completion (S-08);
+  - Emergency screen (S-10).
+- **Phase 2 (P1):** speeding (S-04), wrong bus (S-05), attendants and handover (S-06), the moving guard (S-07), expiry reminders (S-11).
+- **Phase 3 (P2):** prolonged dwell (S-09).
+
+False alarms are controlled by episodes with stable IDs (as today). Each alert fires once until its condition clears, with a minimum duration and configurable thresholds. Office alerts are separated into **urgent** (SOS, accident, medical, unaccounted child, wrong bus) and **attention** (speeding, GPS loss, deviation, unexpected or long stop). Parents get only events about their own child's bus, and never speeding or GPS-loss alarms (they see the honest "last seen" state).
+
+## 8. Role-wise experience
+
+| Role | Today | Main gaps | Proposed |
+|---|---|---|---|
+| Super Admin | Audit, sessions, roles, health, storage report | No 2FA, no service history, no backup status | 2FA, service status with history, backup and storage status on one "System" page |
+| Transport Admin | Simplified dashboard with "Needs attention", fleet, routes, attendance, maintenance | Alerts not urgent-tiered; no attendants, fuel or announcements; English only | Urgent alert banner with acknowledgement, attendants, fuel log, announcements, day cancellation |
+| Driver | Trip start/end, stops, attendance, QR, offline queue, delay and problem reports | No SOS, typing in reports, no moving guard, normal-size buttons, no Tamil, no background GPS | Driver mode (large, Tamil), SOS, presets, moving guard, end-of-trip check, Android app |
+| Attendant | — | Role missing | Attendant role: attendance and handover only |
+| Parent | Live map, ETA, history, absence notice, concerns, office contact, two-child support | No push, no per-kind preferences, no Tamil, blank offline | Push, preferences, Tamil, last-known view offline |
+| Student | Bus, stop, times, live (authorised), attendance | No Tamil, no announcements | Tamil, announcements |
+| School staff (Transport Staff) | Role-scoped pages | Fine for the pilot | Attendance verification of handover records |
+
+Usability testing (U-03) uses scripted tasks per role, such as "report that your child won't travel tomorrow" and "complete the trip". Task success, time and errors are recorded. It needs real participants and is part of the pilot.
+
+## 9. Fallback architecture (verified today in code; new items marked ●)
+
+| Dependency | When it fails | Behaviour | Never |
+|---|---|---|---|
+| MongoDB Atlas | Writes fail | API 503 with a clear message; driver GPS and attendance queue on the phone and sync with idempotent IDs; ● the office sees "Database unreachable" on the status page | Accept writes without storing them |
+| Redis | Down | Reads fall back to MongoDB (tested) | — |
+| OSRM | Down or slow | 5 s timeout; route editing shows "Road routing not running"; live tracking uses the stored route shape | Invent a road distance |
+| AI (Python) | Down or slow | ETA uses the baseline after 1.5 s; optimisation unavailable with a message; manual planning stays | Show a model ETA as available |
+| Weather, traffic | Down | 2-min back-off; card says unavailable | — |
+| WebSocket | Disconnected | Automatic reconnect plus `resync`; REST refresh on the parent and office pages | Show old positions as live |
+| Internet (driver) | Lost | GPS and attendance queue; offline bar; ● SOS shows a phone-call button | Drop queued safety records silently (● S-08) |
+| GPS | Weak or denied | `gpsState` sent; parents see "last seen"; ● office alert (S-03) | Interpolate or fake positions |
+| Notifications | Dispatcher error | Stored first (outbox), retried; ● push failures retried 3× with back-off, then marked failed and visible | Lose an urgent alert silently |
+| Railway | Restart | Clients reconnect; ● external uptime alert | — |
+| Backups | Job fails | ● Super Admin alert | Report success without a restore check |
+
+A full circuit-breaker library is not proposed. The timeouts plus back-off already isolate each dependency, and more machinery would add complexity without benefit at this size.
+
+## 10. Database, performance and scale
+
+- **Storage** (measured 23 Dec, read-only): GPS 0.45 KB a point, about 5.4 MB a school day for 32 trips; audit 0.86 KB an entry. With the approved retention (GPS 30, audit 90, sessions 90 days), the steady state is about 275 MB plus `bell_sim` (87 MB), within 512 MB. **The free tier is enough for 20 buses, but not for 50.** At 50 buses GPS alone is about 300 MB at 30 days; plan M10 (about USD 57 a month, with backups) before growing.
+- **Indexes:** every list in the audit uses an index (`tracking.js`, `index.js`), and the TTL indexes are in place. No missing index was found. A `explain()` check on the 10 slowest Atlas requests runs after deployment.
+- **Performance evidence today:**
+  - Load test of 21 December, 10 minutes on local test databases: 20 buses, 200 parents, 5 office screens. Storing p95 90 ms, parents p95 72 ms, 0 failures, 6.2 % CPU, 238 MB of memory.
+  - Atlas from this PC: 80–150 ms a round trip.
+  - **No evidence yet** for 1,000 concurrent parents, 50 or 100 buses, or the deployed setup.
+- **Scale plan:**
+  - 20 buses / 1,000 parents and 50 buses are tested on the deployed setup.
+  - 100 buses are tested if 50 passes.
+  - 500 buses are only modelled. They would need a second backend instance with a Socket.IO Redis adapter and Atlas M10+, and that is not proposed now.
+
+## 11. Costs (monthly, USD unless stated; verify before buying)
+
+| Item | Required | Cost |
+|---|---|---|
+| Railway Pro (static IPs for Atlas) | Yes for real use | about 20–40 |
+| Atlas M0 | Yes (20 buses) | 0; M10 about 57 if GPS history is kept longer or the fleet grows past about 40 buses |
+| Web Push (VAPID), TOTP, Capacitor, OSRM, Open-Meteo | — | 0 |
+| Google Play developer account | Only to publish the driver app (sideload is fine for the pilot) | USD 25 once |
+| Apple Developer | Only for iPhone drivers | USD 99 a year |
+| Email (free tiers of common providers, about 100–300 a day) | Optional | 0 at pilot volume |
+| SMS for SOS and unaccounted alerts only | Optional, approval | about ₹0.16–0.25 an SMS plus DLT registration about ₹5,900 a year |
+| External uptime monitor (free tier) | Recommended | 0 |
+| Backup storage (owner's cloud drive or object storage) | Yes | 0–1 |
+| AIS-140 GPS devices | Only if required by law or chosen | about ₹3,000–8,000 a bus plus a data SIM a month (estimate) |
+
+**Pilot total:** about USD 20–40 a month, plus optional SMS. No paid service is introduced without approval.
+
+## 12. OpenSpec proposals (validated with `openspec validate --strict`)
+
+| Phase | Change | Covers | Effort |
+|---|---|---|---|
+| 0 | `prepare-pilot-readiness` §5 (existing) | Regression, Atlas smoke, docs | 1 d |
+| 1 (P0) | `add-student-safety-alerts` | S-01, S-02, S-03, S-04, S-05, S-08, S-09, S-10 | 5 d |
+| 1 (P0) | `harden-security-and-recovery` | X-01, X-02, X-06, X-07, X-08, B-01, B-02, R-02 | 4.5 d |
+| 2 (P1) | `add-android-background-tracking` | G-01, G-02, G-03 (design), G-04 test plan | 6 d |
+| 2 (P1) | `add-notification-channels` | N-01, N-02, N-03 announcements, X-05, R-04 | 5 d |
+| 2 (P1) | `add-tamil-and-driver-mode` | U-01, U-02, S-07 | 6 d + Tamil review |
+| 2 (P1) | `add-fleet-compliance-operations` | S-06, S-11, O-01, N-03 day cancellation | 4 d |
+| 3 (P2) | `verify-capacity-and-scale` | P-01, B-03, R-01 | 3 d |
+| 3 (P2) | `evaluate-ai-on-real-trips` | A-01, A-02 (after at least 12 real service days) | 2 d |
+| 4 | Supervised pilot (not a code change) | W-01, G-04, U-03 | 2–4 weeks |
+
+Total development is about **37 developer-days**, plus Tamil review, plus the pilot. Phases 1 and 2 can overlap after Phase 1's safety change. Optional P3 items, not proposed: transport fees, expenses, demand forecasting, maintenance prediction (too little data), and voice navigation.
+
+## 13. Quality ratings (1–10, evidence-based)
+
+"Before" is today. "After" is the target once the changes and the pilot pass their acceptance criteria. It is not a promise.
+
+| Dimension | Before | Why | After (target) |
+|---|---|---|---|
+| Feature completeness | 7 | Broad portals; no SOS, push, attendants or fuel | 8.5 |
+| Student safety | 4 | Good deviation and delay rules; silent incidents, no end-of-trip check, no GPS-loss alert | 8 |
+| Driver experience | 5 | Works offline; English only, typing, small targets, foreground-only GPS | 8 |
+| Parent experience | 6.5 | Honest live view, absence notice, contact; no push, no Tamil | 8.5 |
+| Administrative experience | 7 | Simplified dashboard; alerts not urgent-tiered | 8 |
+| User-friendliness | 6 | Plain words; no Tamil, no user testing | 8 |
+| Mobile usability | 6.5 | Responsive and tested at 390 px; no driver mode | 8 |
+| Accessibility | 7 | axe 0 violations on 84 checks; no screen-reader user test, no Tamil | 8 |
+| Security | 6.5 | Strong basics; no 2FA, proxy trust, open Atlas entry | 8.5 |
+| Privacy | 7 | Strong scoping and deletion; no consent record or DPA | 8.5 |
+| GPS reliability | 3.5 | Robust server; the browser stops in the background; no real test | 7.5 (after pilot) |
+| AI accuracy | 5 | Honest evaluation; synthetic only; ETA gain uncertain | 6.5 (needs real data) |
+| Performance | 6.5 | Good local load results; Atlas latency and 1,000 parents untested | 8 |
+| Scalability | 5 | Single instance; no tests beyond 20 buses | 7 |
+| Data integrity | 8 | Transactions, validators, idempotent GPS, audit | 8.5 |
+| Failure recovery | 5 | Good fallbacks; no automatic backup or monitoring | 8 |
+| Maintainability | 8 | 1,694 + 214 + 70 tests, docs, OpenSpec | 8 |
+| Deployment readiness | 3 | Not deployed; plan ready | 7.5 |
+| Operating costs | 9 | About USD 20–40 a month | 8.5 (optional SMS) |
+| Real-world readiness | 2 | Nothing tested on real roads | 7 after a passed pilot |
+
+## 14. Decisions needed from the owner
+
+1. Approve the plan and the order of the phases (section 12). Should Phase 1 start with `add-student-safety-alerts`?
+2. **GPS:** Capacitor Android app (recommended) and/or AIS-140 devices. Do the pilot drivers use Android?
+3. **SMS** for SOS and unaccounted-child alerts only: yes or no (paid, about ₹0.2 an SMS plus about ₹5,900 a year for DLT).
+4. **Email** for office password recovery: yes (free tier; which provider) or later.
+5. **Speed limit default** of 40 km/h, and the GPS-loss alert after 2 min (gps_lost) and 5 min (offline).
+6. **Escalation contacts:** who gets an unacknowledged SOS after 2 minutes (Super Admin plus the school's emergency phone?).
+7. **Backup storage location** for the daily encrypted dump.
+8. **Tamil review:** who checks the translations (a native speaker from the school is recommended).
+9. **Legal check** of the TN school bus rules and DPDP obligations before the pilot.
+10. Whether to finish `prepare-pilot-readiness` §5 first (recommended).
+
+## 15. Sources
+
+- Transfinder Stopfinder: https://www.transfinder.com/solutions/Stopfinder, https://www.schoolbusfleet.com/articles/school-bus-tracking-apps-aim-to-give-parents-peace-of-mind
+- Edulog ridership and tablets: https://platform.softwareone.com/product/student-ridership/PCP-8602-1185, https://stnonline.com/partner-updates/connect-your-operations-and-support-your-school-bus-drivers/
+- Indian products: https://www.slideshare.net/coderobotics/campusbox, https://medium.com/zeliot/5-technological-innovations-for-the-next-gen-school-bus-de053ad48da4, https://www.capterra.in/software/1095629/School-Bus-Tracking-System
+- TN school bus rules: https://www.stationeryprinting.tn.gov.in/extraordinary/2012/243-Ex-III-1a.pdf, https://www.dtnext.in/amp/story/news/tamilnadu/cameras-mandatory-in-school-vehicles-tn-govt-orders
+- DPDP Rules 2025: https://www.livelaw.in/amp/top-stories/digital-personal-data-protection-rules-2025-notified-309928, https://www.dsci.in/article/content/indias-framework-processing-childrens-data-and-disability-related-information
+- Capacitor background location: https://www.github.com/capacitor-community/background-geolocation, https://dev.to/szymonwalczak/background-location-permissions-in-capacitor-the-complete-guide-260b
+- SMS prices: https://fast2sms.com/pricing, https://www.fast2sms.com/help/?p=16670
+
+## 16. Owner decisions (24 December 2026)
+
+The plan was approved with these decisions. The proposals were updated to match and validated again with `openspec validate --all --strict`.
+
+1. **GPS:**
+   - Android background tracking has priority.
+   - The architecture supports dedicated GPS devices later: positions carry a `source`, and ingestion does not depend on the source.
+   - The drivers' actual phones are surveyed before the mobile architecture is final.
+2. **Safety:** SOS, incident notifications, GPS loss and offline alerts, and the student safety checks are implemented.
+3. **Trip completion:**
+   - Normal completion is blocked while a boarded child has no drop-off.
+   - A strictly authorised exception (`trips.close_exception`) needs a reason for each child, escalates, and is audited.
+4. **Attendants and authorised handover** are essential operations, built first in Phase 2.
+5. **Push** uses Firebase Cloud Messaging. SMS and email are adapters only; nothing paid is bought or activated.
+6. **Thresholds** are configurable:
+   - 2 min signal loss and 5 min offline as provisional defaults;
+   - **no speed limit is preset** until the regulation is verified.
+7. **SOS** goes to the designated transport responders, with acknowledgement and escalation to the school officials and then Super Admin. Failed delivery is visible, with a call fallback for the driver.
+8. **Backups:** daily encrypted backups, storage monitoring and restore verification. The storage option is recommended before any cloud resource is configured (`harden-security-and-recovery/design.md`).
+9. **Tamil** is added throughout every interface, with a native-speaker check before real use.
+10. **Security:** Super Admin 2FA, secure password recovery, session controls, secure Atlas connectivity and Railway-compatible rate limiting.
+11. **Legal:** the TN school transport rules and Indian data protection law are checked from authoritative sources before pilot readiness.
+
+**Isolation:**
+
+- The work happens on branch `enhance/safety-security` in the worktree `.claude/worktrees/safety`, based on `4c6f185`.
+- It has its own MongoDB instance (port 27038, its own data folder and credentials) and its own backend and frontend ports.
+- The other session's branch, files and test databases are not touched.
+
+## 17. Register status
+
+Updated after each phase. All items are Open until their phase reports them.
