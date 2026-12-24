@@ -12,6 +12,8 @@ export default defineConfig({
   testDir: 'frontend/tests/e2e',
   outputDir: 'test-results',
   // Removes the accounts that the tests created.
+  // Refuses to start unless the frontend talks to this checkout's backend on a local database (F-26).
+  globalSetup: './frontend/tests/e2e/guard.js',
   globalTeardown: './frontend/tests/e2e/cleanup.js',
   reporter: [['list']],
   retries: 0,

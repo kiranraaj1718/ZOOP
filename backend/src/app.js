@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import cors from 'cors';
 import express from 'express';
@@ -36,6 +37,16 @@ export function createApp({ config, logger, ...services }) {
     useClientIpHeader(app, config.CLIENT_IP_HEADER);
   } else app.set('trust proxy', config.TRUST_PROXY ?? 'loopback');
   app.use(requestContext(logger));
+  // Outside production every answer says which server process and which database answered, so the browser tests
+  // can refuse to run against any other backend (F-26: a preview once proxied to the Atlas demo).
+  if (!config.isProduction) {
+    const instance = randomUUID();
+    const database = config.MONGODB_TARGET === 'atlas' ? 'atlas' : 'local';
+    app.use((req, res, next) => {
+      res.set({ 'X-Bell-Instance': instance, 'X-Bell-Database': database });
+      next();
+    });
+  }
   // Answers are data: an explicit policy lets nothing in them load or run (harden-security-and-recovery, X-06). The
   // API documentation page exists only outside production and keeps helmet's default policy, which its scripts need.
   const dataOnly = helmet({ contentSecurityPolicy: { useDefaults: false, directives: API_POLICY } });

@@ -1,9 +1,16 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import { APP_POLICY, toHeader } from '../shared/csp.js';
 
-const backend = process.env.BACKEND_URL ?? 'http://127.0.0.1:4100';
+// The backend of THIS checkout: its .env names the port. A fixed fallback once sent a worktree's preview to
+// another checkout's backend on Atlas (F-26).
+const own = existsSync(new URL('../.env', import.meta.url))
+  ? parseEnv(readFileSync(new URL('../.env', import.meta.url), 'utf8'))
+  : {};
+const backend = process.env.BACKEND_URL ?? `http://127.0.0.1:${own.BACKEND_PORT ?? 4000}`;
 const proxy = {
   '/api': backend,
   '/socket.io': { target: backend, ws: true },

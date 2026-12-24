@@ -192,3 +192,27 @@ describe('API description', () => {
     for (const path of ['/openapi.json', '/docs/']) await get(app, path).expect(404);
   });
 });
+
+describe('identification for the browser tests (F-26)', () => {
+  it('names the process and the database outside production', async () => {
+    const { app } = createTestApp();
+    const first = await get(app, '/health').expect(200);
+    expect(first.headers['x-bell-instance']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(first.headers['x-bell-database']).toBe('local');
+    expect((await get(app, '/health')).headers['x-bell-instance']).toBe(first.headers['x-bell-instance']);
+  });
+
+  it('says nothing about itself in production', async () => {
+    const { app } = createTestApp({
+      env: {
+        NODE_ENV: 'production',
+        BCRYPT_COST: '12',
+        TRUST_PROXY: '1',
+        MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+      },
+    });
+    const answer = await get(app, '/health');
+    expect(answer.headers['x-bell-instance']).toBeUndefined();
+    expect(answer.headers['x-bell-database']).toBeUndefined();
+  });
+});

@@ -31,11 +31,25 @@ export function integrationConfig() {
   const env = { ...unitEnv, ...file, ...process.env, NODE_ENV: 'test', LOG_LEVEL: 'silent', BCRYPT_COST: '4' };
   const redis = new URL(env.REDIS_URL);
   redis.pathname = '/15';
-  return loadConfig({
+  const config = loadConfig({
     ...env,
     REDIS_URL: redis.href,
     MONGODB_TARGET: 'local',
     MONGODB_DB_LIVE: 'bell_test',
     MONGODB_DB_SIMULATION: 'bell_test_sim',
   });
+  assertLocalDatabase(config.MONGODB_URI);
+  return config;
+}
+
+/** Fail closed: the integration tests write and clear data, so they never run against a server off this computer. */
+export function assertLocalDatabase(uri) {
+  let host = '';
+  try {
+    host = new URL(uri).hostname;
+  } catch {
+    // An address that cannot be read is refused below.
+  }
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(host))
+    throw new Error('The integration tests run only against a MongoDB on this computer. Check MONGODB_URI in .env.');
 }
