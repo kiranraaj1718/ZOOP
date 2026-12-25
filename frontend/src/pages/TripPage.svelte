@@ -121,7 +121,10 @@
         // Not every child got off: only an authorised person may close the trip, with a reason for each child.
         if (!canCloseException)
           throw new Error(
-            `${(error.details ?? []).map((detail) => detail.message).join(', ')} boarded and have no drop-off. Ask the driver to mark them, or ask a person allowed to close trips by exception.`,
+            t(
+              '{children} boarded and have no drop-off. Ask the driver to mark them, or ask a person allowed to close trips by exception.',
+              { children: (error.details ?? []).map((detail) => detail.message).join(', ') },
+            ),
             { cause: error },
           );
         form.children = (error.details ?? []).map(({ field, message }) => ({

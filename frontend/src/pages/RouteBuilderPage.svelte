@@ -1,4 +1,5 @@
 <script>
+  import { serverText } from '../i18n/serverMessages.js';
   import { t } from '../i18n/index.svelte.js';
   import { push } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
@@ -385,7 +386,7 @@
         </p>
         {#if publish.error?.details}
           <ul class="list-disc pl-5 text-sm">
-            {#each publish.error.details as detail (detail.message)}<li>{detail.message}</li>{/each}
+            {#each publish.error.details as detail (detail.message)}<li>{serverText(detail.message)}</li>{/each}
           </ul>
         {/if}
       </Dialog>

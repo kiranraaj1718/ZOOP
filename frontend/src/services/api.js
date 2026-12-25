@@ -1,15 +1,26 @@
 const TIMEOUT_MS = 10_000;
 const RENEW_RETRY_MS = 300;
 
-/** Every failed request becomes an ApiError with a message that can be shown to the user. */
+import { serverText } from '../i18n/serverMessages.js';
+
+/**
+ * Every failed request becomes an ApiError with a message that can be shown to the user, in the chosen language:
+ * the message is translated each time it is read (i18n/serverMessages.js), so it follows a change of language.
+ * "english" keeps what the server sent.
+ */
 export class ApiError extends Error {
   constructor(message, { code, status, requestId, details } = {}) {
-    super(message);
+    super();
+    this.english = message;
     this.name = 'ApiError';
     this.code = code;
     this.status = status;
     this.requestId = requestId;
     this.details = details;
+  }
+
+  get message() {
+    return serverText(this.english, this.code);
   }
 }
 
