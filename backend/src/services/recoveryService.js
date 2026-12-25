@@ -1,3 +1,4 @@
+import { serialRounds } from '../utils/rounds.js';
 import { effectivePermissions } from './accessService.js';
 import * as r from './records.js';
 
@@ -186,20 +187,16 @@ export function createRecoveryService({ config, database, notifications, logger 
 
 /** Runs the watch every few hours. A failure is logged and the next round tries again. */
 export function startRecoveryWatch(recovery, logger, { everyMs = 6 * 3_600_000 } = {}) {
-  let busy = false;
-  async function round() {
-    if (busy) return;
-    busy = true;
+  const rounds = serialRounds(async () => {
     try {
       await recovery.sweep();
     } catch (error) {
       logger?.warn({ reason: error.message }, 'storage and backup watch deferred');
-    } finally {
-      busy = false;
     }
-  }
-  const first = setTimeout(round, 60_000);
-  const timer = setInterval(round, everyMs);
+  });
+  const round = rounds.now;
+  const first = setTimeout(rounds.tick, 60_000);
+  const timer = setInterval(rounds.tick, everyMs);
   first.unref?.();
   timer.unref?.();
   return { stop: () => (clearTimeout(first), clearInterval(timer)), round };

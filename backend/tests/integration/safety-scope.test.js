@@ -132,9 +132,9 @@ describe('School and city scoping of safety actions, through the API', () => {
 
     expect((await forB.send('get', '/incidents?urgent=active')).body.items).toEqual([]);
     expect((await forB.send('get', `/incidents?schoolId=${schoolA}`)).body.items).toEqual([]);
+    // Since DR-09 (25 Dec 2026) staff of another school do not open the trip at all, so its incidents stay hidden too.
     const seenByB = await forB.send('get', `/trips/${trip.id}`);
-    expect(seenByB.status).toBe(200);
-    expect(seenByB.body.incidents.filter((item) => item.urgent)).toEqual([]);
+    expect([seenByB.status, seenByB.body.incidents]).toEqual([404, undefined]);
     expect((await forB.send('post', `/incidents/${id}/acknowledge`)).status).toBe(404);
     expect((await forB.send('post', `/incidents/${id}/tell-families`)).status).toBe(404);
     expect(

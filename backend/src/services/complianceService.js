@@ -1,3 +1,4 @@
+import { serialRounds } from '../utils/rounds.js';
 import { effectivePermissions } from './accessService.js';
 import mongoose from 'mongoose';
 import * as r from './records.js';
@@ -116,20 +117,16 @@ export function createComplianceService({ notifications, logger, timeZone }) {
 
 /** Runs the sweep in every environment, a minute after start and then every six hours. */
 export function startComplianceSweep(environments, compliance, logger, { everyMs = 6 * 3_600_000 } = {}) {
-  let busy = false;
-  async function round() {
-    if (busy) return;
-    busy = true;
+  const rounds = serialRounds(async () => {
     try {
       for (const { models } of environments) await compliance.sweep(models);
     } catch (error) {
       logger?.warn({ reason: error.message }, 'compliance reminders deferred');
-    } finally {
-      busy = false;
     }
-  }
-  const first = setTimeout(round, 60_000);
-  const timer = setInterval(round, everyMs);
+  });
+  const round = rounds.now;
+  const first = setTimeout(rounds.tick, 60_000);
+  const timer = setInterval(rounds.tick, everyMs);
   first.unref?.();
   timer.unref?.();
   return { stop: () => (clearTimeout(first), clearInterval(timer)), round };

@@ -1,3 +1,4 @@
+import { serialRounds } from '../utils/rounds.js';
 import { SUPER_ADMIN } from '../config/permissions.js';
 import { incidentFamilyTa } from './wordsTa.js';
 import { deviceLabel } from '../utils/device.js';
@@ -397,19 +398,15 @@ export const isUrgent = (type) => URGENT_TYPES.includes(type);
 
 /** Runs the sweep in every environment. One round at a time; a failure is logged and the next round tries again. */
 export function startSafetySweep(environments, safety, logger, { everyMs = 30_000 } = {}) {
-  let busy = false;
-  async function round() {
-    if (busy) return;
-    busy = true;
+  const rounds = serialRounds(async () => {
     try {
       for (const { models } of environments) await safety.sweep(models);
     } catch (error) {
       logger?.warn({ reason: error.message }, 'safety sweep deferred');
-    } finally {
-      busy = false;
     }
-  }
-  const timer = setInterval(round, everyMs);
+  });
+  const round = rounds.now;
+  const timer = setInterval(rounds.tick, everyMs);
   timer.unref?.();
   return { stop: () => clearInterval(timer), round };
 }

@@ -1,3 +1,4 @@
+import { serialRounds } from '../utils/rounds.js';
 import { createHash } from 'node:crypto';
 import { deliverDue, deliverNow } from './channelDelivery.js';
 import { tripWordsTa } from './wordsTa.js';
@@ -412,13 +413,10 @@ export function startDispatcher(
     deliverNow(models, channels, item, options).catch((error) =>
       logger.warn({ reason: error.message, id: item._id }, 'channel delivery deferred'),
     );
-  let busy = false;
   // When a round last went through without an error, for the service history.
   let lastOkAt = null;
   const backoff = (attempts) => Math.min(60_000, 2000 * 2 ** (attempts - 1));
-  async function round() {
-    if (busy) return;
-    busy = true;
+  const rounds = serialRounds(async () => {
     try {
       for (const { name, models } of environments) {
         for (let sent = 0; sent < 100; sent += 1) {
@@ -443,8 +441,10 @@ export function startDispatcher(
           }
           const delivered = answers.length > 0 && !failure;
           const last = item.delivery.attempts >= MAX_ATTEMPTS;
+          // Only the attempt that claimed it records its answer: a state that changed meanwhile (another server, or
+          // a delivery recorded elsewhere) is kept, never set back to pending (F-43).
           await models.Notification.updateOne(
-            { _id: item._id },
+            { _id: item._id, 'delivery.state': 'pending', 'delivery.attempts': item.delivery.attempts },
             {
               $set: delivered
                 ? { 'delivery.state': 'delivered', 'delivery.deliveredAt': new Date(), 'delivery.lastError': null }
@@ -465,11 +465,10 @@ export function startDispatcher(
       lastOkAt = Date.now();
     } catch (error) {
       logger.warn({ reason: error.message }, 'notification delivery deferred');
-    } finally {
-      busy = false;
     }
-  }
-  const timer = setInterval(round, everyMs);
+  });
+  const round = rounds.now;
+  const timer = setInterval(rounds.tick, everyMs);
   timer.unref?.();
   return {
     stop: () => clearInterval(timer),
