@@ -1,3 +1,4 @@
+import { BlockList, isIPv4 } from 'node:net';
 import express, { Router } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import { loadCities } from '../config/city.js';
@@ -31,6 +32,31 @@ const handle = (endpoint) => async (req, res) => {
 const readFile = express.raw({ type: 'text/csv', limit: MAX_FILE_BYTES });
 
 /** All routes under /api/v1. */
+const PRIVATE = new BlockList();
+for (const [network, prefix] of [
+  ['127.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['172.16.0.0', 12],
+  ['192.168.0.0', 16],
+])
+  PRIVATE.addSubnet(network, prefix, 'ipv4');
+for (const [network, prefix] of [
+  ['::1', 128],
+  ['fc00::', 7],
+  ['fe80::', 10],
+])
+  PRIVATE.addSubnet(network, prefix, 'ipv6');
+
+/**
+ * A caller on this computer or on the private network, talking to this server directly. A request relayed by a
+ * proxy (it carries X-Forwarded-For) may come from anyone, so it does not count, whatever address the proxy has.
+ */
+export function privateCaller(req) {
+  if (req.get('x-forwarded-for')) return false;
+  const address = (req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
+  return Boolean(address) && PRIVATE.check(address, isIPv4(address) ? 'ipv4' : 'ipv6');
+}
+
 export function createApiRouter({ config, healthService, rateLimitOptions, ...services }) {
   const router = Router();
   router.use((_req, res, next) => {
@@ -41,7 +67,17 @@ export function createApiRouter({ config, healthService, rateLimitOptions, ...se
   // Health checks come before the rate limit, so monitoring keeps working during a traffic peak.
   const health = createHealthController({ healthService });
   router.get('/health', health.live);
-  router.get('/health/ready', health.ready);
+  // Readiness names the services behind Bell and how they answer: for the private network, or with system.read (DR-21).
+  const readinessChecks = guards({ access: 'system.read' }, { auth: services.auth, config });
+  const mayReadReadiness = async (req, res, next) => {
+    if (!privateCaller(req))
+      for (const check of readinessChecks)
+        await new Promise((resolve, reject) => {
+          Promise.resolve(check(req, res, (error) => (error ? reject(error) : resolve()))).catch(reject);
+        });
+    next();
+  };
+  router.get('/health/ready', mayReadReadiness, health.ready);
 
   // Public/unauthenticated endpoints limit per IP; authenticated traffic limits per verified user ID so
   // multi-user school networks and parallel E2E workers do not collide while keeping per-IP unauth limits strict.

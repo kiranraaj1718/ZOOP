@@ -124,12 +124,40 @@ describe('protection', () => {
 
   it('refuses requests of other applications, also those on this computer', async () => {
     const { app } = createTestApp();
-    const send = (headers) => request(app).get('/api/v1/health').set(headers);
+    // Any address behind the host check; liveness itself is answered before it (DR-01, see below).
+    const send = (headers) => request(app).get('/api/v1/health/ready').set(headers);
     for (const headers of [{ Origin: 'http://localhost:3999' }, { Host: 'other-app.test' }, { Origin: 'null' }]) {
       const { body } = await send(headers).expect(403);
       expect(body.error.code).toBe('FOREIGN_REQUEST');
     }
     await send({ Host: '127.0.0.1:4100', Origin: 'http://127.0.0.1:4100' }).expect(200);
+  });
+
+  it('answers liveness for the hosting platform, whose host name is refused everywhere else (DR-01)', async () => {
+    const { app } = createTestApp();
+    const platform = { Host: 'healthcheck.railway.app' };
+    const live = await request(app).get('/api/v1/health').set(platform).expect(200);
+    expect(live.body.status).toBe('ok');
+    expect(live.headers['cache-control']).toBe('no-store');
+    for (const path of ['/api/v1/health/ready', '/api/v1/cities', '/api/v1/auth/login']) {
+      const { body } = await request(app).get(path).set(platform).expect(403);
+      expect(body.error.code).toBe('FOREIGN_REQUEST');
+    }
+  });
+
+  it('shows readiness to the private network and to users with system.read only (DR-21)', async () => {
+    const { app } = createTestApp();
+    // A caller through a proxy may be anyone on the internet: without a login it is refused, without a hint.
+    const relayed = { 'X-Forwarded-For': '203.0.113.7' };
+    const anonymous = await request(app).get('/api/v1/health/ready').set(relayed).expect(401);
+    expect(JSON.stringify(anonymous.body)).not.toMatch(/database|cache|routing/);
+    const signedIn = await request(app)
+      .get('/api/v1/health/ready')
+      .set({ ...relayed, Authorization: 'Bearer test' });
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.body.services.map((service) => service.name)).toContain('database');
+    // Directly from this computer (the platform's private network works the same way).
+    await request(app).get('/api/v1/health/ready').expect(200);
   });
 
   it('limits repeated requests, isolates authenticated users, and spares health checks', async () => {

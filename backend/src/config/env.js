@@ -70,7 +70,11 @@ const schema = z
     BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(600),
     /** The project's own local MongoDB (port 27018). Always the database of the automated tests. */
-    MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//, 'must be a MongoDB address'),
+    /** The local database. Not needed when MONGODB_TARGET is atlas (DR-20). */
+    MONGODB_URI: z
+      .string()
+      .regex(/^mongodb(\+srv)?:\/\//, 'must be a MongoDB address')
+      .optional(),
     /** Which database the platform uses: the local one, or MongoDB Atlas (MONGODB_ATLAS_URI). */
     MONGODB_TARGET: z.enum(['local', 'atlas']).default('local'),
     MONGODB_ATLAS_URI: z.preprocess(
@@ -189,6 +193,9 @@ const schema = z
     if (env.REDIS_ENABLED && !env.REDIS_URL) {
       context.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'is needed when REDIS_ENABLED is true' });
     }
+    if (env.MONGODB_TARGET === 'local' && !env.MONGODB_URI) {
+      context.addIssue({ code: 'custom', path: ['MONGODB_URI'], message: 'is needed when MONGODB_TARGET is local' });
+    }
     if (env.MONGODB_TARGET === 'atlas' && !env.MONGODB_ATLAS_URI) {
       context.addIssue({ code: 'custom', path: ['MONGODB_ATLAS_URI'], message: 'is needed when MONGODB_TARGET is atlas' });
     }
@@ -204,7 +211,7 @@ const schema = z
       });
     }
     // On a development computer, port 27017 may hold other projects' data.
-    if (env.NODE_ENV !== 'production' && usesDefaultMongoPort(env.MONGODB_URI)) {
+    if (env.NODE_ENV !== 'production' && env.MONGODB_URI && usesDefaultMongoPort(env.MONGODB_URI)) {
       context.addIssue({
         code: 'custom',
         path: ['MONGODB_URI'],
@@ -225,7 +232,7 @@ export function loadConfig(source = process.env) {
   return Object.freeze({
     ...result.data,
     // The address the platform connects to; the local one stays available to the tests and setup scripts.
-    MONGODB_LOCAL_URI: result.data.MONGODB_URI,
+    MONGODB_LOCAL_URI: result.data.MONGODB_URI ?? null,
     MONGODB_URI: atlas ? result.data.MONGODB_ATLAS_URI : result.data.MONGODB_URI,
     isProduction,
     SIMULATION_ENABLED: result.data.SIMULATION_ENABLED ?? !isProduction,

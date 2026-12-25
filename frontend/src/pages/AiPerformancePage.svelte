@@ -92,7 +92,13 @@
           city: cityStore.defaultCity === 'chennai' ? 'Chennai' : 'Coimbatore',
         })}
       </p>
-      <Button onclick={train} disabled={Boolean(busy) || training.data?.state === 'running'}>{t('Train candidate')}</Button>
+      {#if training.data?.offered === false}
+        <p class="text-sm text-muted">
+          {t('Models are trained on the development computer and shipped with a release. This server does not retrain them.')}
+        </p>
+      {:else}
+        <Button onclick={train} disabled={Boolean(busy) || training.data?.state === 'running'}>{t('Train candidate')}</Button>
+      {/if}
       <p class="mt-2 text-sm" aria-live="polite">
         {training.error?.message ?? (training.data ? 'Training status: ' + training.data.state : '')}
       </p>

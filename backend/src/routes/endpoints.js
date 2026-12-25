@@ -445,7 +445,7 @@ export function createEndpoints({
     ...createStudentPortalEndpoints(transport),
     ...createSimulationEndpoints(transport),
     ...createOptimisationEndpoints(transport),
-    ...createModelEndpoints(transport),
+    ...createModelEndpoints({ ...transport, config }),
     ...createNotificationEndpoints(transport),
     ...createOperationEndpoints(transport),
     ...createExternalEndpoints(transport),

@@ -11,6 +11,15 @@ const PRODUCTION = {
 };
 
 describe('loadConfig', () => {
+  it('needs no local database address when the target is Atlas, and one when it is local (DR-20)', () => {
+    const withoutLocal = { ...unitEnv };
+    delete withoutLocal.MONGODB_URI;
+    const atlas = { MONGODB_TARGET: 'atlas', MONGODB_ATLAS_URI: 'mongodb+srv://u:p@test.abcde.mongodb.net/' };
+    const config = loadConfig({ ...withoutLocal, ...atlas });
+    expect([config.MONGODB_URI, config.MONGODB_LOCAL_URI]).toEqual([atlas.MONGODB_ATLAS_URI, null]);
+    expect(() => loadConfig(withoutLocal)).toThrow(/MONGODB_URI: is needed when MONGODB_TARGET is local/);
+  });
+
   it.each([
     ['mongodb://u:p@db.example.com:27017/x', false],
     ['mongodb+srv://u:p@c.example.net/?tls=false', false],
