@@ -152,8 +152,8 @@ wc -l < /c/bell-old-ids.txt; wc -l < /c/bell-new-ids.txt                      # 
 while read old new; do [ "$(git rev-parse "$old^{tree}")" = "$(git rev-parse "$new^{tree}")" ] \
   || echo "DIFFERENT FILES: $old $new"; done < /c/bell-commit-map.txt         # prints nothing
 git log --format='%an <%ae> | %cn <%ce>' --branches --tags | sort | uniq -c   # one line: your name and address
-git log --format=%B --branches | grep -ci sharpabacus                         # 0
-git grep -il sharpabacus integration/bell-final -- . | wc -l                  # 0
+git log --format=%B --branches | grep -ci 'sharp[a]bacus'                     # 0
+git grep -il 'sharp[a]bacus' integration/bell-final -- . | wc -l              # 0
 git status                                                                    # clean
 git show integration/bell-final:ai-ml/artifacts/eta-lgbm-1.0.0/model.txt | sha256sum   # starts with bbb260d8
 git show integration/bell-final:deploy/osrm/coimbatore.osm.pbf | sha256sum             # starts with dd4b2249
