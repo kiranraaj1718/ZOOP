@@ -24,7 +24,7 @@ npm run setup
 | 2. JS packages | Installs exact versions from `package-lock.json` |
 | 3. Python packages | Installs exact versions from `ai-ml/uv.lock` |
 | 4. Settings | Generates `.env` and `.env.admin` with random local passwords (adds missing keys on upgrade without overwriting values) |
-| 5. Maps | Downloads regional OSM extract and builds OSRM road networks under `.data/maps/coimbatore` and `.data/maps/chennai` |
+| 5. Maps | Builds the OSRM road network under `.data/maps/coimbatore` from the Coimbatore map kept in the project (`deploy/osrm/coimbatore.osm.pbf`, checksum-verified; DR-32). A city without a kept map needs its regional OSM extract; if that can no longer be downloaded (Geofabrik removes old extracts), a city other than `CITY` is skipped with a message, and the selected city stops the setup |
 | 6. Database | Prepares the single-node MongoDB replica set on port `27018` (`bell` and `bell_sim`) |
 | 7. Demo data | Generates synthetic demonstration records under `data/demo/` |
 

@@ -1,0 +1,20 @@
+DR-32 (F-57): map setup without the removed Geofabrik extract, 25 Dec 2026, integration/bell-final
+
+Re-clipping the kept road map (deploy/osrm/coimbatore.osm.pbf) with the configured area and margin writes the same
+bytes: sha256 dd4b224990b1de51794bc976bcf869f49527c69499171ee8965899fce5fd1123 in and out. It holds roads only, so
+places.json (133 named places, 217 schools) cannot be cut from it; the original of 16 Dec is kept as
+config/maps/coimbatore-places.json (sha256 8beae6bdeb1b6b46b8be11d39c1638ff3113bd8892c6e612778315be0ffc71f2).
+
+New-computer run in a worktree that had no map (node scripts/setup-map.mjs, CITY=coimbatore):
+  Coimbatore: using the road map kept in the project
+  Coimbatore: road network built (50651 roads, 133 named places, 217 schools)
+  Chennai: skipped, its map extract is not available (Download failed (404): .../southern-zone-261215.osm.pbf)
+  7 seconds; build.json source "kept in the project", same inputs as the original build.
+
+Routing compared with the original build of 16 Dec (OSRM 26.10.0, MLD), temporary server on port 5597 against the
+shared one on 5001:
+  - map.osm.pbf and places.json identical; 17 of the 28 OSRM files byte-identical, 11 differ (OSRM's preprocessing
+    is multi-threaded and not byte-deterministic).
+  - 25 random three-point routes in the service area: distance, duration and full geometry identical, 25 of 25.
+  - A 12 x 12 duration and distance table: identical.
+Tests: scripts/tests/setup-map.test.mjs (3).

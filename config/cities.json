@@ -18,6 +18,17 @@
       "extract": "india-southern-zone",
       "center": [76.9558, 11.0168],
       "serviceArea": [76.845, 10.905, 77.075, 11.13],
+      "bundledMap": {
+        "comment": "Road map and places that npm run setup cut on 16 December 2026 from the extract below, which Geofabrik no longer offers (DR-32). Used instead of the download while extract, serviceArea and margin are unchanged and both checksums match. The routing image uses the same road map.",
+        "extract": "08d23d8f8001c4c1a0de063d733c0124",
+        "serviceArea": [76.845, 10.905, 77.075, 11.13],
+        "margin": 0.03,
+        "roads": "deploy/osrm/coimbatore.osm.pbf",
+        "roadsSha256": "dd4b224990b1de51794bc976bcf869f49527c69499171ee8965899fce5fd1123",
+        "places": "config/maps/coimbatore-places.json",
+        "placesSha256": "8beae6bdeb1b6b46b8be11d39c1638ff3113bd8892c6e612778315be0ffc71f2",
+        "summary": "50651 roads, 133 named places, 217 schools"
+      },
       "demoSchool": {
         "name": "Neem Grove Demo School",
         "location": [76.966105, 11.034405]
