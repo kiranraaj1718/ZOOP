@@ -70,7 +70,7 @@ self.addEventListener('fetch', (event) => {
  * as a child's name. One alert is shown once: its ID is the tag. A tap opens Bell, never another site.
  */
 self.addEventListener('push', (event) => {
-  let message = {};
+  let message;
   try {
     message = event.data?.json() ?? {};
   } catch {
