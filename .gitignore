@@ -6,6 +6,15 @@
 .env
 .env.*
 !.env.example
+# Android signing keys and Firebase app files (DR-11): never in the repository
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+GoogleService-Info.plist
+
+# Claude Code: local settings and worktrees (DR-29)
+.claude/
 
 # Dependencies and builds
 node_modules/

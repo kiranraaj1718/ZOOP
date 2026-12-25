@@ -61,7 +61,11 @@ function main() {
     GRADLE_USER_HOME: path.join(tools, 'cache', 'gradle'),
   };
   writeFileSync(path.join(here, 'android', 'local.properties'), `sdk.dir=${sdk.replaceAll('\\', '\\\\')}\n`);
+  // The release network rules (https only) are kept in Git; a debug sync with cleartext would change them (DR-11).
+  const networkRules = path.join(here, 'android', 'app', 'src', 'main', 'res', 'xml', 'network_security_config.xml');
+  const kept = readFileSync(networkRules);
   run('npx', ['cap', 'sync', 'android'], { cwd: here, env });
+  writeFileSync(networkRules, kept);
   const gradle = path.join(here, 'android', process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
   run(gradle, [kind === 'release' ? 'assembleRelease' : 'assembleDebug', '--no-daemon'], {
     cwd: path.join(here, 'android'),
