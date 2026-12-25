@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import L from 'leaflet';
   import { createMap, markerIcon, toLeaflet } from '../utils/map.js';
   import Field from './Field.svelte';
@@ -41,16 +42,16 @@
 
 <div class="space-y-4">
   <div>
-    <p class="mb-2 text-sm text-muted">Click the map to set the position. Drag the marker to correct it.</p>
+    <p class="mb-2 text-sm text-muted">{t('Click the map to set the position. Drag the marker to correct it.')}</p>
     <div
       {@attach showMap}
       role="region"
-      aria-label="Map for choosing a position"
+      aria-label={t('Map for choosing a position')}
       class="isolate h-80 w-full rounded-xl border border-line"
     ></div>
   </div>
   <div class="grid gap-4 sm:grid-cols-2">
-    <Field label="Latitude" type="number" step="any" min="-90" max="90" required bind:value={latitude} {error} />
-    <Field label="Longitude" type="number" step="any" min="-180" max="180" required bind:value={longitude} />
+    <Field label={t('Latitude')} type="number" step="any" min="-90" max="90" required bind:value={latitude} {error} />
+    <Field label={t('Longitude')} type="number" step="any" min="-180" max="180" required bind:value={longitude} />
   </div>
 </div>

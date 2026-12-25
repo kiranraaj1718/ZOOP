@@ -1,3 +1,5 @@
+import { t } from '../i18n/index.svelte.js';
+
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /** Choices for a filter, made from a list of states. */
@@ -5,7 +7,11 @@ export const filterOptions = (all, states) => [
   { value: '', label: all },
   ...Object.entries(states).map(([value, { label }]) => ({ value, label })),
 ];
-export const labelIn = (options, value) => options.find((option) => option.value === value)?.label ?? value;
+/** The label of a value, in the chosen language; the value itself when it has none. */
+export const labelIn = (options, value) => {
+  const label = options.find((option) => option.value === value)?.label;
+  return label === undefined ? value : t(label);
+};
 
 export const USER_STATUS = {
   active: { tone: 'good', label: 'Active' },

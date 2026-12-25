@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { api } from '../services/api.js';
   import { createResource } from '../stores/resource.svelte.js';
   import Card from './Card.svelte';
@@ -17,26 +18,26 @@
   const kind = $derived(form.morning && !form.evening ? 'pickup' : form.evening && !form.morning ? 'drop_off' : 'both');
 </script>
 
-<Card title="Details">
+<Card title={t('Details')}>
   <div class="grid gap-4 sm:grid-cols-2">
     {@render children?.()}
-    <Field label="Name" required maxlength="120" bind:value={form.name} error={action.field('name')} />
-    <Field label="Address (optional)" maxlength="300" bind:value={form.address} error={action.field('address')} />
-    <CheckboxField label="Used for morning pickup" bind:checked={form.morning} error={action.field('morning')} />
-    <CheckboxField label="Used for evening drop-off" bind:checked={form.evening} />
+    <Field label={t('Name')} required maxlength="120" bind:value={form.name} error={action.field('name')} />
+    <Field label={t('Address (optional)')} maxlength="300" bind:value={form.address} error={action.field('address')} />
+    <CheckboxField label={t('Used for morning pickup')} bind:checked={form.morning} error={action.field('morning')} />
+    <CheckboxField label={t('Used for evening drop-off')} bind:checked={form.evening} />
     <Field
-      label="Geofence radius in metres"
+      label={t('Geofence radius in metres')}
       type="number"
       min="20"
       max="1000"
-      hint="How close a bus must be to count as arrived"
+      hint={t('How close a bus must be to count as arrived')}
       bind:value={form.geofenceRadius}
       error={action.field('geofenceRadius')}
     />
-    <Field label="Notes (optional)" maxlength="500" bind:value={form.notes} error={action.field('notes')} />
+    <Field label={t('Notes (optional)')} maxlength="500" bind:value={form.notes} error={action.field('notes')} />
   </div>
 </Card>
-<Card title="Position">
+<Card title={t('Position')}>
   <!-- A found place sets the position; the name and address are filled in only where they are still empty. -->
   <PlaceSearch
     latitude={form.latitude}

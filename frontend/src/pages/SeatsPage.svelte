@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import { router } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
@@ -76,13 +77,13 @@
   }
   async function finish(count) {
     request = null;
-    message = `${count} seats were given.`;
+    message = t('{count} seats were given.', { count });
     list.selected = [];
     await Promise.all([list.reload(), summary.reload()]);
   }
 </script>
 
-<PageHeading title="Seat allocation" text="Who has a seat on which bus, separately for morning and evening.">
+<PageHeading title={t('Seat allocation')} text="Who has a seat on which bus, separately for morning and evening.">
   <div class="flex flex-wrap gap-3">
     {#if session.can('reports.read')}
       <ExportButton
@@ -91,18 +92,18 @@
       />
     {/if}
     {#if canAllocate}
-      <Button kind="primary" icon={ListChecks} disabled={!planSchool} onclick={() => propose(null)}>Propose seats</Button>
+      <Button kind="primary" icon={ListChecks} disabled={!planSchool} onclick={() => propose(null)}>{t('Propose seats')}</Button>
     {/if}
   </div>
 </PageHeading>
 {#if canAllocate && choices.data && !planSchool}
-  <p class="mb-5 text-sm text-muted">Choose a school to get proposals for all its students without a seat.</p>
+  <p class="mb-5 text-sm text-muted">{t('Choose a school to get proposals for all its students without a seat.')}</p>
 {/if}
 
 <div class="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
   {#if choices.data?.schools.length > 1}
     <Field
-      label="School and city"
+      label={t('School and city')}
       options={[
         { value: '', label: 'All schools' },
         ...choices.data.schools.map(({ id, name, city }) => ({
@@ -115,22 +116,22 @@
     />
   {/if}
   <Field
-    label="Direction"
+    label={t('Direction')}
     options={[{ value: '', label: 'Both directions' }, ...DIRECTIONS]}
     bind:value={list.filter.direction}
   />
-  <Field label="Search" type="search" placeholder="Name or student ID" bind:value={list.filter.search} />
+  <Field label={t('Search')} type="search" placeholder={t('Name or student ID')} bind:value={list.filter.search} />
 </div>
 
 <details class="mb-5" bind:open={moreOpen}>
   <summary
     class="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-line bg-white px-4 text-sm font-medium text-brand-700"
   >
-    More filters{activeMore ? ` (${activeMore} active)` : ''}
+    {activeMore ? t('More filters ({count} active)', { count: activeMore }) : t('More filters')}
   </summary>
   <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
     <Field
-      label="Seat"
+      label={t('Seat')}
       options={[
         { value: '', label: 'All students' },
         { value: 'none', label: 'No seat and no request' },
@@ -141,15 +142,19 @@
       ]}
       bind:value={list.filter.state}
     />
-    <Field label="Route" options={named('All routes', choices.data?.routes)} bind:value={list.filter.routeId} />
+    <Field label={t('Route')} options={named('All routes', choices.data?.routes)} bind:value={list.filter.routeId} />
     {#if session.can('drivers.read')}
-      <Field label="Bus" options={named('All buses', choices.data?.buses)} bind:value={list.filter.busId} />
+      <Field label={t('Bus')} options={named('All buses', choices.data?.buses)} bind:value={list.filter.busId} />
     {/if}
-    <Field label="Location" options={named('All locations', choices.data?.stops, stopLabel)} bind:value={list.filter.stopId} />
-    <Field label="Class" options={plain('All classes', choices.data?.classes)} bind:value={list.filter.class} />
-    <Field label="Section" options={plain('All sections', choices.data?.sections)} bind:value={list.filter.section} />
+    <Field
+      label={t('Location')}
+      options={named('All locations', choices.data?.stops, stopLabel)}
+      bind:value={list.filter.stopId}
+    />
+    <Field label={t('Class')} options={plain('All classes', choices.data?.classes)} bind:value={list.filter.class} />
+    <Field label={t('Section')} options={plain('All sections', choices.data?.sections)} bind:value={list.filter.section} />
   </div>
-  {#if activeMore}<div class="mt-3"><Button onclick={clearMore}>Clear filters</Button></div>{/if}
+  {#if activeMore}<div class="mt-3"><Button onclick={clearMore}>{t('Clear filters')}</Button></div>{/if}
 </details>
 
 <div class="space-y-5">
@@ -160,13 +165,13 @@
   </Loadable>
 
   {#snippet bulk(selected)}
-    <Button disabled={!planSchool} onclick={() => propose(selected)}>Propose seats for them</Button>
-    {#if !planSchool}<p class="mt-2 text-sm">Choose a school first.</p>{/if}
+    <Button disabled={!planSchool} onclick={() => propose(selected)}>{t('Propose seats for them')}</Button>
+    {#if !planSchool}<p class="mt-2 text-sm">{t('Choose a school first.')}</p>{/if}
   {/snippet}
   <DataTable
     {list}
-    label="Students and seats"
-    empty="No students found"
+    label={t('Students and seats')}
+    empty={t('No students found')}
     columns={[{ label: 'Student', sort: 'name' }, { label: 'Class', sort: 'class' }, { label: 'Morning' }, { label: 'Evening' }]}
     bulk={canAllocate ? bulk : undefined}
   >
@@ -175,9 +180,9 @@
         <a class="font-medium text-brand-700 underline" href="#/seats/{student.id}">{student.name}</a>
         <span class="block whitespace-nowrap text-muted">{student.studentCode}</span>
       </Cell>
-      <Cell label="Class">{student.class} {student.section}</Cell>
-      <Cell label="Morning"><SeatCell side={student.morning} /></Cell>
-      <Cell label="Evening"><SeatCell side={student.evening} /></Cell>
+      <Cell label={t('Class')}>{student.class} {student.section}</Cell>
+      <Cell label={t('Morning')}><SeatCell side={student.morning} /></Cell>
+      <Cell label={t('Evening')}><SeatCell side={student.evening} /></Cell>
     {/snippet}
   </DataTable>
 </div>

@@ -63,14 +63,14 @@
 <PageHeading title={user.portal === 'parent' ? 'Profile' : 'My account'} text="{user.email}, {user.role.name}" />
 
 <div class="grid items-start gap-5 lg:grid-cols-2">
-  <Card title="Language">
+  <Card title={t('Language')}>
     <p class="mb-3 text-sm text-muted">{t('The screens and your notifications use this language.')}</p>
     <LanguageSwitch />
   </Card>
-  <Card title="Profile">
+  <Card title={t('Profile')}>
     <form class="space-y-4" onsubmit={submit(saveProfile)}>
-      <Field label="Name" required maxlength="100" autocomplete="name" bind:value={name} error={saveProfile.field('name')} />
-      <Field label="Phone (optional)" type="tel" autocomplete="tel" bind:value={phone} error={saveProfile.field('phone')} />
+      <Field label={t('Name')} required maxlength="100" autocomplete="name" bind:value={name} error={saveProfile.field('name')} />
+      <Field label={t('Phone (optional)')} type="tel" autocomplete="tel" bind:value={phone} error={saveProfile.field('phone')} />
       {#if saved}<Notice tone="good">{t('Your profile is saved.')}</Notice>{/if}
       {#if saveProfile.error && !saveProfile.error.details}<Notice tone="bad">{saveProfile.error.message}</Notice>{/if}
       <Button type="submit" kind="primary" busy={saveProfile.busy}>{t('Save profile')}</Button>
@@ -78,12 +78,12 @@
     </form>
   </Card>
 
-  <Card title="Change password">
+  <Card title={t('Change password')}>
     <form class="space-y-4" onsubmit={submit(savePassword)}>
       <!-- Helps password managers to store the new password for the right account. -->
       <input type="email" autocomplete="username" value={user.email} readonly hidden />
       <Field
-        label="Current password"
+        label={t('Current password')}
         type="password"
         autocomplete="current-password"
         required
@@ -101,7 +101,7 @@
 
   {#if user.portal === 'admin' || user.mfa?.enabled}<SecondFactor />{/if}
 
-  <Card title="Where you are logged in">
+  <Card title={t('Where you are logged in')}>
     {#if endSession.error}<Notice tone="bad">{endSession.error.message}</Notice>{/if}
     <Loadable resource={sessions}>
       {#snippet children({ items })}
@@ -110,7 +110,9 @@
             <li class="flex flex-wrap items-center justify-between gap-3 py-3">
               <span>
                 <span class="font-medium">{item.device ?? 'Device not recorded'}</span>{item.current ? ' (this device)' : ''}
-                <span class="block text-muted">Last used {formatDateTime(item.lastUsedAt)}</span>
+                <span class="block text-muted">
+                  {t('Last used {lastUsedAt}', { lastUsedAt: formatDateTime(item.lastUsedAt) })}
+                </span>
               </span>
               {#if !item.current}<Button busy={endSession.busy} onclick={() => endSession.run(item.id)}>
                   {t('Log out')}
@@ -122,7 +124,7 @@
     </Loadable>
   </Card>
 
-  <Card title="Recent activity">
+  <Card title={t('Recent activity')}>
     <Loadable resource={activity}>
       {#snippet children({ items, total, limit })}
         <ActivityList {items} who={(item) => !item.byMe && item.action !== 'auth.login' && 'By an administrator'} />

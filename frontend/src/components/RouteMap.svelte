@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import L from 'leaflet';
   import { createMap, markerIcon, popup, toLeaflet } from '../utils/map.js';
 
@@ -83,19 +84,19 @@
 <div
   {@attach showMap}
   role="region"
-  aria-label="Map of the route"
+  aria-label={t('Map of the route')}
   class="isolate w-full rounded-xl border border-line {height}"
 ></div>
-<ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label="Map symbols">
-  <li class="flex items-center gap-2"><span class="map-marker map-marker-school"></span>School</li>
+<ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label={t('Map symbols')}>
+  <li class="flex items-center gap-2"><span class="map-marker map-marker-school"></span>{t('School')}</li>
   {#if direction === 'morning'}
-    <li class="flex items-center gap-2"><span class="route-stop route-stop-morning route-start">1</span>First location</li>
-    <li class="flex items-center gap-2"><span class="route-stop route-stop-morning">2</span>Pickup, solid line</li>
+    <li class="flex items-center gap-2"><span class="route-stop route-stop-morning route-start">1</span>{t('First location')}</li>
+    <li class="flex items-center gap-2"><span class="route-stop route-stop-morning">2</span>{t('Pickup, solid line')}</li>
   {:else}
-    <li class="flex items-center gap-2"><span class="route-stop route-stop-evening">1</span>Drop-off, dashed line</li>
-    <li class="flex items-center gap-2"><span class="route-stop route-stop-evening route-end">2</span>Last location</li>
+    <li class="flex items-center gap-2"><span class="route-stop route-stop-evening">1</span>{t('Drop-off, dashed line')}</li>
+    <li class="flex items-center gap-2"><span class="route-stop route-stop-evening route-end">2</span>{t('Last location')}</li>
   {/if}
   {#if others.length > 0}
-    <li class="flex items-center gap-2"><span class="map-marker map-marker-both opacity-75"></span>Click to add</li>
+    <li class="flex items-center gap-2"><span class="map-marker map-marker-both opacity-75"></span>{t('Click to add')}</li>
   {/if}
 </ul>

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { formatClock } from '../utils/format.js';
   import { DIRECTION } from '../utils/labels.js';
   import Card from './Card.svelte';
@@ -16,29 +17,32 @@
 <div class="space-y-5">
   <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
     <StatCard
-      label="Students who need transport"
+      label={t('Students who need transport')}
       value={number(summary.students)}
-      detail="{number(summary.both)} have seats both ways"
+      detail={t('{both} have seats both ways', { both: number(summary.both) })}
     />
     {#each sides as side (side)}
       {@const figures = summary[side]}
       <StatCard
-        label="{DIRECTION[side].label} seats given"
-        value="{number(figures.allocated)} of {number(figures.demand)}"
-        detail="{number(figures.waiting)} waiting, {number(figures.unallocated)} without seat or request"
+        label={t('{side} seats given', { side: t(DIRECTION[side].label) })}
+        value={t('{allocated} of {demand}', { allocated: number(figures.allocated), demand: number(figures.demand) })}
+        detail={t('{waiting} waiting, {unallocated} without seat or request', {
+          waiting: number(figures.waiting),
+          unallocated: number(figures.unallocated),
+        })}
       />
     {/each}
     <StatCard
-      label="Free seats on all trips"
+      label={t('Free seats on all trips')}
       value={number(sum('free'))}
       detail={sides
-        .map((side) => `${DIRECTION[side].label}: ${number(summary[side].free)} free, ${share(summary[side])} taken`)
+        .map((side) => `${t(DIRECTION[side].label)}: ${number(summary[side].free)} free, ${share(summary[side])} taken`)
         .join('. ')}
     />
   </ul>
 
   {#if summary.conflicts.length > 0}
-    <Card title="Needs attention: {summary.conflicts.length}">
+    <Card title={t('Needs attention: {conflicts}', { conflicts: summary.conflicts.length })}>
       <ul class="max-h-72 divide-y divide-line overflow-y-auto text-sm">
         {#each summary.conflicts as conflict, index (index)}
           <li class="py-2">
@@ -55,15 +59,24 @@
     </Card>
   {/if}
 
-  <Card title="Trips: {summary.fullTrips} full, {summary.tripsWithSeats} with free seats">
+  <Card
+    title={t('Trips: {fullTrips} full, {tripsWithSeats} with free seats', {
+      fullTrips: summary.fullTrips,
+      tripsWithSeats: summary.tripsWithSeats,
+    })}
+  >
     <details>
-      <summary class="cursor-pointer text-sm font-medium text-brand-700">Show all {summary.trips.length} trips</summary>
+      <summary class="cursor-pointer text-sm font-medium text-brand-700">
+        {t('Show all {trips} trips', { trips: summary.trips.length })}
+      </summary>
       <ul class="mt-3 grid gap-x-8 text-sm lg:grid-cols-2">
         {#each summary.trips as trip (trip.routeId)}
           <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line py-2">
             <span class="min-w-0">
               <a class="font-medium text-brand-700 underline" href="#/routes/{trip.routeId}">{trip.route}</a>
-              <span class="block text-muted">{DIRECTION[trip.direction].label}, {formatClock(trip.start)}, {trip.bus?.name}</span>
+              <span class="block text-muted">
+                {t(DIRECTION[trip.direction].label)}, {formatClock(trip.start)}, {trip.bus?.name}
+              </span>
             </span>
             <OccupancyBar used={trip.students} seats={trip.seats} />
           </li>

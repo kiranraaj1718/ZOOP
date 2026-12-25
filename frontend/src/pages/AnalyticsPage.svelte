@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import ExportButton from '../components/ExportButton.svelte';
   import SchoolFilter from '../components/SchoolFilter.svelte';
@@ -28,10 +29,13 @@
   const value = (number, unit = '') => (number === null || number === undefined ? 'No data' : `${number}${unit}`);
 </script>
 
-<PageHeading title="Analytics" text="Trips, fleet use, occupancy, attendance, optimisation savings and arrival-time accuracy." />
+<PageHeading
+  title={t('Analytics')}
+  text="Trips, fleet use, occupancy, attendance, optimisation savings and arrival-time accuracy."
+/>
 <div class="mb-5 flex flex-wrap gap-4 print:hidden">
-  <div class="w-44"><Field label="From" type="date" bind:value={from} max={to} /></div>
-  <div class="w-44"><Field label="To" type="date" bind:value={to} min={from} /></div>
+  <div class="w-44"><Field label={t('From')} type="date" bind:value={from} max={to} /></div>
+  <div class="w-44"><Field label={t('To')} type="date" bind:value={to} min={from} /></div>
   <SchoolFilter bind:value={schoolId} />
   {#each Object.entries(labels) as [key, label] (key)}
     <Field
@@ -51,33 +55,33 @@
 <Loadable resource={report} rows={6}>
   {#snippet children(data)}
     <div class="space-y-6">
-      <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Figures of the period">
+      <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label={t('Figures of the period')}>
         <StatCard
-          label="Trips completed"
+          label={t('Trips completed')}
           value={`${data.trips.completed} of ${data.trips.planned}`}
           detail={`${data.trips.cancelled} cancelled`}
         />
         <StatCard
-          label="On time"
+          label={t('On time')}
           value={value(data.trips.onTimePercent, ' %')}
           detail={`${data.trips.delayed} delayed: ${data.trips.delayRule.toLowerCase()}`}
         />
         <StatCard
-          label="Fleet utilisation"
+          label={t('Fleet utilisation')}
           value={value(data.fleet.averageUtilisationPercent, ' %')}
           detail={`average share of ${data.fleet.buses} buses on the road each day`}
         />
         <StatCard
-          label="Seat occupancy"
+          label={t('Seat occupancy')}
           value={value(data.occupancy.averagePercent, ' %')}
           detail="students planned on a trip / seats of its bus"
         />
       </ul>
 
       {#if data.daily.length}
-        <Card title="Trips per day">
+        <Card title={t('Trips per day')}>
           <BarChart
-            title="Trips per day"
+            title={t('Trips per day')}
             rowTitle="Day"
             labels={data.daily.map((row) => formatDate(row.date))}
             series={[
@@ -88,9 +92,9 @@
         </Card>
       {/if}
       {#if data.occupancy.byRoute.length}
-        <Card title="Average seat occupancy by route (%)">
+        <Card title={t('Average seat occupancy by route (%)')}>
           <BarChart
-            title="Average seat occupancy by route (%)"
+            title={t('Average seat occupancy by route (%)')}
             rowTitle="Route"
             horizontal
             labels={data.occupancy.byRoute.map((row) => row.route)}
@@ -100,14 +104,14 @@
       {/if}
 
       <p>
-        {formatDate(data.from)} to {formatDate(data.to)}
+        {t('{from} to {to}', { from: formatDate(data.from), to: formatDate(data.to) })}
         {#if data.schoolName}
-          / School {data.schoolName}{/if}
+          {t('/ School {schoolName}', { schoolName: data.schoolName })}{/if}
         {#each Object.entries(data.filters).filter(([, id]) => id) as [key, id] (key)}
           / {labels[key]} {data.choices[key].find((x) => x.value === id)?.label ?? id}
         {/each}
       </p>
-      <div class="print:hidden"><Button onclick={() => window.print()}>Print reports</Button></div>
+      <div class="print:hidden"><Button onclick={() => window.print()}>{t('Print reports')}</Button></div>
       {#each analyticsTables(data) as table (table.title)}
         <Card title={table.title}>
           {#snippet action()}<div class="print:hidden">
@@ -121,7 +125,7 @@
               <table class="w-full text-left text-sm" aria-label={table.title}>
                 <thead>
                   <tr>
-                    {#each table.headings as heading (heading)}<th class="p-2">{heading}</th>{/each}
+                    {#each table.headings as heading (heading)}<th class="p-2">{t(heading)}</th>{/each}
                   </tr>
                 </thead>
                 <tbody>
@@ -131,7 +135,7 @@
                 </tbody>
               </table>
             </div>
-          {:else}<p class="text-sm text-muted">No data.</p>{/if}
+          {:else}<p class="text-sm text-muted">{t('No data.')}</p>{/if}
         </Card>
       {/each}
     </div>

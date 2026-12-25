@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { formatClock, formatDate, formatDateTime, formatDistance, formatDuration } from '../utils/format.js';
   import { shortDays } from '../utils/labels.js';
 
@@ -9,57 +10,71 @@
 
 <dl class="grid gap-4 text-sm sm:grid-cols-2 [&_dd]:font-medium [&_dt]:text-muted">
   <div>
-    <dt>Bus</dt>
+    <dt>{t('Bus')}</dt>
     <dd>
-      {#if bus}<a class="text-brand-700 underline" href="#/buses/{bus.id}">{bus.name}</a>, {bus.capacity} seats{:else}Not chosen{/if}
+      {#if bus}<a class="text-brand-700 underline" href="#/buses/{bus.id}">{bus.name}</a>{t(', {capacity} seats', {
+          capacity: bus.capacity,
+        })}{:else}Not chosen{/if}
     </dd>
   </div>
   <div>
-    <dt>Driver</dt>
+    <dt>{t('Driver')}</dt>
     <dd>
       {#if driver}<a class="text-brand-700 underline" href="#/drivers/{driver.id}">{driver.name}</a>{:else}Not chosen{/if}
     </dd>
   </div>
   <div>
-    <dt>Planned time</dt>
+    <dt>{t('Planned time')}</dt>
     <dd>
-      {#if calculation}{formatClock(calculation.start)} to {formatClock(calculation.end)}{:else}Not calculated{/if}
+      {#if calculation}{t('{start} to {end}', {
+          start: formatClock(calculation.start),
+          end: formatClock(calculation.end),
+        })}{:else}Not calculated{/if}
     </dd>
   </div>
   <div>
-    <dt>Days</dt>
+    <dt>{t('Days')}</dt>
     <dd>{shortDays(version.operatingDays)}</dd>
   </div>
   <div>
-    <dt>Distance by road</dt>
+    <dt>{t('Distance by road')}</dt>
     <dd>{summary.distanceMeters === null ? 'Not calculated' : formatDistance(summary.distanceMeters)}</dd>
   </div>
   <div>
-    <dt>Estimated duration</dt>
+    <dt>{t('Estimated duration')}</dt>
     <dd>
       {#if calculation}
         {formatDuration(calculation.totalSeconds)}
         <span class="block font-normal text-muted">
-          {formatDuration(calculation.drivingSeconds)} driving, {version.bufferPercent}% added for traffic, {formatDuration(
-            calculation.dwellSeconds,
-          )} at locations
+          {t('{drivingSeconds} driving, {bufferPercent}% added for traffic, {dwellSeconds} at locations', {
+            drivingSeconds: formatDuration(calculation.drivingSeconds),
+            bufferPercent: version.bufferPercent,
+            dwellSeconds: formatDuration(calculation.dwellSeconds),
+          })}
         </span>
       {:else}Not calculated{/if}
     </dd>
   </div>
   <div>
-    <dt>In force</dt>
+    <dt>{t('In force')}</dt>
     <dd>
-      From {formatDate(version.effectiveFrom)}{version.effectiveTo ? ` to ${formatDate(version.effectiveTo)}` : ''}
+      {version.effectiveTo
+        ? t('From {from} to {to}', { from: formatDate(version.effectiveFrom), to: formatDate(version.effectiveTo) })
+        : t('From {effectiveFrom}', { effectiveFrom: formatDate(version.effectiveFrom) })}
     </dd>
   </div>
   <div>
-    <dt>Students and free seats</dt>
-    <dd>{summary.students ?? 'Unknown number of'} students, {summary.freeSeats ?? 'unknown'} free</dd>
+    <dt>{t('Students and free seats')}</dt>
+    <dd>
+      {t('{students} students, {free} free', {
+        students: summary.students ?? t('Unknown number of'),
+        free: summary.freeSeats ?? t('unknown'),
+      })}
+    </dd>
   </div>
 </dl>
 {#if calculation}
   <p class="mt-4 text-sm text-muted">
-    Estimates from the road network of {formatDateTime(calculation.at)}. They know nothing about live traffic.
+    {t('Estimates from the road network of {at}. They know nothing about live traffic.', { at: formatDateTime(calculation.at) })}
   </p>
 {/if}

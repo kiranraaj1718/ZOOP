@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { router } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
@@ -162,10 +163,10 @@
   };
 </script>
 
-<PageHeading title="Import students" text="Check a CSV file first, then add the students it contains.">
+<PageHeading title={t('Import students')} text="Check a CSV file first, then add the students it contains.">
   <div class="flex flex-wrap gap-3">
-    <ExportButton label="Download template" run={() => api.importTemplate()} />
-    <ExportButton label="Download example" run={() => api.importExample()} />
+    <ExportButton label={t('Download template')} run={() => api.importTemplate()} />
+    <ExportButton label={t('Download example')} run={() => api.importExample()} />
   </div>
 </PageHeading>
 
@@ -174,35 +175,37 @@
 {#if job}
   {@const shown = job}
   <div class="space-y-5">
-    <Card title="Import {shown.status === 'completed' ? 'result' : 'progress'}">
+    <Card title={shown.status === 'completed' ? t('Import result') : t('Import progress')}>
       {#snippet action()}
         <StatusBadge {...IMPORT_STATUS[shown.status]} />
       {/snippet}
 
       {#if message}<div class="mb-4"><Notice tone="good">{message}</Notice></div>{/if}
-      {#if pollError}<div class="mb-4"><Notice tone="bad">Progress could not be read. {pollError}</Notice></div>{/if}
+      {#if pollError}<div class="mb-4">
+          <Notice tone="bad">{t('Progress could not be read. {pollError}', { pollError })}</Notice>
+        </div>{/if}
       {#if confirm.error && !message}<div class="mb-4"><Notice tone="bad">{confirm.error.message}</Notice></div>{/if}
       {#if cancel.error && !message}<div class="mb-4"><Notice tone="bad">{cancel.error.message}</Notice></div>{/if}
 
       <dl class="grid grid-cols-2 gap-4 text-sm sm:grid-cols-5">
         <div>
-          <dt class="text-muted">Lines in file</dt>
+          <dt class="text-muted">{t('Lines in file')}</dt>
           <dd class="text-xl font-semibold tabular-nums">{count(shown, 'total')}</dd>
         </div>
         <div>
-          <dt class="text-muted">Ready to add</dt>
+          <dt class="text-muted">{t('Ready to add')}</dt>
           <dd class="text-xl font-semibold tabular-nums text-good-700">{count(shown, 'valid')}</dd>
         </div>
         <div>
-          <dt class="text-muted">With problems</dt>
+          <dt class="text-muted">{t('With problems')}</dt>
           <dd class="text-xl font-semibold tabular-nums text-bad-700">{count(shown, 'invalid')}</dd>
         </div>
         <div>
-          <dt class="text-muted">Duplicates</dt>
+          <dt class="text-muted">{t('Duplicates')}</dt>
           <dd class="text-xl font-semibold tabular-nums text-warn-700">{count(shown, 'duplicate')}</dd>
         </div>
         <div>
-          <dt class="text-muted">Added</dt>
+          <dt class="text-muted">{t('Added')}</dt>
           <dd class="text-xl font-semibold tabular-nums">{count(shown, 'imported')}</dd>
         </div>
       </dl>
@@ -210,7 +213,10 @@
       {#if shown.status === 'running'}
         <div class="mt-5">
           <p class="text-sm" role="status" aria-live="polite">
-            Adding students: {shown.processed} of {shown.counts.valid} lines processed.
+            {t('Adding students: {processed} of {valid} lines processed.', {
+              processed: shown.processed,
+              valid: shown.counts.valid,
+            })}
           </p>
           <div class="mt-2 h-2 overflow-hidden rounded-full bg-canvas" aria-hidden="true">
             <div
@@ -221,32 +227,41 @@
         </div>
       {:else if shown.status === 'checked'}
         <p class="mt-5 text-sm text-muted">
-          Nothing has been added yet. Lines with problems and duplicates are left out; ready lines are added when you start.
+          {t(
+            'Nothing has been added yet. Lines with problems and duplicates are left out; ready lines are added when you start.',
+          )}
         </p>
         <div class="mt-4 flex flex-wrap gap-3">
           <Button kind="primary" busy={confirm.busy} disabled={shown.counts.valid === 0} onclick={() => confirm.run()}>
-            Add {shown.counts.valid}
-            {shown.counts.valid === 1 ? 'student' : 'students'}
+            {shown.counts.valid === 1 ? t('Add 1 student') : t('Add {count} students', { count: shown.counts.valid })}
           </Button>
-          <Button busy={cancel.busy} onclick={() => cancel.run()}>Cancel import</Button>
+          <Button busy={cancel.busy} onclick={() => cancel.run()}>{t('Cancel import')}</Button>
         </div>
       {:else if shown.status === 'interrupted'}
         <p class="mt-5 text-sm text-muted">
-          The import stopped before it finished. {shown.counts.imported} students were added. Continue to add the remaining ready lines;
-          lines that are already added are skipped.
+          {t(
+            'The import stopped before it finished. {imported} students were added. Continue to add the remaining ready lines; lines that are already added are skipped.',
+            { imported: shown.counts.imported },
+          )}
         </p>
         <div class="mt-4 flex flex-wrap gap-3">
-          <Button kind="primary" busy={confirm.busy} onclick={() => confirm.run()}>Continue import</Button>
-          <Button busy={cancel.busy} onclick={() => cancel.run()}>Cancel import</Button>
+          <Button kind="primary" busy={confirm.busy} onclick={() => confirm.run()}>{t('Continue import')}</Button>
+          <Button busy={cancel.busy} onclick={() => cancel.run()}>{t('Cancel import')}</Button>
         </div>
       {:else if shown.status === 'completed'}
         <p class="mt-5 text-sm text-muted">
-          Finished {shown.finishedAt ? formatDateTime(shown.finishedAt) : ''}.
-          {shown.counts.imported} students added, {shown.counts.skipped} skipped because they were added by someone else in the meantime.
+          {t(
+            'Finished {finishedAt}. {imported} students added, {skipped} skipped because they were added by someone else in the meantime.',
+            {
+              finishedAt: shown.finishedAt ? formatDateTime(shown.finishedAt) : '',
+              imported: shown.counts.imported,
+              skipped: shown.counts.skipped,
+            },
+          )}
         </p>
         <div class="mt-4 flex flex-wrap gap-3">
-          {#if session.can('students.read')}<Button href="#/students">Open students</Button>{/if}
-          <Button onclick={reset}>Import another file</Button>
+          {#if session.can('students.read')}<Button href="#/students">{t('Open students')}</Button>{/if}
+          <Button onclick={reset}>{t('Import another file')}</Button>
         </div>
       {:else if shown.status === 'cancelled'}
         <p class="mt-5 text-sm text-muted">
@@ -254,28 +269,28 @@
             ? `This import was cancelled after ${shown.counts.imported} students were added.`
             : 'This import was cancelled. No students were added from this file.'}
         </p>
-        <div class="mt-4"><Button onclick={reset}>Import another file</Button></div>
+        <div class="mt-4"><Button onclick={reset}>{t('Import another file')}</Button></div>
       {/if}
 
       {#if shown.status !== 'completed' && shown.status !== 'cancelled'}
         <div class="mt-4 border-t border-line pt-4">
-          <Button onclick={reset}>Choose another file</Button>
+          <Button onclick={reset}>{t('Choose another file')}</Button>
         </div>
       {/if}
 
       {#if shown.problems.length > 0 || shown.counts.invalid + shown.counts.duplicate > 0}
         <div class="mt-4 border-t border-line pt-4">
-          <ExportButton label="Download all problems (CSV)" run={() => api.importProblems(shown.id)} />
+          <ExportButton label={t('Download all problems (CSV)')} run={() => api.importProblems(shown.id)} />
         </div>
       {/if}
     </Card>
 
     {#if shown.problems.length > 0}
-      <Card title="Problems in the file">
+      <Card title={t('Problems in the file')}>
         <ul class="divide-y divide-line text-sm">
           {#each shown.problems as problem (`${problem.line}-${problem.column}-${problem.message}`)}
             <li class="grid gap-1 py-2 sm:grid-cols-[4rem_1fr]">
-              <span class="text-muted">Line {problem.line}</span>
+              <span class="text-muted">{t('Line {line}', { line: problem.line })}</span>
               <span>
                 {#if problem.kind === 'invalid'}
                   <StatusBadge {...problemKinds.invalid} />
@@ -292,18 +307,18 @@
     {/if}
 
     {#if preview.length > 0}
-      <Card title="First lines of the file">
+      <Card title={t('First lines of the file')}>
         <!-- Keyboard users need to reach this box to scroll it. -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <div class="overflow-x-auto" tabindex="0" role="region" aria-label="First lines of the file">
+        <div class="overflow-x-auto" tabindex="0" role="region" aria-label={t('First lines of the file')}>
           <table class="w-full text-left text-sm">
             <thead>
               <tr class="border-b border-line">
-                <th scope="col" class="py-2 pr-4 font-medium">Line</th>
-                <th scope="col" class="py-2 pr-4 font-medium">Result</th>
-                <th scope="col" class="py-2 pr-4 font-medium">Admission number</th>
-                <th scope="col" class="py-2 pr-4 font-medium">Name</th>
-                <th scope="col" class="py-2 pr-4 font-medium">Class</th>
+                <th scope="col" class="py-2 pr-4 font-medium">{t('Line')}</th>
+                <th scope="col" class="py-2 pr-4 font-medium">{t('Result')}</th>
+                <th scope="col" class="py-2 pr-4 font-medium">{t('Admission number')}</th>
+                <th scope="col" class="py-2 pr-4 font-medium">{t('Name')}</th>
+                <th scope="col" class="py-2 pr-4 font-medium">{t('Class')}</th>
               </tr>
             </thead>
             <tbody>
@@ -324,7 +339,7 @@
   </div>
 {:else}
   <div class="grid items-start gap-5 lg:grid-cols-[1fr_1.1fr]">
-    <Card title="Choose a file">
+    <Card title={t('Choose a file')}>
       <Loadable resource={schools} rows={2}>
         {#snippet children(items)}
           <form
@@ -336,7 +351,7 @@
           >
             {#if items.length > 1}
               <Field
-                label="School"
+                label={t('School')}
                 required
                 options={[{ value: '', label: 'Choose a school' }, ...items.map(({ id, name }) => ({ value: id, label: name }))]}
                 bind:value={schoolId}
@@ -344,7 +359,7 @@
               />
             {/if}
             <div>
-              <label for="import-file" class="mb-1 block text-sm font-medium">CSV file</label>
+              <label for="import-file" class="mb-1 block text-sm font-medium">{t('CSV file')}</label>
               <input
                 bind:this={fileInput}
                 id="import-file"
@@ -354,31 +369,35 @@
                 aria-describedby="import-file-hint"
                 onchange={chooseFile}
               />
-              <p id="import-file-hint" class="mt-1 text-sm text-muted">Saved as CSV UTF-8, up to 2 MB and 5,000 students.</p>
+              <p id="import-file-hint" class="mt-1 text-sm text-muted">
+                {t('Saved as CSV UTF-8, up to 2 MB and 5,000 students.')}
+              </p>
             </div>
             {#if file}
-              <p class="text-sm" role="status">{file.name} chosen ({Math.ceil(file.size / 1024)} KB)</p>
+              <p class="text-sm" role="status">
+                {t('{file} chosen ({size} KB)', { file: file.name, size: Math.ceil(file.size / 1024) })}
+              </p>
             {/if}
             {#if check.error}
               <Notice tone="bad">{check.error.message}</Notice>
             {/if}
-            <Button type="submit" kind="primary" busy={check.busy} disabled={!file || !schoolId}>Check file</Button>
-            <p class="text-sm text-muted">Checking does not add anything. You will see the lines and problems first.</p>
+            <Button type="submit" kind="primary" busy={check.busy} disabled={!file || !schoolId}>{t('Check file')}</Button>
+            <p class="text-sm text-muted">{t('Checking does not add anything. You will see the lines and problems first.')}</p>
           </form>
         {/snippet}
       </Loadable>
     </Card>
 
-    <Card title="Columns of the file">
+    <Card title={t('Columns of the file')}>
       <!-- Keyboard users need to reach this box to scroll it. -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Columns of the file">
+      <div class="overflow-x-auto" tabindex="0" role="region" aria-label={t('Columns of the file')}>
         <table class="w-full text-left text-sm">
           <thead>
             <tr class="border-b border-line">
-              <th scope="col" class="py-2 pr-4 font-medium">Column</th>
-              <th scope="col" class="py-2 pr-4 font-medium">Needed</th>
-              <th scope="col" class="py-2 font-medium">What goes in it</th>
+              <th scope="col" class="py-2 pr-4 font-medium">{t('Column')}</th>
+              <th scope="col" class="py-2 pr-4 font-medium">{t('Needed')}</th>
+              <th scope="col" class="py-2 font-medium">{t('What goes in it')}</th>
             </tr>
           </thead>
           <tbody>
@@ -396,11 +415,11 @@
   </div>
 
   <div class="mt-6">
-    <h2 class="mb-3 text-lg font-semibold">Earlier imports</h2>
+    <h2 class="mb-3 text-lg font-semibold">{t('Earlier imports')}</h2>
     <Loadable resource={history} rows={4}>
       {#snippet children({ items, total, limit })}
         {#if items.length === 0}
-          <Message title="No imports yet" text="Checked files will appear here so you can continue or look at the result." />
+          <Message title={t('No imports yet')} text="Checked files will appear here so you can continue or look at the result." />
         {:else}
           <div class="space-y-4">
             {#if historyAction.error}<Notice tone="bad">{historyAction.error.message}</Notice>{/if}
@@ -409,22 +428,28 @@
                 <li class="grid gap-3 px-5 py-4 text-sm lg:grid-cols-[1.2fr_1fr_auto] lg:items-center">
                   <span>
                     <span class="block font-medium">{formatDateTime(item.createdAt)}</span>
-                    <span class="block text-muted">by {item.createdBy || 'unknown'}</span>
+                    <span class="block text-muted">{t('by {name}', { name: item.createdBy || t('unknown') })}</span>
                   </span>
                   <span>
                     <span class="block">
-                      {item.counts.total} lines · {item.counts.valid} ready · {item.counts.imported} added
+                      {t('{total} lines · {valid} ready · {imported} added', {
+                        total: item.counts.total,
+                        valid: item.counts.valid,
+                        imported: item.counts.imported,
+                      })}
                     </span>
                     <StatusBadge {...IMPORT_STATUS[item.status]} />
                   </span>
                   <span class="flex flex-wrap gap-2">
-                    <Button busy={historyAction.busy} onclick={() => historyAction.run('open', item)}>Open</Button>
+                    <Button busy={historyAction.busy} onclick={() => historyAction.run('open', item)}>{t('Open')}</Button>
                     {#if item.status === 'checked'}
-                      <Button busy={historyAction.busy} onclick={() => historyAction.run('confirm', item)}>Start</Button>
-                      <Button busy={historyAction.busy} onclick={() => historyAction.run('cancel', item)}>Cancel</Button>
+                      <Button busy={historyAction.busy} onclick={() => historyAction.run('confirm', item)}>{t('Start')}</Button>
+                      <Button busy={historyAction.busy} onclick={() => historyAction.run('cancel', item)}>{t('Cancel')}</Button>
                     {:else if item.status === 'interrupted'}
-                      <Button busy={historyAction.busy} onclick={() => historyAction.run('confirm', item)}>Continue</Button>
-                      <Button busy={historyAction.busy} onclick={() => historyAction.run('cancel', item)}>Cancel</Button>
+                      <Button busy={historyAction.busy} onclick={() => historyAction.run('confirm', item)}>
+                        {t('Continue')}
+                      </Button>
+                      <Button busy={historyAction.busy} onclick={() => historyAction.run('cancel', item)}>{t('Cancel')}</Button>
                     {/if}
                   </span>
                 </li>

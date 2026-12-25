@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { router } from 'svelte-spa-router';
   import Message from './Message.svelte';
 
@@ -12,7 +13,7 @@
 
 <Message
   tone="bad"
-  title="This page stopped working"
+  title={t('This page stopped working')}
   text="Try again. If it keeps happening, reload the browser."
   action={{ label: 'Try again', run: reset }}
 />

@@ -13,7 +13,7 @@
   });
 </script>
 
-<PageHeading title="My pickup & drop-off schedule" text="Your planned bus times for the next seven days." />
+<PageHeading title={t('My pickup & drop-off schedule')} text="Your planned bus times for the next seven days." />
 
 <Loadable resource={schedule} rows={5}>
   {#snippet children(data)}
@@ -33,7 +33,10 @@
               {:else if !entry.runs}
                 <p class="text-muted">{entry.reason}</p>
               {:else}
-                <p><span class="text-lg font-semibold tabular-nums">{formatClockTime(entry.planned)}</span> at {entry.stop}</p>
+                <p>
+                  <span class="text-lg font-semibold tabular-nums">{formatClockTime(entry.planned)}</span>
+                  {t('at {stop}', { stop: entry.stop })}
+                </p>
                 <p class="text-muted">
                   {entry.bus?.name}, {direction === 'morning' ? 'at school' : 'leaves school'}
                   {formatClockTime(entry.schoolPlanned)}

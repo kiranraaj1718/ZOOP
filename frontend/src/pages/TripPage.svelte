@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import TripAttendant from '../components/TripAttendant.svelte';
   import Attendance from '../components/Attendance.svelte';
   import { onDestroy } from 'svelte';
@@ -201,15 +202,15 @@
     <PageHeading title={data.route.name} text="{DIRECTION[data.direction].long}, {formatDate(data.date)}">
       <div class="flex flex-wrap gap-2">
         {#if canManage && ['scheduled', 'ready', 'interrupted'].includes(data.status)}
-          <Button onclick={() => open('assign')}>Other bus or driver</Button>
-          <Button kind="danger" onclick={() => open('cancel')}>Cancel trip</Button>
+          <Button onclick={() => open('assign')}>{t('Other bus or driver')}</Button>
+          <Button kind="danger" onclick={() => open('cancel')}>{t('Cancel trip')}</Button>
         {/if}
-        {#if canManage && running}<Button onclick={() => open('end')}>End trip for the driver</Button>{/if}
+        {#if canManage && running}<Button onclick={() => open('end')}>{t('End trip for the driver')}</Button>{/if}
         {#if canCloseAdmin && ['ready', 'in_progress', 'interrupted'].includes(data.status)}
-          <Button kind="danger" onclick={openCloseAdmin}>Close abandoned trip</Button>
+          <Button kind="danger" onclick={openCloseAdmin}>{t('Close abandoned trip')}</Button>
         {/if}
         {#if canCorrect && ['completed', 'cancelled', 'closed'].includes(data.status)}<Button onclick={() => open('correct')}>
-            Correct times
+            {t('Correct times')}
           </Button>{/if}
       </div>
     </PageHeading>
@@ -223,36 +224,41 @@
       <Card>
         <dl class="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <dt class="text-muted">Status</dt>
+            <dt class="text-muted">{t('Status')}</dt>
             <dd class="mt-1"><StatusBadge {...TRIP_STATUS[data.status]} /></dd>
           </div>
           <div>
-            <dt class="text-muted">Bus</dt>
+            <dt class="text-muted">{t('Bus')}</dt>
             <dd class="font-medium">
               {data.bus.name}<span class="block font-normal text-muted">{data.bus.registrationNumber}</span>
             </dd>
           </div>
           <div>
-            <dt class="text-muted">Driver</dt>
+            <dt class="text-muted">{t('Driver')}</dt>
             <dd class="font-medium">
               {data.driver.name}{#if data.driver.phone}<span class="block font-normal text-muted">{data.driver.phone}</span>{/if}
             </dd>
           </div>
           <TripAttendant trip={data} onchanged={() => trip.reload()} />
           <div>
-            <dt class="text-muted">Route version</dt>
+            <dt class="text-muted">{t('Route version')}</dt>
             <dd>
               <a class="font-medium text-brand-700 underline" href="#/routes/{data.route.id}">
-                {data.route.code}, version {data.routeVersion.number}
+                {t('{code}, version {routeVersion}', { code: data.route.code, routeVersion: data.routeVersion.number })}
               </a>
             </dd>
           </div>
           <div>
-            <dt class="text-muted">Planned</dt>
-            <dd class="font-medium">{formatHour(data.plannedStart)} to {formatHour(data.plannedEnd)}</dd>
+            <dt class="text-muted">{t('Planned')}</dt>
+            <dd class="font-medium">
+              {t('{plannedStart} to {plannedEnd}', {
+                plannedStart: formatHour(data.plannedStart),
+                plannedEnd: formatHour(data.plannedEnd),
+              })}
+            </dd>
           </div>
           <div>
-            <dt class="text-muted">Real</dt>
+            <dt class="text-muted">{t('Real')}</dt>
             <dd class="font-medium">
               {data.actualStart ? formatHour(data.actualStart) : 'Not started'}{data.actualEnd
                 ? ` to ${formatHour(data.actualEnd)}`
@@ -260,39 +266,43 @@
             </dd>
           </div>
           <div>
-            <dt class="text-muted">Students</dt>
+            <dt class="text-muted">{t('Students')}</dt>
             <dd class="font-medium">{data.students}</dd>
           </div>
           {#if running}
             <div>
-              <dt class="text-muted">Position</dt>
+              <dt class="text-muted">{t('Position')}</dt>
               <dd class="mt-1">
                 <StatusBadge {...TRACKING_STATE[tracking.state]} />
-                {#if tracking.position?.mock}<StatusBadge tone="warn" label="Location may be simulated" />{/if}
+                {#if tracking.position?.mock}<StatusBadge tone="warn" label={t('Location may be simulated')} />{/if}
                 <span class="block text-muted">
-                  Updated {formatAgo(tracking.ageSeconds)}{#if speedText(tracking)}, {speedText(tracking)}{/if}
+                  {t('Updated {ageSeconds}', { ageSeconds: formatAgo(tracking.ageSeconds) })}{#if speedText(tracking)}, {speedText(
+                      tracking,
+                    )}{/if}
                 </span>
               </dd>
             </div>
           {/if}
           {#if data.reportedDelay}
             <div>
-              <dt class="text-muted">Delay reported</dt>
-              <dd class="font-medium">{data.reportedDelay.minutes} min: {data.reportedDelay.reason}</dd>
+              <dt class="text-muted">{t('Delay reported')}</dt>
+              <dd class="font-medium">
+                {t('{minutes} min: {reason}', { minutes: data.reportedDelay.minutes, reason: data.reportedDelay.reason })}
+              </dd>
             </div>
           {/if}
           {#if data.reason}<div>
-              <dt class="text-muted">Reason</dt>
+              <dt class="text-muted">{t('Reason')}</dt>
               <dd class="font-medium">{data.reason}</dd>
             </div>{/if}
         </dl>
       </Card>
 
       {#if shape.data}
-        <Card title="Map">
+        <Card title={t('Map')}>
           {#snippet action()}
             {#if canTrack && data.actualStart && !track.data}
-              <Button onclick={() => track.reload()} busy={track.loading}>Show recorded track</Button>
+              <Button onclick={() => track.reload()} busy={track.loading}>{t('Show recorded track')}</Button>
             {/if}
           {/snippet}
           <TripMap
@@ -306,19 +316,23 @@
           {#if track.error}<div class="mt-3"><Notice tone="bad">{track.error.message}</Notice></div>{/if}
           {#if track.data}
             {#if track.data.points.length === 0}
-              <p class="mt-3 text-sm text-muted">No positions were recorded for this trip.</p>
+              <p class="mt-3 text-sm text-muted">{t('No positions were recorded for this trip.')}</p>
             {:else}
               <div class="mt-4">
                 <Field
-                  label="Replay: {replay
-                    ? `${formatDateTime(replay.recordedAt)}${replay.speed !== null ? `, ${Math.round(replay.speed * 3.6)} km/h` : ''}`
-                    : ''}"
+                  label={t('Replay: {position}', {
+                    position: replay
+                      ? `${formatDateTime(replay.recordedAt)}${replay.speed !== null ? `, ${Math.round(replay.speed * 3.6)} km/h` : ''}`
+                      : '',
+                  })}
                   type="range"
                   min="0"
                   max={track.data.points.length - 1}
                   bind:value={step}
                 />
-                <p class="mt-1 text-sm text-muted">{track.data.points.length} recorded positions. Looking at them is recorded.</p>
+                <p class="mt-1 text-sm text-muted">
+                  {t('{points} recorded positions. Looking at them is recorded.', { points: track.data.points.length })}
+                </p>
               </div>
             {/if}
           {/if}
@@ -327,7 +341,7 @@
 
       <Attendance tripId={data.id} direction={data.direction} />
 
-      <Card title="Stops">
+      <Card title={t('Stops')}>
         {#snippet action()}
           {#if data.tracking.eta}<span class="text-sm text-muted">
               {ETA_QUALITY[data.tracking.eta.quality] ?? 'Estimate'}, {data.tracking.eta.method === 'model'
@@ -339,23 +353,27 @@
         {#if traffic.data}
           <p class="mb-3 rounded-lg bg-canvas px-3 py-2 text-xs text-muted">
             {#if traffic.data.available && traffic.data.summary}
-              <span class="font-medium text-ink">Real TomTom road traffic ({traffic.data.city}):</span>
+              <span class="font-medium text-ink">{t('Real TomTom road traffic ({city}):', { city: traffic.data.city })}</span>
               {#if traffic.data.summary.closures > 0}
-                {traffic.data.summary.closures} road {traffic.data.summary.closures === 1 ? 'closure' : 'closures'} ·
+                {traffic.data.summary.closures === 1
+                  ? t('1 road closure')
+                  : t('{count} road closures', { count: traffic.data.summary.closures })} ·
               {/if}
               {traffic.data.summary.slowRoads.length
                 ? `Congestion on ${traffic.data.summary.slowRoads.join(', ')}${traffic.data.summary.delayMinutes ? ` (~+${traffic.data.summary.delayMinutes} min)` : ''}`
                 : 'Main corridors moving freely'}
               {#if data.tracking.eta}
-                · Arrival times below come from {data.tracking.eta.method === 'model'
-                  ? 'the AI model'
-                  : 'road distances only (the AI model is off)'} (not altered by simulator faults).
+                · {data.tracking.eta.method === 'model'
+                  ? t('Arrival times below come from the AI model (not altered by simulator faults).')
+                  : t(
+                      'Arrival times below come from road distances only (the AI model is off) (not altered by simulator faults).',
+                    )}
               {/if}
             {:else}
-              <span class="font-medium text-ink">Real road traffic:</span>
+              <span class="font-medium text-ink">{t('Real road traffic:')}</span>
               {traffic.data.reason}
               {#if data.tracking.eta}
-                · ETAs below use {data.tracking.eta.method === 'model' ? 'AI model' : 'route baseline'}.
+                · {data.tracking.eta.method === 'model' ? t('ETAs below use AI model.') : t('ETAs below use route baseline.')}
               {/if}
             {/if}
           </p>
@@ -364,9 +382,9 @@
       </Card>
 
       {#if data.inferredDelayCauses?.length}
-        <Card title="Possible contributors to delay">
+        <Card title={t('Possible contributors to delay')}>
           <p class="mb-2 text-sm text-muted">
-            Inferred from trip times and GPS observations. A driver can confirm the cause in a report.
+            {t('Inferred from trip times and GPS observations. A driver can confirm the cause in a report.')}
           </p>
           <ul class="list-disc pl-5 text-sm">
             {#each data.inferredDelayCauses as cause (cause)}<li>{cause}</li>{/each}
@@ -375,13 +393,18 @@
       {/if}
       {#if data.closure?.kind === 'administrative'}
         <Notice tone="info">
-          Closed by the office as an abandoned trip by {data.closure.byName}, {formatDateTime(data.closure.at)}. This trip was not
-          completed. Reason: {data.closure.reason}
+          {t('Closed by the office as an abandoned trip by {byName}, {at}. This trip was not completed. Reason: {reason}', {
+            byName: data.closure.byName,
+            at: formatDateTime(data.closure.at),
+            reason: data.closure.reason,
+          })}
           <span class="mt-1 block">
             {SAFETY_DECISION[data.closure.notifications?.safety] ?? ''} · {FAMILY_DECISION[
               data.closure.notifications?.families
             ] ?? ''}{#if data.closure.openIncidents}
-              · {data.closure.openIncidents} safety {data.closure.openIncidents === 1 ? 'incident' : 'incidents'} left open{/if}
+              · {data.closure.openIncidents === 1
+                ? t('1 safety incident left open')
+                : t('{count} safety incidents left open', { count: data.closure.openIncidents })}{/if}
           </span>
           {#if data.closure.children.length}
             <ul class="mt-2 list-disc pl-5">
@@ -396,7 +419,10 @@
         </Notice>
       {:else if data.closure}
         <Notice tone="bad">
-          Closed by exception by {data.closure.byName}, {formatDateTime(data.closure.at)}: not every child had a drop-off.
+          {t('Closed by exception by {byName}, {at}: not every child had a drop-off.', {
+            byName: data.closure.byName,
+            at: formatDateTime(data.closure.at),
+          })}
           <ul class="mt-2 list-disc pl-5">
             {#each data.closure.children as child (child.studentId)}
               <li>
@@ -409,26 +435,39 @@
       {/if}
       {#if urgentAct.error}<Notice tone="bad">{urgentAct.error.message}</Notice>{/if}
       {#if data.incidents.length > 0}
-        <Card title="Driver reports">
+        <Card title={t('Driver reports')}>
           <ul class="divide-y divide-line text-sm">
             {#each data.incidents as incident (incident.id)}
               <li class="flex flex-wrap items-start justify-between gap-3 py-3">
                 <span>
-                  <span class="font-medium">{INCIDENT_LABEL[incident.type]}</span>{#if incident.delayMinutes}, {incident.delayMinutes}
-                    min{/if}
+                  <span class="font-medium">{INCIDENT_LABEL[incident.type]}</span>{#if incident.delayMinutes}{t(
+                      ', {delayMinutes} min',
+                      { delayMinutes: incident.delayMinutes },
+                    )}{/if}
                   {#if incident.description}: {incident.description}{/if}
                   <span class="block text-muted">{incident.reportedBy}, {formatDateTime(incident.reportedAt)}</span>
                   {#if incident.status === 'resolved'}<span class="block text-good-700">
-                      Resolved by {incident.resolvedBy}: {incident.resolution}
+                      {t('Resolved by {resolvedBy}: {resolution}', {
+                        resolvedBy: incident.resolvedBy,
+                        resolution: incident.resolution,
+                      })}
                     </span>{/if}
                   {#if incident.urgent}
                     <span class="block">
-                      {#if incident.acknowledgedAt}Seen by {incident.acknowledgedBy}, {formatDateTime(incident.acknowledgedAt)}.
-                      {:else}<strong class="text-bad-700">Not acknowledged yet.</strong>{/if}
-                      {#if incident.delivery === 'not_delivered'}<strong class="text-bad-700">Nobody was reached.</strong>{/if}
-                      {#if incident.escalations.length > 0}Escalated {incident.escalations.length}
-                        {incident.escalations.length === 1 ? 'time' : 'times'}.{/if}
-                      {#if incident.familiesToldAt}Families told {formatDateTime(incident.familiesToldAt)}.{/if}
+                      {#if incident.acknowledgedAt}{t('Seen by {acknowledgedBy}, {acknowledgedAt}.', {
+                          acknowledgedBy: incident.acknowledgedBy,
+                          acknowledgedAt: formatDateTime(incident.acknowledgedAt),
+                        })}
+                      {:else}<strong class="text-bad-700">{t('Not acknowledged yet.')}</strong>{/if}
+                      {#if incident.delivery === 'not_delivered'}<strong class="text-bad-700">
+                          {t('Nobody was reached.')}
+                        </strong>{/if}
+                      {#if incident.escalations.length > 0}{incident.escalations.length === 1
+                          ? t('Escalated 1 time.')
+                          : t('Escalated {count} times.', { count: incident.escalations.length })}{/if}
+                      {#if incident.familiesToldAt}{t('Families told {familiesToldAt}.', {
+                          familiesToldAt: formatDateTime(incident.familiesToldAt),
+                        })}{/if}
                     </span>
                   {/if}
                 </span>
@@ -439,21 +478,21 @@
                         busy={urgentAct.busy}
                         onclick={() => urgentAct.run(incident, 'acknowledge')}
                       >
-                        I am handling this
+                        {t('I am handling this')}
                       </Button>{/if}
                     {#if canManage && !incident.familiesToldAt}<Button
                         busy={urgentAct.busy}
                         onclick={() => urgentAct.run(incident, 'families')}
                       >
-                        Tell the families
+                        {t('Tell the families')}
                       </Button>{/if}
                   </span>
                 {/if}
                 {#if canManage && incident.status === 'open' && incident.urgent}
-                  <Button onclick={() => openResolve(incident)}>Resolve…</Button>
+                  <Button onclick={() => openResolve(incident)}>{t('Resolve…')}</Button>
                 {:else if canManage && incident.status === 'open'}
                   <Button busy={resolve.busy} onclick={() => resolve.run(incident, 'Handled by the office')}>
-                    Mark as resolved
+                    {t('Mark as resolved')}
                   </Button>
                 {/if}
               </li>
@@ -462,7 +501,7 @@
         </Card>
       {/if}
 
-      <Card title="History">
+      <Card title={t('History')}>
         <ul class="divide-y divide-line text-sm">
           {#each data.history as entry, index (index)}
             <li class="flex flex-wrap justify-between gap-2 py-2">
@@ -475,9 +514,12 @@
           {#each data.corrections as entry, index (index)}
             <li class="flex flex-wrap justify-between gap-2 py-2">
               <span>
-                Corrected {entry.field}: {entry.from ? formatDateTime(entry.from) : 'empty'} to {entry.to
-                  ? formatDateTime(entry.to)
-                  : 'empty'}. {entry.reason}
+                {t('Corrected {field}: {from} to {to}.', {
+                  field: entry.field,
+                  from: entry.from ? formatDateTime(entry.from) : t('empty'),
+                  to: entry.to ? formatDateTime(entry.to) : t('empty'),
+                })}
+                {entry.reason}
               </span>
               <span class="text-muted">{entry.byName}, {formatDateTime(entry.at)}</span>
             </li>
@@ -512,9 +554,9 @@
       onconfirm={() => act.run()}
     >
       {#if dialog === 'assign'}
-        <p class="text-sm">Only this trip changes. Bus and driver are checked like for any trip.</p>
+        <p class="text-sm">{t('Only this trip changes. Bus and driver are checked like for any trip.')}</p>
         <Field
-          label="Bus"
+          label={t('Bus')}
           options={[
             { value: '', label: 'Keep the bus' },
             ...(buses.data?.items ?? [])
@@ -524,7 +566,7 @@
           bind:value={form.busId}
         />
         <Field
-          label="Driver"
+          label={t('Driver')}
           options={[
             { value: '', label: 'Keep the driver' },
             ...(drivers.data?.items ?? [])
@@ -534,20 +576,21 @@
           bind:value={form.driverId}
         />
       {:else if dialog === 'correct'}
-        <p class="text-sm">The old times are kept with your reason.</p>
-        <Field label="Real start" type="datetime-local" bind:value={form.actualStart} />
-        <Field label="Real end" type="datetime-local" bind:value={form.actualEnd} />
+        <p class="text-sm">{t('The old times are kept with your reason.')}</p>
+        <Field label={t('Real start')} type="datetime-local" bind:value={form.actualStart} />
+        <Field label={t('Real end')} type="datetime-local" bind:value={form.actualEnd} />
       {:else if dialog === 'exception'}
         <p class="text-sm">
-          These children boarded and have no drop-off. Their attendance stays as it is. The school officials are alerted and your
-          reasons are kept in the audit log.
+          {t(
+            'These children boarded and have no drop-off. Their attendance stays as it is. The school officials are alerted and your reasons are kept in the audit log.',
+          )}
         </p>
         {#each form.children as child, index (child.studentId)}
           <fieldset class="space-y-2 rounded-lg border border-line p-3">
             <legend class="px-1 font-semibold">{child.name}</legend>
-            <Field label="What happened" options={CLOSURE_OUTCOMES} bind:value={form.children[index].outcome} />
+            <Field label={t('What happened')} options={CLOSURE_OUTCOMES} bind:value={form.children[index].outcome} />
             <Field
-              label="Reason (at least 10 characters)"
+              label={t('Reason (at least 10 characters)')}
               required
               minlength="10"
               maxlength="300"
@@ -558,11 +601,12 @@
       {/if}
       {#if dialog === 'closeAdmin'}
         <p class="text-sm">
-          For a trip that was left running or interrupted and never completed. It is marked "Closed by the office", not completed.
-          Attendance, positions and history are kept, and families are not told the trip completed.
+          {t(
+            'For a trip that was left running or interrupted and never completed. It is marked "Closed by the office", not completed. Attendance, positions and history are kept, and families are not told the trip completed.',
+          )}
         </p>
         <Field
-          label="Reason (at least 10 characters)"
+          label={t('Reason (at least 10 characters)')}
           textarea
           required
           minlength="10"
@@ -572,15 +616,16 @@
         />
         {#if form.children.length}
           <p class="text-sm">
-            These children boarded and have no drop-off. Each one is reported to the school as an urgent safety incident that
-            stays open until someone resolves it.
+            {t(
+              'These children boarded and have no drop-off. Each one is reported to the school as an urgent safety incident that stays open until someone resolves it.',
+            )}
           </p>
           {#each form.children as child, index (child.studentId)}
             <fieldset class="space-y-2 rounded-lg border border-line p-3">
               <legend class="px-1 font-semibold">{child.name}</legend>
-              <Field label="What happened" options={CLOSURE_OUTCOMES} bind:value={form.children[index].outcome} />
+              <Field label={t('What happened')} options={CLOSURE_OUTCOMES} bind:value={form.children[index].outcome} />
               <Field
-                label="Reason (at least 10 characters)"
+                label={t('Reason (at least 10 characters)')}
                 required
                 minlength="10"
                 maxlength="300"
@@ -592,23 +637,28 @@
         {#if form.openIncidents.length}
           <label class="flex min-h-11 items-center gap-3 text-sm">
             <input type="checkbox" class="size-5 accent-brand-700" bind:checked={form.openIncidentsReviewed} />
-            I have reviewed the {form.openIncidents.length} open safety
-            {form.openIncidents.length === 1 ? 'incident' : 'incidents'}. They stay open after the closure.
+            {form.openIncidents.length === 1
+              ? t('I have reviewed the 1 open safety incident. It stays open after the closure.')
+              : t('I have reviewed the {count} open safety incidents. They stay open after the closure.', {
+                  count: form.openIncidents.length,
+                })}
           </label>
         {/if}
         {#if simulated}
           <label class="flex min-h-11 items-center gap-3 text-sm">
             <input type="checkbox" class="size-5 accent-brand-700" bind:checked={form.suppressNotifications} />
-            Simulation data only: record without sending any notification (maintenance)
+            {t('Simulation data only: record without sending any notification (maintenance)')}
           </label>
         {/if}
       {/if}
       {#if dialog === 'resolve'}
         <p class="text-sm">
-          {INCIDENT_LABEL[form.incident?.type]}. Say how it ended. For a child: where the child is now and who confirmed it.
+          {t('{type}. Say how it ended. For a child: where the child is now and who confirmed it.', {
+            type: INCIDENT_LABEL[form.incident?.type],
+          })}
         </p>
         <Field
-          label="How it was resolved (at least 10 characters)"
+          label={t('How it was resolved (at least 10 characters)')}
           textarea
           required
           minlength="10"
@@ -617,7 +667,7 @@
           error={act.field('resolution')}
         />
       {:else if !['exception', 'closeAdmin'].includes(dialog)}<Field
-          label="Reason"
+          label={t('Reason')}
           required
           maxlength="300"
           bind:value={form.reason}

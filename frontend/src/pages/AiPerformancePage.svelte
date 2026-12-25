@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import BarChart from '../components/BarChart.svelte';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
@@ -67,29 +68,31 @@
 </script>
 
 <PageHeading
-  title="AI performance"
+  title={t('AI performance')}
   text="How close the arrival estimates are: the shared timetable rule (baseline) against the trained LightGBM model. Trained and tested on simulated trips only."
 />
 {#if cityStore.current && cityStore.defaultCity && cityStore.current !== cityStore.defaultCity}
   <div class="mb-4">
     <Notice>
-      The live AI arrival-time model is trained on
-      {cityStore.defaultCity === 'chennai' ? 'Chennai' : 'Coimbatore'} simulation data only and has not been validated for
-      {cityStore.active?.name ?? cityStore.current}.
+      {t('The live AI arrival-time model is trained on {trainedOn} simulation data only and has not been validated for {city}.', {
+        trainedOn: cityStore.defaultCity === 'chennai' ? 'Chennai' : 'Coimbatore',
+        city: cityStore.active?.name ?? cityStore.current,
+      })}
     </Notice>
   </div>
 {/if}
 
-{#if failure}<div class="mb-4"><Message tone="bad" title="Not changed" text={failure} /></div>{/if}
+{#if failure}<div class="mb-4"><Message tone="bad" title={t('Not changed')} text={failure} /></div>{/if}
 
 {#if session.can('settings.manage')}
   <div class="mb-6">
-    <Card title="Retrain the ETA model">
+    <Card title={t('Retrain the ETA model')}>
       <p class="mb-3 text-sm">
-        Train a candidate on the registered {cityStore.defaultCity === 'chennai' ? 'Chennai' : 'Coimbatore'} simulation dataset. Review
-        its test results below before activation.
+        {t('Train a candidate on the registered {city} simulation dataset. Review its test results below before activation.', {
+          city: cityStore.defaultCity === 'chennai' ? 'Chennai' : 'Coimbatore',
+        })}
       </p>
-      <Button onclick={train} disabled={Boolean(busy) || training.data?.state === 'running'}>Train candidate</Button>
+      <Button onclick={train} disabled={Boolean(busy) || training.data?.state === 'running'}>{t('Train candidate')}</Button>
       <p class="mt-2 text-sm" aria-live="polite">
         {training.error?.message ?? (training.data ? 'Training status: ' + training.data.state : '')}
       </p>
@@ -103,42 +106,43 @@
         {@const test = model.test}
         <Card title={`Model ${model.version}`}>
           {#snippet action()}
-            {#if model.status === 'active'}<StatusBadge tone="good" label="In use for live estimates" />
-            {:else if model.offered === false}<StatusBadge tone="neutral" label="Experiment, not usable here" />
-            {:else if model.criterionMet}<StatusBadge tone="neutral" label="Not in use" />
-            {:else}<StatusBadge tone="warn" label="Not better than the baseline" />{/if}
+            {#if model.status === 'active'}<StatusBadge tone="good" label={t('In use for live estimates')} />
+            {:else if model.offered === false}<StatusBadge tone="neutral" label={t('Experiment, not usable here')} />
+            {:else if model.criterionMet}<StatusBadge tone="neutral" label={t('Not in use')} />
+            {:else}<StatusBadge tone="warn" label={t('Not better than the baseline')} />{/if}
           {/snippet}
           {#if model.offered === false}
             <p class="text-sm text-muted">
-              The AI service does not offer this model: it was trained on different inputs than live estimates provide (for
-              example, rain level).
+              {t(
+                'The AI service does not offer this model: it was trained on different inputs than live estimates provide (for example, rain level).',
+              )}
             </p>
           {:else if test?.uncertainty}
-            <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Held-out test days">
+            <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label={t('Held-out test days')}>
               <StatCard
-                label="Baseline error (MAE)"
+                label={t('Baseline error (MAE)')}
                 value={seconds(test.baseline.maeSeconds)}
                 detail="each test trip weighted equally"
               />
               <StatCard
-                label="Model error (MAE)"
+                label={t('Model error (MAE)')}
                 value={seconds(test.model.maeSeconds)}
                 detail="each test trip weighted equally"
               />
               <StatCard
-                label="Improvement"
+                label={t('Improvement')}
                 value={share(test.improvementPercent)}
                 detail={test.met ? 'Criterion met: lower MAE than the baseline' : 'Criterion not met'}
               />
               <StatCard
-                label="RMSE baseline / model"
+                label={t('RMSE baseline / model')}
                 value={`${seconds(test.baseline.rmseSeconds)} / ${seconds(test.model.rmseSeconds)}`}
                 detail="large errors weigh more"
               />
             </ul>
             <div class="mt-5">
               <BarChart
-                title="Average error by time remaining (seconds, lower is better)"
+                title={t('Average error by time remaining (seconds, lower is better)')}
                 rowTitle="Time remaining"
                 labels={test.byRemaining.map((bucket) => bucket.remaining)}
                 series={[
@@ -149,21 +153,28 @@
               />
             </div>
             <p class="mt-4 text-sm text-muted">
-              {test.uncertainty.days} test days, {model.trips?.test ?? '–'} trips. 95 % range of the improvement from resampling whole
-              days: {test.uncertainty.differenceSeconds95[0]} s to {test.uncertainty.differenceSeconds95[1]} s{test.uncertainty
-                .differenceSeconds95[0] < 0
-                ? ', so the improvement is not certain'
-                : ''}. Dataset {model.dataset?.name ?? '–'}; trained {formatDateTime(model.trainedAt)}.
+              {t(
+                '{days} test days, {trips} trips. 95 % range of the improvement from resampling whole days: {low} s to {high} s',
+                {
+                  days: test.uncertainty.days,
+                  trips: model.trips?.test ?? '–',
+                  low: test.uncertainty.differenceSeconds95[0],
+                  high: test.uncertainty.differenceSeconds95[1],
+                },
+              )}{test.uncertainty.differenceSeconds95[0] < 0 ? t(', so the improvement is not certain') : ''}. {t(
+                'Dataset {dataset}; trained {at}.',
+                { dataset: model.dataset?.name ?? '–', at: formatDateTime(model.trainedAt) },
+              )}
             </p>
             <p class="mt-1 text-sm text-muted">{model.notice}</p>
           {/if}
           {#if session.can('settings.manage')}
             <div class="mt-4 flex gap-3">
               {#if model.status === 'active'}
-                <Button busy={busy === model.version} onclick={() => change(model, false)}>Stop using it</Button>
+                <Button busy={busy === model.version} onclick={() => change(model, false)}>{t('Stop using it')}</Button>
               {:else if model.criterionMet && model.offered !== false}
                 <Button kind="primary" busy={busy === model.version} onclick={() => change(model, true)}>
-                  Use for live estimates
+                  {t('Use for live estimates')}
                 </Button>
               {/if}
             </div>
@@ -172,14 +183,14 @@
       {:else}
         <Message
           tone="neutral"
-          title="No model yet"
+          title={t('No model yet')}
           text="Live arrival times use the shared baseline until a model is trained and activated."
         />
       {/each}
 
-      <Card title="Estimates made live (last {live.days} days)">
+      <Card title={t('Estimates made live (last {days} days)', { days: live.days })}>
         {#if live.byMethod.length}
-          <ul class="grid gap-4 sm:grid-cols-2" aria-label="Live estimates">
+          <ul class="grid gap-4 sm:grid-cols-2" aria-label={t('Live estimates')}>
             {#each live.byMethod as row (row.method)}
               <StatCard
                 label={row.method === 'model' ? 'AI model' : 'Baseline'}
@@ -190,8 +201,10 @@
           </ul>
         {:else}
           <p class="text-sm text-muted">
-            No completed trip with estimates in this period yet ({live.completedTrips} completed trips). The figures appear once trips
-            run to the end.
+            {t(
+              'No completed trip with estimates in this period yet ({completedTrips} completed trips). The figures appear once trips run to the end.',
+              { completedTrips: live.completedTrips },
+            )}
           </p>
         {/if}
       </Card>

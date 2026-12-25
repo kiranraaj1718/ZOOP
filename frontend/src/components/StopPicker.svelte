@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from './Button.svelte';
   import CheckboxField from './CheckboxField.svelte';
   import Field from './Field.svelte';
@@ -18,20 +19,28 @@
 </script>
 
 <div class="space-y-3">
-  <Field label="Find a location" type="search" placeholder="Name or ID" bind:value={search} />
-  <CheckboxField label="Only with students who have no seat" bind:checked={onlyOpen} />
-  <ul class="divide-y divide-line text-sm" aria-label="Locations that can be added">
+  <Field label={t('Find a location')} type="search" placeholder={t('Name or ID')} bind:value={search} />
+  <CheckboxField label={t('Only with students who have no seat')} bind:checked={onlyOpen} />
+  <ul class="divide-y divide-line text-sm" aria-label={t('Locations that can be added')}>
     {#each found.slice(0, SHOWN) as stop (stop.id)}
       <li class="flex items-center justify-between gap-3 py-2">
         <span class="min-w-0">
           <span class="block font-medium">{stop.name}</span>
           <span class="text-muted">
-            {stop.students} students, {open(stop)} without a seat{stop.routes.length > 0 ? `. On ${stop.routes.join(', ')}` : ''}
+            {stop.routes.length > 0
+              ? t('{students} students, {open} without a seat. On {routes}', {
+                  students: stop.students,
+                  open: open(stop),
+                  routes: stop.routes.join(', '),
+                })
+              : t('{students} students, {open} without a seat', { students: stop.students, open: open(stop) })}
           </span>
         </span>
-        <Button aria-label="Add {stop.name}" onclick={() => onadd(stop)}>Add</Button>
+        <Button aria-label={t('Add {stop}', { stop: stop.name })} onclick={() => onadd(stop)}>{t('Add')}</Button>
       </li>
-    {:else}<li class="py-2 text-muted">No location matches.</li>{/each}
+    {:else}<li class="py-2 text-muted">{t('No location matches.')}</li>{/each}
   </ul>
-  {#if found.length > SHOWN}<p class="text-sm text-muted">{found.length - SHOWN} more. Search to find them.</p>{/if}
+  {#if found.length > SHOWN}<p class="text-sm text-muted">
+      {t('{SHOWN} more. Search to find them.', { SHOWN: found.length - SHOWN })}
+    </p>{/if}
 </div>

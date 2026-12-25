@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { formatClock, formatDate, formatDistance, formatDuration } from '../utils/format.js';
   import { shortDays } from '../utils/labels.js';
   import Card from './Card.svelte';
@@ -49,27 +50,27 @@
 </script>
 
 <div class="space-y-5">
-  <Card title="What changes">
+  <Card title={t('What changes')}>
     <ul class="list-disc space-y-1 pl-5 text-sm">
-      {#each summary as text (text)}<li>{text}</li>{:else}<li>Nothing</li>{/each}
+      {#each summary as text (text)}<li>{text}</li>{:else}<li>{t('Nothing')}</li>{/each}
     </ul>
   </Card>
-  <Card title="Figures">
+  <Card title={t('Figures')}>
     <!-- Keyboard users need to reach this box to scroll it. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Figures of both versions">
+    <div class="overflow-x-auto" tabindex="0" role="region" aria-label={t('Figures of both versions')}>
       <table class="w-full min-w-[36rem] text-left text-sm">
         <thead>
           <tr class="border-b border-line">
-            <th scope="col" class="py-2 pr-4 font-medium">Figure</th>
+            <th scope="col" class="py-2 pr-4 font-medium">{t('Figure')}</th>
             {#each names as name (name)}<th scope="col" class="py-2 pr-4 font-medium">{name}</th>{/each}
-            <th scope="col" class="py-2 font-medium">Difference</th>
+            <th scope="col" class="py-2 font-medium">{t('Difference')}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-line">
           {#each FIGURES as [label, key, format] (key)}
             <tr>
-              <th scope="row" class="py-2 pr-4 font-normal text-muted">{label}</th>
+              <th scope="row" class="py-2 pr-4 font-normal text-muted">{t(label)}</th>
               <td class="py-2 pr-4">{show(before.summary[key], format)}</td>
               <td class="py-2 pr-4">{show(after.summary[key], format)}</td>
               <td class="py-2 font-medium">{difference(before.summary[key], after.summary[key], format)}</td>
@@ -77,7 +78,7 @@
           {/each}
           {#each texts as [label, first, second] (label)}
             <tr>
-              <th scope="row" class="py-2 pr-4 font-normal text-muted">{label}</th>
+              <th scope="row" class="py-2 pr-4 font-normal text-muted">{t(label)}</th>
               <td class="py-2 pr-4">{first}</td>
               <td class="py-2 pr-4">{second}</td>
               <td class="py-2 font-medium">{first === second ? 'Same' : 'Changed'}</td>

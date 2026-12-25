@@ -59,11 +59,11 @@
   $effect(() => onMessage((event) => ['notification', 'resync'].includes(event) && load()));
 </script>
 
-<PageHeading title="Notifications" text="Messages about trips, delays and attendance. They are kept for 90 days." />
+<PageHeading title={t('Notifications')} text="Messages about trips, delays and attendance. They are kept for 90 days." />
 <div class="mb-5 flex flex-wrap items-end gap-4">
   <div class="w-48">
     <Field
-      label="Show"
+      label={t('Show')}
       options={[
         { value: 'all', label: 'All' },
         { value: 'unread', label: 'Not read' },
@@ -72,7 +72,7 @@
     />
   </div>
   <div class="w-64">
-    <Field label="Kind" options={kindOptions} bind:value={kind} />
+    <Field label={t('Kind')} options={kindOptions} bind:value={kind} />
   </div>
   {#if unreadOfKind}
     <Button onclick={() => mark({ all: true, ...(kind && { kind }) })}>
@@ -82,7 +82,7 @@
 </div>
 {#if error}<Notice tone="bad">{error}</Notice>{/if}
 {#if loaded && items.length === 0}
-  <Message title="No notifications" text="You will see messages here when your bus starts, is late or arrives." />
+  <Message title={t('No notifications')} text="You will see messages here when your bus starts, is late or arrives." />
 {:else}
   {#each days as [day, notices] (day)}
     <h2 class="mt-5 mb-2 text-sm font-semibold text-muted first:mt-0">{day}</h2>

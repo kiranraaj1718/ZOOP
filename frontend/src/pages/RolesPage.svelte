@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Check from '@lucide/svelte/icons/check';
   import Plus from '@lucide/svelte/icons/plus';
   import Button from '../components/Button.svelte';
@@ -71,25 +72,28 @@
     const body = { name, description, permissions, grantable, ...(form.reason?.trim() && { reason: form.reason.trim() }) };
     if (key) await api.updateRole(key, body);
     else await api.createRole({ ...body, key: keyFrom(name), portal });
-    message = `The role ${name} is saved. It applies at once.`;
+    message = t('The role {name} is saved. It applies at once.', { name });
     await data.reload();
   });
   // A permission that this version added to a standard role: reviewed and granted one at a time, with a reason.
   const grant = createAction(async () => {
     await api.updateRole(form.key, { permissions: [...original, form.adding], reason: form.reason.trim() });
-    message = `${form.name} now has: ${labelOf(form.adding)}. The change is in the audit log.`;
+    message = t('{role} now has: {permission}. The change is in the audit log.', {
+      role: form.name,
+      permission: labelOf(form.adding),
+    });
     await data.reload();
   });
   const labelOf = (key) => data.data?.permissions.find((item) => item.key === key)?.label ?? key;
   const remove = createAction(async () => {
     await api.deleteRole(form.key);
-    message = `The role ${form.name} is deleted.`;
+    message = t('The role {name} is deleted.', { name: form.name });
     await data.reload();
   });
 </script>
 
-<PageHeading title="Roles" text="What each role may do. The server checks these rules for every request.">
-  {#if session.can('roles.manage')}<Button kind="primary" icon={Plus} onclick={() => open('edit')}>Add role</Button>{/if}
+<PageHeading title={t('Roles')} text="What each role may do. The server checks these rules for every request.">
+  {#if session.can('roles.manage')}<Button kind="primary" icon={Plus} onclick={() => open('edit')}>{t('Add role')}</Button>{/if}
 </PageHeading>
 
 <Loadable resource={data}>
@@ -107,16 +111,16 @@
             </p>
             {#if mayEdit(role) && role.newDefaults.length > 0}
               <div class="mt-3 rounded-lg bg-warn-50 p-3 text-sm">
-                <p class="font-medium">New in this version, not granted yet:</p>
+                <p class="font-medium">{t('New in this version, not granted yet:')}</p>
                 <ul class="mt-1 space-y-2">
                   {#each role.newDefaults as key (key)}
                     <li class="flex flex-wrap items-center justify-between gap-2">
                       <span>{labelOf(key)}</span>
                       <Button
-                        aria-label="Review {labelOf(key)} for {role.name}"
+                        aria-label={t('Review {key} for {role}', { key: labelOf(key), role: role.name })}
                         onclick={() => open('grant', role, { adding: key })}
                       >
-                        Review
+                        {t('Review')}
                       </Button>
                     </li>
                   {/each}
@@ -125,9 +129,12 @@
             {/if}
             {#if mayEdit(role)}
               <div class="mt-4 flex gap-2">
-                <Button aria-label="Edit {role.name}" onclick={() => open('edit', role)}>Edit</Button>
-                {#if !role.system}<Button aria-label="Delete {role.name}" onclick={() => open('delete', role)}>
-                    Delete
+                <Button aria-label={t('Edit {role}', { role: role.name })} onclick={() => open('edit', role)}>{t('Edit')}</Button>
+                {#if !role.system}<Button
+                    aria-label={t('Delete {role}', { role: role.name })}
+                    onclick={() => open('delete', role)}
+                  >
+                    {t('Delete')}
                   </Button>{/if}
               </div>
             {/if}
@@ -135,14 +142,14 @@
         {/each}
       </ul>
 
-      <Card title="Permissions by role">
+      <Card title={t('Permissions by role')}>
         <!-- Keyboard users need to reach this box to scroll it. "relative" keeps the hidden words inside it. -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="Permissions by role">
+        <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label={t('Permissions by role')}>
           <table class="w-full min-w-[44rem] text-sm">
             <thead>
               <tr class="border-b border-line text-left">
-                <th scope="col" class="py-2 pr-4 font-semibold">Permission</th>
+                <th scope="col" class="py-2 pr-4 font-semibold">{t('Permission')}</th>
                 {#each roles as role (role.key)}<th scope="col" class="px-2 py-2 text-center font-semibold">
                     {role.name}
                   </th>{/each}
@@ -155,10 +162,12 @@
                   {#each roles as role (role.key)}
                     <td class="px-2 py-2.5 text-center">
                       {#if role.permissions.includes(permission.key)}
-                        <Check size={18} class="mx-auto text-good-700" aria-hidden="true" /><span class="sr-only">Yes</span>
+                        <Check size={18} class="mx-auto text-good-700" aria-hidden="true" /><span class="sr-only">
+                          {t('Yes')}
+                        </span>
                       {:else if role.grantable.includes(permission.key)}
-                        <span class="text-muted">If granted</span>
-                      {:else}<span class="sr-only">No</span>{/if}
+                        <span class="text-muted">{t('If granted')}</span>
+                      {:else}<span class="sr-only">{t('No')}</span>{/if}
                     </td>
                   {/each}
                 </tr>
@@ -171,19 +180,23 @@
 
     <Dialog
       title={form.key ? `Edit ${form.name}` : 'Add role'}
-      confirmLabel="Save role"
+      confirmLabel={t('Save role')}
       bind:open={() => dialog === 'edit', (value) => (dialog = value ? 'edit' : null)}
       busy={save.busy}
       error={save.error}
       onconfirm={() => save.run()}
     >
-      <Field label="Name" required maxlength="60" bind:value={form.name} error={save.field('name') ?? save.field('key')} />
-      <Field label="Description" maxlength="200" bind:value={form.description} />
-      {#if !form.key}<Field label="Area" options={AREAS} bind:value={form.portal} />{/if}
-      <PermissionList label="Everyone with this role may" permissions={offered(permissions)} bind:selected={form.permissions} />
+      <Field label={t('Name')} required maxlength="60" bind:value={form.name} error={save.field('name') ?? save.field('key')} />
+      <Field label={t('Description')} maxlength="200" bind:value={form.description} />
+      {#if !form.key}<Field label={t('Area')} options={AREAS} bind:value={form.portal} />{/if}
+      <PermissionList
+        label={t('Everyone with this role may')}
+        permissions={offered(permissions)}
+        bind:selected={form.permissions}
+      />
       {#if addsSensitive}
         <Field
-          label="Why does this role get the safety exception? (at least 10 characters)"
+          label={t('Why does this role get the safety exception? (at least 10 characters)')}
           required
           minlength="10"
           maxlength="200"
@@ -193,32 +206,35 @@
       {/if}
       {#if form.portal === 'admin'}
         <PermissionList
-          label="Can be granted to single users of this role"
+          label={t('Can be granted to single users of this role')}
           permissions={offered(permissions).filter((item) => !form.permissions.includes(item.key))}
           bind:selected={form.grantable}
         />
       {/if}
     </Dialog>
     <Dialog
-      title="Grant to {form.name}: {labelOf(form.adding)}"
-      confirmLabel="Grant"
+      title={t('Grant to {role}: {permission}', { role: form.name, permission: labelOf(form.adding) })}
+      confirmLabel={t('Grant')}
       bind:open={() => dialog === 'grant', (value) => (dialog = value ? 'grant' : null)}
       busy={grant.busy}
       error={grant.error}
       onconfirm={() => grant.run()}
     >
       <p class="text-sm">
-        This version gives standard {form.name} roles this permission. Existing databases keep their roles as they were until you grant
-        it here. Everyone with the role gets it at once; people assigned to schools use it only for those schools.
+        {t(
+          'This version gives standard {form} roles this permission. Existing databases keep their roles as they were until you grant it here. Everyone with the role gets it at once; people assigned to schools use it only for those schools.',
+          { form: form.name },
+        )}
       </p>
       {#if form.adding === 'trips.close_exception'}
         <p class="text-sm">
-          It lets them close a trip when a child has no drop-off, with a reason for each child. The officials are alerted, the
-          attendance stays as recorded and the child's incident stays open until it is resolved.
+          {t(
+            "It lets them close a trip when a child has no drop-off, with a reason for each child. The officials are alerted, the attendance stays as recorded and the child's incident stays open until it is resolved.",
+          )}
         </p>
       {/if}
       <Field
-        label="Reason (at least 10 characters, kept in the audit log)"
+        label={t('Reason (at least 10 characters, kept in the audit log)')}
         required
         minlength="10"
         maxlength="200"
@@ -227,15 +243,15 @@
       />
     </Dialog>
     <Dialog
-      title="Delete the role {form.name}?"
-      confirmLabel="Delete role"
+      title={t('Delete the role {role}?', { role: form.name })}
+      confirmLabel={t('Delete role')}
       kind="danger"
       bind:open={() => dialog === 'delete', (value) => (dialog = value ? 'delete' : null)}
       busy={remove.busy}
       error={remove.error}
       onconfirm={() => remove.run()}
     >
-      <p>This cannot be undone. A role that still has users cannot be deleted.</p>
+      <p>{t('This cannot be undone. A role that still has users cannot be deleted.')}</p>
     </Dialog>
   {/snippet}
 </Loadable>

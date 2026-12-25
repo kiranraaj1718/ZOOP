@@ -27,7 +27,7 @@
 {#if student.error && !current}
   <Message
     tone="bad"
-    title="Your transport details cannot be shown"
+    title={t('Your transport details cannot be shown')}
     text={student.error.message}
     action={{ label: 'Try again', run: student.reload }}
   />
@@ -42,7 +42,7 @@
       <Notice tone="bad">{t('No live connection. What you see may be old. It is tried again by itself.')}</Notice>
     {/if}
 
-    <Card title="Assigned bus and route">
+    <Card title={t('Assigned bus and route')}>
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="space-y-1 text-sm">
           <p class="text-base font-semibold">

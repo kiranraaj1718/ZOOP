@@ -22,7 +22,7 @@
 </script>
 
 <div class={['text-sm', !compact && 'space-y-1']}>
-  <div role="group" aria-label="Language / மொழி" class="inline-flex overflow-hidden rounded-lg border border-line">
+  <div role="group" aria-label={t('Language / மொழி')} class="inline-flex overflow-hidden rounded-lg border border-line">
     {#each Object.entries(LANGUAGES) as [code, name] (code)}
       <button
         type="button"

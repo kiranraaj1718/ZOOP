@@ -40,7 +40,7 @@
 
 {#snippet citySelect()}
   <select
-    aria-label="City"
+    aria-label={t('City')}
     class="min-h-9 rounded-lg border border-[#7b8c99] bg-white px-2.5 text-sm font-medium text-ink"
     value={cityStore.current}
     onchange={(event) => cityStore.set(event.currentTarget.value)}
@@ -58,7 +58,7 @@
   class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[2000] focus:rounded focus:bg-white focus:px-4 focus:py-2"
   onclick={() => main.focus()}
 >
-  Skip to content
+  {t('Skip to content')}
 </button>
 
 <div class="min-h-screen print:block md:grid md:grid-cols-[15rem_1fr]">
@@ -66,7 +66,7 @@
     <div class="flex items-center justify-between px-4 py-3 md:px-5 md:py-5">
       <span class="flex items-center gap-2.5 font-semibold">
         <BusFront size={22} aria-hidden="true" />
-        School Transport
+        {t('School Transport')}
       </span>
       <button
         class="grid size-11 place-items-center rounded-lg hover:bg-white/10 md:hidden"
@@ -78,11 +78,11 @@
         <span class="sr-only">{menuOpen ? t('Close menu') : t('Open menu')}</span>
       </button>
     </div>
-    <nav id="main-menu" aria-label="Main" class={['px-3 pb-3 md:block', !menuOpen && 'hidden']}>
+    <nav id="main-menu" aria-label={t('Main')} class={['px-3 pb-3 md:block', !menuOpen && 'hidden']}>
       <div class="mb-3 px-3 md:hidden"><LanguageSwitch compact /></div>
       {#if cityChoice}
         <label class="mb-3 flex items-center gap-2 px-3 text-sm text-white/85 md:hidden">
-          <span>City</span>
+          <span>{t('City')}</span>
           {@render citySelect()}
         </label>
       {/if}
@@ -118,7 +118,7 @@
         {#if cityChoice}
           <!-- On phones the city is chosen in the menu, so the top bar stays one row. -->
           <label class="flex items-center gap-2 text-sm text-muted max-md:hidden">
-            <span>City</span>
+            <span>{t('City')}</span>
             {@render citySelect()}
           </label>
         {/if}
@@ -168,7 +168,7 @@
 
 {#if quick.length > 0}
   <nav
-    aria-label="Quick menu"
+    aria-label={t('Quick menu')}
     class="print:hidden fixed inset-x-0 bottom-0 z-[1100] border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
   >
     <ul class={['grid', quick.length === 4 ? 'grid-cols-4' : 'grid-cols-5']}>
@@ -184,7 +184,7 @@
             onclick={() => (menuOpen = false)}
           >
             <Icon size={22} aria-hidden="true" />
-            {short ?? label}
+            {t(short ?? label)}
           </a>
         </li>
       {/each}

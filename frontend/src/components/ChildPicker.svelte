@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { family } from '../stores/family.svelte.js';
   import { mainDirection } from '../utils/family.js';
   import { CHILD_STATUS } from '../utils/labels.js';
@@ -9,7 +10,7 @@
 
 {#if family.items?.length > 1}
   <fieldset class="mb-5 min-w-0">
-    <legend class="sr-only">Choose a child</legend>
+    <legend class="sr-only">{t('Choose a child')}</legend>
     <div class="flex gap-3 overflow-x-auto p-1">
       {#each family.items as child (child.id)}
         <label

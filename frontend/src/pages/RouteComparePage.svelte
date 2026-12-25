@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { router } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
   import Loadable from '../components/Loadable.svelte';
@@ -27,19 +28,19 @@
 </script>
 
 {#if !hasFrom}
-  <PageHeading title="Compare versions" text="Choose two versions of a route to compare them.">
-    <Button href="#/routes/{params.id}">Back to the route</Button>
+  <PageHeading title={t('Compare versions')} text="Choose two versions of a route to compare them.">
+    <Button href="#/routes/{params.id}">{t('Back to the route')}</Button>
   </PageHeading>
   <Message
     tone="neutral"
-    title="No versions selected"
+    title={t('No versions selected')}
     text="Open a route and choose a version to compare against an earlier one."
   />
 {:else}
   <Loadable resource={page} rows={6}>
     {#snippet children({ route, before, after, changes })}
-      <PageHeading title="Compare versions" text="{route.name}, {route.code}">
-        <Button href="#/routes/{route.id}">Back to the route</Button>
+      <PageHeading title={t('Compare versions')} text="{route.name}, {route.code}">
+        <Button href="#/routes/{route.id}">{t('Back to the route')}</Button>
       </PageHeading>
       {#key `${before.id}-${after.id}`}
         <RouteComparison {before} {after} {changes} direction={route.direction} names={[nameOf(before), nameOf(after)]} />

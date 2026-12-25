@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import ActivityList from './ActivityList.svelte';
   import Button from './Button.svelte';
   import Card from './Card.svelte';
@@ -130,150 +131,158 @@
       {#if message}<Notice tone="good">{message}</Notice>{/if}
       {#if isOwn}
         <Notice>
-          This is your own account. Change your details under <a class="underline" href="#/account">My account</a>. Another
-          administrator can change your role.
+          {t('This is your own account. Change your details under')}
+          <a class="underline" href="#/account">{t('My account')}</a>{t('. Another administrator can change your role.')}
         </Notice>
       {/if}
 
       <div class="grid items-start gap-5 lg:grid-cols-2">
-        <Card title="Details">
+        <Card title={t('Details')}>
           {#snippet action()}
             <div class="flex flex-wrap gap-3">
               {#if user.profile?.type === 'driver' && session.can('drivers.read')}
-                <Button href="#/drivers/{user.profile.id}">Driver record</Button>
+                <Button href="#/drivers/{user.profile.id}">{t('Driver record')}</Button>
               {/if}
-              {#if manageable}<Button onclick={() => open('edit')}>Edit details</Button>{/if}
+              {#if manageable}<Button onclick={() => open('edit')}>{t('Edit details')}</Button>{/if}
             </div>
           {/snippet}
           <dl class="grid gap-4 text-sm sm:grid-cols-2 [&_dd]:font-medium [&_dt]:text-muted">
             <div>
-              <dt>Phone</dt>
+              <dt>{t('Phone')}</dt>
               <dd>{user.phone ?? 'Not given'}</dd>
             </div>
             <div>
-              <dt>Account created</dt>
+              <dt>{t('Account created')}</dt>
               <dd>{formatDate(user.createdAt)}</dd>
             </div>
             <div>
-              <dt>Last login</dt>
+              <dt>{t('Last login')}</dt>
               <dd>{user.lastLoginAt ? formatDateTime(user.lastLoginAt) : 'Never'}</dd>
             </div>
             <div>
-              <dt>Active sessions</dt>
+              <dt>{t('Active sessions')}</dt>
               <dd>{user.activeSessions}</dd>
             </div>
             <div>
-              <dt>Second factor</dt>
+              <dt>{t('Second factor')}</dt>
               <dd>{user.mfaEnabled ? 'On (authenticator app)' : 'Off'}</dd>
             </div>
             {#if user.profile?.type === 'driver'}
               <div>
-                <dt>Licence number</dt>
+                <dt>{t('Licence number')}</dt>
                 <dd>{user.profile.licenceNumber}</dd>
               </div>
               <div>
-                <dt>Licence valid until</dt>
+                <dt>{t('Licence valid until')}</dt>
                 <dd>{formatDate(user.profile.licenceExpiry)}</dd>
               </div>
             {:else if user.profile?.type === 'staff'}
               <div>
-                <dt>Employee code</dt>
+                <dt>{t('Employee code')}</dt>
                 <dd>{user.profile.employeeCode}</dd>
               </div>
               <div>
-                <dt>Job title</dt>
+                <dt>{t('Job title')}</dt>
                 <dd>{user.profile.jobTitle}</dd>
               </div>
             {:else if user.profile?.type === 'student'}
               <div>
-                <dt>Student code</dt>
+                <dt>{t('Student code')}</dt>
                 <dd>{user.profile.studentCode}</dd>
               </div>
               <div>
-                <dt>Class</dt>
-                <dd>Class {user.profile.class}, section {user.profile.section}</dd>
+                <dt>{t('Class')}</dt>
+                <dd>{t('Class {class}, section {section}', { class: user.profile.class, section: user.profile.section })}</dd>
               </div>
               <div>
-                <dt>Admission number</dt>
+                <dt>{t('Admission number')}</dt>
                 <dd>{user.profile.admissionNumber ?? 'Not given'}</dd>
               </div>
               <div>
-                <dt>Morning stop</dt>
+                <dt>{t('Morning stop')}</dt>
                 <dd>{user.profile.morning?.stop?.name ?? (user.profile.morning?.enabled ? 'Not chosen' : 'Not used')}</dd>
               </div>
               <div>
-                <dt>Evening stop</dt>
+                <dt>{t('Evening stop')}</dt>
                 <dd>{user.profile.evening?.stop?.name ?? (user.profile.evening?.enabled ? 'Not chosen' : 'Not used')}</dd>
               </div>
             {/if}
           </dl>
         </Card>
 
-        <Card title="Role and permissions">
+        <Card title={t('Role and permissions')}>
           {#snippet action()}
-            {#if manageable && choices.data}<Button onclick={() => open('role')}>Change role</Button>{/if}
+            {#if manageable && choices.data}<Button onclick={() => open('role')}>{t('Change role')}</Button>{/if}
           {/snippet}
           <p class="font-medium">{user.role.name}</p>
           {#if choices.data}
             <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">
               {#each choices.data.permissions.filter( (item) => user.permissions.includes(item.key) ) as permission (permission.key)}
-                <li>{permission.label}{user.grants.includes(permission.key) ? ' (granted to this person)' : ''}</li>
+                <li>{t(permission.label)}{user.grants.includes(permission.key) ? ' (granted to this person)' : ''}</li>
               {/each}
             </ul>
           {/if}
         </Card>
 
         {#if user.portal === 'admin'}
-          <Card title="Schools">
+          <Card title={t('Schools')}>
             {#snippet action()}
-              {#if manageable && schools.data}<Button onclick={() => open('schools')}>Change schools</Button>{/if}
+              {#if manageable && schools.data}<Button onclick={() => open('schools')}>{t('Change schools')}</Button>{/if}
             {/snippet}
             {#if user.schoolIds.length === 0}
-              <p class="text-sm">No school duties. Child safety alerts go only to people assigned to the school.</p>
+              <p class="text-sm">{t('No school duties. Child safety alerts go only to people assigned to the school.')}</p>
             {:else}
               <ul class="list-disc space-y-1 pl-5 text-sm">
                 {#each user.schoolIds as schoolId (schoolId)}
                   <li>{schools.data?.find((school) => school.id === schoolId)?.name ?? 'A school of another city'}</li>
                 {/each}
               </ul>
-              <p class="mt-2 text-sm text-muted">Safety alerts and incidents of other schools are not shown to this person.</p>
+              <p class="mt-2 text-sm text-muted">
+                {t('Safety alerts and incidents of other schools are not shown to this person.')}
+              </p>
             {/if}
           </Card>
         {/if}
 
         {#if user.profile?.type === 'parent'}
-          <Card title="Children">
+          <Card title={t('Children')}>
             {#snippet action()}
               {#if manageable && session.can('students.read')}<Button onclick={() => open('children')}>
-                  Change children
+                  {t('Change children')}
                 </Button>{/if}
             {/snippet}
             <ul class="divide-y divide-line text-sm">
               {#each user.profile.children as child (child.id)}
                 <li class="py-2">
                   <span class="font-medium">{child.name}</span>
-                  <span class="block text-muted">Class {child.class}, section {child.section}, {child.studentCode}</span>
+                  <span class="block text-muted">
+                    {t('Class {class}, section {section}, {studentCode}', {
+                      class: child.class,
+                      section: child.section,
+                      studentCode: child.studentCode,
+                    })}
+                  </span>
                 </li>
-              {:else}<li class="text-muted">No children linked.</li>{/each}
+              {:else}<li class="text-muted">{t('No children linked.')}</li>{/each}
             </ul>
           </Card>
         {/if}
 
         {#if manageable}
-          <Card title="Access">
+          <Card title={t('Access')}>
             <div class="flex flex-wrap gap-3">
               {#if user.status === 'inactive'}
-                <Button kind="primary" onclick={() => open('reactivate')}>Reactivate</Button>
+                <Button kind="primary" onclick={() => open('reactivate')}>{t('Reactivate')}</Button>
               {:else}
                 <Button onclick={() => open('reset')}>
                   {user.status === 'invited' ? 'New activation link' : 'Reset password'}
                 </Button>
-                {#if user.activeSessions > 0}<Button onclick={() => open('sessions')}>End sessions</Button>{/if}
+                {#if user.activeSessions > 0}<Button onclick={() => open('sessions')}>{t('End sessions')}</Button>{/if}
                 <!-- Only a Super Admin resets another person's second factor (lost phone and recovery codes). -->
                 {#if user.mfaEnabled && isSuperAdmin && user.id !== session.user.id}
-                  <Button onclick={() => open('mfaReset')}>Reset second factor</Button>
+                  <Button onclick={() => open('mfaReset')}>{t('Reset second factor')}</Button>
                 {/if}
-                <Button kind="danger" onclick={() => open('deactivate')}>Deactivate</Button>
+                <Button kind="danger" onclick={() => open('deactivate')}>{t('Deactivate')}</Button>
               {/if}
             </div>
           </Card>
@@ -281,7 +290,7 @@
       </div>
 
       {#if seesActivity}
-        <Card title="Activity">
+        <Card title={t('Activity')}>
           <Loadable resource={activity}>
             {#snippet children({ items, total, limit })}
               <ActivityList {items} who={(item) => item.actor && `By ${item.actor.name}`} />
@@ -293,14 +302,14 @@
     </div>
 
     {#snippet editForm()}
-      <Field label="Name" required maxlength="100" bind:value={form.name} error={actions.edit.field('name')} />
-      <Field label="Email" type="email" required bind:value={form.email} error={actions.edit.field('email')} />
-      <Field label="Phone (optional)" type="tel" bind:value={form.phone} error={actions.edit.field('phone')} />
+      <Field label={t('Name')} required maxlength="100" bind:value={form.name} error={actions.edit.field('name')} />
+      <Field label={t('Email')} type="email" required bind:value={form.email} error={actions.edit.field('email')} />
+      <Field label={t('Phone (optional)')} type="tel" bind:value={form.phone} error={actions.edit.field('phone')} />
       <ProfileFields type={user.profile?.type} bind:profile={form.profile} action={actions.edit} />
     {/snippet}
     {#snippet roleForm()}
       <Field
-        label="Role"
+        label={t('Role')}
         options={assignableRoles(choices.data.roles)
           .filter((role) => role.portal === user.portal)
           .map(({ key, name }) => ({ value: key, label: name }))}
@@ -308,7 +317,7 @@
       />
       {#if chosenRole?.grantable.length > 0}
         <PermissionList
-          label="Extra permissions for this person"
+          label={t('Extra permissions for this person')}
           permissions={choices.data.permissions.filter((permission) => chosenRole.grantable.includes(permission.key))}
           bind:selected={form.grants}
         />
@@ -317,11 +326,12 @@
     {#snippet childrenForm()}<ChildrenEditor bind:children={form.children} />{/snippet}
     {#snippet schoolsForm()}
       <p class="text-sm">
-        The person gets the child safety alerts of these schools, and sees only their safety incidents. With none chosen, they get
-        no automatic child safety alerts.
+        {t(
+          'The person gets the child safety alerts of these schools, and sees only their safety incidents. With none chosen, they get no automatic child safety alerts.',
+        )}
       </p>
       <fieldset class="grid gap-2 sm:grid-cols-2">
-        <legend class="sr-only">Schools</legend>
+        <legend class="sr-only">{t('Schools')}</legend>
         {#each schools.data ?? [] as school (school.id)}
           <CheckboxField
             label={school.name}
@@ -337,21 +347,31 @@
     {/snippet}
     {#snippet deactivateForm()}
       <p>
-        {user.name} is logged out everywhere at once and cannot log in. Nothing is deleted, and you can reactivate the account.
+        {t('{user} is logged out everywhere at once and cannot log in. Nothing is deleted, and you can reactivate the account.', {
+          user: user.name,
+        })}
       </p>
-      <Field label="Reason" required maxlength="200" bind:value={form.reason} error={actions.deactivate.field('reason')} />
+      <Field label={t('Reason')} required maxlength="200" bind:value={form.reason} error={actions.deactivate.field('reason')} />
     {/snippet}
-    {#snippet reactivateText()}<p>{user.name} can log in again with the earlier password.</p>{/snippet}
+    {#snippet reactivateText()}<p>{t('{user} can log in again with the earlier password.', { user: user.name })}</p>{/snippet}
     {#snippet resetText()}
-      <p>You get a link that works once, to pass on to {user.name}. The present password stops working and all sessions end.</p>
+      <p>
+        {t('You get a link that works once, to pass on to {user}. The present password stops working and all sessions end.', {
+          user: user.name,
+        })}
+      </p>
     {/snippet}
-    {#snippet sessionsText()}<p>{user.name} is logged out on every device, but can log in again.</p>{/snippet}
+    {#snippet sessionsText()}<p>
+        {t('{user} is logged out on every device, but can log in again.', { user: user.name })}
+      </p>{/snippet}
     {#snippet mfaResetForm()}
       <p>
-        Only when {user.name} lost the phone and the recovery codes. Check who is asking, for example by calling the person. All sessions
-        end, and the reason is kept in the audit log.
+        {t(
+          'Only when {user} lost the phone and the recovery codes. Check who is asking, for example by calling the person. All sessions end, and the reason is kept in the audit log.',
+          { user: user.name },
+        )}
       </p>
-      <Field label="Reason (at least 10 characters)" required minlength="10" maxlength="300" bind:value={form.reason} />
+      <Field label={t('Reason (at least 10 characters)')} required minlength="10" maxlength="300" bind:value={form.reason} />
     {/snippet}
 
     {@render confirm('edit', 'Edit details', 'Save', 'primary', editForm)}

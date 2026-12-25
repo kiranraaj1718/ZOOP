@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import Brain from '@lucide/svelte/icons/brain';
   import Database from '@lucide/svelte/icons/database';
@@ -66,14 +67,14 @@
   };
 </script>
 
-<PageHeading title="System status" text="The services the platform depends on. Updates every 15 seconds.">
-  <Button icon={RefreshCw} onclick={health.reload} disabled={health.loading}>Check again</Button>
+<PageHeading title={t('System status')} text="The services the platform depends on. Updates every 15 seconds.">
+  <Button icon={RefreshCw} onclick={health.reload} disabled={health.loading}>{t('Check again')}</Button>
 </PageHeading>
 
 {#if health.error}
   <Message
     tone="bad"
-    title="Status not available"
+    title={t('Status not available')}
     text={health.error.message}
     action={{ label: 'Try again', run: health.reload }}
   />
@@ -81,10 +82,10 @@
   <div class="mb-5 flex min-h-8 flex-wrap items-center gap-3" aria-live="polite">
     {#if health.data}
       <StatusBadge {...overall[health.data.status]} />
-      <span class="text-sm text-muted">Checked at {formatTime(health.data.checkedAt)}</span>
+      <span class="text-sm text-muted">{t('Checked at {checkedAt}', { checkedAt: formatTime(health.data.checkedAt) })}</span>
     {:else}
       <Skeleton class="h-8 w-52" />
-      <span class="sr-only">Checking services</span>
+      <span class="sr-only">{t('Checking services')}</span>
     {/if}
   </div>
 
@@ -101,11 +102,11 @@
             {#if !service}
               <Skeleton class="h-7 w-24" />
             {:else if service.status === 'up'}
-              <StatusBadge tone="good" label="Running" />
+              <StatusBadge tone="good" label={t('Running')} />
             {:else if service.status === 'off'}
-              <StatusBadge tone="neutral" label="Off" />
+              <StatusBadge tone="neutral" label={t('Off')} />
             {:else}
-              <StatusBadge tone={service.required ? 'bad' : 'warn'} label="Not running" />
+              <StatusBadge tone={service.required ? 'bad' : 'warn'} label={t('Not running')} />
             {/if}
           </div>
           {#if service}
@@ -131,7 +132,7 @@
       class="mt-6 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-brand-700 underline-offset-4 hover:underline"
     >
       <BookOpen size={16} aria-hidden="true" />
-      API documentation<span class="sr-only"> (opens in a new tab)</span>
+      {t('API documentation')}<span class="sr-only"> {t('(opens in a new tab)')}</span>
     </a>
   {/if}
 {/if}

@@ -22,9 +22,9 @@
   };
 </script>
 
-<PageHeading title="My attendance" text="Your boarding and drop-off attendance on the school bus." />
+<PageHeading title={t('My attendance')} text="Your boarding and drop-off attendance on the school bus." />
 
-<Card title="Recent bus attendance">
+<Card title={t('Recent bus attendance')}>
   <Loadable resource={attendance} rows={5}>
     {#snippet children(data)}
       {#if data.items.length === 0}

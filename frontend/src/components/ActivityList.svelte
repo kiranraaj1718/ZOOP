@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { formatDateTime } from '../utils/format.js';
   import { actionLabel } from '../utils/labels.js';
   import StatusBadge from './StatusBadge.svelte';
@@ -7,7 +8,7 @@
 </script>
 
 {#if items.length === 0}
-  <p class="text-sm text-muted">Nothing yet.</p>
+  <p class="text-sm text-muted">{t('Nothing yet.')}</p>
 {:else}
   <ul class="divide-y divide-line text-sm">
     {#each items as item (item.id)}
@@ -17,7 +18,7 @@
           {#if who?.(item)}<span class="block text-muted">{who(item)}</span>{/if}
         </span>
         <span class="flex items-center gap-3 text-muted">
-          {#if item.outcome === 'failure'}<StatusBadge tone="warn" label="Refused" />{/if}
+          {#if item.outcome === 'failure'}<StatusBadge tone="warn" label={t('Refused')} />{/if}
           {formatDateTime(item.at)}
         </span>
       </li>

@@ -16,7 +16,7 @@
   const used = (child) => child.directions.filter((entry) => entry.transport !== 'not_used');
 </script>
 
-<PageHeading title="Live tracking" text="Your child's bus while its trip is running. Arrival times are estimates." />
+<PageHeading title={t('Live tracking')} text="Your child's bus while its trip is running. Arrival times are estimates." />
 <FamilyPage>
   {#snippet children(child)}
     {@const entry = shownOf(child)}

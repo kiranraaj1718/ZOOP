@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import L from 'leaflet';
   import { MarkerClusterGroup } from 'leaflet.markercluster';
   import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
@@ -51,11 +52,11 @@
 <div
   {@attach showMap}
   role="region"
-  aria-label="Map of schools, pickup and drop-off locations"
+  aria-label={t('Map of schools, pickup and drop-off locations')}
   class="isolate w-full rounded-xl border border-line {height}"
 ></div>
-<ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label="Map symbols">
-  <li class="flex items-center gap-2"><span class="map-marker map-marker-school"></span>School</li>
+<ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label={t('Map symbols')}>
+  <li class="flex items-center gap-2"><span class="map-marker map-marker-school"></span>{t('School')}</li>
   {#each kinds as kind (kind)}
     <li class="flex items-center gap-2"><span class="map-marker map-marker-{kind}"></span>{STOP_KIND[kind]}</li>
   {/each}

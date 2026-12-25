@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import ScanLine from '@lucide/svelte/icons/scan-line';
   import Button from './Button.svelte';
   import Field from './Field.svelte';
@@ -13,7 +14,6 @@
    * offline scans wait in the attendance queue until the connection returns.
    */
   let { tripId, onrecorded, onqueued } = $props();
-  const WORDS = { boarded: 'boarded', dropped_off: 'got off' };
   const canDetect = typeof globalThis.BarcodeDetector === 'function';
 
   let open = $state(false);
@@ -35,7 +35,9 @@
     try {
       const answer = await api.scanCard(tripId, { code: text });
       const student = answer.items.find((item) => item.studentId === answer.scanned.studentId);
-      done = `${student?.name ?? 'The student'} ${WORDS[answer.scanned.event]}.`;
+      done = t(answer.scanned.event === 'boarded' ? '{name} boarded.' : '{name} got off.', {
+        name: student?.name ?? t('The student'),
+      });
       code = '';
       onrecorded?.(answer);
     } catch (failure) {
@@ -47,10 +49,10 @@
         });
         code = '';
         if (queued.added) {
-          done = 'Offline: scan saved on this device and will send when connected.';
+          done = t('Offline: scan saved on this device and will send when connected.');
           onqueued?.();
         } else {
-          error = 'This card was just scanned while offline.';
+          error = t('This card was just scanned while offline.');
         }
       } else {
         error = failure.message;
@@ -102,14 +104,18 @@
       {#if canDetect}
         {#if camera === 'on'}
           <video bind:this={video} class="aspect-video w-full max-w-sm rounded-lg bg-ink" playsinline muted></video>
-          <Button onclick={stopCamera}>Stop the camera</Button>
+          <Button onclick={stopCamera}>{t('Stop the camera')}</Button>
         {:else}
           <video bind:this={video} class="hidden" playsinline muted></video>
-          <Button kind="primary" onclick={startCamera}>Use the camera</Button>
-          {#if camera === 'refused'}<p class="text-sm text-muted">The camera could not be opened. Type the code instead.</p>{/if}
+          <Button kind="primary" onclick={startCamera}>{t('Use the camera')}</Button>
+          {#if camera === 'refused'}<p class="text-sm text-muted">
+              {t('The camera could not be opened. Type the code instead.')}
+            </p>{/if}
         {/if}
       {:else}
-        <p class="text-sm text-muted">This browser cannot read QR codes with the camera. Type the code printed under the QR.</p>
+        <p class="text-sm text-muted">
+          {t('This browser cannot read QR codes with the camera. Type the code printed under the QR.')}
+        </p>
       {/if}
       <form
         class="flex flex-wrap items-end gap-2"
@@ -118,8 +124,8 @@
           send(code.trim());
         }}
       >
-        <div class="min-w-56 flex-1"><Field label="Card code" bind:value={code} autocomplete="off" maxlength="80" /></div>
-        <Button type="submit" {busy} disabled={!code.trim()}>Record</Button>
+        <div class="min-w-56 flex-1"><Field label={t('Card code')} bind:value={code} autocomplete="off" maxlength="80" /></div>
+        <Button type="submit" {busy} disabled={!code.trim()}>{t('Record')}</Button>
       </form>
       {#if done}<Notice tone="good">{done}</Notice>{/if}
       {#if error}<Notice tone="bad">{error}</Notice>{/if}

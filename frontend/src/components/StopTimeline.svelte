@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { formatClock, formatDistance } from '../utils/format.js';
 
   /** The way of a bus from start to end, with planned times and the number of students at each location. */
@@ -33,7 +34,9 @@
         <span class="block text-muted">{point.note}</span>
         {#if calculation?.legs[index]}
           <span class="mt-1 block text-muted">
-            {formatDistance(calculation.legs[index].distanceMeters)} by road to the next point
+            {t('{distanceMeters} by road to the next point', {
+              distanceMeters: formatDistance(calculation.legs[index].distanceMeters),
+            })}
           </span>
         {/if}
       </span>

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
   import Dialog from '../components/Dialog.svelte';
@@ -78,47 +79,61 @@
 </script>
 
 <PageHeading
-  title="Deletion requests"
+  title={t('Deletion requests')}
   text="Parents' requests to delete a child's data. Approving deletes it at once and checks the result."
 />
 <Loadable resource={requests} rows={4}>
   {#snippet children(data)}
     {#if data.items.length === 0}
-      <Message title="No requests" text="Parents ask from Records and privacy in their portal." />
+      <Message title={t('No requests')} text="Parents ask from Records and privacy in their portal." />
     {:else}
-      <ul class="space-y-4" aria-label="Deletion requests">
+      <ul class="space-y-4" aria-label={t('Deletion requests')}>
         {#each data.items as item (item.id)}
           <li>
             <Card title={item.student}>
               {#snippet action()}<StatusBadge tone={STATUS[item.status].tone} label={STATUS[item.status].label} />{/snippet}
-              <p class="text-sm">Asked {formatDateTime(item.requestedAt)}{item.reason ? `: ${item.reason}` : ''}</p>
+              <p class="text-sm">
+                {item.reason
+                  ? t('Asked {at}: {reason}', { at: formatDateTime(item.requestedAt), reason: item.reason })
+                  : t('Asked {at}', { at: formatDateTime(item.requestedAt) })}
+              </p>
               {#if item.decidedAt}
                 <p class="text-sm text-muted">
-                  {item.status === 'rejected' ? 'Rejected' : 'Approved'} by {item.decidedBy}, {formatDateTime(
-                    item.decidedAt,
-                  )}{item.decisionNote ? `: ${item.decisionNote}` : ''}
+                  {item.status === 'rejected'
+                    ? t('Rejected by {by}, {at}', { by: item.decidedBy, at: formatDateTime(item.decidedAt) })
+                    : t('Approved by {by}, {at}', { by: item.decidedBy, at: formatDateTime(item.decidedAt) })}{item.decisionNote
+                    ? `: ${item.decisionNote}`
+                    : ''}
                 </p>
               {/if}
               {#if item.removed}
-                <p class="mt-2 text-sm"><span class="font-medium">Removed:</span> {counts(item.removed)}.</p>
+                <p class="mt-2 text-sm"><span class="font-medium">{t('Removed:')}</span> {counts(item.removed)}.</p>
                 <p class="text-sm">
-                  <span class="font-medium">Kept, shared with others:</span>
-                  {item.kept.trips} trips with {item.kept.otherStudentsOnThoseTrips} other students and {item.kept
-                    .busPositionsOfThoseTrips}
-                  bus positions.
+                  <span class="font-medium">{t('Kept, shared with others:')}</span>
+                  {t(
+                    '{trips} trips with {otherStudentsOnThoseTrips} other students and {busPositionsOfThoseTrips} bus positions.',
+                    {
+                      trips: item.kept.trips,
+                      otherStudentsOnThoseTrips: item.kept.otherStudentsOnThoseTrips,
+                      busPositionsOfThoseTrips: item.kept.busPositionsOfThoseTrips,
+                    },
+                  )}
                 </p>
               {/if}
               {#if item.verification}
                 <p class="text-sm {item.verification.passed ? 'text-good-700' : 'text-bad-700'}" data-testid="verification">
-                  Check {formatDateTime(item.verification.at)}: {item.verification.passed
-                    ? 'no data of the child is left.'
-                    : `data left: ${counts(item.verification.remaining)}.`}
+                  {item.verification.passed
+                    ? t('Check {at}: no data of the child is left.', { at: formatDateTime(item.verification.at) })
+                    : t('Check {at}: data left: {left}.', {
+                        at: formatDateTime(item.verification.at),
+                        left: counts(item.verification.remaining),
+                      })}
                 </p>
               {/if}
               {#if item.status === 'pending'}
                 <div class="mt-4 flex flex-wrap gap-3">
-                  <Button kind="danger" onclick={() => start(item, true)}>Approve and delete</Button>
-                  <Button onclick={() => start(item, false)}>Reject</Button>
+                  <Button kind="danger" onclick={() => start(item, true)}>{t('Approve and delete')}</Button>
+                  <Button onclick={() => start(item, false)}>{t('Reject')}</Button>
                 </div>
               {/if}
             </Card>
@@ -140,11 +155,12 @@
 >
   {#if approve}
     <p class="mb-3 text-sm">
-      The child's record, seats, attendance and notifications are deleted and cannot be restored. Bus positions and other
-      children's data stay.
+      {t(
+        "The child's record, seats, attendance and notifications are deleted and cannot be restored. Bus positions and other children's data stay.",
+      )}
     </p>
-    <Field label="Note (optional)" bind:value={note} maxlength="300" />
+    <Field label={t('Note (optional)')} bind:value={note} maxlength="300" />
   {:else}
-    <Field label="Reason, shown to the parent" bind:value={note} maxlength="300" required />
+    <Field label={t('Reason, shown to the parent')} bind:value={note} maxlength="300" required />
   {/if}
 </Dialog>

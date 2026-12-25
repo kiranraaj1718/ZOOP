@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { api } from '../services/api.js';
   import Button from './Button.svelte';
 
@@ -42,11 +43,11 @@
 <div class="mb-4 space-y-3">
   <div class="flex flex-wrap items-end gap-3">
     <label class="min-w-56 flex-1 text-sm font-medium">
-      Find a public place
+      {t('Find a public place')}
       <input
         class="mt-1 block min-h-11 w-full rounded-lg border border-line px-3"
         maxlength="120"
-        placeholder="For example: Gandhipuram bus stand"
+        placeholder={t('For example: Gandhipuram bus stand')}
         bind:value={text}
         onkeydown={(event) => {
           if (event.key === 'Enter') {
@@ -56,30 +57,31 @@
         }}
       />
     </label>
-    <Button type="button" {busy} onclick={search}>Search</Button>
+    <Button type="button" {busy} onclick={search}>{t('Search')}</Button>
     {#if onaddress && latitude && longitude}
-      <Button type="button" {busy} onclick={lookUp}>Address of the chosen position</Button>
+      <Button type="button" {busy} onclick={lookUp}>{t('Address of the chosen position')}</Button>
     {/if}
   </div>
   <p class="text-xs text-muted">
-    Search for a school, bus stop, landmark or street: never a family's home address, e-mail or phone number. The text is sent to
-    OpenStreetMap's public search.
+    {t(
+      "Search for a school, bus stop, landmark or street: never a family's home address, e-mail or phone number. The text is sent to OpenStreetMap's public search.",
+    )}
   </p>
   {#if problem}<p class="text-sm text-bad-700" role="alert">{problem}</p>{/if}
   {#if answer?.results.length}
-    <ul class="divide-y divide-line rounded-lg border border-line" aria-label="Places found">
+    <ul class="divide-y divide-line rounded-lg border border-line" aria-label={t('Places found')}>
       {#each answer.results as place (`${place.latitude},${place.longitude},${place.address}`)}
         <li class="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
           <span>
             <span class="font-medium">{place.name || 'Unnamed place'}</span>
             <span class="block text-muted">{place.address}</span>
           </span>
-          <Button type="button" onclick={() => onchoose(place)}>Use this place</Button>
+          <Button type="button" onclick={() => onchoose(place)}>{t('Use this place')}</Button>
         </li>
       {/each}
     </ul>
     <p class="text-xs text-muted">
-      Search by Nominatim. Data
+      {t('Search by Nominatim. Data')}
       <a class="text-brand-700 underline" href={answer.licenceUrl} target="_blank" rel="noopener">{answer.attribution}</a>,
       {answer.licence}.
     </p>

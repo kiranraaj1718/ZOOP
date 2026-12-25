@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Download from '@lucide/svelte/icons/download';
   import { createAction } from '../stores/action.svelte.js';
   import { saveText } from '../utils/files.js';
@@ -13,5 +14,7 @@
   });
 </script>
 
-<Button icon={Download} busy={action.busy} onclick={() => action.run()}>{label}</Button>
-{#if action.error}<div class="mt-2"><Notice tone="bad">The list could not be exported. {action.error.message}</Notice></div>{/if}
+<Button icon={Download} busy={action.busy} onclick={() => action.run()}>{t(label)}</Button>
+{#if action.error}<div class="mt-2">
+    <Notice tone="bad">{t('The list could not be exported. {message}', { message: action.error.message })}</Notice>
+  </div>{/if}

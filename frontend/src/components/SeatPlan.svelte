@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
@@ -32,17 +33,22 @@
   const reasons = $derived(Object.entries(Object.groupBy(plan.data?.unplaced ?? [], (item) => item.reason)));
 </script>
 
-<Card title="Proposed seats">
-  {#snippet action()}<Button onclick={onclose}>Close</Button>{/snippet}
+<Card title={t('Proposed seats')}>
+  {#snippet action()}<Button onclick={onclose}>{t('Close')}</Button>{/snippet}
   <Loadable resource={plan}>
     {#snippet children({ proposals, unplacedTotal, from })}
       <div class="space-y-4">
         <p class="text-sm">
-          {proposals.length} seats can be given from {formatDate(from)}, {unplacedTotal} wishes cannot be met. The rule: routes that
-          already stop at the location, waiting students first, fullest bus first. Take out what does not suit you.
+          {t(
+            '{proposals} seats can be given from {from}, {unplacedTotal} wishes cannot be met. The rule: routes that already stop at the location, waiting students first, fullest bus first. Take out what does not suit you.',
+            { proposals: proposals.length, from: formatDate(from), unplacedTotal },
+          )}
         </p>
         {#if proposals.length > 0}
-          <ul class="max-h-96 divide-y divide-line overflow-y-auto rounded-lg border border-line text-sm" aria-label="Proposals">
+          <ul
+            class="max-h-96 divide-y divide-line overflow-y-auto rounded-lg border border-line text-sm"
+            aria-label={t('Proposals')}
+          >
             {#each proposals as item (key(item))}
               <li>
                 <label class="flex items-start gap-3 px-3 py-2">
@@ -53,9 +59,13 @@
                     onchange={() => toggle(item)}
                   />
                   <span>
-                    <span class="font-medium">{item.name}</span>, class {item.class}
+                    <span class="font-medium">{item.name}</span>{t(', class {class}', { class: item.class })}
                     <span class="block text-muted">
-                      {DIRECTION[item.direction].label}: {item.route}, {item.bus}, from {item.stop}
+                      {t(DIRECTION[item.direction].label)}{t(': {route}, {bus}, from {stop}', {
+                        route: item.route,
+                        bus: item.bus,
+                        stop: item.stop,
+                      })}
                     </span>
                   </span>
                 </label>
@@ -70,7 +80,7 @@
               {#each items as item (key(item))}
                 <li>
                   <a class="text-brand-700 underline" href="#/seats/{item.studentId}">{item.name}</a>,
-                  {DIRECTION[item.direction].label.toLowerCase()}, {item.stop ?? 'no location'}
+                  {t(DIRECTION[item.direction].label).toLowerCase()}, {item.stop ?? 'no location'}
                 </li>
               {/each}
             </ul>
@@ -85,9 +95,9 @@
               confirming = true;
             }}
           >
-            Give {chosen.length} seats
+            {t('Give {chosen} seats', { chosen: chosen.length })}
           </Button>
-        {:else}<Notice>There is no seat to propose.</Notice>{/if}
+        {:else}<Notice>{t('There is no seat to propose.')}</Notice>{/if}
       </div>
     {/snippet}
   </Loadable>
@@ -95,11 +105,11 @@
 
 <Dialog
   bind:open={confirming}
-  title="Give {chosen.length} seats?"
-  confirmLabel="Give {chosen.length} seats"
+  title={t('Give {chosen} seats?', { chosen: chosen.length })}
+  confirmLabel={t('Give {chosen} seats', { chosen: chosen.length })}
   busy={approve.busy}
   error={approve.error}
   onconfirm={() => approve.run()}
 >
-  <p>Either all of them are given or none. If a seat has been taken in the meantime, nothing is changed.</p>
+  <p>{t('Either all of them are given or none. If a seat has been taken in the meantime, nothing is changed.')}</p>
 </Dialog>

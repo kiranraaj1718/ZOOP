@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Plus from '@lucide/svelte/icons/plus';
   import { router } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
@@ -67,26 +68,26 @@
   });
 </script>
 
-<PageHeading title="Maintenance" text="Planned work, work in progress and the history of each bus.">
+<PageHeading title={t('Maintenance')} text="Planned work, work in progress and the history of each bus.">
   <div class="flex flex-wrap gap-3">
     {#if session.can('reports.read')}<ExportButton run={() => api.exportMaintenance(list.chosen())} />{/if}
-    {#if session.can('fleet.manage')}<Button kind="primary" icon={Plus} onclick={() => show(null)}>Add record</Button>{/if}
+    {#if session.can('fleet.manage')}<Button kind="primary" icon={Plus} onclick={() => show(null)}>{t('Add record')}</Button>{/if}
   </div>
 </PageHeading>
 
 <div class="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-  <Field label="Search" type="search" placeholder="Bus or description" bind:value={list.filter.search} />
-  <Field label="Bus" options={[{ value: '', label: 'All buses' }, ...busOptions]} bind:value={list.filter.busId} />
-  <Field label="Status" options={filterOptions('All statuses', MAINTENANCE_STATUS)} bind:value={list.filter.status} />
-  <Field label="Type" options={[{ value: '', label: 'All types' }, ...MAINTENANCE_TYPES]} bind:value={list.filter.type} />
+  <Field label={t('Search')} type="search" placeholder={t('Bus or description')} bind:value={list.filter.search} />
+  <Field label={t('Bus')} options={[{ value: '', label: 'All buses' }, ...busOptions]} bind:value={list.filter.busId} />
+  <Field label={t('Status')} options={filterOptions('All statuses', MAINTENANCE_STATUS)} bind:value={list.filter.status} />
+  <Field label={t('Type')} options={[{ value: '', label: 'All types' }, ...MAINTENANCE_TYPES]} bind:value={list.filter.type} />
 </div>
 
 {#if message}<div class="mb-5"><Notice tone="good">{message}</Notice></div>{/if}
 
 <DataTable
   {list}
-  label="Maintenance records"
-  empty="No maintenance records found"
+  label={t('Maintenance records')}
+  empty={t('No maintenance records found')}
   columns={[
     { label: 'Bus', sort: 'bus.name' },
     { label: 'Work', sort: 'type' },
@@ -101,22 +102,29 @@
       <a class="font-medium text-brand-700 underline" href="#/buses/{record.bus.id}">{record.bus.name}</a>
       <span class="block text-muted">{record.bus.registrationNumber}</span>
     </Cell>
-    <Cell label="Work">
+    <Cell label={t('Work')}>
       {labelIn(MAINTENANCE_TYPES, record.type)}<span class="block text-muted">{record.description}</span>
     </Cell>
-    <Cell label="Start">{formatDate(record.startDate)}</Cell>
-    <Cell label="End">
+    <Cell label={t('Start')}>{formatDate(record.startDate)}</Cell>
+    <Cell label={t('End')}>
       {#if record.completedOn}{formatDate(record.completedOn)}
-      {:else if record.expectedEnd}<span class="text-muted">Expected {formatDate(record.expectedEnd)}</span>
-      {:else}<span class="text-muted">Not known</span>{/if}
+      {:else if record.expectedEnd}<span class="text-muted">
+          {t('Expected {expectedEnd}', { expectedEnd: formatDate(record.expectedEnd) })}
+        </span>
+      {:else}<span class="text-muted">{t('Not known')}</span>{/if}
     </Cell>
-    <Cell label="Cost">{record.cost === null ? 'Not given' : formatMoney(record.cost)}</Cell>
+    <Cell label={t('Cost')}>{record.cost === null ? 'Not given' : formatMoney(record.cost)}</Cell>
     <Cell>
       <span class="flex flex-wrap items-center gap-2">
         <StatusBadge {...MAINTENANCE_STATUS[record.status]} />
-        {#if record.late}<StatusBadge tone="bad" label="Late" />{/if}
+        {#if record.late}<StatusBadge tone="bad" label={t('Late')} />{/if}
         {#if session.can('fleet.manage') && NEXT[record.status]}
-          <Button aria-label="Change {record.description} of {record.bus.name}" onclick={() => show(record)}>Change</Button>
+          <Button
+            aria-label={t('Change {description} of {bus}', { description: record.description, bus: record.bus.name })}
+            onclick={() => show(record)}
+          >
+            {t('Change')}
+          </Button>
         {/if}
       </span>
     </Cell>
@@ -126,7 +134,7 @@
 <Dialog
   bind:open
   title={editing ? 'Change maintenance record' : 'Add maintenance record'}
-  confirmLabel="Save record"
+  confirmLabel={t('Save record')}
   busy={save.busy}
   confirmDisabled={choice !== 'ready'}
   error={save.error}
@@ -134,7 +142,7 @@
 >
   {#if !editing}
     <Field
-      label="Bus"
+      label={t('Bus')}
       required
       options={[{ value: '', label: choice === 'loading' ? 'Loading buses…' : 'Choose a bus' }, ...busOptions]}
       bind:value={form.busId}
@@ -142,33 +150,33 @@
       error={save.field('busId')}
     />
     {#if choice === 'failed'}
-      <Notice tone="bad">The list of buses could not be loaded.</Notice>
-      <Button onclick={() => buses.reload()}>Try again</Button>
+      <Notice tone="bad">{t('The list of buses could not be loaded.')}</Notice>
+      <Button onclick={() => buses.reload()}>{t('Try again')}</Button>
     {/if}
   {/if}
   <div class="grid gap-4 sm:grid-cols-2">
-    <Field label="Type" options={MAINTENANCE_TYPES} bind:value={form.type} />
+    <Field label={t('Type')} options={MAINTENANCE_TYPES} bind:value={form.type} />
     <Field
-      label="Status"
+      label={t('Status')}
       options={NEXT[editing?.status ?? 'new'].map((value) => ({ value, label: MAINTENANCE_STATUS[value].label }))}
       bind:value={form.status}
     />
   </div>
-  <Field label="Description" required maxlength="500" bind:value={form.description} error={save.field('description')} />
+  <Field label={t('Description')} required maxlength="500" bind:value={form.description} error={save.field('description')} />
   <div class="grid gap-4 sm:grid-cols-2">
-    <Field label="Start" type="date" required bind:value={form.startDate} error={save.field('startDate')} />
-    <Field label="Expected end (optional)" type="date" bind:value={form.expectedEnd} error={save.field('expectedEnd')} />
+    <Field label={t('Start')} type="date" required bind:value={form.startDate} error={save.field('startDate')} />
+    <Field label={t('Expected end (optional)')} type="date" bind:value={form.expectedEnd} error={save.field('expectedEnd')} />
     {#if form.status === 'completed'}
       <Field
-        label="Completed on"
+        label={t('Completed on')}
         type="date"
-        hint="Today if left empty"
+        hint={t('Today if left empty')}
         bind:value={form.completedOn}
         error={save.field('completedOn')}
       />
     {/if}
     <Field
-      label="Cost in rupees (optional)"
+      label={t('Cost in rupees (optional)')}
       type="number"
       min="0"
       step="0.01"
@@ -177,6 +185,6 @@
     />
   </div>
   {#if form.status === 'in_progress'}
-    <p class="text-sm text-muted">The bus counts as in maintenance until this record is completed or cancelled.</p>
+    <p class="text-sm text-muted">{t('The bus counts as in maintenance until this record is completed or cancelled.')}</p>
   {/if}
 </Dialog>

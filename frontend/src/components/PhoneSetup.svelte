@@ -11,7 +11,7 @@
   let { native } = $props();
 </script>
 
-<Card title="Phone setup for sharing the bus location">
+<Card title={t('Phone setup for sharing the bus location')}>
   <ol class="list-decimal space-y-2 pl-5 text-sm">
     <li>{t('Location: allow it while using the app, with precise location on.')}</li>
     <li>{t('Notifications: allow them. The notice "Bell: trip running" shows that sharing is on.')}</li>

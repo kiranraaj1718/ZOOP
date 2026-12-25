@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Button from './Button.svelte';
@@ -19,8 +20,8 @@
   const sortable = $derived(columns.filter((column) => column.sort));
   const sortOptions = $derived(
     sortable.flatMap(({ label: text, sort }) => [
-      { value: sort, label: `${text}, ascending` },
-      { value: `-${sort}`, label: `${text}, descending` },
+      { value: sort, label: t('{column}, ascending', { column: t(text) }) },
+      { value: `-${sort}`, label: t('{column}, descending', { column: t(text) }) },
     ]),
   );
   const toggle = (id) =>
@@ -32,10 +33,10 @@
 </script>
 
 {#if bulk && list.selected.length > 0}
-  <section aria-label="Selected records" class="mb-4 rounded-xl border border-brand-600 bg-brand-50 p-4">
+  <section aria-label={t('Selected records')} class="mb-4 rounded-xl border border-brand-600 bg-brand-50 p-4">
     <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-      <p class="font-medium" role="status">{list.selected.length.toLocaleString('en-IN')} selected</p>
-      <Button onclick={() => (list.selected = [])}>Clear selection</Button>
+      <p class="font-medium" role="status">{t('{count} selected', { count: list.selected.length.toLocaleString('en-IN') })}</p>
+      <Button onclick={() => (list.selected = [])}>{t('Clear selection')}</Button>
     </div>
     {@render bulk(list.selected)}
   </section>
@@ -46,14 +47,14 @@
     {@const ids = items.map((item) => item.id)}
     {@const all = ids.length > 0 && ids.every((id) => list.selected.includes(id))}
     {#if total === 0}
-      <Message title={empty} text="Try another search or remove a filter." />
+      <Message title={t(empty)} text="Try another search or remove a filter." />
     {:else}
       <div class="space-y-4" aria-busy={list.resource.loading}>
         {#if sortable.length > 0}
-          <div class="max-w-sm lg:hidden"><Field label="Sort by" options={sortOptions} bind:value={list.sort} /></div>
+          <div class="max-w-sm lg:hidden"><Field label={t('Sort by')} options={sortOptions} bind:value={list.sort} /></div>
         {/if}
         <div class="rounded-xl border border-line bg-white lg:overflow-x-auto">
-          <table aria-label={label} class="w-full text-left text-sm max-lg:block">
+          <table aria-label={t(label)} class="w-full text-left text-sm max-lg:block">
             <thead class={['border-b border-line', bulk ? 'max-lg:block' : 'max-lg:hidden']}>
               <tr class="max-lg:block">
                 {#if bulk}
@@ -65,7 +66,7 @@
                         checked={all}
                         onchange={() => togglePage(ids, all)}
                       />
-                      <span class="lg:sr-only">Select this page</span>
+                      <span class="lg:sr-only">{t('Select this page')}</span>
                     </label>
                   </th>
                 {/if}
@@ -80,7 +81,7 @@
                         class="-mx-2 inline-flex min-h-10 items-center gap-1.5 rounded px-2 hover:bg-brand-50"
                         onclick={() => (list.sort = field === column.sort && !descending ? `-${column.sort}` : column.sort)}
                       >
-                        {column.label}
+                        {t(column.label)}
                         {#if field === column.sort}
                           {#if descending}<ArrowDown size={14} aria-hidden="true" />{:else}<ArrowUp
                               size={14}
@@ -88,7 +89,7 @@
                             />{/if}
                         {/if}
                       </button>
-                    {:else}{column.label}{/if}
+                    {:else}{t(column.label)}{/if}
                   </th>
                 {/each}
               </tr>
@@ -110,7 +111,7 @@
                           checked={list.selected.includes(item.id)}
                           onchange={() => toggle(item.id)}
                         />
-                        <span class="sr-only">Select {nameOf(item)}</span>
+                        <span class="sr-only">{t('Select {name}', { name: nameOf(item) })}</span>
                       </label>
                     </td>
                   {/if}

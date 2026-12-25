@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
   import DriverFields from '../components/DriverFields.svelte';
@@ -71,7 +72,10 @@
     <PageHeading title={d.name} text={d.email}>
       <div class="flex flex-wrap items-center gap-2">
         <StatusBadge {...USER_STATUS[d.status]} />
-        <StatusBadge {...EXPIRY_STATUS[d.licenceState]} label="Licence: {EXPIRY_STATUS[d.licenceState].label.toLowerCase()}" />
+        <StatusBadge
+          {...EXPIRY_STATUS[d.licenceState]}
+          label={t('Licence: {licenceState}', { licenceState: t(EXPIRY_STATUS[d.licenceState].label).toLowerCase() })}
+        />
       </div>
     </PageHeading>
 
@@ -79,7 +83,7 @@
       {#if message}<Notice tone="good">{message}</Notice>{/if}
       {#if d.problems.length > 0}
         <Notice>
-          <p class="font-medium">Before this driver can drive a bus</p>
+          <p class="font-medium">{t('Before this driver can drive a bus')}</p>
           <ul class="mt-1 list-disc pl-5">
             {#each d.problems as problem (problem)}<li>{problem}</li>{/each}
           </ul>
@@ -87,7 +91,7 @@
       {/if}
 
       <div class="grid items-start gap-5 lg:grid-cols-2">
-        <Card title="Details">
+        <Card title={t('Details')}>
           {#snippet action()}
             {#if session.can('fleet.manage')}
               <Button onclick={() => (edit ? (edit = false) : openEdit())}>{edit ? 'Close' : 'Edit details'}</Button>
@@ -102,71 +106,73 @@
               }}
             >
               <div class="grid gap-4 sm:grid-cols-2">
-                <Field label="Name" required maxlength="100" bind:value={form.name} error={save.field('name')} />
-                <Field label="Phone (optional)" type="tel" bind:value={form.phone} error={save.field('phone')} />
+                <Field label={t('Name')} required maxlength="100" bind:value={form.name} error={save.field('name')} />
+                <Field label={t('Phone (optional)')} type="tel" bind:value={form.phone} error={save.field('phone')} />
               </div>
               <DriverFields bind:form action={save} />
               {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
-              <Button type="submit" kind="primary" busy={save.busy}>Save driver</Button>
+              <Button type="submit" kind="primary" busy={save.busy}>{t('Save driver')}</Button>
             </form>
           {:else}
             <dl class="grid gap-4 text-sm sm:grid-cols-2 [&_dd]:font-medium [&_dt]:text-muted">
               <div>
-                <dt>Phone</dt>
+                <dt>{t('Phone')}</dt>
                 <dd>{d.phone || 'Not given'}</dd>
               </div>
               <div>
-                <dt>Employment</dt>
+                <dt>{t('Employment')}</dt>
                 <dd>{labelIn(EMPLOYMENT_TYPES, d.employment)}</dd>
               </div>
               <div>
-                <dt>Availability</dt>
-                <dd>{AVAILABILITY[d.availability]?.label ?? d.availability}</dd>
+                <dt>{t('Availability')}</dt>
+                <dd>{t(AVAILABILITY[d.availability]?.label) ?? d.availability}</dd>
               </div>
               <div>
-                <dt>Licence number</dt>
+                <dt>{t('Licence number')}</dt>
                 <dd>{d.licenceNumber}</dd>
               </div>
               <div>
-                <dt>Licence valid until</dt>
+                <dt>{t('Licence valid until')}</dt>
                 <dd>{formatDate(d.licenceExpiry)}</dd>
               </div>
               <div>
-                <dt>Licence category</dt>
+                <dt>{t('Licence category')}</dt>
                 <dd>{d.licenceCategory || 'Not given'}</dd>
               </div>
               <div>
-                <dt>Experience</dt>
+                <dt>{t('Experience')}</dt>
                 <dd>{d.experienceYears !== null ? `${d.experienceYears} years` : 'Not given'}</dd>
               </div>
               <div>
-                <dt>Emergency contact</dt>
+                <dt>{t('Emergency contact')}</dt>
                 <dd>
                   {d.emergencyContact.name || 'Not given'}
                   {#if d.emergencyContact.phone}<span class="block font-normal">{d.emergencyContact.phone}</span>{/if}
                 </dd>
               </div>
               {#if d.notes}<div class="sm:col-span-2">
-                  <dt>Notes</dt>
+                  <dt>{t('Notes')}</dt>
                   <dd class="font-normal">{d.notes}</dd>
                 </div>{/if}
             </dl>
           {/if}
         </Card>
 
-        <Card title="Bus and account">
+        <Card title={t('Bus and account')}>
           {#snippet action()}
-            {#if session.can('users.read')}<Button href="#/users/{d.userId}">Login account</Button>{/if}
+            {#if session.can('users.read')}<Button href="#/users/{d.userId}">{t('Login account')}</Button>{/if}
           {/snippet}
           {#if d.bus}
             <a class="font-medium text-brand-700 underline" href="#/buses/{d.bus.id}">{d.bus.name}</a>
             <p class="mt-1 text-sm text-muted">{d.bus.registrationNumber}</p>
           {:else}
-            <p class="text-sm text-muted">This driver is not assigned to a bus. Assign one from the page of the bus.</p>
+            <p class="text-sm text-muted">{t('This driver is not assigned to a bus. Assign one from the page of the bus.')}</p>
           {/if}
           {#if session.can('users.manage')}
             <p class="mt-4 text-sm text-muted">
-              To deactivate or reactivate this driver, open the login account. A driver who is deactivated gives up the bus.
+              {t(
+                'To deactivate or reactivate this driver, open the login account. A driver who is deactivated gives up the bus.',
+              )}
             </p>
           {/if}
         </Card>

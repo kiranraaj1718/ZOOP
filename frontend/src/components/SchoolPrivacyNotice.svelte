@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
@@ -38,21 +39,25 @@
   }
 </script>
 
-<Card title="Privacy notice for parents">
+<Card title={t('Privacy notice for parents')}>
   <Loadable resource={versions}>
     {#snippet children({ items })}
-      {#if done}<Notice tone="good">Version {done} published. Parents will be asked to read it at their next visit.</Notice>{/if}
+      {#if done}<Notice tone="good">
+          {t('Version {done} published. Parents will be asked to read it at their next visit.', { done })}
+        </Notice>{/if}
       {#if !items.length}
-        <p class="text-sm text-muted">No notice published yet. Parents are not asked to read one.</p>
+        <p class="text-sm text-muted">{t('No notice published yet. Parents are not asked to read one.')}</p>
       {:else}
-        <ul class="divide-y divide-line text-sm" aria-label="Privacy notice versions">
+        <ul class="divide-y divide-line text-sm" aria-label={t('Privacy notice versions')}>
           {#each items as item (item.version)}
             <li class="py-2">
-              <span class="font-medium">Version {item.version}: {item.title}</span>
+              <span class="font-medium">{t('Version {version}: {title}', { version: item.version, title: item.title })}</span>
               <span class="text-muted">
-                · published {formatDateTime(item.publishedAt)}{item.publishedBy ? ` by ${item.publishedBy}` : ''} · accepted by
-                {item.acknowledgements}
-                {item.acknowledgements === 1 ? 'parent' : 'parents'}
+                · {item.publishedBy
+                  ? t('published {at} by {by}', { at: formatDateTime(item.publishedAt), by: item.publishedBy })
+                  : t('published {at}', { at: formatDateTime(item.publishedAt) })} · {item.acknowledgements === 1
+                  ? t('accepted by 1 parent')
+                  : t('accepted by {count} parents', { count: item.acknowledgements })}
               </span>
             </li>
           {/each}
@@ -66,9 +71,9 @@
             publish.run();
           }}
         >
-          <Field label="Title" bind:value={title} required minlength="3" maxlength="120" />
+          <Field label={t('Title')} bind:value={title} required minlength="3" maxlength="120" />
           <Field
-            label="Notice text"
+            label={t('Notice text')}
             textarea
             rows={10}
             bind:value={text}
@@ -79,8 +84,10 @@
           />
           {#if publish.error}<Notice tone="bad">{publish.error.message}</Notice>{/if}
           <div class="flex flex-wrap gap-3">
-            <Button type="submit" kind="primary" busy={publish.busy}>Publish version {(items[0]?.version ?? 0) + 1}</Button>
-            <Button onclick={() => (writing = false)}>Cancel</Button>
+            <Button type="submit" kind="primary" busy={publish.busy}>
+              {t('Publish version {version}', { version: (items[0]?.version ?? 0) + 1 })}
+            </Button>
+            <Button onclick={() => (writing = false)}>{t('Cancel')}</Button>
           </div>
         </form>
       {:else}

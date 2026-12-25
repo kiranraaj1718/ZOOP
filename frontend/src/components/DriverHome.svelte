@@ -72,7 +72,7 @@
         {/snippet}
       </Loadable>
     </Card>
-    <Card title="Your routes">
+    <Card title={t('Your routes')}>
       <ul class="divide-y divide-line text-sm">
         {#each profile.trips as trip, index (index)}
           <li class="flex flex-wrap justify-between gap-2 py-2.5">
@@ -92,7 +92,7 @@
       <p class="mt-3 text-sm text-muted">{t('These are planned times. Trips of today appear above.')}</p>
     </Card>
     <div class="grid items-start gap-6 lg:grid-cols-2">
-      <Card title="Your bus">
+      <Card title={t('Your bus')}>
         {#snippet action()}<StatusBadge {...AVAILABILITY[profile.availability]} />{/snippet}
         {#if profile.bus}
           <p class="font-medium">{profile.bus.name}</p>
@@ -101,7 +101,7 @@
           <p class="text-sm text-muted">{t('No bus is assigned to you.')}</p>
         {/if}
       </Card>
-      <Card title="Driving licence">
+      <Card title={t('Driving licence')}>
         <dl class="grid gap-4 sm:grid-cols-2">
           <div>
             <dt class="text-sm text-muted">{t('Number')}</dt>
@@ -124,6 +124,6 @@
       {t('The transport office keeps these details. Please tell them if something is wrong.')}
     </p>
   {:else}
-    <Message title="Your driver details are missing" text="Please ask the transport office to add them." />
+    <Message title={t('Your driver details are missing')} text="Please ask the transport office to add them." />
   {/if}
 </div>

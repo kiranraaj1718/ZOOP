@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Button from './Button.svelte';
   import Field from './Field.svelte';
@@ -57,10 +58,10 @@
 
 <div class="space-y-4">
   {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
-  {#if added}<Notice tone="good">{added} is added to the list. Save to link the guardian.</Notice>{/if}
+  {#if added}<Notice tone="good">{t('{added} is added to the list. Save to link the guardian.', { added })}</Notice>{/if}
 
   {#if items.length === 0}
-    <p class="text-sm text-muted">No guardian is linked to this student yet.</p>
+    <p class="text-sm text-muted">{t('No guardian is linked to this student yet.')}</p>
   {:else}
     <ul class="divide-y divide-line rounded-lg border border-line">
       {#each items as item (item.userId)}
@@ -69,8 +70,14 @@
             <span class="block font-medium">{item.name}</span>
             <span class="block text-muted">{item.phone || 'No phone saved'}</span>
           </span>
-          <Field label="Relationship of {item.name}" options={RELATIONSHIPS} bind:value={item.relationship} />
-          <Button icon={Trash2} aria-label="Remove {item.name}" onclick={() => remove(item.userId)}>Remove</Button>
+          <Field
+            label={t('Relationship of {name}', { name: item.name })}
+            options={RELATIONSHIPS}
+            bind:value={item.relationship}
+          />
+          <Button icon={Trash2} aria-label={t('Remove {name}', { name: item.name })} onclick={() => remove(item.userId)}>
+            {t('Remove')}
+          </Button>
         </li>
       {/each}
     </ul>
@@ -78,20 +85,20 @@
 
   <div class="flex flex-wrap items-center gap-3">
     <Button busy={save.busy} disabled={items.length === 0 && guardians?.length === 0} onclick={() => save.run()}>
-      Save guardians
+      {t('Save guardians')}
     </Button>
   </div>
 
   <div class="border-t border-line pt-4">
     <Field
-      label="Find a parent account to add"
+      label={t('Find a parent account to add')}
       type="search"
       placeholder="Name, email, phone or child's name"
       bind:value={search}
     />
     {#if search.trim().length >= 2 && results.data}
       {#if results.data.items.length === 0}
-        <p class="mt-2 text-sm text-muted">No active parent account matches this search.</p>
+        <p class="mt-2 text-sm text-muted">{t('No active parent account matches this search.')}</p>
       {:else}
         <ul class="mt-3 divide-y divide-line rounded-lg border border-line">
           {#each results.data.items as parent (parent.id)}
@@ -114,9 +121,9 @@
     {:else if results.error}
       <Notice tone="bad">{results.error.message}</Notice>
     {:else if !canReadParents}
-      <p class="mt-2 text-sm text-muted">You do not have permission to search parent accounts.</p>
+      <p class="mt-2 text-sm text-muted">{t('You do not have permission to search parent accounts.')}</p>
     {:else if search.trim().length >= 2}
-      <p class="mt-2 text-sm text-muted" role="status">Searching parents…</p>
+      <p class="mt-2 text-sm text-muted" role="status">{t('Searching parents…')}</p>
     {/if}
   </div>
 </div>

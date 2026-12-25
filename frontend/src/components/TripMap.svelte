@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import L from 'leaflet';
   import { createMap, markerIcon, popup, toLeaflet } from '../utils/map.js';
 
@@ -119,18 +120,22 @@
 <div
   {@attach showMap}
   role="region"
-  aria-label="Map of the trip"
+  aria-label={t('Map of the trip')}
   class="isolate w-full rounded-xl border border-line {height}"
 ></div>
-<ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label="Map symbols">
+<ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label={t('Map symbols')}>
   <li class="flex items-center gap-2">
-    <span class="bus-marker" style="width:26px;height:26px;font-size:9px">Bus</span>Current position
+    <span class="bus-marker" style="width:26px;height:26px;font-size:9px">{t('Bus')}</span>{t('Current position')}
   </li>
   <li class="flex items-center gap-2">
-    <span class="bus-marker bus-marker-stale" style="width:26px;height:26px;font-size:9px">Bus</span>Old position, not live
+    <span class="bus-marker bus-marker-stale" style="width:26px;height:26px;font-size:9px">{t('Bus')}</span>{t(
+      'Old position, not live',
+    )}
   </li>
-  <li class="flex items-center gap-2"><span class="route-stop route-stop-{trip.direction} route-stop-done">1</span>Passed</li>
+  <li class="flex items-center gap-2">
+    <span class="route-stop route-stop-{trip.direction} route-stop-done">1</span>{t('Passed')}
+  </li>
   {#if trail.length > 1}<li class="flex items-center gap-2">
-      <span class="inline-block w-6 border-t-2 border-dotted border-ink"></span>Recorded track
+      <span class="inline-block w-6 border-t-2 border-dotted border-ink"></span>{t('Recorded track')}
     </li>{/if}
 </ul>

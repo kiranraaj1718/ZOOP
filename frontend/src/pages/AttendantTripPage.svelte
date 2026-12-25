@@ -41,7 +41,7 @@
       <StatusBadge {...TRIP_STATUS[data.status]} />
     </PageHeading>
     <div class="space-y-6">
-      <Card title="Driver">
+      <Card title={t('Driver')}>
         <p class="font-medium">{data.driver.name}</p>
         {#if data.driver.phone}
           <a class="mt-2 inline-flex min-h-12 items-center gap-2 text-brand-700 underline" href="tel:{data.driver.phone}">
@@ -50,7 +50,12 @@
         {/if}
       </Card>
       {#if ['in_progress', 'interrupted'].includes(data.status) || (['completed', 'closed'].includes(data.status) && pending > 0)}
-        <Attendance tripId={data.id} title="Students" direction={data.direction} onpendingchange={(count) => (pending = count)} />
+        <Attendance
+          tripId={data.id}
+          title={t('Students')}
+          direction={data.direction}
+          onpendingchange={(count) => (pending = count)}
+        />
       {:else if ['scheduled', 'ready'].includes(data.status)}
         <Card><p>{t('Attendance opens when the driver starts the trip.')}</p></Card>
       {/if}

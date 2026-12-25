@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
   import Field from '../components/Field.svelte';
@@ -98,7 +99,7 @@
       {#if message}<Notice tone="good">{message}</Notice>{/if}
 
       <div class="grid items-start gap-5 lg:grid-cols-2">
-        <Card title="Student">
+        <Card title={t('Student')}>
           {#snippet action()}
             {#if session.can('students.manage')}
               <Button onclick={() => (edit ? (edit = false) : openEdit())}>{edit ? 'Close' : 'Edit details'}</Button>
@@ -115,7 +116,7 @@
               {#if session.can('students.read')}
                 <div class="max-w-xs">
                   <Field
-                    label="Student status"
+                    label={t('Student status')}
                     options={[
                       { value: 'active', label: 'Active' },
                       { value: 'inactive', label: 'Inactive' },
@@ -131,35 +132,35 @@
                 {/snippet}
               </Loadable>
               {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
-              <Button type="submit" kind="primary" busy={save.busy}>Save student</Button>
+              <Button type="submit" kind="primary" busy={save.busy}>{t('Save student')}</Button>
             </form>
           {:else}
             <dl class="grid gap-4 text-sm sm:grid-cols-2 [&_dd]:font-medium [&_dt]:text-muted">
               <div>
-                <dt>Class</dt>
+                <dt>{t('Class')}</dt>
                 <dd>{s.class}</dd>
               </div>
               <div>
-                <dt>Section</dt>
+                <dt>{t('Section')}</dt>
                 <dd>{s.section}</dd>
               </div>
               <div>
-                <dt>Admission number</dt>
+                <dt>{t('Admission number')}</dt>
                 <dd>{s.admissionNumber || 'Not given'}</dd>
               </div>
               <div>
-                <dt>Status</dt>
+                <dt>{t('Status')}</dt>
                 <dd>{STUDENT_STATUS[s.status]?.label ?? s.status}</dd>
               </div>
               {#if s.assistance}
                 <div class="sm:col-span-2">
-                  <dt>Assistance on the bus</dt>
+                  <dt>{t('Assistance on the bus')}</dt>
                   <dd class="font-normal">{s.assistance}</dd>
                 </div>
               {/if}
               {#if s.notes !== null && s.notes !== ''}
                 <div class="sm:col-span-2">
-                  <dt>Office notes</dt>
+                  <dt>{t('Office notes')}</dt>
                   <dd class="font-normal">{s.notes}</dd>
                 </div>
               {/if}
@@ -167,12 +168,12 @@
           {/if}
         </Card>
 
-        <Card title="Transport">
+        <Card title={t('Transport')}>
           {#snippet action()}
             {#if session.can('students.read')}
               <div class="flex flex-wrap gap-2">
-                <Button href="#/students/{id}/card">Transport card</Button>
-                <Button href="#/seats/{id}">Seats on buses</Button>
+                <Button href="#/students/{id}/card">{t('Transport card')}</Button>
+                <Button href="#/seats/{id}">{t('Seats on buses')}</Button>
               </div>
             {/if}
           {/snippet}
@@ -181,7 +182,7 @@
               <li class="py-3">
                 <span class="block font-medium">{label}</span>
                 {#if !direction.enabled}
-                  <span class="mt-1 block text-muted">Not used</span>
+                  <span class="mt-1 block text-muted">{t('Not used')}</span>
                 {:else if direction.stop}
                   <a class="mt-1 block text-brand-700 underline" href="#/stops/{direction.stop.id}">
                     {direction.stop.name}
@@ -190,7 +191,7 @@
                 {:else}
                   <div class="mt-1 flex flex-wrap items-center gap-2">
                     <StatusBadge {...TRANSPORT_STATUS.stop_missing} />
-                    <span class="text-muted">Choose a stop in the edit form.</span>
+                    <span class="text-muted">{t('Choose a stop in the edit form.')}</span>
                   </div>
                 {/if}
               </li>
@@ -200,11 +201,11 @@
       </div>
 
       {#if s.guardians !== null}
-        <Card title="Guardians">
+        <Card title={t('Guardians')}>
           {#if session.can('users.manage')}
             <GuardiansEditor studentId={s.id} guardians={s.guardians} onSaved={afterGuardians} />
           {:else if s.guardians.length === 0}
-            <p class="text-sm text-muted">No guardian is linked to this student.</p>
+            <p class="text-sm text-muted">{t('No guardian is linked to this student.')}</p>
           {:else}
             <ul class="divide-y divide-line text-sm">
               {#each s.guardians as guardian (guardian.id)}

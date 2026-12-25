@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { push } from 'svelte-spa-router';
   import Field from '../components/Field.svelte';
   import Loadable from '../components/Loadable.svelte';
@@ -33,13 +34,13 @@
   });
 </script>
 
-<PageHeading title="Add location" text="A place where students get on, get off, or both." />
+<PageHeading title={t('Add location')} text="A place where students get on, get off, or both." />
 <Loadable resource={page}>
   {#snippet children(schools)}
     <StopForm bind:form {save} cancelHref="#/stops">
       {#if schools.length > 1}
         <Field
-          label="School"
+          label={t('School')}
           required
           options={[{ value: '', label: 'Choose a school' }, ...schools.map(({ id, name }) => ({ value: id, label: name }))]}
           bind:value={form.schoolId}

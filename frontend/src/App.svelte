@@ -1,4 +1,5 @@
 <script>
+  import { t } from './i18n/index.svelte.js';
   import Router, { push, router } from 'svelte-spa-router';
   import Message from './components/Message.svelte';
   import OfflineNotice from './components/OfflineNotice.svelte';
@@ -25,10 +26,10 @@
     <SetPasswordPage />
   {/await}
 {:else if status === 'loading'}
-  <p class="grid min-h-screen place-items-center text-muted" role="status">Loading</p>
+  <p class="grid min-h-screen place-items-center text-muted" role="status">{t('Loading')}</p>
 {:else if status === 'unreachable'}
   <main class="mx-auto max-w-xl px-4 py-24">
-    <h1 class="sr-only">School Transport</h1>
+    <h1 class="sr-only">{t('School Transport')}</h1>
     <Message
       tone="bad"
       title={globalThis.navigator?.onLine === false ? 'You are offline' : 'The server cannot be reached'}

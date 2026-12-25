@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { push } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
@@ -74,11 +75,11 @@
             <Button kind="primary" href="#/route-builder/{id}">{r.draft ? 'Continue draft' : 'Change route'}</Button>
           {/if}
         {/if}
-        {#if canPrepare}<Button onclick={() => open('duplicate', { name: `${r.name} copy` })}>Copy</Button>{/if}
+        {#if canPrepare}<Button onclick={() => open('duplicate', { name: `${r.name} copy` })}>{t('Copy')}</Button>{/if}
         {#if canApprove && r.status === 'published'}
-          <Button onclick={() => open('status', { status: 'inactive' })}>Take out of service</Button>
+          <Button onclick={() => open('status', { status: 'inactive' })}>{t('Take out of service')}</Button>
         {:else if canApprove && ['draft', 'inactive'].includes(r.status)}
-          <Button onclick={() => open('status', { status: 'archived' })}>Archive</Button>
+          <Button onclick={() => open('status', { status: 'archived' })}>{t('Archive')}</Button>
         {/if}
       </div>
     </PageHeading>
@@ -87,7 +88,7 @@
       {#if message}<Notice tone="good">{message}</Notice>{/if}
       {#if r.problems.length > 0}
         <Notice tone="bad">
-          <p class="font-medium">This route needs attention</p>
+          <p class="font-medium">{t('This route needs attention')}</p>
           <ul class="mt-1 list-disc pl-5">
             {#each r.problems as problem (problem.message)}<li>{problem.message}</li>{/each}
           </ul>
@@ -95,27 +96,27 @@
       {/if}
       {#if r.current && r.draft}
         <Notice>
-          Version {r.draft.number} is a draft and changes nothing until it is approved.
+          {t('Version {draft} is a draft and changes nothing until it is approved.', { draft: r.draft.number })}
           <a class="underline" href="#/routes/{id}/compare?from={r.current.number}&to={r.draft.number}">
-            Compare with version {r.current.number}
+            {t('Compare with version {current}', { current: r.current.number })}
           </a>
         </Notice>
       {/if}
 
       {#if shown}
-        {#if !r.current}<Notice>This is a draft. It is not in service.</Notice>{/if}
+        {#if !r.current}<Notice>{t('This is a draft. It is not in service.')}</Notice>{/if}
         {#if shown.stops.length > 0}
           {#key shown.id}
             <RouteMap direction={r.direction} school={shown.school} stops={shown.stops} geometry={shown.calculation?.geometry} />
           {/key}
         {/if}
         <div class="grid items-start gap-5 lg:grid-cols-2">
-          <Card title="Stops and times">
-            {#if shown.stops.length === 0}<p class="text-sm text-muted">No locations yet.</p>
+          <Card title={t('Stops and times')}>
+            {#if shown.stops.length === 0}<p class="text-sm text-muted">{t('No locations yet.')}</p>
             {:else}<StopTimeline version={shown} direction={r.direction} />{/if}
           </Card>
           <div class="space-y-5">
-            <Card title="Version {shown.number}">
+            <Card title={t('Version {version}', { version: shown.number })}>
               {#if shown.bus}
                 <div class="mb-4 text-sm"><OccupancyBar used={shown.summary.students} seats={shown.bus.capacity} /></div>
               {/if}
@@ -124,22 +125,28 @@
           </div>
         </div>
       {:else}
-        <Message title="This route is not in service" text="Bring back an earlier version to use it again." />
+        <Message title={t('This route is not in service')} text="Bring back an earlier version to use it again." />
       {/if}
 
-      <Card title="Version history">
+      <Card title={t('Version history')}>
         <ul class="divide-y divide-line text-sm">
           {#each r.versions as version (version.id)}
             <li class="grid gap-2 py-3 lg:grid-cols-[1.2fr_1fr_auto] lg:items-center">
               <span>
-                <span class="font-medium">Version {version.number}</span>{isInForce(version) ? ', in force' : ''}
+                <span class="font-medium">{t('Version {version}', { version: version.number })}</span>{isInForce(version)
+                  ? ', in force'
+                  : ''}
                 <span class="block text-muted">{periodOf(version)}</span>
                 {#if version.reason}<span class="block">{version.reason}</span>{/if}
               </span>
               <span class="text-muted">
-                {version.stopCount} locations, {version.summary.distanceMeters === null
-                  ? 'not calculated'
-                  : `${formatDistance(version.summary.distanceMeters)}, ${formatDuration(version.summary.totalSeconds)}`}
+                {t('{stops} locations, {length}', {
+                  stops: version.stopCount,
+                  length:
+                    version.summary.distanceMeters === null
+                      ? t('not calculated')
+                      : `${formatDistance(version.summary.distanceMeters)}, ${formatDuration(version.summary.totalSeconds)}`,
+                })}
                 <span class="block">
                   {version.publishedAt
                     ? `Approved by ${version.publishedBy}, ${formatDateTime(version.publishedAt)}`
@@ -154,17 +161,17 @@
                       version.number,
                       other.number,
                     )}"
-                    aria-label="Compare version {version.number}"
+                    aria-label={t('Compare version {version}', { version: version.number })}
                   >
-                    Compare
+                    {t('Compare')}
                   </Button>
                 {/if}
                 {#if canPrepare && version.status === 'published' && !isInForce(version) && !r.draft && r.status !== 'archived'}
                   <Button
-                    aria-label="Bring back version {version.number}"
+                    aria-label={t('Bring back version {version}', { version: version.number })}
                     onclick={() => open('restore', { number: version.number })}
                   >
-                    Bring back
+                    {t('Bring back')}
                   </Button>
                 {/if}
               </span>
@@ -176,27 +183,27 @@
 
     <Dialog
       bind:open={() => dialog === 'restore', (value) => (dialog = value ? 'restore' : null)}
-      title="Bring back version {form.number}?"
-      confirmLabel="Start draft"
+      title={t('Bring back version {version}?', { version: form.number })}
+      confirmLabel={t('Start draft')}
       busy={actions.restore.busy}
       error={actions.restore.error}
       onconfirm={() => actions.restore.run()}
     >
-      <p>It is copied into a new draft. Nothing changes until that draft is checked and approved.</p>
-      <Field label="Reason" required maxlength="200" bind:value={form.reason} />
+      <p>{t('It is copied into a new draft. Nothing changes until that draft is checked and approved.')}</p>
+      <Field label={t('Reason')} required maxlength="200" bind:value={form.reason} />
     </Dialog>
     <Dialog
       bind:open={() => dialog === 'duplicate', (value) => (dialog = value ? 'duplicate' : null)}
-      title="Copy this route"
-      confirmLabel="Create copy"
+      title={t('Copy this route')}
+      confirmLabel={t('Create copy')}
       busy={actions.duplicate.busy}
       error={actions.duplicate.error}
       onconfirm={() => actions.duplicate.run()}
     >
-      <Field label="Name of the new route" required maxlength="80" bind:value={form.name} />
+      <Field label={t('Name of the new route')} required maxlength="80" bind:value={form.name} />
       <CheckboxField
-        label="Make it the {r.direction === 'morning' ? 'evening' : 'morning'} route"
-        hint="Turns the order round and leaves out locations that are not used then."
+        label={r.direction === 'morning' ? t('Make it the evening route') : t('Make it the morning route')}
+        hint={t('Turns the order round and leaves out locations that are not used then.')}
         bind:checked={form.opposite}
       />
     </Dialog>
@@ -214,7 +221,7 @@
           ? 'This works only when no student has a seat on it. All versions are kept.'
           : 'An archived route cannot be used again. Its versions are kept as history.'}
       </p>
-      <Field label="Reason" required maxlength="200" bind:value={form.reason} />
+      <Field label={t('Reason')} required maxlength="200" bind:value={form.reason} />
     </Dialog>
   {/snippet}
 </Loadable>

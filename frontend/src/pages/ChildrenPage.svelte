@@ -10,7 +10,7 @@
   import { CHILD_TRANSPORT, DIRECTION, labelIn, RELATIONSHIPS, shortDays } from '../utils/labels.js';
 </script>
 
-<PageHeading title="My children" text="What the transport office has planned. Please tell them if something is wrong." />
+<PageHeading title={t('My children')} text="What the transport office has planned. Please tell them if something is wrong." />
 <FamilyPage picker={false}>
   <div class="space-y-5">
     {#each family.items as child (child.id)}

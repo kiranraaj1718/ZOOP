@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { onDestroy } from 'svelte';
   import Field from '../components/Field.svelte';
   import LiveMap from '../components/LiveMap.svelte';
@@ -93,7 +94,7 @@
   const lagging = $derived(shown.filter((item) => !['live', 'delayed'].includes(item.tracking.state)).length);
 </script>
 
-<PageHeading title="Live tracking" text="Running buses and where they are. Arrival times are estimates.">
+<PageHeading title={t('Live tracking')} text="Running buses and where they are. Arrival times are estimates.">
   <StatusBadge
     tone={connection === 'connected' ? 'good' : 'warn'}
     label={connection === 'connected' ? 'Receiving updates' : 'Reconnecting…'}
@@ -103,7 +104,7 @@
 <div class="mb-5 grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-5">
   <SchoolFilter bind:value={filters.schoolId} />
   <Field
-    label="Bus"
+    label={t('Bus')}
     options={[
       { value: '', label: 'All buses' },
       ...choices((item) => item.bus).map(({ id, name }) => ({ value: id, label: name })),
@@ -111,16 +112,20 @@
     bind:value={filters.busId}
   />
   <Field
-    label="Driver"
+    label={t('Driver')}
     options={[
       { value: '', label: 'All drivers' },
       ...choices((item) => item.driver).map(({ id, name }) => ({ value: id, label: name })),
     ]}
     bind:value={filters.driverId}
   />
-  <Field label="Direction" options={[{ value: '', label: 'Both directions' }, ...DIRECTIONS]} bind:value={filters.direction} />
   <Field
-    label="Status"
+    label={t('Direction')}
+    options={[{ value: '', label: 'Both directions' }, ...DIRECTIONS]}
+    bind:value={filters.direction}
+  />
+  <Field
+    label={t('Status')}
     options={[
       { value: '', label: 'Running or interrupted' },
       { value: 'in_progress', label: 'In progress' },
@@ -132,31 +137,38 @@
 
 <Loadable resource={live} rows={4}>
   {#if connection !== 'connected'}
-    <div class="mb-4"><Notice tone="bad">No live connection at the moment. Positions may be old until it is back.</Notice></div>
+    <div class="mb-4">
+      <Notice tone="bad">{t('No live connection at the moment. Positions may be old until it is back.')}</Notice>
+    </div>
   {/if}
   {#if lagging > 0}
     <div class="mb-4">
       <Notice>
-        {lagging}
-        {lagging === 1 ? 'bus has' : 'buses have'} no current position. They are shown hollow, at their last known place.
+        {lagging === 1
+          ? t('1 bus has no current position. They are shown hollow, at their last known place.')
+          : t('{count} buses have no current position. They are shown hollow, at their last known place.', { count: lagging })}
       </Notice>
     </div>
   {/if}
   {#if city.data?.osrmAvailable === false}
     <div class="mb-4">
       <Notice>
-        The road map is not running for {city.data.name} yet; live map positions work from recorded trip paths, while route recalculation
-        and new ETAs need the {city.data.name} road map.
+        {t(
+          'The road map is not running for {city} yet; live map positions work from recorded trip paths, while route recalculation and new ETAs need the {defaultCity} road map.',
+          { city: city.data.name, defaultCity: city.data.name },
+        )}
       </Notice>
     </div>
   {/if}
   {#if traffic.data}
     <div class="mb-4 rounded-xl border border-line bg-white px-4 py-2.5 text-sm">
       {#if traffic.data.available && traffic.data.summary}
-        <span class="font-medium">Real road traffic (TomTom, {traffic.data.city}):</span>
+        <span class="font-medium">{t('Real road traffic (TomTom, {city}):', { city: traffic.data.city })}</span>
         <span class="text-muted">
           {#if traffic.data.summary.closures > 0}
-            {traffic.data.summary.closures} road {traffic.data.summary.closures === 1 ? 'closure' : 'closures'} ·
+            {traffic.data.summary.closures === 1
+              ? t('1 road closure')
+              : t('{count} road closures', { count: traffic.data.summary.closures })} ·
           {/if}
           {traffic.data.summary.slowRoads.length
             ? `Slow/heavy on ${traffic.data.summary.slowRoads.join(', ')}${traffic.data.summary.delayMinutes ? ` (~+${traffic.data.summary.delayMinutes} min)` : ''}`
@@ -165,9 +177,11 @@
             · stale fallback{/if}
         </span>
       {:else}
-        <span class="font-medium">Real road traffic (TomTom):</span>
+        <span class="font-medium">{t('Real road traffic (TomTom):')}</span>
         <span class="text-muted">
-          {traffic.data.reason} Arrival times use road distances and the AI estimate; simulated bus runs use simulator data only.
+          {t('{reason} Arrival times use road distances and the AI estimate; simulated bus runs use simulator data only.', {
+            reason: traffic.data.reason,
+          })}
         </span>
       {/if}
     </div>
@@ -184,9 +198,9 @@
         />
       {/if}
     </div>
-    <section aria-label="Running buses">
+    <section aria-label={t('Running buses')}>
       {#if shown.length === 0}
-        <Message title="No bus is running" text="Buses appear here when a driver starts a trip." />
+        <Message title={t('No bus is running')} text="Buses appear here when a driver starts a trip." />
       {:else}
         <ul class="space-y-3">
           {#each shown as item (item.id)}
@@ -204,28 +218,34 @@
                 <span class="flex flex-wrap items-center justify-between gap-2">
                   <span class="font-semibold">{item.bus.name} · {item.route.name}</span>
                   <span class="flex flex-wrap gap-1.5">
-                    {#if item.tracking.offRoute}<StatusBadge tone="bad" label="Off route" />{/if}
-                    {#if item.tracking.position?.mock}<StatusBadge tone="warn" label="Location may be simulated" />{/if}
-                    {#if item.tracking.clock}<StatusBadge tone="neutral" label="Simulated" />{/if}
+                    {#if item.tracking.offRoute}<StatusBadge tone="bad" label={t('Off route')} />{/if}
+                    {#if item.tracking.position?.mock}<StatusBadge tone="warn" label={t('Location may be simulated')} />{/if}
+                    {#if item.tracking.clock}<StatusBadge tone="neutral" label={t('Simulated')} />{/if}
                     <StatusBadge {...TRACKING_STATE[item.tracking.state]} />
                   </span>
                 </span>
                 <span class="mt-1 block text-muted">
-                  {item.driver.name} · {DIRECTION[item.direction].label} · {TRIP_STATUS[item.status].label}
+                  {item.driver.name} · {t(DIRECTION[item.direction].label)} · {t(TRIP_STATUS[item.status].label)}
                   {#if speedText(item.tracking)}· {speedText(item.tracking)}{/if}
                 </span>
-                <span class="mt-1 block">Updated {formatAgo(item.tracking.ageSeconds)}</span>
+                <span class="mt-1 block">{t('Updated {ageSeconds}', { ageSeconds: formatAgo(item.tracking.ageSeconds) })}</span>
                 {#if next}
                   <span class="mt-1 block">
-                    Next: {next.name}, planned {formatHour(next.plannedArrival)}
-                    {#if next.estimated}· estimated {formatHour(next.estimated)} ({formatDelay(
-                        item.tracking.eta?.delaySeconds,
-                      )}){/if}
+                    {t('Next: {next}, planned {plannedArrival}', {
+                      next: next.name,
+                      plannedArrival: formatHour(next.plannedArrival),
+                    })}
+                    {#if next.estimated}{t('· estimated {estimated} ({delaySeconds})', {
+                        estimated: formatHour(next.estimated),
+                        delaySeconds: formatDelay(item.tracking.eta?.delaySeconds),
+                      })}{/if}
                   </span>
                 {/if}
               </button>
               {#if selected === item.id}
-                <a class="mt-2 inline-block text-sm font-medium text-brand-700 underline" href="#/trips/{item.id}">Open trip</a>
+                <a class="mt-2 inline-block text-sm font-medium text-brand-700 underline" href="#/trips/{item.id}">
+                  {t('Open trip')}
+                </a>
               {/if}
             </li>
           {/each}

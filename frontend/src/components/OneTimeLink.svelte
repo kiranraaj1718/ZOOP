@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Copy from '@lucide/svelte/icons/copy';
   import { formatDateTime } from '../utils/format.js';
   import Button from './Button.svelte';
@@ -23,10 +24,14 @@
 </script>
 
 <Notice tone="good">
-  <p class="font-semibold">{link.purpose === 'activate' ? 'Activation link' : 'Password reset link'} for {name}</p>
+  <p class="font-semibold">
+    {link.purpose === 'activate' ? t('Activation link for {name}', { name }) : t('Password reset link for {name}', { name })}
+  </p>
   <p class="mt-1 text-ink">
-    Give this link to {name} in person or by a private message. It works once, until {formatDateTime(link.expiresAt)}, and is not
-    shown again. Anyone who has it can choose the password.
+    {t(
+      'Give this link to {name} in person or by a private message. It works once, until {expiresAt}, and is not shown again. Anyone who has it can choose the password.',
+      { name, expiresAt: formatDateTime(link.expiresAt) },
+    )}
   </p>
   <div class="mt-3 flex flex-wrap gap-2">
     <input
@@ -34,7 +39,7 @@
       class="min-h-11 min-w-0 flex-1 rounded-lg border border-[#7b8c99] bg-white px-3 text-ink"
       readonly
       value={address}
-      aria-label="One-time link"
+      aria-label={t('One-time link')}
       onfocus={(event) => event.target.select()}
     />
     <Button icon={Copy} onclick={copy}>{copied ? 'Copied' : 'Copy link'}</Button>

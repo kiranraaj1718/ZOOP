@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { api } from '../services/api.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { formatDateTime } from '../utils/format.js';
@@ -16,11 +17,11 @@
   const value = (number, unit) => (number === null || number === undefined ? '–' : `${number}${unit}`);
 </script>
 
-<Card title="Weather{weather.data?.place ? ` in ${weather.data.place.name}` : ''}">
+<Card title={weather.data?.place ? t('Weather in {place}', { place: weather.data.place.name }) : t('Weather')}>
   {#if weather.error}
-    <p class="text-sm text-muted">Weather is not available at the moment. Everything else works as usual.</p>
+    <p class="text-sm text-muted">{t('Weather is not available at the moment. Everything else works as usual.')}</p>
   {:else if !weather.data}
-    <p class="text-sm text-muted">Loading…</p>
+    <p class="text-sm text-muted">{t('Loading…')}</p>
   {:else if !weather.data.available}
     <p class="text-sm text-muted">{weather.data.reason}</p>
   {:else}
@@ -28,23 +29,24 @@
     <div class="flex flex-wrap items-baseline gap-x-6 gap-y-2">
       <p class="text-3xl font-semibold tabular-nums">{value(now.temperatureC, ' °C')}</p>
       <p class="font-medium">{now.condition ?? 'Unknown'}</p>
-      <p class="text-sm">Rain now: {value(now.rainMm, ' mm')}</p>
+      <p class="text-sm">{t('Rain now: {rain}', { rain: value(now.rainMm, ' mm') })}</p>
     </div>
     {#if now.stale}
       <p class="mt-2 text-sm text-warn-700" role="status">
-        {now.problem ?? 'This reading is old.'} Shown: the reading of {formatDateTime(now.fetchedAt)}.
+        {now.problem ?? t('This reading is old.')}
+        {t('Shown: the reading of {at}.', { at: formatDateTime(now.fetchedAt) })}
       </p>
     {/if}
     {#if now.nextHours?.length}
       <table class="mt-4 w-full text-left text-sm">
-        <caption class="sr-only">Next hours</caption>
+        <caption class="sr-only">{t('Next hours')}</caption>
         <thead>
           <tr class="border-b border-line">
-            <th scope="col" class="py-1.5 font-medium">Hour</th>
-            <th scope="col" class="py-1.5 font-medium">Weather</th>
+            <th scope="col" class="py-1.5 font-medium">{t('Hour')}</th>
+            <th scope="col" class="py-1.5 font-medium">{t('Weather')}</th>
             <th scope="col" class="py-1.5 text-right font-medium">°C</th>
-            <th scope="col" class="py-1.5 text-right font-medium">Rain chance</th>
-            <th scope="col" class="py-1.5 text-right font-medium">Rain</th>
+            <th scope="col" class="py-1.5 text-right font-medium">{t('Rain chance')}</th>
+            <th scope="col" class="py-1.5 text-right font-medium">{t('Rain')}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-line">
@@ -62,7 +64,11 @@
     {/if}
     <p class="mt-3 text-xs text-muted">
       <a class="text-brand-700 underline" href={now.url} target="_blank" rel="noopener">{now.attribution}</a>
-      ({now.licence}) · observed {formatDateTime(now.observedAt)} · updated {formatDateTime(now.fetchedAt)}
+      {t('({licence}) · observed {observedAt} · updated {fetchedAt}', {
+        licence: now.licence,
+        observedAt: formatDateTime(now.observedAt),
+        fetchedAt: formatDateTime(now.fetchedAt),
+      })}
     </p>
   {/if}
 </Card>

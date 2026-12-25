@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { api } from '../services/api.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { session } from '../stores/session.svelte.js';
@@ -15,7 +16,7 @@
 
 {#if schools.data?.items.length > 1}
   <Field
-    label="School"
+    label={t('School')}
     options={[{ value: '', label: 'All schools' }, ...schools.data.items.map(({ id, name }) => ({ value: id, label: name }))]}
     bind:value
   />

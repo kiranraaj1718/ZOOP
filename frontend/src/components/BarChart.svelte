@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { BarController, BarElement, CategoryScale, Chart, Legend, LinearScale, Tooltip } from 'chart.js';
 
   Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
@@ -54,16 +55,16 @@
 <figure>
   <!-- A horizontal chart grows with its rows, so every name stays readable however many there are. -->
   <div class="relative w-full" style:height="{horizontal ? Math.max(240, labels.length * 22 + 48) : 240}px">
-    <canvas bind:this={canvas} aria-label="{title}. The table below has the same numbers."></canvas>
+    <canvas bind:this={canvas} aria-label={t('{title}. The table below has the same numbers.', { title })}></canvas>
   </div>
   <details class="mt-3 text-sm">
-    <summary class="cursor-pointer font-medium text-brand-700">Show as a table</summary>
+    <summary class="cursor-pointer font-medium text-brand-700">{t('Show as a table')}</summary>
     <table class="mt-2 w-full text-left">
-      <caption class="sr-only">{title}</caption>
+      <caption class="sr-only">{t(title)}</caption>
       <thead>
         <tr class="border-b border-line">
           <th scope="col" class="py-2 font-medium">{rowTitle}</th>
-          {#each series as { label } (label)}<th scope="col" class="py-2 text-right font-medium">{label}</th>{/each}
+          {#each series as { label } (label)}<th scope="col" class="py-2 text-right font-medium">{t(label)}</th>{/each}
         </tr>
       </thead>
       <tbody class="divide-y divide-line">

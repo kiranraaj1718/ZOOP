@@ -59,8 +59,8 @@
       if (place)
         L.marker(toLeaflet(place.location), {
           icon: markerIcon(kind),
-          title: `${label}: ${place.name}`,
-          alt: `${label}: ${place.name}`,
+          title: `${t(label)}: ${place.name}`,
+          alt: `${t(label)}: ${place.name}`,
         })
           .bindPopup(popup(place.name, label))
           .addTo(layer);
@@ -128,7 +128,7 @@
   <ul class="flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label={t('Map symbols')}>
     {#if position}
       <li class="flex items-center gap-2">
-        <span class={['bus-marker', !live && 'bus-marker-stale']} style="width:26px;height:26px;font-size:9px">Bus</span>
+        <span class={['bus-marker', !live && 'bus-marker-stale']} style="width:26px;height:26px;font-size:9px">{t('Bus')}</span>
         {live ? t('Your bus') : t('Old position, not live')}
       </li>
     {/if}

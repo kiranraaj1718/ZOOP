@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
   import Dialog from '../components/Dialog.svelte';
@@ -64,13 +65,13 @@
 </script>
 
 <PageHeading
-  title="User sessions"
+  title={t('User sessions')}
   text="An open session means the person could use the app without logging in again; it does not show whether they are using it now. Ended and expired sessions stay listed for 90 days after their last possible use. Every login, logout and ended session is also in the Audit log."
 />
 
 {#if ended}<div class="mb-4"><Notice tone="good">{ended}</Notice></div>{/if}
 
-<div class="mb-4 flex flex-wrap gap-2" role="group" aria-label="Which sessions">
+<div class="mb-4 flex flex-wrap gap-2" role="group" aria-label={t('Which sessions')}>
   {#each VIEWS as item (item.value)}
     <Button
       kind={filters.status === item.value ? 'primary' : 'plain'}
@@ -83,17 +84,23 @@
 </div>
 
 <div class="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-  <Field label="Search a person" type="search" placeholder="Name or email" bind:value={filters.search} oninput={first} />
   <Field
-    label="Role"
-    hint="Recorded at login on newer sessions only"
+    label={t('Search a person')}
+    type="search"
+    placeholder={t('Name or email')}
+    bind:value={filters.search}
+    oninput={first}
+  />
+  <Field
+    label={t('Role')}
+    hint={t('Recorded at login on newer sessions only')}
     options={[{ value: '', label: 'All roles' }, ...roleList.map((role) => ({ value: role.key, label: role.name }))]}
     bind:value={filters.role}
     onchange={first}
   />
-  <Field label="Device" options={DEVICES} bind:value={filters.device} onchange={first} />
-  <Field label="Last activity from" type="date" bind:value={filters.from} onchange={first} />
-  <Field label="Last activity to" type="date" bind:value={filters.to} onchange={first} />
+  <Field label={t('Device')} options={DEVICES} bind:value={filters.device} onchange={first} />
+  <Field label={t('Last activity from')} type="date" bind:value={filters.from} onchange={first} />
+  <Field label={t('Last activity to')} type="date" bind:value={filters.to} onchange={first} />
 </div>
 
 <Loadable resource={sessions} rows={6}>
@@ -101,25 +108,27 @@
     <div class="space-y-4">
       <dl class="grid gap-4 sm:grid-cols-3">
         <div class="rounded-xl border border-line bg-white p-5">
-          <dt class="text-sm text-muted">Open sessions</dt>
+          <dt class="text-sm text-muted">{t('Open sessions')}</dt>
           <dd class="text-2xl font-semibold">{summary.open}</dd>
         </div>
         <div class="rounded-xl border border-line bg-white p-5">
-          <dt class="text-sm text-muted">Logins in the last 24 hours</dt>
-          <dd class="text-2xl font-semibold">{summary.last24Hours.succeeded} successful</dd>
-          <dd class="text-sm">{summary.last24Hours.failed} failed</dd>
+          <dt class="text-sm text-muted">{t('Logins in the last 24 hours')}</dt>
+          <dd class="text-2xl font-semibold">{t('{succeeded} successful', { succeeded: summary.last24Hours.succeeded })}</dd>
+          <dd class="text-sm">{t('{failed} failed', { failed: summary.last24Hours.failed })}</dd>
         </div>
         <div class="rounded-xl border border-line bg-white p-5">
-          <dt class="text-sm text-muted">Logins in the last 7 days</dt>
-          <dd class="text-2xl font-semibold">{summary.last7Days.succeeded} successful</dd>
-          <dd class="text-sm">{summary.last7Days.failed} failed</dd>
+          <dt class="text-sm text-muted">{t('Logins in the last 7 days')}</dt>
+          <dd class="text-2xl font-semibold">{t('{succeeded} successful', { succeeded: summary.last7Days.succeeded })}</dd>
+          <dd class="text-sm">{t('{failed} failed', { failed: summary.last7Days.failed })}</dd>
         </div>
       </dl>
 
       <Card title={view.title}>
-        <p class="mb-2 text-sm text-muted" data-testid="session-count">{total} {total === 1 ? 'session' : 'sessions'} found</p>
+        <p class="mb-2 text-sm text-muted" data-testid="session-count">
+          {total === 1 ? t('1 session found') : t('{count} sessions found', { count: total })}
+        </p>
         {#if items.length === 0}
-          <p class="text-sm text-muted">No {view.label.toLowerCase()} sessions match.</p>
+          <p class="text-sm text-muted">{t('No {state} sessions match.', { state: view.label.toLowerCase() })}</p>
         {:else}
           <ul class="divide-y divide-line text-sm">
             {#each items as item (item.id)}
@@ -127,24 +136,27 @@
                 <span>
                   <span class="font-medium">{item.user.name}</span>, {roleName(item.role)}{item.current ? ' (this session)' : ''}
                   <span class="block text-muted">
-                    {deviceName(item.device)}{item.network ? `, network ${item.network}` : ''}. Started {formatDateTime(
-                      item.startedAt,
-                    )}, last activity {formatDateTime(item.lastUsedAt)}{#if item.status === 'open'}, ends by {formatDateTime(
-                        item.expiresAt,
-                      )}{:else if item.status === 'ended'}, ended {formatDateTime(item.endedAt)}: {howEnded(item)}{:else}, expired
-                      {formatDateTime(item.expiresAt)}{/if}.
+                    {deviceName(item.device)}{item.network ? t(', network {network}', { network: item.network }) : ''}. {t(
+                      'Started {startedAt}, last activity {lastUsedAt}',
+                      { startedAt: formatDateTime(item.startedAt), lastUsedAt: formatDateTime(item.lastUsedAt) },
+                    )}{#if item.status === 'open'}{t(', ends by {expiresAt}', {
+                        expiresAt: formatDateTime(item.expiresAt),
+                      })}{:else if item.status === 'ended'}{t(', ended {endedAt}: {howEnded}', {
+                        endedAt: formatDateTime(item.endedAt),
+                        howEnded: howEnded(item),
+                      })}{:else}{t(', expired {expiresAt}', { expiresAt: formatDateTime(item.expiresAt) })}{/if}.
                   </span>
                 </span>
                 {#if item.status !== 'open'}
                   <!-- Nothing to do: the session can no longer be used. -->
                 {:else if isOwn(item)}
-                  <span class="text-muted">Your own sessions end on My account</span>
+                  <span class="text-muted">{t('Your own sessions end on My account')}</span>
                 {:else if session.can('users.manage')}
                   <Button
                     onclick={() => (chosen = item)}
-                    aria-label="End session of {item.user.name} on {deviceName(item.device)}"
+                    aria-label={t('End session of {user} on {device}', { user: item.user.name, device: deviceName(item.device) })}
                   >
-                    End session
+                    {t('End session')}
                   </Button>
                 {/if}
               </li>
@@ -158,8 +170,8 @@
 </Loadable>
 
 <Dialog
-  title="End this session?"
-  confirmLabel="End session"
+  title={t('End this session?')}
+  confirmLabel={t('End session')}
   bind:open={() => chosen !== null, (value) => !value && (chosen = null)}
   busy={end.busy}
   error={end.error}
@@ -167,8 +179,10 @@
 >
   {#if chosen}
     <p>
-      {chosen.user.name} is logged out on {deviceName(chosen.device)} at once. Their other sessions keep working, and they can log in
-      again.
+      {t('{user} is logged out on {device} at once. Their other sessions keep working, and they can log in again.', {
+        user: chosen.user.name,
+        device: deviceName(chosen.device),
+      })}
     </p>
   {/if}
 </Dialog>

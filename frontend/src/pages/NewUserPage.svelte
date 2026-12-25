@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { router } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
@@ -47,20 +48,20 @@
   });
 </script>
 
-<PageHeading title="Add user" text="The person chooses their own password with a link that you pass on." />
+<PageHeading title={t('Add user')} text="The person chooses their own password with a link that you pass on." />
 
 {#if created}
   <div class="space-y-5">
     <OneTimeLink link={created.link} name={created.user.name} />
     <div class="flex flex-wrap gap-3">
-      <Button href="#/users/{created.user.id}">Open account</Button>
+      <Button href="#/users/{created.user.id}">{t('Open account')}</Button>
       <Button
         onclick={() => {
           created = null;
           form = empty();
         }}
       >
-        Add another user
+        {t('Add another user')}
       </Button>
     </div>
   </div>
@@ -74,34 +75,34 @@
           save.run();
         }}
       >
-        <Card title="Person">
+        <Card title={t('Person')}>
           <div class="grid gap-4 sm:grid-cols-2">
             <Field
-              label="Role"
+              label={t('Role')}
               required
               options={[{ value: '', label: 'Choose a role' }, ...roles.map(({ key, name }) => ({ value: key, label: name }))]}
               bind:value={form.role}
             />
-            <Field label="Name" required maxlength="100" bind:value={form.name} error={save.field('name')} />
-            <Field label="Email" type="email" required bind:value={form.email} error={save.field('email')} />
-            <Field label="Phone (optional)" type="tel" bind:value={form.phone} error={save.field('phone')} />
+            <Field label={t('Name')} required maxlength="100" bind:value={form.name} error={save.field('name')} />
+            <Field label={t('Email')} type="email" required bind:value={form.email} error={save.field('email')} />
+            <Field label={t('Phone (optional)')} type="tel" bind:value={form.phone} error={save.field('phone')} />
             <ProfileFields {type} bind:profile={form.profile} action={save} />
           </div>
         </Card>
         {#if type === 'parent'}
-          <Card title="Children"><ChildrenEditor bind:children={form.children} /></Card>
+          <Card title={t('Children')}><ChildrenEditor bind:children={form.children} /></Card>
         {/if}
         {#if role?.grantable.length > 0}
-          <Card title="Duties">
+          <Card title={t('Duties')}>
             <PermissionList
-              label="What may this person do, besides the basics?"
+              label={t('What may this person do, besides the basics?')}
               permissions={permissions.filter((permission) => role.grantable.includes(permission.key))}
               bind:selected={form.grants}
             />
           </Card>
         {/if}
         {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
-        <Button type="submit" kind="primary" busy={save.busy} disabled={!role}>Create account</Button>
+        <Button type="submit" kind="primary" busy={save.busy} disabled={!role}>{t('Create account')}</Button>
       </form>
     {/snippet}
   </Loadable>

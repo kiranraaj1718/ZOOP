@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Plus from '@lucide/svelte/icons/plus';
   import Button from '../components/Button.svelte';
   import Cell from '../components/Cell.svelte';
@@ -30,7 +31,7 @@
   let message = $state(null);
   const apply = createAction(async () => {
     const { changed } = await api.bulkStops({ ids: list.selected, status: nextStatus });
-    message = `${changed} of ${list.selected.length} locations were changed.`;
+    message = t('{changed} of {selected} locations were changed.', { changed, selected: list.selected.length });
     list.selected = [];
     await Promise.all([list.reload(), map.reload()]);
   });
@@ -44,11 +45,11 @@
   const number = $derived(`${list.selected.length} ${list.selected.length === 1 ? 'location' : 'locations'}`);
 </script>
 
-<PageHeading title="Pickup and drop-off locations" text="Where students get on in the morning and off in the evening.">
+<PageHeading title={t('Pickup and drop-off locations')} text="Where students get on in the morning and off in the evening.">
   <div class="flex flex-wrap gap-3">
-    <Button href="#/stops/duplicates">Find duplicates</Button>
+    <Button href="#/stops/duplicates">{t('Find duplicates')}</Button>
     {#if session.can('reports.read')}<ExportButton run={() => api.exportStops(list.chosen())} />{/if}
-    {#if session.can('students.manage')}<Button kind="primary" icon={Plus} href="#/stops/new">Add location</Button>{/if}
+    {#if session.can('students.manage')}<Button kind="primary" icon={Plus} href="#/stops/new">{t('Add location')}</Button>{/if}
   </div>
 </PageHeading>
 
@@ -61,25 +62,25 @@
 </div>
 
 <div class="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-  <Field label="Search" type="search" placeholder="Name, ID or address" bind:value={list.filter.search} />
+  <Field label={t('Search')} type="search" placeholder={t('Name, ID or address')} bind:value={list.filter.search} />
   <SchoolFilter bind:value={list.filter.schoolId} />
-  <Field label="Used for" options={[{ value: '', label: 'All uses' }, ...STOP_TYPES]} bind:value={list.filter.type} />
-  <Field label="Status" options={filterOptions('All statuses', STOP_STATUS)} bind:value={list.filter.status} />
+  <Field label={t('Used for')} options={[{ value: '', label: 'All uses' }, ...STOP_TYPES]} bind:value={list.filter.type} />
+  <Field label={t('Status')} options={filterOptions('All statuses', STOP_STATUS)} bind:value={list.filter.status} />
 </div>
 
 {#if message}<div class="mb-5"><Notice tone="good">{message}</Notice></div>{/if}
 
 {#snippet bulkChanges()}
   <div class="flex flex-wrap gap-3">
-    <Button onclick={() => ask('active')}>Activate</Button>
-    <Button onclick={() => ask('inactive')}>Deactivate</Button>
+    <Button onclick={() => ask('active')}>{t('Activate')}</Button>
+    <Button onclick={() => ask('inactive')}>{t('Deactivate')}</Button>
   </div>
 {/snippet}
 
 <DataTable
   {list}
-  label="Pickup and drop-off locations"
-  empty="No locations found"
+  label={t('Pickup and drop-off locations')}
+  empty={t('No locations found')}
   columns={[
     { label: 'Name', sort: 'name' },
     { label: 'ID', sort: 'code' },
@@ -95,10 +96,10 @@
       <a class="font-medium text-brand-700 underline" href="#/stops/{stop.id}">{stop.name}</a>
       {#if stop.address}<span class="block text-muted">{stop.address}</span>{/if}
     </Cell>
-    <Cell label="ID">{stop.code}</Cell>
-    <Cell label="Used for">{STOP_KIND[stop.type]}</Cell>
-    <Cell label="Students">{stop.students}</Cell>
-    <Cell label="Geofence">{stop.geofenceRadius} m</Cell>
+    <Cell label={t('ID')}>{stop.code}</Cell>
+    <Cell label={t('Used for')}>{STOP_KIND[stop.type]}</Cell>
+    <Cell label={t('Students')}>{stop.students}</Cell>
+    <Cell label={t('Geofence')}>{stop.geofenceRadius} m</Cell>
     <Cell><StatusBadge {...STOP_STATUS[stop.status]} /></Cell>
   {/snippet}
 </DataTable>

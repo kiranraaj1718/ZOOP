@@ -262,7 +262,7 @@
         <section aria-label={t('Position sharing')} class="rounded-xl border border-line bg-white p-4 text-sm">
           <div class="flex flex-wrap items-center gap-3">
             <StatusBadge {...TRACKING_STATE[data.tracking.state]} />
-            {#if tracker.connection === 'offline'}<StatusBadge tone="bad" label="No connection" />{/if}
+            {#if tracker.connection === 'offline'}<StatusBadge tone="bad" label={t('No connection')} />{/if}
             {#if tracker.waiting > 0}<span>{t('{count} positions waiting to be sent', { count: tracker.waiting })}</span>{/if}
           </div>
           <p class="mt-2">{GPS_TEXT[tracker.gps]}</p>
@@ -338,7 +338,7 @@
       {#if (['in_progress', 'interrupted'].includes(data.status) && !moving) || (['completed', 'closed'].includes(data.status) && pendingAttendance > 0)}
         <Attendance
           tripId={data.id}
-          title="Students"
+          title={t('Students')}
           direction={data.direction}
           onpendingchange={(count) => (pendingAttendance = count)}
         />
@@ -400,7 +400,7 @@
         </Card>
       {/if}
 
-      <Card title="Stops">
+      <Card title={t('Stops')}>
         {#snippet action()}
           {#if eta}<span class="text-sm text-muted">{t('Times marked "Estimated" are estimates.')}</span>{/if}
         {/snippet}
@@ -458,8 +458,8 @@
       {#if dialog === 'complete'}
         <p>{t('Position sharing ends. Stops not confirmed stay as they are.')}</p>
         {#if tracker?.waiting > 0}<CheckboxField
-            label="Complete anyway and discard the positions not sent yet"
-            hint="The positions still on this phone are cleared. Attendance is never discarded."
+            label={t('Complete anyway and discard the positions not sent yet')}
+            hint={t('The positions still on this phone are cleared. Attendance is never discarded.')}
             bind:checked={form.anyway}
           />{/if}
       {:else if dialog === 'unaccounted'}
@@ -500,14 +500,14 @@
         </ul>
         <p class="text-sm text-muted">{t('Only the transport office can close a trip with a child not accounted for.')}</p>
       {:else if dialog === 'delay'}
-        <Field label="Minutes late" type="number" min="1" max="240" required bind:value={form.minutes} />
-        <Field label="Reason" required maxlength="300" bind:value={form.reason} />
+        <Field label={t('Minutes late')} type="number" min="1" max="240" required bind:value={form.minutes} />
+        <Field label={t('Reason')} required maxlength="300" bind:value={form.reason} />
       {:else if dialog === 'incident'}
-        <Field label="What happened" options={INCIDENT_TYPES} bind:value={form.type} />
-        <Field label="Details" textarea maxlength="500" bind:value={form.description} />
-        <CheckboxField label="The bus cannot go on: interrupt the trip" bind:checked={form.interrupt} />
+        <Field label={t('What happened')} options={INCIDENT_TYPES} bind:value={form.type} />
+        <Field label={t('Details')} textarea maxlength="500" bind:value={form.description} />
+        <CheckboxField label={t('The bus cannot go on: interrupt the trip')} bind:checked={form.interrupt} />
       {:else}
-        <Field label="Reason" required maxlength="300" bind:value={form.reason} />
+        <Field label={t('Reason')} required maxlength="300" bind:value={form.reason} />
       {/if}
     </Dialog>
   {/snippet}

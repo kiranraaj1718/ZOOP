@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Plus from '@lucide/svelte/icons/plus';
   import { router } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
@@ -21,19 +22,19 @@
   });
 </script>
 
-<PageHeading title="Drivers" text="Licences, availability, and the bus each driver has.">
+<PageHeading title={t('Drivers')} text="Licences, availability, and the bus each driver has.">
   <div class="flex flex-wrap gap-3">
     {#if session.can('reports.read')}<ExportButton run={() => api.exportDrivers(list.chosen())} />{/if}
-    {#if session.can('fleet.manage')}<Button kind="primary" icon={Plus} href="#/drivers/new">Add driver</Button>{/if}
+    {#if session.can('fleet.manage')}<Button kind="primary" icon={Plus} href="#/drivers/new">{t('Add driver')}</Button>{/if}
   </div>
 </PageHeading>
 
 <div class="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-  <Field label="Search" type="search" placeholder="Name, phone or licence" bind:value={list.filter.search} />
-  <Field label="Account" options={filterOptions('All accounts', USER_STATUS)} bind:value={list.filter.status} />
-  <Field label="Availability" options={filterOptions('All', AVAILABILITY)} bind:value={list.filter.availability} />
+  <Field label={t('Search')} type="search" placeholder={t('Name, phone or licence')} bind:value={list.filter.search} />
+  <Field label={t('Account')} options={filterOptions('All accounts', USER_STATUS)} bind:value={list.filter.status} />
+  <Field label={t('Availability')} options={filterOptions('All', AVAILABILITY)} bind:value={list.filter.availability} />
   <Field
-    label="Bus"
+    label={t('Bus')}
     options={[
       { value: '', label: 'With or without' },
       { value: 'true', label: 'Has a bus' },
@@ -42,7 +43,7 @@
     bind:value={list.filter.assigned}
   />
   <Field
-    label="Licence"
+    label={t('Licence')}
     options={[
       { value: '', label: 'All licences' },
       { value: 'true', label: 'Expired or expiring soon' },
@@ -53,8 +54,8 @@
 
 <DataTable
   {list}
-  label="Drivers"
-  empty="No drivers found"
+  label={t('Drivers')}
+  empty={t('No drivers found')}
   columns={[
     { label: 'Name', sort: 'user.name' },
     { label: 'Phone' },
@@ -68,16 +69,16 @@
       <a class="font-medium text-brand-700 underline" href="#/drivers/{driver.id}">{driver.name}</a>
       <span class="block break-all text-muted">{driver.email}</span>
     </Cell>
-    <Cell label="Phone">{driver.phone ?? 'Not given'}</Cell>
-    <Cell label="Licence">
+    <Cell label={t('Phone')}>{driver.phone ?? 'Not given'}</Cell>
+    <Cell label={t('Licence')}>
       {driver.licenceNumber}
       <span class={['block', { valid: 'text-muted', expiring: 'text-warn-700', expired: 'text-bad-700' }[driver.licenceState]]}>
-        {EXPIRY_STATUS[driver.licenceState].label}, {formatDate(driver.licenceExpiry)}
+        {t(EXPIRY_STATUS[driver.licenceState].label)}, {formatDate(driver.licenceExpiry)}
       </span>
     </Cell>
-    <Cell label="Bus">
+    <Cell label={t('Bus')}>
       {#if driver.bus}<a class="text-brand-700 underline" href="#/buses/{driver.bus.id}">{driver.bus.name}</a>
-      {:else}<span class="text-muted">None</span>{/if}
+      {:else}<span class="text-muted">{t('None')}</span>{/if}
     </Cell>
     <Cell>
       {#if driver.status !== 'active'}<StatusBadge {...USER_STATUS[driver.status]} />

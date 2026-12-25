@@ -24,14 +24,14 @@
 </script>
 
 <PageHeading
-  title="My bus & live tracking"
+  title={t('My bus & live tracking')}
   text="Your assigned bus, route and stop. Live position is shown while your trip is running."
 />
 
 {#if student.error && !current}
   <Message
     tone="bad"
-    title="Live tracking cannot be shown"
+    title={t('Live tracking cannot be shown')}
     text={student.error.message}
     action={{ label: 'Try again', run: student.reload }}
   />

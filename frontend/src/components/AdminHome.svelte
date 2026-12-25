@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { api } from '../services/api.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { session } from '../stores/session.svelte.js';
@@ -46,27 +47,39 @@
     const data = dashboard.data;
     if (!data) return [];
     const unseated = seats.data ? seats.data.morning.unallocated + seats.data.evening.unallocated : 0;
-    const plural = (count, one, many) => `${number(count)} ${count === 1 ? one : many}`;
+    const plural = (count, one, many) => (count === 1 ? t(one) : t(many, { count: number(count) }));
     return [
       data.expiring?.expired > 0 && {
-        text: `${plural(data.expiring.expired, 'document or licence has', 'documents or licences have')} expired`,
+        text: plural(data.expiring.expired, '1 document or licence has expired', '{count} documents or licences have expired'),
         href: '#/buses?attention=true',
       },
       data.buses &&
         data.buses.maintenance + data.buses.unavailable > 0 && {
-          text: `${plural(data.buses.maintenance + data.buses.unavailable, 'bus is', 'buses are')} out of service`,
+          text: plural(
+            data.buses.maintenance + data.buses.unavailable,
+            '1 bus is out of service',
+            '{count} buses are out of service',
+          ),
           href: '#/maintenance',
         },
       data.students?.stopMissing > 0 && {
-        text: `${plural(data.students.stopMissing, 'student needs', 'students need')} a pickup or drop-off location`,
+        text: plural(
+          data.students.stopMissing,
+          '1 student needs a pickup or drop-off location',
+          '{count} students need a pickup or drop-off location',
+        ),
         href: `#/students?transport=stop_missing${andSchool}`,
       },
       unseated > 0 && {
-        text: `${plural(unseated, 'trip of a student has', 'trips of students have')} no seat and no waiting-list request`,
+        text: plural(
+          unseated,
+          '1 trip of a student has no seat and no waiting-list request',
+          '{count} trips of students have no seat and no waiting-list request',
+        ),
         href: '#/seats?state=none',
       },
       data.openConcerns > 0 && {
-        text: `${plural(data.openConcerns, 'parent concern is', 'parent concerns are')} open`,
+        text: plural(data.openConcerns, '1 parent concern is open', '{count} parent concerns are open'),
         href: '#/concerns',
       },
     ].filter(Boolean);
@@ -90,10 +103,10 @@
 
 {#if actions.length > 0}
   <section aria-labelledby="quick-actions" class="mb-5">
-    <h2 id="quick-actions" class="mb-2 text-sm font-semibold text-muted">Quick actions</h2>
+    <h2 id="quick-actions" class="mb-2 text-sm font-semibold text-muted">{t('Quick actions')}</h2>
     <div class="flex flex-wrap gap-2">
       {#each actions as { href, label } (href)}
-        <Button {href}>{label}</Button>
+        <Button {href}>{t(label)}</Button>
       {/each}
     </div>
   </section>
@@ -106,62 +119,80 @@
     <div class="space-y-6">
       {#if students || buses || parents}
         <section aria-labelledby="figures">
-          <h2 id="figures" class="sr-only">Figures</h2>
+          <h2 id="figures" class="sr-only">{t('Figures')}</h2>
           <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {#if students}
               <StatCard
-                label="Registered students"
+                label={t('Registered students')}
                 value={number(students.registered)}
-                detail="{number(students.inactive)} more are inactive"
+                detail={t('{inactive} more are inactive', { inactive: number(students.inactive) })}
                 href="#/students{onlySchool}"
               />
               <StatCard
-                label="Students who need transport"
+                label={t('Students who need transport')}
                 value={number(students.wanted)}
-                detail="{number(students.ready)} have all stops, {number(students.stopMissing)} miss a stop"
+                detail={t('{ready} have all stops, {stopMissing} miss a stop', {
+                  ready: number(students.ready),
+                  stopMissing: number(students.stopMissing),
+                })}
                 href="#/students?transport=wanted{andSchool}"
               />
             {/if}
             {#if buses}
               <StatCard
-                label="Buses"
+                label={t('Buses')}
                 value={number(buses.total)}
-                detail="{number(buses.available + buses.assigned)} available, {number(buses.assigned)} of them with a driver"
+                detail={t('{available} available, {withDriver} of them with a driver', {
+                  available: number(buses.available + buses.assigned),
+                  withDriver: number(buses.assigned),
+                })}
                 href="#/buses{onlySchool}"
               />
               <StatCard
-                label="Seats"
+                label={t('Seats')}
                 value={number(buses.seatsAvailable)}
-                detail="in available buses, {number(buses.seats)} in the whole active fleet"
+                detail={t('in available buses, {seats} in the whole active fleet', { seats: number(buses.seats) })}
               />
               <StatCard
-                label="Buses out of service"
+                label={t('Buses out of service')}
                 value={number(buses.maintenance + buses.unavailable)}
-                detail="{number(buses.maintenance)} under maintenance, {number(buses.unavailable)} temporarily unavailable"
+                detail={t('{maintenance} under maintenance, {unavailable} temporarily unavailable', {
+                  maintenance: number(buses.maintenance),
+                  unavailable: number(buses.unavailable),
+                })}
                 href="#/maintenance"
               />
             {/if}
             {#if drivers}
               <StatCard
-                label="Active drivers"
+                label={t('Active drivers')}
                 value={number(drivers.active)}
-                detail="{number(drivers.available)} can drive today, {number(drivers.withBus)} have a bus"
+                detail={t('{available} can drive today, {withBus} have a bus', {
+                  available: number(drivers.available),
+                  withBus: number(drivers.withBus),
+                })}
                 href="#/drivers"
               />
             {/if}
             {#if parents}
               <StatCard
-                label="Registered parents"
+                label={t('Registered parents')}
                 value={number(parents.registered)}
-                detail="{number(parents.active)} active accounts, {number(parents.linked)} linked to a child"
+                detail={t('{active} active accounts, {linked} linked to a child', {
+                  active: number(parents.active),
+                  linked: number(parents.linked),
+                })}
                 href="#/parents"
               />
             {/if}
             {#if stops}
               <StatCard
-                label="Pickup and drop-off locations"
+                label={t('Pickup and drop-off locations')}
                 value={number(stops.active)}
-                detail="{number(stops.pickup)} for pickup, {number(stops.dropOff)} for drop-off"
+                detail={t('{pickup} for pickup, {dropOff} for drop-off', {
+                  pickup: number(stops.pickup),
+                  dropOff: number(stops.dropOff),
+                })}
                 href="#/stops"
               />
             {/if}
@@ -170,9 +201,9 @@
       {/if}
 
       {#if attention.length > 0 || students || buses}
-        <Card title="Needs attention">
+        <Card title={t('Needs attention')}>
           {#if attention.length === 0}
-            <p class="text-sm text-muted">Nothing needs attention now.</p>
+            <p class="text-sm text-muted">{t('Nothing needs attention now.')}</p>
           {:else}
             <ul class="divide-y divide-line text-sm" data-testid="attention">
               {#each attention as item (item.href + item.text)}
@@ -184,12 +215,12 @@
       {/if}
 
       {#if students?.byClass.length > 0 || buses?.total > 0}
-        <Collapsible id="charts" title="Charts">
+        <Collapsible id="charts" title={t('Charts')}>
           <div class="grid items-start gap-6 lg:grid-cols-2">
             {#if students?.byClass.length > 0}
-              <Card title="Students by class">
+              <Card title={t('Students by class')}>
                 <BarChart
-                  title="Students by class, with and without transport"
+                  title={t('Students by class, with and without transport')}
                   rowTitle="Class"
                   labels={students.byClass.map((row) => row.class)}
                   series={[
@@ -200,10 +231,10 @@
               </Card>
             {/if}
             {#if buses?.total > 0}
-              <Card title="Buses by status">
+              <Card title={t('Buses by status')}>
                 <BarChart
                   horizontal
-                  title="Number of buses by status"
+                  title={t('Number of buses by status')}
                   rowTitle="Status"
                   labels={Object.values(BUS_STATUS).map(({ label }) => label)}
                   series={[{ label: 'Buses', data: Object.keys(BUS_STATUS).map((status) => buses[status]) }]}
@@ -215,11 +246,13 @@
       {/if}
 
       {#if stops}
-        <Collapsible id="map" title="Map of schools and locations" bind:open={mapOpen}>
-          <Card title="Schools and locations">
-            {#snippet action()}<a class="text-sm font-medium text-brand-700 underline" href="#/stops">Open locations</a>{/snippet}
+        <Collapsible id="map" title={t('Map of schools and locations')} bind:open={mapOpen}>
+          <Card title={t('Schools and locations')}>
+            {#snippet action()}<a class="text-sm font-medium text-brand-700 underline" href="#/stops">
+                {t('Open locations')}
+              </a>{/snippet}
             {#if map.data}<StopsMap {...map.data} height="h-80 lg:h-96" />{:else}<p class="text-sm text-muted">
-                Loading the map…
+                {t('Loading the map…')}
               </p>{/if}
           </Card>
         </Collapsible>
@@ -227,8 +260,8 @@
 
       <div class="grid items-start gap-6 lg:grid-cols-2">
         {#if expiring}
-          <Card title="Documents and licences to renew">
-            {#if expiring.total === 0}<p class="text-sm text-muted">Nothing expires soon.</p>{/if}
+          <Card title={t('Documents and licences to renew')}>
+            {#if expiring.total === 0}<p class="text-sm text-muted">{t('Nothing expires soon.')}</p>{/if}
             <ul class="divide-y divide-line text-sm">
               {#each expiring.items as item (`${item.kind}-${item.id}`)}
                 <li class="flex flex-wrap items-center justify-between gap-2 py-2.5">
@@ -242,17 +275,18 @@
             </ul>
             {#if expiring.total > expiring.items.length}
               <p class="mt-3 text-sm text-muted">
-                {expiring.items.length} of {expiring.total} shown. See all for
-                <a class="text-brand-700 underline" href="#/buses?attention=true{andSchool}">buses</a> and
-                <a class="text-brand-700 underline" href="#/drivers?attention=true">drivers</a>.
+                {t('{items} of {total} shown. See all for', { items: expiring.items.length, total: expiring.total })}
+                <a class="text-brand-700 underline" href="#/buses?attention=true{andSchool}">{t('buses')}</a>
+                {t('and')}
+                <a class="text-brand-700 underline" href="#/drivers?attention=true">{t('drivers')}</a>.
               </p>
             {/if}
           </Card>
         {/if}
         {#if maintenance}
-          <Card title="Maintenance now and soon">
+          <Card title={t('Maintenance now and soon')}>
             {#snippet action()}
-              <a class="text-sm font-medium text-brand-700 underline" href="#/maintenance">Open maintenance</a>
+              <a class="text-sm font-medium text-brand-700 underline" href="#/maintenance">{t('Open maintenance')}</a>
             {/snippet}
             <ul class="divide-y divide-line text-sm">
               {#each maintenance as item (item.id)}
@@ -260,12 +294,15 @@
                   <span>
                     <a class="font-medium text-brand-700 underline" href="#/buses/{item.busId}">{item.bus}</a>
                     <span class="block text-muted">
-                      {labelIn(MAINTENANCE_TYPES, item.type)}, from {formatDate(item.startDate)}
+                      {t('{type}, from {startDate}', {
+                        type: labelIn(MAINTENANCE_TYPES, item.type),
+                        startDate: formatDate(item.startDate),
+                      })}
                     </span>
                   </span>
                   <StatusBadge {...MAINTENANCE_STATUS[item.status]} />
                 </li>
-              {:else}<li class="text-muted">No work is planned for the next days.</li>{/each}
+              {:else}<li class="text-muted">{t('No work is planned for the next days.')}</li>{/each}
             </ul>
           </Card>
         {/if}
@@ -275,7 +312,7 @@
         <Card>
           {#snippet action()}
             {#if activity.everyone}
-              <a class="text-sm font-medium text-brand-700 underline" href="#/audit">Open audit log</a>
+              <a class="text-sm font-medium text-brand-700 underline" href="#/audit">{t('Open audit log')}</a>
             {/if}
           {/snippet}
           <ul class="divide-y divide-line text-sm">
@@ -288,17 +325,17 @@
                   {#if item.by}<span class="block text-muted">{item.by}</span>{/if}
                 </span>
                 <span class="flex items-center gap-3 text-muted">
-                  {#if item.outcome === 'failure'}<StatusBadge tone="warn" label="Refused" />{/if}
+                  {#if item.outcome === 'failure'}<StatusBadge tone="warn" label={t('Refused')} />{/if}
                   {formatDateTime(item.at)}
                 </span>
               </li>
-            {:else}<li class="text-muted">Nothing yet.</li>{/each}
+            {:else}<li class="text-muted">{t('Nothing yet.')}</li>{/each}
           </ul>
         </Card>
       </Collapsible>
 
       {#if session.can('system.read')}
-        <Collapsible id="conditions" title="Weather, road traffic and system services">
+        <Collapsible id="conditions" title={t('Weather, road traffic and system services')}>
           <div class="grid items-start gap-6 lg:grid-cols-2">
             <WeatherCard />
             <div class="space-y-6"><TrafficCard /><SystemSummary /></div>
@@ -308,7 +345,7 @@
 
       {#if !students && !buses && !parents}
         <p class="text-muted">
-          No duties have been assigned to you yet, so there are no figures to show. Please ask your Transport Admin.
+          {t('No duties have been assigned to you yet, so there are no figures to show. Please ask your Transport Admin.')}
         </p>
       {/if}
     </div>

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
   import Field from '../components/Field.svelte';
@@ -80,7 +81,7 @@
   const canEdit = $derived(session.can('settings.manage'));
 </script>
 
-<PageHeading title="Settings" text="Warning times and limits used everywhere in the transport office." />
+<PageHeading title={t('Settings')} text="Warning times and limits used everywhere in the transport office." />
 
 {#if message}<div class="mb-5"><Notice tone="good">{message}</Notice></div>{/if}
 
@@ -92,11 +93,11 @@
       save.run();
     }}
   >
-    <Card title="Document warnings">
-      <p class="mb-4 text-sm text-muted">A document is shown as “expires soon” when it ends within this many days.</p>
+    <Card title={t('Document warnings')}>
+      <p class="mb-4 text-sm text-muted">{t('A document is shown as “expires soon” when it ends within this many days.')}</p>
       <div class="grid gap-4 sm:grid-cols-2">
         <Field
-          label="Insurance warning (days)"
+          label={t('Insurance warning (days)')}
           type="number"
           min="1"
           max="365"
@@ -106,7 +107,7 @@
           error={save.field('insuranceWarningDays')}
         />
         <Field
-          label="Fitness certificate warning (days)"
+          label={t('Fitness certificate warning (days)')}
           type="number"
           min="1"
           max="365"
@@ -116,7 +117,7 @@
           error={save.field('fitnessWarningDays')}
         />
         <Field
-          label="Registration warning (days)"
+          label={t('Registration warning (days)')}
           type="number"
           min="1"
           max="365"
@@ -126,7 +127,7 @@
           error={save.field('registrationWarningDays')}
         />
         <Field
-          label="Driving licence warning (days)"
+          label={t('Driving licence warning (days)')}
           type="number"
           min="1"
           max="365"
@@ -138,45 +139,45 @@
       </div>
     </Card>
 
-    <Card title="Maintenance and stops">
+    <Card title={t('Maintenance and stops')}>
       <div class="grid gap-4 sm:grid-cols-2">
         <Field
-          label="Maintenance warning (days)"
+          label={t('Maintenance warning (days)')}
           type="number"
           min="1"
           max="365"
           required
           disabled={!canEdit}
-          hint="Shown when planned work is due within this many days"
+          hint={t('Shown when planned work is due within this many days')}
           bind:value={form.maintenanceWarningDays}
           error={save.field('maintenanceWarningDays')}
         />
         <Field
-          label="Default geofence radius (metres)"
+          label={t('Default geofence radius (metres)')}
           type="number"
           min="20"
           max="1000"
           required
           disabled={!canEdit}
-          hint="Used for a new stop when no radius is given"
+          hint={t('Used for a new stop when no radius is given')}
           bind:value={form.defaultGeofenceRadius}
           error={save.field('defaultGeofenceRadius')}
         />
         <Field
-          label="Duplicate stop distance (metres)"
+          label={t('Duplicate stop distance (metres)')}
           type="number"
           min="1"
           max="500"
           required
           disabled={!canEdit}
-          hint="Two stops closer than this in a straight line trigger a warning"
+          hint={t('Two stops closer than this in a straight line trigger a warning')}
           bind:value={form.duplicateStopMeters}
           error={save.field('duplicateStopMeters')}
         />
       </div>
     </Card>
 
-    <Card title="Routes">
+    <Card title={t('Routes')}>
       <div class="grid gap-4 sm:grid-cols-2">
         {#each ROUTE_FIELDS as [name, label, hint, min, max] (name)}
           <Field
@@ -191,7 +192,7 @@
       </div>
     </Card>
 
-    <Card title="Trips and tracking">
+    <Card title={t('Trips and tracking')}>
       <div class="grid gap-4 sm:grid-cols-2">
         {#each TRACKING_FIELDS as [name, label, hint, min, max] (name)}
           <Field
@@ -209,9 +210,9 @@
     {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
 
     {#if canEdit}
-      <Button type="submit" kind="primary" busy={save.busy}>Save settings</Button>
+      <Button type="submit" kind="primary" busy={save.busy}>{t('Save settings')}</Button>
     {:else}
-      <Notice>You can see these settings, but not change them.</Notice>
+      <Notice>{t('You can see these settings, but not change them.')}</Notice>
     {/if}
   </form>
 </Loadable>

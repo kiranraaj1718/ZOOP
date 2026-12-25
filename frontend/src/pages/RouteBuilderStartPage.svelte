@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { push } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
@@ -26,10 +27,10 @@
   });
 </script>
 
-<PageHeading title="Route builder" text="Draw a new route, or continue with a draft." />
+<PageHeading title={t('Route builder')} text="Draw a new route, or continue with a draft." />
 
 <div class="grid items-start gap-5 lg:grid-cols-2">
-  <Card title="New route">
+  <Card title={t('New route')}>
     <Loadable resource={schools} rows={2}>
       {#snippet children(items)}
         <form
@@ -41,43 +42,49 @@
         >
           {#if items.length > 1}
             <Field
-              label="School"
+              label={t('School')}
               required
               options={[{ value: '', label: 'Choose a school' }, ...items.map(({ id, name }) => ({ value: id, label: name }))]}
               bind:value={form.schoolId}
             />
           {/if}
           <Field
-            label="Name"
+            label={t('Name')}
             required
             maxlength="80"
-            hint="For example North 1"
+            hint={t('For example North 1')}
             bind:value={form.name}
             error={create.field('name')}
           />
-          <Field label="Direction" options={DIRECTIONS} bind:value={form.direction} />
+          <Field label={t('Direction')} options={DIRECTIONS} bind:value={form.direction} />
           {#if create.error}<Notice tone="bad">{create.error.message}</Notice>{/if}
-          <Button type="submit" kind="primary" busy={create.busy}>Start</Button>
+          <Button type="submit" kind="primary" busy={create.busy}>{t('Start')}</Button>
         </form>
       {/snippet}
     </Loadable>
   </Card>
-  <Card title="Drafts">
+  <Card title={t('Drafts')}>
     <Loadable resource={drafts}>
       {#snippet children({ items })}
         <ul class="divide-y divide-line text-sm">
           {#each items as draft (draft.id)}
             <li class="flex flex-wrap items-center justify-between gap-3 py-3">
               <span>
-                <span class="font-medium">{draft.route.name}</span>, version {draft.number}
+                <span class="font-medium">{draft.route.name}</span>{t(', version {draft}', { draft: draft.number })}
                 <span class="block text-muted">
-                  {DIRECTION[draft.direction].label}, {draft.stops} locations, started by {draft.createdBy},
-                  {formatDateTime(draft.createdAt)}
+                  {t('{label}, {stops} locations, started by {createdBy}, {createdAt}', {
+                    label: DIRECTION[draft.direction].label,
+                    stops: draft.stops,
+                    createdBy: draft.createdBy,
+                    createdAt: formatDateTime(draft.createdAt),
+                  })}
                 </span>
               </span>
-              <Button href="#/route-builder/{draft.route.id}" aria-label="Continue {draft.route.name}">Continue</Button>
+              <Button href="#/route-builder/{draft.route.id}" aria-label={t('Continue {route}', { route: draft.route.name })}>
+                {t('Continue')}
+              </Button>
             </li>
-          {:else}<li class="text-muted">There are no drafts.</li>{/each}
+          {:else}<li class="text-muted">{t('There are no drafts.')}</li>{/each}
         </ul>
       {/snippet}
     </Loadable>

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import L from 'leaflet';
   import { createMap, toLeaflet } from '../utils/map.js';
   import { formatAgo } from '../utils/format.js';
@@ -42,7 +43,7 @@
       iconSize: [40, 40],
     });
   const describe = (item) =>
-    `${item.bus.name}, ${item.route.name}. ${TRACKING_STATE[item.tracking.state].label}, updated ${formatAgo(item.tracking.ageSeconds)}`;
+    `${item.bus.name}, ${item.route.name}. ${t(TRACKING_STATE[item.tracking.state].label)}, updated ${formatAgo(item.tracking.ageSeconds)}`;
 
   // Markers move instead of being drawn again, so the map stays calm with many buses.
   $effect(() => {
@@ -108,17 +109,17 @@
 <div
   {@attach showMap}
   role="region"
-  aria-label="Map of the running buses"
+  aria-label={t('Map of the running buses')}
   class="isolate h-[26rem] w-full rounded-xl border border-line lg:h-[36rem]"
 ></div>
-<ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label="Map symbols">
+<ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label={t('Map symbols')}>
   <li class="flex items-center gap-2">
-    <span class="bus-marker" style="width:26px;height:26px;font-size:9px">7</span>Current position
+    <span class="bus-marker" style="width:26px;height:26px;font-size:9px">7</span>{t('Current position')}
   </li>
   <li class="flex items-center gap-2">
-    <span class="bus-marker bus-marker-stale" style="width:26px;height:26px;font-size:9px">7</span>Old position: not live
+    <span class="bus-marker bus-marker-stale" style="width:26px;height:26px;font-size:9px">7</span>{t('Old position: not live')}
   </li>
   <li class="flex items-center gap-2">
-    <span class="route-stop route-stop-morning route-stop-done">1</span>Passed stop of the chosen trip
+    <span class="route-stop route-stop-morning route-stop-done">1</span>{t('Passed stop of the chosen trip')}
   </li>
 </ul>

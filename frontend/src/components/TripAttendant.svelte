@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
@@ -27,16 +28,16 @@
 </script>
 
 <div>
-  <dt class="text-muted">Attendant</dt>
+  <dt class="text-muted">{t('Attendant')}</dt>
   <dd class="font-medium">
     {#if trip.attendant}
       {trip.attendant.name}{#if trip.attendant.phone}<span class="block font-normal text-muted">{trip.attendant.phone}</span>{/if}
     {:else}
-      <StatusBadge tone="warn" label="No attendant" />
+      <StatusBadge tone="warn" label={t('No attendant')} />
     {/if}
     {#if open && !editing && (session.can('drivers.read') || session.can('fleet.manage'))}
       <button type="button" class="mt-1 block text-sm font-normal text-brand-700 underline" onclick={start}>
-        Change for this trip
+        {t('Change for this trip')}
       </button>
     {/if}
   </dd>
@@ -49,7 +50,7 @@
       }}
     >
       <Field
-        label="Attendant for this trip"
+        label={t('Attendant for this trip')}
         options={[
           { value: '', label: 'No attendant' },
           ...(attendants.data?.items ?? []).map((item) => ({ value: item.id, label: item.name })),
@@ -58,12 +59,14 @@
         bind:value={form.attendantId}
         error={save.field('attendantId')}
       />
-      <Field label="Reason" required maxlength="300" bind:value={form.reason} error={save.field('reason')} />
-      {#if attendants.error}<Notice tone="bad">The attendants could not be loaded: {attendants.error.message}</Notice>{/if}
+      <Field label={t('Reason')} required maxlength="300" bind:value={form.reason} error={save.field('reason')} />
+      {#if attendants.error}<Notice tone="bad">
+          {t('The attendants could not be loaded: {message}', { message: attendants.error.message })}
+        </Notice>{/if}
       {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
       <div class="flex gap-2">
-        <Button type="submit" busy={save.busy} disabled={!attendants.data}>Save</Button>
-        <Button onclick={() => (editing = false)}>Cancel</Button>
+        <Button type="submit" busy={save.busy} disabled={!attendants.data}>{t('Save')}</Button>
+        <Button onclick={() => (editing = false)}>{t('Cancel')}</Button>
       </div>
     </form>
   {/if}

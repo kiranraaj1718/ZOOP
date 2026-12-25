@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
   import ConcernThread from '../components/ConcernThread.svelte';
@@ -46,17 +47,17 @@
 </script>
 
 <PageHeading
-  title="Parent concerns"
+  title={t('Parent concerns')}
   text="Problems parents raised about their children's transport. Replies go to the parent who raised them."
 />
-<div class="mb-4 max-w-xs"><Field label="Show" bind:value={status} options={filters} /></div>
+<div class="mb-4 max-w-xs"><Field label={t('Show')} bind:value={status} options={filters} /></div>
 {#if error}<div class="mb-4"><Notice tone="bad">{error}</Notice></div>{/if}
 <Loadable resource={concerns} rows={4}>
   {#snippet children(data)}
     {#if data.items.length === 0}
-      <Message title="No concerns" text="Parents raise concerns from Concerns in their portal." />
+      <Message title={t('No concerns')} text="Parents raise concerns from Concerns in their portal." />
     {:else}
-      <ul class="space-y-4" aria-label="Parent concerns">
+      <ul class="space-y-4" aria-label={t('Parent concerns')}>
         {#each data.items as item (item.id)}
           <li>
             <Card title={item.subject}>
@@ -65,18 +66,25 @@
                   label={CONCERN_STATUS[item.status].label}
                 />{/snippet}
               <p class="mb-3 text-sm text-muted">
-                {CONCERN_CATEGORY[item.category]} · {item.student ?? 'Removed student'} · raised by {item.parent},
-                {formatDateTime(item.raisedAt)}
+                {t(CONCERN_CATEGORY[item.category])} · {item.student ?? t('Removed student')} · {t('raised by {parent}, {at}', {
+                  parent: item.parent,
+                  at: formatDateTime(item.raisedAt),
+                })}
               </p>
               <ConcernThread messages={item.messages} />
               {#if item.status === 'resolved'}
-                <p class="mt-3 text-sm text-muted">Resolved by {item.resolvedBy}, {formatDateTime(item.resolvedAt)}.</p>
+                <p class="mt-3 text-sm text-muted">
+                  {t('Resolved by {resolvedBy}, {resolvedAt}.', {
+                    resolvedBy: item.resolvedBy,
+                    resolvedAt: formatDateTime(item.resolvedAt),
+                  })}
+                </p>
               {:else if mayAnswer}
                 <div class="mt-3 space-y-2">
-                  <Field label="Reply to the parent" bind:value={replies[item.id]} textarea rows="2" maxlength="1000" />
+                  <Field label={t('Reply to the parent')} bind:value={replies[item.id]} textarea rows="2" maxlength="1000" />
                   <div class="flex flex-wrap gap-3">
                     <Button disabled={(replies[item.id] ?? '').trim().length < 3} {busy} onclick={() => reply(item, false)}>
-                      Reply
+                      {t('Reply')}
                     </Button>
                     <Button
                       kind="primary"
@@ -84,7 +92,7 @@
                       {busy}
                       onclick={() => reply(item, true)}
                     >
-                      Reply and resolve
+                      {t('Reply and resolve')}
                     </Button>
                   </div>
                 </div>

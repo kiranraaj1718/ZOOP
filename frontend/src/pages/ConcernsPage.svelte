@@ -61,16 +61,16 @@
 </script>
 
 <PageHeading
-  title="Concerns"
+  title={t('Concerns')}
   text="Tell the school office about a problem with your child's transport. Replies appear here and in your notifications."
 />
 <FamilyPage>
   <div class="space-y-6">
-    <Card title="Raise a concern">
+    <Card title={t('Raise a concern')}>
       <form class="space-y-4" onsubmit={raise}>
-        <Field label="About" bind:value={category} {options} />
-        <Field label="Subject" bind:value={subject} required minlength="3" maxlength="120" />
-        <Field label="What happened" bind:value={message} textarea rows="4" required minlength="3" maxlength="1000" />
+        <Field label={t('About')} bind:value={category} {options} />
+        <Field label={t('Subject')} bind:value={subject} required minlength="3" maxlength="120" />
+        <Field label={t('What happened')} bind:value={message} textarea rows="4" required minlength="3" maxlength="1000" />
         <p class="text-xs text-muted">{t('Only the school office and you see this.')}</p>
         {#if error}<Notice tone="bad">{error}</Notice>{/if}
         {#if sent}<Notice tone="good">{t('Sent to the school office.')}</Notice>{/if}
@@ -95,7 +95,7 @@
                   <ConcernThread messages={item.messages} />
                   {#if item.status !== 'resolved'}
                     <div class="mt-3 space-y-2">
-                      <Field label="Add to this concern" bind:value={replies[item.id]} textarea rows="2" maxlength="1000" />
+                      <Field label={t('Add to this concern')} bind:value={replies[item.id]} textarea rows="2" maxlength="1000" />
                       <Button disabled={(replies[item.id] ?? '').trim().length < 3} {busy} onclick={() => add(item)}>
                         {t('Add')}
                       </Button>

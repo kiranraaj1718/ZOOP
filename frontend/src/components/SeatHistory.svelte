@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { formatDateTime } from '../utils/format.js';
   import { DIRECTION, eventLabel, SEAT_STATE, WAITING_STATE } from '../utils/labels.js';
   import StatusBadge from './StatusBadge.svelte';
@@ -15,7 +16,7 @@
   {#each items as item (item.id)}
     <li class="py-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="font-medium">{DIRECTION[item.direction].label}: {item.title}</span>
+        <span class="font-medium">{t(DIRECTION[item.direction].label)}: {item.title}</span>
         <StatusBadge {...item.badge} />
       </div>
       <ul class="mt-1 text-muted">
@@ -24,5 +25,5 @@
         {/each}
       </ul>
     </li>
-  {:else}<li class="text-muted">Nothing yet.</li>{/each}
+  {:else}<li class="text-muted">{t('Nothing yet.')}</li>{/each}
 </ul>

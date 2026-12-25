@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Plus from '@lucide/svelte/icons/plus';
   import { router } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
@@ -23,28 +24,30 @@
   });
 </script>
 
-<PageHeading title="Routes" text="Morning and evening routes with their buses, drivers and times.">
+<PageHeading title={t('Routes')} text="Morning and evening routes with their buses, drivers and times.">
   <div class="flex flex-wrap gap-3">
     {#if session.can('reports.read')}<ExportButton run={() => api.exportRoutes(list.chosen())} />{/if}
-    {#if session.can('allocations.manage')}<Button kind="primary" icon={Plus} href="#/route-builder">New route</Button>{/if}
+    {#if session.can('allocations.manage')}<Button kind="primary" icon={Plus} href="#/route-builder">
+        {t('New route')}
+      </Button>{/if}
   </div>
 </PageHeading>
 
 <div class="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-  <Field label="Search" type="search" placeholder="Name or route ID" bind:value={list.filter.search} />
+  <Field label={t('Search')} type="search" placeholder={t('Name or route ID')} bind:value={list.filter.search} />
   <SchoolFilter bind:value={list.filter.schoolId} />
   <Field
-    label="Direction"
+    label={t('Direction')}
     options={[{ value: '', label: 'Both directions' }, ...DIRECTIONS]}
     bind:value={list.filter.direction}
   />
-  <Field label="Status" options={filterOptions('All but archived', ROUTE_STATUS)} bind:value={list.filter.status} />
+  <Field label={t('Status')} options={filterOptions('All but archived', ROUTE_STATUS)} bind:value={list.filter.status} />
 </div>
 
 <DataTable
   {list}
-  label="Routes"
-  empty="No routes found"
+  label={t('Routes')}
+  empty={t('No routes found')}
   columns={[
     { label: 'Name', sort: 'name' },
     { label: 'Direction', sort: 'direction' },
@@ -59,23 +62,27 @@
     <Cell>
       <a class="font-medium text-brand-700 underline" href="#/routes/{route.id}">{route.name}</a>
       <span class="block whitespace-nowrap text-muted">
-        {route.code}{route.number ? `, version ${route.number}` : ''}, {route.stops} locations
+        {route.number
+          ? t('{code}, version {number}, {stops} locations', { code: route.code, number: route.number, stops: route.stops })
+          : t('{code}, {stops} locations', { code: route.code, stops: route.stops })}
       </span>
     </Cell>
-    <Cell label="Direction">{DIRECTION[route.direction].label}</Cell>
-    <Cell label="Bus and driver">
+    <Cell label={t('Direction')}>{DIRECTION[route.direction].label}</Cell>
+    <Cell label={t('Bus and driver')}>
       {route.bus?.name ?? 'No bus'}<span class="block text-muted">{route.driver?.name ?? 'No driver'}</span>
     </Cell>
-    <Cell label="Time">
-      {#if route.start === null}<span class="text-muted">Not calculated</span>
-      {:else}{formatClock(route.start)} to {formatClock(route.end)}{/if}
+    <Cell label={t('Time')}>
+      {#if route.start === null}<span class="text-muted">{t('Not calculated')}</span>
+      {:else}{t('{start} to {end}', { start: formatClock(route.start), end: formatClock(route.end) })}{/if}
       <span class="block text-muted">{shortDays(route.operatingDays)}</span>
-      {#if route.effectiveFrom > todayIso()}<span class="block text-muted">From {formatDate(route.effectiveFrom)}</span>{/if}
+      {#if route.effectiveFrom > todayIso()}<span class="block text-muted">
+          {t('From {effectiveFrom}', { effectiveFrom: formatDate(route.effectiveFrom) })}
+        </span>{/if}
     </Cell>
-    <Cell label="Distance by road">
+    <Cell label={t('Distance by road')}>
       {route.distanceMeters === null ? 'Not calculated' : formatDistance(route.distanceMeters)}
     </Cell>
-    <Cell label="Seats">
+    <Cell label={t('Seats')}>
       {#if route.seats !== null}<OccupancyBar used={route.students} seats={route.seats} />{:else}No bus{/if}
     </Cell>
     <Cell>

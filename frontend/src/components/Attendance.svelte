@@ -191,8 +191,12 @@
   {#snippet action()}
     {#if data}
       <p class="text-sm text-muted" data-testid="attendance-totals">
-        {data.totals.boarded} on the bus · {data.totals.droppedOff} got off · {data.totals.absent} absent · {data.totals.students}
-        students
+        {t('{boarded} on the bus · {droppedOff} got off · {absent} absent · {students} students', {
+          boarded: data.totals.boarded,
+          droppedOff: data.totals.droppedOff,
+          absent: data.totals.absent,
+          students: data.totals.students,
+        })}
       </p>
     {/if}
   {/snippet}
@@ -200,7 +204,11 @@
   {#if notice}<div class="mb-3"><Notice tone="good">{notice}</Notice></div>{/if}
   {#if pending.length > 0}
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <Notice>{pending.length} offline attendance {pending.length === 1 ? 'update' : 'updates'} waiting to sync.</Notice>
+      <Notice>
+        {pending.length === 1
+          ? t('1 offline attendance update waiting to sync.')
+          : t('{count} offline attendance updates waiting to sync.', { count: pending.length })}
+      </Notice>
       <Button onclick={() => flushQueue()}>{t('Sync now')}</Button>
     </div>
   {/if}
@@ -220,7 +228,9 @@
     {#if data.mayRecord && announced.length > 0}
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-canvas p-3">
         <p class="text-sm">
-          {announced.length === 1 ? '1 parent says their child is' : `${announced.length} parents say their child is`} not travelling.
+          {announced.length === 1
+            ? t('1 parent says their child is not travelling.')
+            : t('{count} parents say their child is not travelling.', { count: announced.length })}
         </p>
         <Button busy={confirming} onclick={confirmNotices}>
           {t('Confirm as absent ({count})', { count: announced.length })}
@@ -235,7 +245,9 @@
           <div>
             <p class="font-medium">
               {student.name} <span class="text-sm font-normal text-muted">{student.class}</span>
-              {#if student.notTravelling}<span class="ml-1"><StatusBadge tone="warn" label="Parent: not travelling" /></span>{/if}
+              {#if student.notTravelling}<span class="ml-1">
+                  <StatusBadge tone="warn" label={t('Parent: not travelling')} />
+                </span>{/if}
             </p>
             <p class="text-sm text-muted">
               {student.stop ?? t('Stop not on this trip')}
@@ -279,7 +291,9 @@
                   aria-label={t('Got off: {name}', { name: student.name })}
                   busy={busyStudent === student.studentId}
                   onclick={() =>
-                    direction === 'evening' ? (handing = student.studentId) : record(student.studentId, 'dropped_off')}
+                    direction === 'evening'
+                      ? (handing = student.studentId)
+                      : record(student.studentId, 'dropped_off', { handover: 'school' })}
                 >
                   {t('Got off')}
                 </Button>

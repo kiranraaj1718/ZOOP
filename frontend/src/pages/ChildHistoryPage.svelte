@@ -26,15 +26,15 @@
   });
 </script>
 
-<PageHeading title="Transport history" text="Earlier trips of your child's bus, at your stop and at the school." />
+<PageHeading title={t('Transport history')} text="Earlier trips of your child's bus, at your stop and at the school." />
 <FamilyPage>
   <div class="mb-4 max-w-xs">
-    <Field label="Direction" options={[{ value: '', label: 'Both directions' }, ...DIRECTIONS]} bind:value={direction} />
+    <Field label={t('Direction')} options={[{ value: '', label: 'Both directions' }, ...DIRECTIONS]} bind:value={direction} />
   </div>
   <Loadable resource={trips} rows={5}>
     {#snippet children(data)}
       {#if data.items.length === 0}
-        <Message title="No earlier trips" text="Trips appear here after they have ended." />
+        <Message title={t('No earlier trips')} text="Trips appear here after they have ended." />
       {:else}
         <ul class="space-y-3">
           {#each data.items as trip (trip.id)}
@@ -56,8 +56,10 @@
                       <div>
                         <dt class="font-medium">{place.name}</dt>
                         <dd class="text-muted">
-                          Planned {formatClockTime(place.planned)},
-                          {#if place.arrivedAt}bus arrived {formatClockTime(place.arrivedAt)}{:else}no arrival recorded{/if}
+                          {t('Planned {planned},', { planned: formatClockTime(place.planned) })}
+                          {#if place.arrivedAt}{t('bus arrived {arrivedAt}', {
+                              arrivedAt: formatClockTime(place.arrivedAt),
+                            })}{:else}no arrival recorded{/if}
                           {#if place === trip.stop && trip.delaySeconds !== null}<span class="text-ink">
                               ({formatDelay(trip.delaySeconds)})
                             </span>{/if}

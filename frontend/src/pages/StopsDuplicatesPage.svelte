@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
   import Loadable from '../components/Loadable.svelte';
@@ -14,19 +15,23 @@
   });
 </script>
 
-<PageHeading title="Possible duplicates" text="Pairs of active locations that are very close and may be the same place.">
-  <Button href="#/stops">Back to locations</Button>
+<PageHeading title={t('Possible duplicates')} text="Pairs of active locations that are very close and may be the same place.">
+  <Button href="#/stops">{t('Back to locations')}</Button>
 </PageHeading>
 
 <Loadable resource={duplicates} rows={4}>
   {#snippet children({ radius, items })}
     {#if items.length === 0}
       <Message
-        title="No possible duplicates"
-        text="No two active locations are within {radius} m of each other in a straight line."
+        title={t('No possible duplicates')}
+        text={t('No two active locations are within {radius} m of each other in a straight line.', { radius })}
       />
     {:else}
-      <Card title="{items.length} {items.length === 1 ? 'pair' : 'pairs'} within {radius} m">
+      <Card
+        title={items.length === 1
+          ? t('1 pair within {radius} m', { radius })
+          : t('{count} pairs within {radius} m', { count: items.length, radius })}
+      >
         <ul class="divide-y divide-line text-sm">
           {#each items as pair (`${pair.first.id}-${pair.second.id}`)}
             <li class="grid gap-2 py-3 sm:grid-cols-[1fr_1fr_auto] sm:items-center">
@@ -38,7 +43,11 @@
                 <a class="font-medium text-brand-700 underline" href="#/stops/{pair.second.id}">{pair.second.name}</a>
                 <span class="block text-muted">{pair.second.code}</span>
               </span>
-              <span class="text-muted">{formatDistance(pair.straightLineMeters)} apart in a straight line</span>
+              <span class="text-muted">
+                {t('{straightLineMeters} apart in a straight line', {
+                  straightLineMeters: formatDistance(pair.straightLineMeters),
+                })}
+              </span>
             </li>
           {/each}
         </ul>

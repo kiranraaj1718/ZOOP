@@ -14,7 +14,7 @@
 {#if family.error && !family.items}
   <Message
     tone="bad"
-    title="Your children cannot be shown"
+    title={t('Your children cannot be shown')}
     text={family.error.message}
     action={{ label: 'Try again', run: family.reload }}
   />
@@ -25,7 +25,7 @@
   </div>
 {:else if family.items.length === 0}
   <Message
-    title="No children linked yet"
+    title={t('No children linked yet')}
     text="Please ask the school's transport office to link your children to this account."
   />
 {:else}

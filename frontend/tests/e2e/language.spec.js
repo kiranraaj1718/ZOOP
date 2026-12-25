@@ -1,4 +1,4 @@
-import { apiOf, expect, expectGoodLayout, passwordFor, PEOPLE, test } from './helpers.js';
+import { apiOf, expect, expectGoodLayout, passwordFor, PEOPLE, test, unique } from './helpers.js';
 import { prepareFamily, prepareTrip } from './trip.js';
 
 /**
@@ -140,4 +140,75 @@ test('a parent follows the bus and uses the family pages in Tamil, and a student
     await expectGoodLayout(student);
   }
   await other.close();
+});
+
+/**
+ * The visible texts and labels of a page that are still English texts of the dictionary: every text that has
+ * Tamil must show in Tamil. Names, numbers and other data are not dictionary texts, so they do not count.
+ */
+async function untranslated(page) {
+  const { default: ta } = await import('../../src/i18n/ta.js');
+  const shown = await page.evaluate(() => {
+    const texts = new Set();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent.replace(/\s+/g, ' ').trim();
+      if (text && node.parentElement?.checkVisibility()) texts.add(text);
+    }
+    for (const element of document.querySelectorAll('[aria-label], [placeholder], [title]'))
+      for (const name of ['aria-label', 'placeholder', 'title'])
+        if (element.hasAttribute(name) && element.checkVisibility()) texts.add(element.getAttribute(name).trim());
+    return [...texts];
+  });
+  return shown.filter((text) => text in ta && ta[text] !== text);
+}
+
+/**
+ * Office accounts and the attendant (25 Dec 2026, office screens in Tamil): each new account logs in in Tamil, every
+ * page of its menu shows no English text that has a Tamil translation, and the language goes back to English.
+ */
+test('the Super Admin, office and attendant pages show in Tamil, and go back to English', async ({ browser, request }, info) => {
+  test.setTimeout(240_000);
+  const superAdmin = await apiOf(request, PEOPLE.superAdmin);
+  const tag = unique(info).toLowerCase();
+  const accounts = [
+    { role: 'super_admin', profile: { type: 'staff', employeeCode: `E2E-SA-${tag}`, jobTitle: 'Test' } },
+    { role: 'transport_admin', profile: { type: 'staff', employeeCode: `E2E-TA-${tag}`, jobTitle: 'Test' } },
+    { role: 'transport_staff', profile: { type: 'staff', employeeCode: `E2E-ST-${tag}`, jobTitle: 'Test' } },
+    { role: 'attendant', profile: { type: 'attendant', gender: 'female', idNumber: '' } },
+  ];
+  const found = {};
+  for (const { role, profile } of accounts) {
+    const email = `e2e-lang-${role.replace('_', '-')}-${tag}@example.com`;
+    const created = await superAdmin('POST', '/users', { email, name: `Tamil test ${role}`, phone: null, role, profile });
+    await request.post('/api/v1/auth/set-password', {
+      headers: { 'X-Requested-With': 'bell' },
+      data: { token: created.link.token, password: passwordFor(email) },
+    });
+    const context = await browser.newContext({ ...info.project.use });
+    const own = await context.newPage();
+    // Any home heading, but not the login page's own, which is there before the login has finished.
+    await loginInTamil(own, email, /^(?!உள்நுழை$).+/);
+    const menu = own.getByRole('button', { name: 'மெனுவைத் திற' });
+    if (await menu.isVisible()) await menu.click();
+    await expect(own.getByRole('navigation', { name: 'முதன்மை' })).toBeVisible();
+    const paths = await own
+      .getByRole('navigation', { name: 'முதன்மை' })
+      .getByRole('link')
+      .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+    expect(paths.length).toBeGreaterThan(0);
+    for (const path of paths) {
+      await own.goto(`/${path}`);
+      await own.getByRole('heading', { level: 1 }).first().waitFor();
+      await own.waitForLoadState('networkidle');
+      const english = await untranslated(own);
+      if (english.length) found[`${role} ${path}`] = english;
+    }
+    if (await menu.isVisible()) await menu.click();
+    await own.getByRole('button', { name: 'English' }).click();
+    await expect(own.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(own.getByRole('navigation', { name: 'Main' })).toBeAttached();
+    await context.close();
+  }
+  expect(found).toEqual({});
 });

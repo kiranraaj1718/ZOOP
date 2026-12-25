@@ -60,10 +60,10 @@
   }
 </script>
 
-<PageHeading title="Records and privacy" text="Attendance on the bus as the driver recorded it, and your child's data." />
+<PageHeading title={t('Records and privacy')} text="Attendance on the bus as the driver recorded it, and your child's data." />
 <FamilyPage>
   <div class="space-y-6">
-    <Card title="Attendance on the bus">
+    <Card title={t('Attendance on the bus')}>
       <Loadable resource={attendance} rows={4}>
         {#snippet children(data)}
           {#if data.items.length === 0}
@@ -93,9 +93,10 @@
 
     <Card title="Delete your child's data">
       <p class="text-sm">
-        You can ask the school to delete the transport data of {selectedName}: the child's record, seats, attendance and
-        notifications. The bus's own GPS history is kept, because it belongs to every child on the bus and names nobody. The
-        office decides and the deletion is checked afterwards.
+        {t(
+          "You can ask the school to delete the transport data of {selectedName}: the child's record, seats, attendance and notifications. The bus's own GPS history is kept, because it belongs to every child on the bus and names nobody. The office decides and the deletion is checked afterwards.",
+          { selectedName },
+        )}
       </p>
       <div class="mt-4">
         {#if waiting}
@@ -112,7 +113,7 @@
           {#each requests.data.items as item (item.id)}
             <li class="flex flex-wrap items-center justify-between gap-2 py-2">
               <span>
-                {item.student}, asked {formatDateTime(item.requestedAt)}
+                {t('{student}, asked {requestedAt}', { student: item.student, requestedAt: formatDateTime(item.requestedAt) })}
                 {#if item.decisionNote}<span class="text-muted">· {item.decisionNote}</span>{/if}
               </span>
               <StatusBadge tone={REQUEST[item.status].tone} label={REQUEST[item.status].label} />
@@ -127,7 +128,7 @@
 <Dialog
   bind:open={asking}
   title="Ask to delete your child's data?"
-  confirmLabel="Send the request"
+  confirmLabel={t('Send the request')}
   kind="danger"
   {busy}
   {error}
@@ -136,5 +137,5 @@
   <p class="mb-3 text-sm">
     {t('The office will review it. Transport for {name} ends when the data is deleted.', { name: selectedName })}
   </p>
-  <Field label="Reason (optional)" textarea bind:value={reason} maxlength="300" />
+  <Field label={t('Reason (optional)')} textarea bind:value={reason} maxlength="300" />
 </Dialog>

@@ -52,7 +52,7 @@
   });
 </script>
 
-<Card title="Contact and messages">
+<Card title={t('Contact and messages')}>
   <form
     class="space-y-4"
     onsubmit={(event) => {
@@ -61,8 +61,8 @@
     }}
   >
     <div class="grid gap-4 sm:grid-cols-2">
-      <Field label="Second contact (optional)" maxlength="100" bind:value={contact.name} error={save.field('name')} />
-      <Field label="Phone of second contact (optional)" type="tel" bind:value={contact.phone} error={save.field('phone')} />
+      <Field label={t('Second contact (optional)')} maxlength="100" bind:value={contact.name} error={save.field('name')} />
+      <Field label={t('Phone of second contact (optional)')} type="tel" bind:value={contact.phone} error={save.field('phone')} />
     </div>
     <fieldset>
       <legend class="mb-2 text-sm font-medium">{t('How do you want to be told about the bus?')}</legend>
@@ -89,11 +89,13 @@
           <CheckboxField {label} bind:checked={wanted[kind]} />
         {/each}
       </div>
-      <div class="mt-3"><CheckboxField label="Quiet hours: no phone messages for these at night" bind:checked={quiet} /></div>
+      <div class="mt-3">
+        <CheckboxField label={t('Quiet hours: no phone messages for these at night')} bind:checked={quiet} />
+      </div>
       {#if quiet}
         <div class="mt-2 grid max-w-sm grid-cols-2 gap-4">
-          <Field label="From" type="time" required bind:value={quietFrom} error={save.field('quietHours')} />
-          <Field label="Until" type="time" required bind:value={quietTo} />
+          <Field label={t('From')} type="time" required bind:value={quietFrom} error={save.field('quietHours')} />
+          <Field label={t('Until')} type="time" required bind:value={quietTo} />
         </div>
       {/if}
     </fieldset>

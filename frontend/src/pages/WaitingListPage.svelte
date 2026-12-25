@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Cell from '../components/Cell.svelte';
   import DataTable from '../components/DataTable.svelte';
@@ -37,32 +38,32 @@
     if (dialog === 'allocate') {
       const body = { version, routeId: entry.place.id, from, ...(overrideReason && { overrideReason }) };
       await api.allocateWaiting(id, body);
-      message = `${name} has a seat on ${entry.place.name}.`;
+      message = t('{name} has a seat on {place}.', { name, place: entry.place.name });
     } else if (dialog === 'priority') {
       await api.setPriority(id, { version, priority: Number(priority), reason });
       message = 'The order is changed.';
     } else {
       await api.cancelWaiting(id, { version, reason });
-      message = `${name} is no longer on the list.`;
+      message = t('{name} is no longer on the list.', { name });
     }
     await list.reload();
   });
 </script>
 
-<PageHeading title="Waiting list" text="First come, first served. A free seat is given only when somebody approves it.">
+<PageHeading title={t('Waiting list')} text="First come, first served. A free seat is given only when somebody approves it.">
   {#if session.can('reports.read')}<ExportButton run={() => api.exportWaiting(list.chosen())} />{/if}
 </PageHeading>
 
 <div class="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-  <Field label="Search" type="search" placeholder="Student or location" bind:value={list.filter.search} />
+  <Field label={t('Search')} type="search" placeholder={t('Student or location')} bind:value={list.filter.search} />
   <SchoolFilter bind:value={list.filter.schoolId} />
   <Field
-    label="Direction"
+    label={t('Direction')}
     options={[{ value: '', label: 'Both directions' }, ...DIRECTIONS]}
     bind:value={list.filter.direction}
   />
   <Field
-    label="Status"
+    label={t('Status')}
     options={[
       { value: '', label: 'Open requests' },
       ...Object.entries(WAITING_STATE).map(([value, { label }]) => ({ value, label })),
@@ -75,8 +76,8 @@
 
 <DataTable
   {list}
-  label="Waiting list"
-  empty="Nobody is waiting"
+  label={t('Waiting list')}
+  empty={t('Nobody is waiting')}
   columns={[
     { label: 'Place' },
     { label: 'Student' },
@@ -88,39 +89,55 @@
   ]}
 >
   {#snippet row(entry)}
-    <Cell label="Place">
+    <Cell label={t('Place')}>
       {entry.position ?? 'None'}
       {#if entry.priority > 0}
-        <span class="block text-muted">Priority {entry.priority}: {entry.priorityReason}</span>
+        <span class="block text-muted">
+          {t('Priority {priority}: {priorityReason}', { priority: entry.priority, priorityReason: entry.priorityReason })}
+        </span>
       {/if}
     </Cell>
     <Cell>
       <a class="font-medium text-brand-700 underline" href="#/seats/{entry.student?.id}">{entry.student?.name}</a>
-      <span class="block text-muted">Class {entry.student?.class} {entry.student?.section}</span>
+      <span class="block text-muted">
+        {t('Class {class} {section}', { class: entry.student?.class, section: entry.student?.section })}
+      </span>
     </Cell>
-    <Cell label="Direction and location">
+    <Cell label={t('Direction and location')}>
       {DIRECTION[entry.direction].label}, {entry.stop?.name}
-      {#if entry.preferredRoute}<span class="block text-muted">Would like {entry.preferredRoute.name}</span>{/if}
+      {#if entry.preferredRoute}<span class="block text-muted">
+          {t('Would like {preferredRoute}', { preferredRoute: entry.preferredRoute.name })}
+        </span>{/if}
     </Cell>
-    <Cell label="Requested">
+    <Cell label={t('Requested')}>
       {formatDate(entry.requestedAt)}<span class="block text-muted">{entry.reason}</span>
-      {#if entry.expiresOn}<span class="block text-muted">Valid until {formatDate(entry.expiresOn)}</span>{/if}
+      {#if entry.expiresOn}<span class="block text-muted">
+          {t('Valid until {expiresOn}', { expiresOn: formatDate(entry.expiresOn) })}
+        </span>{/if}
     </Cell>
-    <Cell label="Free seat">{entry.place ? `${entry.place.name}, ${entry.place.bus}` : 'None'}</Cell>
+    <Cell label={t('Free seat')}>{entry.place ? `${entry.place.name}, ${entry.place.bus}` : 'None'}</Cell>
     <Cell><StatusBadge {...WAITING_STATE[entry.state]} /></Cell>
     {#if canAllocate}
       <Cell>
         {#if ['waiting', 'seat_available'].includes(entry.state)}
           <span class="flex flex-wrap gap-2">
             {#if entry.place}
-              <Button kind="primary" aria-label="Give seat to {entry.student?.name}" onclick={() => open('allocate', entry)}>
-                Give seat
+              <Button
+                kind="primary"
+                aria-label={t('Give seat to {name}', { name: entry.student?.name })}
+                onclick={() => open('allocate', entry)}
+              >
+                {t('Give seat')}
               </Button>
             {/if}
             {#if canPrioritise}
-              <Button aria-label="Priority of {entry.student?.name}" onclick={() => open('priority', entry)}>Priority</Button>
+              <Button aria-label={t('Priority of {name}', { name: entry.student?.name })} onclick={() => open('priority', entry)}>
+                {t('Priority')}
+              </Button>
             {/if}
-            <Button aria-label="Remove {entry.student?.name}" onclick={() => open('cancel', entry)}>Remove</Button>
+            <Button aria-label={t('Remove {name}', { name: entry.student?.name })} onclick={() => open('cancel', entry)}>
+              {t('Remove')}
+            </Button>
           </span>
         {/if}
       </Cell>
@@ -142,24 +159,36 @@
   </Dialog>
 {/snippet}
 {#snippet allocateForm()}
-  <p>{form.entry?.place?.name}, {form.entry?.place?.bus}, from {form.entry?.stop?.name}.</p>
-  <Field label="First day" type="date" min={todayIso()} required bind:value={form.from} />
+  <p>
+    {t('{place}, {bus}, from {stop}.', {
+      place: form.entry?.place?.name,
+      bus: form.entry?.place?.bus,
+      stop: form.entry?.stop?.name,
+    })}
+  </p>
+  <Field label={t('First day')} type="date" min={todayIso()} required bind:value={form.from} />
   {#if act.error?.code === 'WAITING_FIRST' && canPrioritise}
-    <Field label="Reason for passing over others" required maxlength="200" bind:value={form.overrideReason} />
+    <Field label={t('Reason for passing over others')} required maxlength="200" bind:value={form.overrideReason} />
   {/if}
 {/snippet}
 {#snippet priorityForm()}
   <Field
-    label="Priority"
+    label={t('Priority')}
     options={Array.from({ length: 10 }, (_, value) => ({
       value: String(value),
       label: value === 0 ? '0, normal order' : value === 9 ? '9, first of all' : String(value),
     }))}
     bind:value={form.priority}
   />
-  <Field label="Reason" required maxlength="200" hint="Shown in the list and kept in the audit log" bind:value={form.reason} />
+  <Field
+    label={t('Reason')}
+    required
+    maxlength="200"
+    hint={t('Shown in the list and kept in the audit log')}
+    bind:value={form.reason}
+  />
 {/snippet}
-{#snippet cancelForm()}<Field label="Reason" required maxlength="200" bind:value={form.reason} />{/snippet}
+{#snippet cancelForm()}<Field label={t('Reason')} required maxlength="200" bind:value={form.reason} />{/snippet}
 {@render confirm('allocate', `Give ${form.entry?.student?.name} a seat?`, 'Give seat', 'primary', allocateForm)}
 {@render confirm('priority', `Change the order for ${form.entry?.student?.name}`, 'Save priority', 'primary', priorityForm)}
 {@render confirm('cancel', `Remove ${form.entry?.student?.name} from the list?`, 'Remove', 'danger', cancelForm)}

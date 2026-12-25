@@ -8,10 +8,10 @@
   import { NOTICE_KINDS } from '../utils/labels.js';
 </script>
 
-<PageHeading title="Settings" text="How the school can reach you, and what you will be told." />
+<PageHeading title={t('Settings')} text="How the school can reach you, and what you will be told." />
 <div class="grid items-start gap-5 lg:grid-cols-2">
   <ParentPreferences />
-  <Card title="Messages about the bus">
+  <Card title={t('Messages about the bus')}>
     <Notice>
       {t(
         'Messages are shown in this application (the bell at the top) when "In this application" is chosen. Email and phone messages are not sent yet.',

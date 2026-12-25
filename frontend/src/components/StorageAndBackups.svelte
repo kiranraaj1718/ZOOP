@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Card from './Card.svelte';
   import Notice from './Notice.svelte';
   import Skeleton from './Skeleton.svelte';
@@ -38,7 +39,7 @@
   const mb = (bytes) => `${Math.round(bytes / 1024 / 1024)} MB`;
 </script>
 
-<Card title="Storage and backups">
+<Card title={t('Storage and backups')}>
   {#if state.error}
     <Notice tone="bad">{state.error.message}</Notice>
   {:else if !state.data}
@@ -48,16 +49,20 @@
     <div class="grid gap-5 sm:grid-cols-2">
       <div>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="font-medium">Database storage</h3>
+          <h3 class="font-medium">{t('Database storage')}</h3>
           <StatusBadge tone={TONE[storage.level]} label={STORAGE_LABEL[storage.level]} />
         </div>
         <p class="mt-2 text-sm">
-          {mb(storage.usedBytes)} of {mb(storage.limitBytes)} ({Math.round(storage.share * 100)} %)
+          {t('{used} of {limit} ({share} %)', {
+            used: mb(storage.usedBytes),
+            limit: mb(storage.limitBytes),
+            share: Math.round(storage.share * 100),
+          })}
         </p>
         <div
           class="mt-2 h-2 overflow-hidden rounded bg-line"
           role="meter"
-          aria-label="Database storage used"
+          aria-label={t('Database storage used')}
           aria-valuemin="0"
           aria-valuemax="100"
           aria-valuenow={Math.min(100, Math.round(storage.share * 100))}
@@ -67,11 +72,11 @@
             style:width="{Math.min(100, storage.share * 100)}%"
           ></div>
         </div>
-        <p class="mt-2 text-sm text-muted">An alert goes to Super Admin at 70 % and at 85 %.</p>
+        <p class="mt-2 text-sm text-muted">{t('An alert goes to Super Admin at 70 % and at 85 %.')}</p>
       </div>
       <div>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="font-medium">Backups</h3>
+          <h3 class="font-medium">{t('Backups')}</h3>
           <StatusBadge
             tone={TONE[worst(backups.level, runs.level)]}
             label={runs.level === 'critical' ? 'Backup failed' : BACKUP_LABEL[worst(backups.level, runs.level)]}
@@ -79,21 +84,35 @@
         </div>
         {#if runs.lastRun}
           <p class="mt-2 text-sm">
-            Last backup {formatDateTime(runs.lastRun.at)}: {runs.lastRun.ok ? 'done' : 'failed'}, {OFFSITE[runs.lastRun.offsite]}.
+            {runs.lastRun.ok
+              ? t('Last backup {at}: done, {offsite}.', {
+                  at: formatDateTime(runs.lastRun.at),
+                  offsite: t(OFFSITE[runs.lastRun.offsite]),
+                })
+              : t('Last backup {at}: failed, {offsite}.', {
+                  at: formatDateTime(runs.lastRun.at),
+                  offsite: t(OFFSITE[runs.lastRun.offsite]),
+                })}
           </p>
-          {#if runs.lastRun.error}<p class="text-sm text-muted break-words">Reason: {runs.lastRun.error}</p>{/if}
+          {#if runs.lastRun.error}<p class="text-sm text-muted break-words">
+              {t('Reason: {error}', { error: runs.lastRun.error })}
+            </p>{/if}
         {/if}
         {#if runs.lastSucceededAt && !runs.lastRun?.ok}
-          <p class="text-sm">Last good backup: {formatDateTime(runs.lastSucceededAt)}.</p>
+          <p class="text-sm">
+            {t('Last good backup: {lastSucceededAt}.', { lastSucceededAt: formatDateTime(runs.lastSucceededAt) })}
+          </p>
         {/if}
         {#if runs.reason}<p class="mt-2 text-sm text-muted">{RUN_TEXT[runs.reason]}</p>{/if}
         {#if backups.lastCheck}
           <p class="mt-2 text-sm">
-            Last restore check {formatDateTime(backups.lastCheck.at)}: {backups.lastCheck.ok ? 'passed' : 'failed'}.
+            {backups.lastCheck.ok
+              ? t('Last restore check {at}: passed.', { at: formatDateTime(backups.lastCheck.at) })
+              : t('Last restore check {at}: failed.', { at: formatDateTime(backups.lastCheck.at) })}
           </p>
         {/if}
         {#if backups.lastPassedAt && !backups.lastCheck?.ok}
-          <p class="text-sm">Last passed: {formatDateTime(backups.lastPassedAt)}.</p>
+          <p class="text-sm">{t('Last passed: {lastPassedAt}.', { lastPassedAt: formatDateTime(backups.lastPassedAt) })}</p>
         {/if}
         {#if backups.reason}<p class="mt-2 text-sm text-muted">{BACKUP_TEXT[backups.reason]}</p>{/if}
       </div>

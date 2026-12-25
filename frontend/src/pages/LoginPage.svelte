@@ -71,7 +71,7 @@
     >
       {#if recover.error}<Notice tone="bad">{recover.error.message}</Notice>{/if}
       <p class="text-sm">{t('Type the email address of your account. Office staff get a link by email.')}</p>
-      <Field label="Email" type="email" autocomplete="username" required bind:value={email} error={recover.field('email')} />
+      <Field label={t('Email')} type="email" autocomplete="username" required bind:value={email} error={recover.field('email')} />
       <Button type="submit" kind="primary" busy={recover.busy} style="width: 100%">{t('Send the link')}</Button>
       <button type="button" class="min-h-11 text-sm text-brand-700 underline" onclick={() => (forgot = null)}>{t('Back')}</button>
     </form>
@@ -90,10 +90,10 @@
           : t('Open the authenticator app on your phone and type the 6-digit code shown for School Transport.')}
       </p>
       {#if useRecovery}
-        <Field label="Recovery code" autocomplete="off" required minlength="10" maxlength="20" bind:value={code} />
+        <Field label={t('Recovery code')} autocomplete="off" required minlength="10" maxlength="20" bind:value={code} />
       {:else}
         <Field
-          label="Code from the app"
+          label={t('Code from the app')}
           inputmode="numeric"
           autocomplete="one-time-code"
           pattern={'[0-9]{6}'}
@@ -141,7 +141,7 @@
         error={login.field('email')}
       />
       <Field
-        label="Password"
+        label={t('Password')}
         type="password"
         autocomplete="current-password"
         required

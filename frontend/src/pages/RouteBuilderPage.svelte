@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { push } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
@@ -165,18 +166,18 @@
   {#snippet children({ places, settings, buses, drivers, seesFleet })}
     {#if !form}
       <PageHeading title={route.name} text={route.code} />
-      <Message title="This route is not in service" text="Open the route and bring back an earlier version first." />
-      <div class="mt-5"><Button href="#/routes/{id}">Open route</Button></div>
+      <Message title={t('This route is not in service')} text="Open the route and bring back an earlier version first." />
+      <div class="mt-5"><Button href="#/routes/{id}">{t('Open route')}</Button></div>
     {:else}
       {@const morning = route.direction === 'morning'}
       <PageHeading
-        title="Build {route.name}"
+        title={t('Build {route}', { route: route.name })}
         text="{route.code}, {DIRECTION[route.direction].long.toLowerCase()}, {places.school.name}"
       >
         <div class="flex flex-wrap gap-3">
-          <Button href="#/routes/{id}">Back to the route</Button>
+          <Button href="#/routes/{id}">{t('Back to the route')}</Button>
           {#if route.draft && route.status !== 'draft'}
-            <Button onclick={() => (confirming = 'discard')}>Discard draft</Button>
+            <Button onclick={() => (confirming = 'discard')}>{t('Discard draft')}</Button>
           {/if}
         </div>
       </PageHeading>
@@ -200,27 +201,32 @@
               onadd={add}
             />
             <div aria-live="polite" class="text-sm">
-              {#if calculating}<p class="text-muted">Calculating the way by road</p>
+              {#if calculating}<p class="text-muted">{t('Calculating the way by road')}</p>
               {:else if previewError}
                 <Notice tone="bad">
-                  <p>{previewError} You can still save the draft, but not publish it.</p>
-                  <div class="mt-2"><Button onclick={calculate}>Try again</Button></div>
+                  <p>{t('{previewError} You can still save the draft, but not publish it.', { previewError })}</p>
+                  <div class="mt-2"><Button onclick={calculate}>{t('Try again')}</Button></div>
                 </Notice>
               {:else if preview}
                 <p>
                   <span class="font-medium">
-                    {formatDistance(preview.distanceMeters)} by road, about {formatDuration(preview.totalSeconds)}
-                  </span>,
-                  {formatClock(preview.start)} to {formatClock(preview.end)}. An estimate without live traffic. The limit is
-                  {settings.maxRouteMinutes} minutes.
+                    {t('{distanceMeters} by road, about {totalSeconds}', {
+                      distanceMeters: formatDistance(preview.distanceMeters),
+                      totalSeconds: formatDuration(preview.totalSeconds),
+                    })}
+                  </span>{t(', {start} to {end}. An estimate without live traffic. The limit is {maxRouteMinutes} minutes.', {
+                    start: formatClock(preview.start),
+                    end: formatClock(preview.end),
+                    maxRouteMinutes: settings.maxRouteMinutes,
+                  })}
                 </p>
               {/if}
             </div>
-            <Card title="Bus and driver">
+            <Card title={t('Bus and driver')}>
               {#if seesFleet}
                 <div class="space-y-4">
                   <Field
-                    label="Bus"
+                    label={t('Bus')}
                     options={[
                       { value: '', label: 'Choose a bus' },
                       ...buses
@@ -234,7 +240,7 @@
                     }}
                   />
                   <Field
-                    label="Driver"
+                    label={t('Driver')}
                     options={[
                       { value: '', label: 'Choose a driver' },
                       ...drivers
@@ -244,9 +250,9 @@
                     bind:value={form.driverId}
                   />
                 </div>
-              {:else}<p class="text-sm text-muted">You need the right to view buses and drivers to choose them.</p>{/if}
+              {:else}<p class="text-sm text-muted">{t('You need the right to view buses and drivers to choose them.')}</p>{/if}
             </Card>
-            <Card title="Timetable">
+            <Card title={t('Timetable')}>
               <div class="grid gap-4 sm:grid-cols-2">
                 <Field
                   label={morning ? 'Arrival at the school' : 'Departure from the school'}
@@ -255,25 +261,30 @@
                   bind:value={form.schoolTime}
                 />
                 <Field
-                  label="Extra time for traffic in percent"
+                  label={t('Extra time for traffic in percent')}
                   type="number"
                   min="0"
                   max="200"
                   required
-                  hint="Added to the driving time"
+                  hint={t('Added to the driving time')}
                   bind:value={form.bufferPercent}
                 />
                 <Field
-                  label="First day"
+                  label={t('First day')}
                   type="date"
                   required
                   bind:value={form.effectiveFrom}
                   error={save.field('effectiveFrom')}
                 />
-                <Field label="Last day (optional)" type="date" bind:value={form.effectiveTo} error={save.field('effectiveTo')} />
+                <Field
+                  label={t('Last day (optional)')}
+                  type="date"
+                  bind:value={form.effectiveTo}
+                  error={save.field('effectiveTo')}
+                />
               </div>
               <fieldset class="mt-4">
-                <legend class="mb-2 text-sm font-medium">Operating days</legend>
+                <legend class="mb-2 text-sm font-medium">{t('Operating days')}</legend>
                 <div class="grid gap-2 sm:grid-cols-3">
                   {#each DAY_NAMES as name, weekday (name)}
                     <CheckboxField
@@ -283,31 +294,36 @@
                     />
                   {/each}
                 </div>
-                <p class="mt-2 text-sm text-muted">The route does not run on school holidays.</p>
+                <p class="mt-2 text-sm text-muted">{t('The route does not run on school holidays.')}</p>
               </fieldset>
             </Card>
           </div>
           <div class="space-y-5">
-            <Card title="Locations in order">
+            <Card title={t('Locations in order')}>
               <p class="mb-3 text-sm text-muted">
-                {students} students want to use these locations{bus ? `, the bus has ${bus.capacity} seats` : ''}.
+                {bus
+                  ? t('{students} students want to use these locations, the bus has {seats} seats.', {
+                      students,
+                      seats: bus.capacity,
+                    })
+                  : t('{students} students want to use these locations.', { students })}
               </p>
               <RouteStopEditor bind:stops={form.stops} arrivals={preview?.arrivals} />
             </Card>
-            <Card title="Add a location">
+            <Card title={t('Add a location')}>
               <StopPicker items={places.items.filter((stop) => !form.stops.some((other) => other.id === stop.id))} onadd={add} />
             </Card>
           </div>
         </div>
 
-        <Card title="Save and approve">
+        <Card title={t('Save and approve')}>
           <div class="space-y-4">
             {#if route.status !== 'draft'}
               <Field
-                label="Reason for the change"
+                label={t('Reason for the change')}
                 required
                 maxlength="300"
-                hint="Kept in the version history"
+                hint={t('Kept in the version history')}
                 bind:value={form.reason}
                 error={save.field('reason')}
               />
@@ -317,10 +333,10 @@
             {#if message}<Notice tone={previewError ? 'info' : 'good'}>{message}</Notice>{/if}
             {#if review && !changed}
               {#if review.problems.length === 0}
-                <Notice tone="good">Nothing speaks against this version.</Notice>
+                <Notice tone="good">{t('Nothing speaks against this version.')}</Notice>
               {:else}
                 <Notice tone="bad">
-                  <p class="font-medium">This has to be solved before the route can be published</p>
+                  <p class="font-medium">{t('This has to be solved before the route can be published')}</p>
                   <ul class="mt-1 list-disc pl-5">
                     {#each review.problems as problem (problem.message)}<li>{problem.message}</li>{/each}
                   </ul>
@@ -328,8 +344,10 @@
               {/if}
             {/if}
             <div class="flex flex-wrap gap-3">
-              <Button type="submit" kind={changed ? 'primary' : 'plain'} busy={save.busy} disabled={!changed}>Save draft</Button>
-              <Button busy={check.busy} disabled={changed || !route.draft} onclick={() => check.run()}>Check draft</Button>
+              <Button type="submit" kind={changed ? 'primary' : 'plain'} busy={save.busy} disabled={!changed}>
+                {t('Save draft')}
+              </Button>
+              <Button busy={check.busy} disabled={changed || !route.draft} onclick={() => check.run()}>{t('Check draft')}</Button>
               {#if session.can('routes.approve')}
                 <Button
                   kind="primary"
@@ -339,7 +357,7 @@
                     confirming = 'publish';
                   }}
                 >
-                  Approve and publish
+                  {t('Approve and publish')}
                 </Button>
               {/if}
             </div>
@@ -353,15 +371,17 @@
 
       <Dialog
         bind:open={() => confirming === 'publish', (value) => (confirming = value ? 'publish' : null)}
-        title="Publish version {route.draft?.number}?"
-        confirmLabel="Approve and publish"
+        title={t('Publish version {version}?', { version: route.draft?.number })}
+        confirmLabel={t('Approve and publish')}
         busy={publish.busy}
         error={publish.error}
         onconfirm={() => publish.run()}
       >
         <p>
-          It is in force from {form.effectiveFrom}. A published version can never be changed, only replaced by a new one. Earlier
-          versions stay in the history.
+          {t(
+            'It is in force from {effectiveFrom}. A published version can never be changed, only replaced by a new one. Earlier versions stay in the history.',
+            { effectiveFrom: form.effectiveFrom },
+          )}
         </p>
         {#if publish.error?.details}
           <ul class="list-disc pl-5 text-sm">
@@ -371,14 +391,14 @@
       </Dialog>
       <Dialog
         bind:open={() => confirming === 'discard', (value) => (confirming = value ? 'discard' : null)}
-        title="Discard this draft?"
-        confirmLabel="Discard draft"
+        title={t('Discard this draft?')}
+        confirmLabel={t('Discard draft')}
         kind="danger"
         busy={discard.busy}
         error={discard.error}
         onconfirm={() => discard.run()}
       >
-        <p>The version in force stays as it is.</p>
+        <p>{t('The version in force stays as it is.')}</p>
       </Dialog>
     {/if}
   {/snippet}

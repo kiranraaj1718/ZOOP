@@ -61,8 +61,8 @@ checked). Before any real-world use, a native Tamil speaker named by the owner c
 
 - Screen texts: ${Object.keys(ta).length}, of which reviewed: ${reviewedCount}.
 - Family notification kinds (server, \`backend/src/services/wordsTa.js\`): ${examples.length}, all draft; shown below with made-up values.
-- Not translated yet, so shown in English: the office screens' own texts (only their menu, card titles, field labels
-  and status labels pass through the shared parts), server error messages, and office notifications.
+- Not translated yet, so shown in English: messages that come from the server (errors, refusals, office
+  notifications), names and data typed by people, and the names of cities and permissions stored in the database.
 
 ## How to review
 

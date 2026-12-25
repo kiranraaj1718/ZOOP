@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import WifiOff from '@lucide/svelte/icons/wifi-off';
 
   /** Says when the device has no connection: figures on the page may be old, and changes cannot be saved. */
@@ -25,6 +26,6 @@
     ]}
   >
     <WifiOff size={18} class="shrink-0" aria-hidden="true" />
-    You are offline. What you see may be out of date, and changes cannot be saved until the connection is back.
+    {t('You are offline. What you see may be out of date, and changes cannot be saved until the connection is back.')}
   </div>
 {/if}

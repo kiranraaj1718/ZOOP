@@ -105,13 +105,13 @@
     {#if done}<div class="mt-3"><Notice tone="good">{done}</Notice></div>{/if}
     {#if open}
       <form class="mt-4 grid gap-3 sm:grid-cols-2" onsubmit={send}>
-        <Field label="Day" type="date" required min={todayIso()} max={lastDay} bind:value={form.date} />
+        <Field label={t('Day')} type="date" required min={todayIso()} max={lastDay} bind:value={form.date} />
         <div class="grid gap-2">
           <CheckboxField label={DIRECTION.morning.long} bind:checked={form.morning} />
           <CheckboxField label={DIRECTION.evening.long} bind:checked={form.evening} />
         </div>
         <div class="sm:col-span-2">
-          <Field label="Reason (optional, only the office sees it)" maxlength="200" bind:value={form.reason} />
+          <Field label={t('Reason (optional, only the office sees it)')} maxlength="200" bind:value={form.reason} />
         </div>
         {#if directions.length === 0}
           <p class="text-sm font-medium text-bad-700 sm:col-span-2">{t('Choose the morning, the evening or both.')}</p>

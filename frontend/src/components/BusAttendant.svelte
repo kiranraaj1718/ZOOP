@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
@@ -26,7 +27,7 @@
   });
 </script>
 
-<Card title="Attendant">
+<Card title={t('Attendant')}>
   {#if session.can('fleet.manage')}
     <form
       class="space-y-4"
@@ -36,7 +37,7 @@
       }}
     >
       <Field
-        label="Attendant"
+        label={t('Attendant')}
         options={[
           { value: '', label: 'No attendant' },
           ...(attendants.data?.items ?? []).map((item) => ({
@@ -45,14 +46,16 @@
           })),
         ]}
         disabled={!attendants.data}
-        hint="The attendant marks attendance and hands children over. The office can choose another one for a single trip."
+        hint={t('The attendant marks attendance and hands children over. The office can choose another one for a single trip.')}
         bind:value={choice}
         error={save.field('attendantId')}
       />
-      {#if attendants.error}<Notice tone="bad">The attendants could not be loaded: {attendants.error.message}</Notice>{/if}
+      {#if attendants.error}<Notice tone="bad">
+          {t('The attendants could not be loaded: {message}', { message: attendants.error.message })}
+        </Notice>{/if}
       {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
-      {#if saved}<Notice tone="good">The attendant is saved.</Notice>{/if}
-      <Button type="submit" busy={save.busy} disabled={!attendants.data}>Save attendant</Button>
+      {#if saved}<Notice tone="good">{t('The attendant is saved.')}</Notice>{/if}
+      <Button type="submit" busy={save.busy} disabled={!attendants.data}>{t('Save attendant')}</Button>
     </form>
   {:else}
     <p class={current ? 'font-medium' : 'text-muted'}>{current?.name ?? 'No attendant is assigned.'}</p>

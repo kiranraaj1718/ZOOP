@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { push } from 'svelte-spa-router';
   import BusFields from '../components/BusFields.svelte';
   import Button from '../components/Button.svelte';
@@ -64,7 +65,7 @@
   });
 </script>
 
-<PageHeading title="Add bus" text="A bus can be assigned to a driver after it is saved." />
+<PageHeading title={t('Add bus')} text="A bus can be assigned to a driver after it is saved." />
 
 <Loadable resource={schools} rows={2}>
   {#snippet children(items)}
@@ -75,11 +76,11 @@
         save.run();
       }}
     >
-      <Card title="Bus">
+      <Card title={t('Bus')}>
         {#if items.length > 1}
           <div class="mb-4">
             <Field
-              label="School"
+              label={t('School')}
               required
               options={[{ value: '', label: 'Choose a school' }, ...items.map(({ id, name }) => ({ value: id, label: name }))]}
               bind:value={form.schoolId}
@@ -91,8 +92,8 @@
       </Card>
       {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
       <div class="flex flex-wrap gap-3">
-        <Button type="submit" kind="primary" busy={save.busy}>Add bus</Button>
-        <Button href="#/buses">Cancel</Button>
+        <Button type="submit" kind="primary" busy={save.busy}>{t('Add bus')}</Button>
+        <Button href="#/buses">{t('Cancel')}</Button>
       </div>
     </form>
   {/snippet}

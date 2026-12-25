@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { push } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
   import Loadable from '../components/Loadable.svelte';
@@ -60,8 +61,8 @@
       <SchoolForm bind:form action={save} serviceArea={city.serviceArea} isNew={!id} {people} />
       {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
       <div class="flex flex-wrap gap-3">
-        <Button type="submit" kind="primary" busy={save.busy}>Save school</Button>
-        <Button href="#/schools">Cancel</Button>
+        <Button type="submit" kind="primary" busy={save.busy}>{t('Save school')}</Button>
+        <Button href="#/schools">{t('Cancel')}</Button>
       </div>
     </form>
     {#if id && session.can('settings.manage')}

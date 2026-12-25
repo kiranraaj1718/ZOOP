@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   /** Tabs for the pages that belong to one module. Each tab keeps its own address and history entry. */
   let { tabs, active, label } = $props();
 
@@ -20,7 +21,7 @@
 </script>
 
 {#if tabs.length > 1}
-  <nav aria-label="{label} tabs" class="print:hidden relative mb-6">
+  <nav aria-label={t('{label} tabs', { label })} class="print:hidden relative mb-6">
     <div bind:this={strip} class="overflow-x-auto" onscroll={measure}>
       <ul class="flex min-w-max gap-1 border-b border-line">
         {#each tabs as tab (tab.path)}
@@ -35,7 +36,7 @@
                   : 'border-transparent text-muted hover:border-line hover:text-ink',
               ]}
             >
-              {tab.label}
+              {t(tab.label)}
             </a>
           </li>
         {/each}
@@ -47,7 +48,7 @@
         aria-hidden="true"
         data-testid="more-tabs"
       >
-        More ›
+        {t('More ›')}
       </span>
     {/if}
   </nav>

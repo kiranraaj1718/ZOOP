@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
@@ -33,9 +34,9 @@
 
 <p class="sr-only" role="status">{announcement}</p>
 {#if stops.length === 0}
-  <p class="text-sm text-muted">No locations yet. Add them from the list or by clicking the map.</p>
+  <p class="text-sm text-muted">{t('No locations yet. Add them from the list or by clicking the map.')}</p>
 {/if}
-<ol class="space-y-2" aria-label="Locations of the route in order">
+<ol class="space-y-2" aria-label={t('Locations of the route in order')}>
   {#each stops as stop, index (stop.id)}
     <li
       class={[
@@ -72,7 +73,7 @@
         </span>
       </span>
       <label class="flex items-center gap-1.5 text-muted">
-        <span class="sr-only">Seconds at {stop.name}</span>
+        <span class="sr-only">{t('Seconds at {stop}', { stop: stop.name })}</span>
         <input
           type="number"
           min="0"
@@ -87,7 +88,7 @@
           type="button"
           class={small}
           disabled={index === 0}
-          aria-label="Move {stop.name} up"
+          aria-label={t('Move {stop} up', { stop: stop.name })}
           onclick={() => move(index, index - 1)}
         >
           <ArrowUp size={16} aria-hidden="true" />
@@ -96,12 +97,12 @@
           type="button"
           class={small}
           disabled={index === stops.length - 1}
-          aria-label="Move {stop.name} down"
+          aria-label={t('Move {stop} down', { stop: stop.name })}
           onclick={() => move(index, index + 1)}
         >
           <ArrowDown size={16} aria-hidden="true" />
         </button>
-        <button type="button" class={small} aria-label="Remove {stop.name}" onclick={() => remove(stop)}>
+        <button type="button" class={small} aria-label={t('Remove {stop}', { stop: stop.name })} onclick={() => remove(stop)}>
           <Trash2 size={16} aria-hidden="true" />
         </button>
       </span>
@@ -109,5 +110,5 @@
   {/each}
 </ol>
 {#if stops.length > 1}
-  <div class="mt-3"><Button onclick={() => (stops = stops.toReversed())}>Turn the order round</Button></div>
+  <div class="mt-3"><Button onclick={() => (stops = stops.toReversed())}>{t('Turn the order round')}</Button></div>
 {/if}

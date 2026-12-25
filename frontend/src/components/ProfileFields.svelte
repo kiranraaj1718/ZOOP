@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Field from './Field.svelte';
 
   /** The extra details that a driver, an attendant or an office user has. */
@@ -7,14 +8,14 @@
 
 {#if type === 'driver'}
   <Field
-    label="Licence number"
+    label={t('Licence number')}
     required
     maxlength="30"
     bind:value={profile.licenceNumber}
     error={action.field('licenceNumber')}
   />
   <Field
-    label="Licence valid until"
+    label={t('Licence valid until')}
     type="date"
     required
     bind:value={profile.licenceExpiry}
@@ -22,7 +23,7 @@
   />
 {:else if type === 'attendant'}
   <Field
-    label="Gender"
+    label={t('Gender')}
     required
     options={[
       { value: 'female', label: 'Female' },
@@ -32,12 +33,18 @@
     bind:value={profile.gender}
     error={action.field('gender')}
   />
-  <Field label="ID number (optional)" maxlength="30" bind:value={profile.idNumber} error={action.field('idNumber')} />
+  <Field label={t('ID number (optional)')} maxlength="30" bind:value={profile.idNumber} error={action.field('idNumber')} />
 {:else if type === 'staff'}
-  <Field label="Employee code" required maxlength="30" bind:value={profile.employeeCode} error={action.field('employeeCode')} />
-  <Field label="Job title" required maxlength="60" bind:value={profile.jobTitle} error={action.field('jobTitle')} />
+  <Field
+    label={t('Employee code')}
+    required
+    maxlength="30"
+    bind:value={profile.employeeCode}
+    error={action.field('employeeCode')}
+  />
+  <Field label={t('Job title')} required maxlength="60" bind:value={profile.jobTitle} error={action.field('jobTitle')} />
 {:else if type === 'student'}
   <p class="sm:col-span-2 text-sm text-muted">
-    This creates a student portal login account. It can be linked to a student record afterwards.
+    {t('This creates a student portal login account. It can be linked to a student record afterwards.')}
   </p>
 {/if}

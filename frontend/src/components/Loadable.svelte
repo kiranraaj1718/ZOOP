@@ -10,7 +10,7 @@
 {#if resource.error}
   <Message
     tone="bad"
-    title="This cannot be shown"
+    title={t('This cannot be shown')}
     text={resource.error.message}
     action={{ label: 'Try again', run: resource.reload }}
   />

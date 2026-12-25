@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import qrcode from 'qrcode-generator';
   import Button from './Button.svelte';
   import Card from './Card.svelte';
@@ -57,15 +58,16 @@
   };
 </script>
 
-<Card title="Second factor (authenticator app)">
+<Card title={t('Second factor (authenticator app)')}>
   {#if status.data}
     {@const data = status.data}
     {#if recoveryCodes}
       <Notice tone="good">
-        Keep these recovery codes somewhere safe, apart from your phone, for example printed in a locked drawer. Each one works
-        once if you lose your phone. They are shown only now.
+        {t(
+          'Keep these recovery codes somewhere safe, apart from your phone, for example printed in a locked drawer. Each one works once if you lose your phone. They are shown only now.',
+        )}
       </Notice>
-      <ul class="mt-3 grid grid-cols-2 gap-2 font-mono text-sm sm:grid-cols-5" aria-label="Recovery codes">
+      <ul class="mt-3 grid grid-cols-2 gap-2 font-mono text-sm sm:grid-cols-5" aria-label={t('Recovery codes')}>
         {#each recoveryCodes as item (item)}<li class="rounded border border-line px-2 py-1 text-center">{item}</li>{/each}
       </ul>
       <div class="mt-3">
@@ -76,23 +78,25 @@
             onenabled();
           }}
         >
-          I have kept them
+          {t('I have kept them')}
         </Button>
       </div>
     {:else if data.enabled}
       <p class="text-sm">
-        On since {formatDateTime(data.enabledAt)}. {data.recoveryCodesLeft} recovery
-        {data.recoveryCodesLeft === 1 ? 'code' : 'codes'} left.
+        {t('On since {at}.', { at: formatDateTime(data.enabledAt) })}
+        {data.recoveryCodesLeft === 1
+          ? t('1 recovery code left.')
+          : t('{count} recovery codes left.', { count: data.recoveryCodesLeft })}
       </p>
       {#if data.recoveryCodesLeft <= 3}
-        <Notice tone="bad">Few recovery codes are left. Make new ones.</Notice>
+        <Notice tone="bad">{t('Few recovery codes are left. Make new ones.')}</Notice>
       {/if}
       {#if mode}
         <form class="mt-3 space-y-3" onsubmit={submit(change)}>
           {#if change.error}<Notice tone="bad">{change.error.message}</Notice>{/if}
-          <Field label="Password" type="password" autocomplete="current-password" required bind:value={password} />
+          <Field label={t('Password')} type="password" autocomplete="current-password" required bind:value={password} />
           <Field
-            label="Code from the app"
+            label={t('Code from the app')}
             inputmode="numeric"
             autocomplete="one-time-code"
             pattern={'[0-9]{6}'}
@@ -104,30 +108,33 @@
             <Button type="submit" kind={mode === 'disable' ? 'danger' : 'primary'} busy={change.busy}>
               {mode === 'disable' ? 'Turn off' : 'Make new recovery codes'}
             </Button>
-            <Button onclick={() => (mode = null)}>Cancel</Button>
+            <Button onclick={() => (mode = null)}>{t('Cancel')}</Button>
           </div>
         </form>
       {:else}
         <div class="mt-3 flex flex-wrap gap-2">
-          <Button onclick={() => (mode = 'renew')}>Make new recovery codes</Button>
-          {#if !data.required}<Button kind="danger" onclick={() => (mode = 'disable')}>Turn off</Button>{/if}
+          <Button onclick={() => (mode = 'renew')}>{t('Make new recovery codes')}</Button>
+          {#if !data.required}<Button kind="danger" onclick={() => (mode = 'disable')}>{t('Turn off')}</Button>{/if}
         </div>
-        {#if data.required}<p class="mt-2 text-sm text-muted">Your role must use a second factor.</p>{/if}
+        {#if data.required}<p class="mt-2 text-sm text-muted">{t('Your role must use a second factor.')}</p>{/if}
       {/if}
     {:else if setup}
       <ol class="list-decimal space-y-3 pl-5 text-sm">
         <li>
-          Open an authenticator app on your phone (for example Google Authenticator or Microsoft Authenticator) and scan this
-          code.
+          {t(
+            'Open an authenticator app on your phone (for example Google Authenticator or Microsoft Authenticator) and scan this code.',
+          )}
           <!-- eslint-disable-next-line svelte/no-at-html-tags -- drawn here from the otpauth address, no user text -->
-          <div class="mt-2 w-44" role="img" aria-label="QR code for the authenticator app">{@html qrOf(setup.uri)}</div>
-          <p class="mt-1 text-muted">Cannot scan? Type this key into the app: <span class="font-mono">{setup.secret}</span></p>
+          <div class="mt-2 w-44" role="img" aria-label={t('QR code for the authenticator app')}>{@html qrOf(setup.uri)}</div>
+          <p class="mt-1 text-muted">
+            {t('Cannot scan? Type this key into the app:')} <span class="font-mono">{setup.secret}</span>
+          </p>
         </li>
         <li>
           <form class="space-y-3" onsubmit={submit(confirm)}>
             {#if confirm.error}<Notice tone="bad">{confirm.error.message}</Notice>{/if}
             <Field
-              label="Code shown in the app"
+              label={t('Code shown in the app')}
               inputmode="numeric"
               autocomplete="one-time-code"
               pattern={'[0-9]{6}'}
@@ -135,7 +142,7 @@
               required
               bind:value={code}
             />
-            <Button type="submit" kind="primary" busy={confirm.busy}>Turn on</Button>
+            <Button type="submit" kind="primary" busy={confirm.busy}>{t('Turn on')}</Button>
           </form>
         </li>
       </ol>
@@ -147,8 +154,8 @@
       </p>
       <form class="mt-3 space-y-3" onsubmit={submit(start)}>
         {#if start.error}<Notice tone="bad">{start.error.message}</Notice>{/if}
-        <Field label="Password" type="password" autocomplete="current-password" required bind:value={password} />
-        <Button type="submit" kind="primary" busy={start.busy}>Set up</Button>
+        <Field label={t('Password')} type="password" autocomplete="current-password" required bind:value={password} />
+        <Button type="submit" kind="primary" busy={start.busy}>{t('Set up')}</Button>
       </form>
     {/if}
   {:else if status.error}

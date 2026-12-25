@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from './Button.svelte';
   import Card from './Card.svelte';
   import Dialog from './Dialog.svelte';
@@ -31,15 +32,19 @@
     void schoolId;
     load();
   });
-  const trips = (count) => (count === 1 ? '1 trip' : `${count} trips`);
-  const children = (count) => (count === 1 ? '1 child' : `${count} children`);
+  const trips = (count) => (count === 1 ? t('1 trip') : t('{count} trips', { count }));
+  const children = (count) => (count === 1 ? t('1 child') : t('{count} children', { count }));
 
   async function cancel() {
     busy = 'cancel';
     error = null;
     try {
       const record = await api.cancelDay({ date, schoolId, reason: reason.trim() });
-      done = `${trips(record.trips)} of ${formatDate(record.date)} cancelled. The families of ${children(record.children)} were told, once per child.`;
+      done = t('{trips} of {date} cancelled. The families of {children} were told, once per child.', {
+        trips: trips(record.trips),
+        date: formatDate(record.date),
+        children: children(record.children),
+      });
       reason = '';
       await load();
       onchange?.();
@@ -57,7 +62,7 @@
     error = null;
     try {
       const record = await api.undoDayCancellation(item.id);
-      done = `The cancellation of ${formatDate(record.date)} was taken back. The trips are planned again.`;
+      done = t('The cancellation of {date} was taken back. The trips are planned again.', { date: formatDate(record.date) });
       await load();
       onchange?.();
     } catch (reasonOf) {
@@ -69,22 +74,24 @@
   const canUndo = (item) => !item.undoneAt && Date.parse(item.undoUntil) > Date.now();
 </script>
 
-<Card title="Cancel a whole day">
+<Card title={t('Cancel a whole day')}>
   <p class="mb-3 text-sm text-muted">
-    For a holiday or a closure: every trip of the school on {formatDate(date)} that has not started is cancelled, and each family is
-    told once per child. It can be taken back until the first trip was planned to start.
+    {t(
+      'For a holiday or a closure: every trip of the school on {date} that has not started is cancelled, and each family is told once per child. It can be taken back until the first trip was planned to start.',
+      { date: formatDate(date) },
+    )}
   </p>
   {#if done}<div class="mb-3"><Notice tone="good">{done}</Notice></div>{/if}
   {#if error && !asking}<div class="mb-3"><Notice tone="bad">{error}</Notice></div>{/if}
   {#if !schoolId}
-    <p class="text-sm font-medium">Choose a school above first.</p>
+    <p class="text-sm font-medium">{t('Choose a school above first.')}</p>
   {:else}
     <Button kind="danger" onclick={() => ((asking = true), (error = null), (done = null))}>
-      Cancel all trips of {formatDate(date)}
+      {t('Cancel all trips of {date}', { date: formatDate(date) })}
     </Button>
   {/if}
   {#if items.length}
-    <ul class="mt-4 divide-y divide-line text-sm" aria-label="Cancelled days">
+    <ul class="mt-4 divide-y divide-line text-sm" aria-label={t('Cancelled days')}>
       {#each items as item (item.id)}
         <li class="flex flex-wrap items-center justify-between gap-2 py-2">
           <div>
@@ -92,11 +99,11 @@
             <p class="text-muted">{item.reason} · {item.by}, {formatDateTime(item.at)}</p>
           </div>
           {#if item.undoneAt}
-            <StatusBadge tone="neutral" label="Taken back" />
+            <StatusBadge tone="neutral" label={t('Taken back')} />
           {:else if canUndo(item)}
-            <Button busy={busy === item.id} onclick={() => undo(item)}>Take back</Button>
+            <Button busy={busy === item.id} onclick={() => undo(item)}>{t('Take back')}</Button>
           {:else}
-            <StatusBadge tone="warn" label="Cancelled" />
+            <StatusBadge tone="warn" label={t('Cancelled')} />
           {/if}
         </li>
       {/each}
@@ -106,15 +113,17 @@
 
 <Dialog
   bind:open={asking}
-  title="Cancel all trips of this day?"
-  confirmLabel="Cancel the trips"
+  title={t('Cancel all trips of this day?')}
+  confirmLabel={t('Cancel the trips')}
   kind="danger"
   busy={busy === 'cancel'}
   {error}
   onconfirm={cancel}
 >
   <p class="mb-3 text-sm">
-    Every trip of {formatDate(date)} that has not started is cancelled, and each family is told once per child.
+    {t('Every trip of {date} that has not started is cancelled, and each family is told once per child.', {
+      date: formatDate(date),
+    })}
   </p>
-  <Field label="Reason, shown to the families" textarea required minlength="3" maxlength="300" bind:value={reason} />
+  <Field label={t('Reason, shown to the families')} textarea required minlength="3" maxlength="300" bind:value={reason} />
 </Dialog>

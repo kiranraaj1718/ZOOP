@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Dialog from '../components/Dialog.svelte';
   import Field from '../components/Field.svelte';
@@ -63,54 +64,65 @@
   }
 </script>
 
-<svelte:head><title>Privacy notice · School Transport</title></svelte:head>
+<svelte:head><title>{t('Privacy notice · School Transport')}</title></svelte:head>
 
 <main class="mx-auto max-w-2xl space-y-6 px-4 py-10">
-  <h1 class="text-xl font-semibold">Please read the privacy notice</h1>
+  <h1 class="text-xl font-semibold">{t('Please read the privacy notice')}</h1>
   <p class="text-sm">
-    Your child's school has published a privacy notice about the transport data it keeps. Please read it before you continue. You
-    will see each version only once.
+    {t(
+      "Your child's school has published a privacy notice about the transport data it keeps. Please read it before you continue. You will see each version only once.",
+    )}
   </p>
   {#if failure}
-    <Message tone="bad" title="Something went wrong" text={failure.message} action={{ label: 'Try again', run: load }} />
+    <Message tone="bad" title={t('Something went wrong')} text={failure.message} action={{ label: 'Try again', run: load }} />
   {/if}
   {#if notices === null && !failure}
-    <p class="text-sm text-muted" role="status">Loading</p>
+    <p class="text-sm text-muted" role="status">{t('Loading')}</p>
   {/if}
   {#each notices ?? [] as notice (`${notice.school.id}.${notice.version}`)}
     <article class="space-y-3 rounded-lg border border-line p-4" aria-labelledby="notice-{notice.school.id}">
       <h2 id="notice-{notice.school.id}" class="text-lg font-semibold">{notice.title}</h2>
       <p class="text-sm text-muted">
-        {notice.school.name} · version {notice.version} · published {formatDate(notice.publishedAt)} · for
-        {notice.children.map((child) => child.name).join(', ')}
+        {t('{school} · version {version} · published {publishedAt} · for {audience}', {
+          school: notice.school.name,
+          version: notice.version,
+          publishedAt: formatDate(notice.publishedAt),
+          audience: notice.children.map((child) => child.name).join(', '),
+        })}
       </p>
       <div class="text-sm whitespace-pre-line">{notice.text}</div>
       <div class="flex flex-wrap gap-2">
         <Button kind="primary" busy={busy === `${notice.school.id}.${notice.version}`} onclick={() => accept(notice)}>
-          I have read this notice
+          {t('I have read this notice')}
         </Button>
         {#each notice.children as one (one.id)}
           {#if sent.includes(one.id)}
-            <p class="text-sm text-muted" role="status">Deletion request for {one.name} sent to the office.</p>
+            <p class="text-sm text-muted" role="status">
+              {t('Deletion request for {child} sent to the office.', { child: one.name })}
+            </p>
           {:else}
-            <Button kind="danger" onclick={() => ((child = one), (asking = true))}>Ask to delete the data of {one.name}</Button>
+            <Button kind="danger" onclick={() => ((child = one), (asking = true))}>
+              {t('Ask to delete the data of {child}', { child: one.name })}
+            </Button>
           {/if}
         {/each}
       </div>
     </article>
   {/each}
-  <Button onclick={() => session.logout()}>Log out</Button>
+  <Button onclick={() => session.logout()}>{t('Log out')}</Button>
 </main>
 
 <Dialog
   bind:open={asking}
   title="Ask to delete your child's data?"
-  confirmLabel="Send the request"
+  confirmLabel={t('Send the request')}
   kind="danger"
   busy={busy === 'deletion'}
   error={askError}
   onconfirm={askDeletion}
 >
-  <p class="mb-3 text-sm">The office will review it. Transport for {child?.name} ends when the data is deleted.</p>
-  <Field label="Reason (optional)" textarea bind:value={reason} maxlength="300" />
+  <p class="mb-3 text-sm">
+    {t('The office will review it. Transport for {child} ends when the data is deleted.', { child: child?.name })}
+  </p>
+  <Field label={t('Reason (optional)')} textarea bind:value={reason} maxlength="300" />
 </Dialog>

@@ -16,7 +16,7 @@
 </script>
 
 <PageHeading
-  title="Transport schedule"
+  title={t('Transport schedule')}
   text="The next seven days. Times are planned; on the day, Live Tracking shows the estimate."
 />
 <FamilyPage>
@@ -33,13 +33,16 @@
             {#each ['morning', 'evening'] as direction (direction)}
               {@const entry = day[direction]}
               <div class="mt-3 text-sm sm:mt-0">
-                <h3 class="font-medium">{DIRECTION[direction].long}</h3>
+                <h3 class="font-medium">{t(DIRECTION[direction].long)}</h3>
                 {#if !entry}
                   <p class="text-muted">{t('No seat')}</p>
                 {:else if !entry.runs}
                   <p class="text-muted">{entry.reason}</p>
                 {:else}
-                  <p><span class="text-lg font-semibold tabular-nums">{formatClockTime(entry.planned)}</span> at {entry.stop}</p>
+                  <p>
+                    <span class="text-lg font-semibold tabular-nums">{formatClockTime(entry.planned)}</span>
+                    {t('at {stop}', { stop: entry.stop })}
+                  </p>
                   <p class="text-muted">
                     {entry.bus?.name}, {direction === 'morning' ? 'at school' : 'leaves school'}
                     {formatClockTime(entry.schoolPlanned)}

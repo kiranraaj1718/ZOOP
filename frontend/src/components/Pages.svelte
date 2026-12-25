@@ -11,7 +11,11 @@
 {#if total > 0}
   <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
     <p class="text-muted" aria-live="polite">
-      {first.toLocaleString('en-IN')} to {last.toLocaleString('en-IN')} of {total.toLocaleString('en-IN')}
+      {t('{first} to {last} of {total}', {
+        first: first.toLocaleString('en-IN'),
+        last: last.toLocaleString('en-IN'),
+        total: total.toLocaleString('en-IN'),
+      })}
     </p>
     {#if total > limit}
       <div class="flex gap-2">

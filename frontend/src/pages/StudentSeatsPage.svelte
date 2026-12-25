@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
   import CheckboxField from '../components/CheckboxField.svelte';
@@ -118,25 +119,39 @@
       <StatusBadge {...SEAT_STATE[seat.state]} />
     </div>
     <p class="mt-1 text-muted">
-      {seat.stop.name}, from {formatDate(seat.startDate)}{seat.endDate ? ` to ${formatDate(seat.endDate)}` : ''}
+      {seat.endDate
+        ? t('{stop}, from {from} to {to}', {
+            stop: seat.stop.name,
+            from: formatDate(seat.startDate),
+            to: formatDate(seat.endDate),
+          })
+        : t('{stop}, from {from}', { stop: seat.stop.name, from: formatDate(seat.startDate) })}
     </p>
     {#if seat.suspension}
       <p class="mt-1">
-        Break from {formatDate(seat.suspension.from)} to {formatDate(seat.suspension.to)}: {seat.suspension.reason}
+        {t('Break from {from} to {to}: {reason}', {
+          from: formatDate(seat.suspension.from),
+          to: formatDate(seat.suspension.to),
+          reason: seat.suspension.reason,
+        })}
       </p>
     {/if}
     {#if canAllocate}
       <div class="mt-3 flex flex-wrap gap-2">
         <Button
-          aria-label="Cancel seat in the {direction}"
+          aria-label={t('Cancel seat in the {direction}', { direction })}
           onclick={() => open('cancel', seat, { from: seat.startDate > todayIso() ? seat.startDate : todayIso() })}
         >
-          Cancel seat
+          {t('Cancel seat')}
         </Button>
         {#if seat.suspension}
-          <Button aria-label="End break in the {direction}" onclick={() => open('resume', seat)}>End break</Button>
+          <Button aria-label={t('End break in the {direction}', { direction })} onclick={() => open('resume', seat)}>
+            {t('End break')}
+          </Button>
         {:else}
-          <Button aria-label="Enter break in the {direction}" onclick={() => open('break', seat)}>Enter break</Button>
+          <Button aria-label={t('Enter break in the {direction}', { direction })} onclick={() => open('break', seat)}>
+            {t('Enter break')}
+          </Button>
         {/if}
       </div>
     {/if}
@@ -159,10 +174,17 @@
 
 <Loadable resource={page} rows={6}>
   {#snippet children({ student, seats, requests })}
-    <PageHeading title={student.name} text="{student.studentCode}, class {student.class} {student.section}">
+    <PageHeading
+      title={student.name}
+      text={t('{studentCode}, class {class} {section}', {
+        studentCode: student.studentCode,
+        class: student.class,
+        section: student.section,
+      })}
+    >
       <div class="flex flex-wrap gap-3">
-        <Button href="#/seats">All students</Button>
-        <Button href="#/students/{id}">Student record</Button>
+        <Button href="#/seats">{t('All students')}</Button>
+        <Button href="#/students/{id}">{t('Student record')}</Button>
       </div>
     </PageHeading>
 
@@ -175,20 +197,24 @@
           {@const request = openRequest(requests, direction)}
           <Card title={DIRECTION[direction].long}>
             {#if !student[direction].enabled}
-              <p class="text-sm text-muted">This student does not use transport in the {direction}.</p>
+              <p class="text-sm text-muted">{t('This student does not use transport in the {direction}.', { direction })}</p>
             {:else}
               <p class="mb-3 text-sm">
-                Location: <span class="font-medium">{student[direction].stop?.name ?? 'not chosen yet'}</span>
+                {t('Location:')} <span class="font-medium">{student[direction].stop?.name ?? 'not chosen yet'}</span>
               </p>
               {#each own as seat (seat.id)}{@render seatCard(seat, direction)}{/each}
               {#if request}
                 <div class="mb-3 text-sm">
                   <StatusBadge {...WAITING_STATE.waiting} />
-                  <p class="mt-1 text-muted">Since {formatDate(request.requestedAt)}: {request.reason}</p>
+                  <p class="mt-1 text-muted">
+                    {t('Since {requestedAt}: {reason}', { requestedAt: formatDate(request.requestedAt), reason: request.reason })}
+                  </p>
                 </div>
               {/if}
               {#if canAllocate && student[direction].stop}
-                {#if chosen[direction]}<p class="mb-3 text-sm font-medium">Chosen: {chosen[direction].label}</p>{/if}
+                {#if chosen[direction]}<p class="mb-3 text-sm font-medium">
+                    {t('Chosen: {label}', { label: chosen[direction].label })}
+                  </p>{/if}
                 {#if searching[direction]}
                   <SeatSuggestions
                     studentId={id}
@@ -205,15 +231,20 @@
                   {#if !searching[direction]}
                     <Button
                       kind={own.length === 0 ? 'primary' : 'plain'}
-                      aria-label="{own.length > 0 ? 'Find another seat' : 'Find a seat'} for the {direction}"
+                      aria-label={own.length > 0
+                        ? t('Find another seat for the {direction}', { direction })
+                        : t('Find a seat for the {direction}', { direction })}
                       onclick={() => (searching[direction] = true)}
                     >
                       {own.length > 0 ? 'Find another seat' : 'Find a seat'}
                     </Button>
                   {/if}
                   {#if own.length === 0 && !request}
-                    <Button aria-label="Waiting list for the {direction}" onclick={() => open('wait', null, { direction })}>
-                      Waiting list
+                    <Button
+                      aria-label={t('Waiting list for the {direction}', { direction })}
+                      onclick={() => open('wait', null, { direction })}
+                    >
+                      {t('Waiting list')}
                     </Button>
                   {/if}
                 </div>
@@ -224,7 +255,7 @@
       </div>
 
       {#if picks.length > 0}
-        <Card title="Give {picks.length === 1 ? 'this seat' : 'these seats'}">
+        <Card title={picks.length === 1 ? t('Give this seat') : t('Give these seats')}>
           <form
             class="space-y-4"
             onsubmit={(event) => {
@@ -236,57 +267,71 @@
               {#each picks as [direction, choice] (direction)}<li>{DIRECTION[direction].label}: {choice.label}</li>{/each}
             </ul>
             <div class="grid gap-4 sm:grid-cols-2">
-              <Field label="First day" type="date" min={todayIso()} required bind:value={from} />
-              <Field label="Last day (optional)" type="date" min={from} hint="Empty: until further notice" bind:value={to} />
+              <Field label={t('First day')} type="date" min={todayIso()} required bind:value={from} />
+              <Field
+                label={t('Last day (optional)')}
+                type="date"
+                min={from}
+                hint={t('Empty: until further notice')}
+                bind:value={to}
+              />
             </div>
             {#if picks.length > 1}
               <CheckboxField
-                label="Give each seat on its own"
-                hint="Without this, both seats are given or none."
+                label={t('Give each seat on its own')}
+                hint={t('Without this, both seats are given or none.')}
                 bind:checked={separate}
               />
             {/if}
             {#if needsReason || overrideReason}
               <Field
-                label="Reason for passing over waiting students"
+                label={t('Reason for passing over waiting students')}
                 required
                 maxlength="200"
-                hint="Kept in the audit log"
+                hint={t('Kept in the audit log')}
                 bind:value={overrideReason}
               />
             {/if}
             {#if give.error}<Notice tone="bad">{give.error.message}</Notice>{/if}
             <div class="flex flex-wrap gap-3">
-              <Button type="submit" kind="primary" busy={give.busy}>Give {picks.length === 1 ? 'seat' : 'both seats'}</Button>
-              <Button onclick={() => (chosen = {})}>Clear choice</Button>
+              <Button type="submit" kind="primary" busy={give.busy}>
+                {picks.length === 1 ? t('Give seat') : t('Give both seats')}
+              </Button>
+              <Button onclick={() => (chosen = {})}>{t('Clear choice')}</Button>
             </div>
             {#if picks.some(([direction]) => openSeats(seats, direction).length > 0)}
-              <p class="text-sm text-muted">The present seat ends on the day before. It stays in the history.</p>
+              <p class="text-sm text-muted">{t('The present seat ends on the day before. It stays in the history.')}</p>
             {/if}
           </form>
         </Card>
       {/if}
 
-      <Card title="History"><SeatHistory {seats} {requests} /></Card>
+      <Card title={t('History')}><SeatHistory {seats} {requests} /></Card>
     </div>
 
     {#snippet cancelForm()}
-      <p>The seat is free for others from this day on.</p>
-      <Field label="First day without the seat" type="date" min={todayIso()} required bind:value={form.from} />
-      <Field label="Reason" required maxlength="200" bind:value={form.reason} />
+      <p>{t('The seat is free for others from this day on.')}</p>
+      <Field label={t('First day without the seat')} type="date" min={todayIso()} required bind:value={form.from} />
+      <Field label={t('Reason')} required maxlength="200" bind:value={form.reason} />
     {/snippet}
     {#snippet breakForm()}
-      <p>The student does not travel on these days. The seat stays reserved.</p>
+      <p>{t('The student does not travel on these days. The seat stays reserved.')}</p>
       <div class="grid gap-4 sm:grid-cols-2">
-        <Field label="First day" type="date" min={todayIso()} required bind:value={form.from} />
-        <Field label="Last day" type="date" min={form.from} required bind:value={form.to} />
+        <Field label={t('First day')} type="date" min={todayIso()} required bind:value={form.from} />
+        <Field label={t('Last day')} type="date" min={form.from} required bind:value={form.to} />
       </div>
-      <Field label="Reason" required maxlength="200" bind:value={form.reason} />
+      <Field label={t('Reason')} required maxlength="200" bind:value={form.reason} />
     {/snippet}
-    {#snippet resumeText()}<p>The student travels again from now on.</p>{/snippet}
+    {#snippet resumeText()}<p>{t('The student travels again from now on.')}</p>{/snippet}
     {#snippet waitForm()}
-      <Field label="Reason" required maxlength="200" hint="For example: no free seat on the bus" bind:value={form.reason} />
-      <Field label="Valid until (optional)" type="date" min={todayIso()} bind:value={form.expiresOn} />
+      <Field
+        label={t('Reason')}
+        required
+        maxlength="200"
+        hint={t('For example: no free seat on the bus')}
+        bind:value={form.reason}
+      />
+      <Field label={t('Valid until (optional)')} type="date" min={todayIso()} bind:value={form.expiresOn} />
     {/snippet}
     {@render confirm('cancel', 'Cancel this seat?', 'Cancel seat', 'danger', cancelForm)}
     {@render confirm('break', 'Enter a break', 'Save break', 'primary', breakForm)}

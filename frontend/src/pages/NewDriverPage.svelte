@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import DriverFields from '../components/DriverFields.svelte';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
@@ -60,13 +61,13 @@
   });
 </script>
 
-<PageHeading title="Add driver" text="Link an existing driver account or create a login for a new driver." />
+<PageHeading title={t('Add driver')} text="Link an existing driver account or create a login for a new driver." />
 
 {#if created}
   <div class="space-y-5">
     {#if created.link}<OneTimeLink link={created.link} name={created.driver.name} />{/if}
     <div class="flex flex-wrap gap-3">
-      <Button href="#/drivers/{created.driver.id}">Open driver</Button>
+      <Button href="#/drivers/{created.driver.id}">{t('Open driver')}</Button>
       <Button
         onclick={() => {
           created = null;
@@ -76,7 +77,7 @@
           save.clear();
         }}
       >
-        Add another driver
+        {t('Add another driver')}
       </Button>
     </div>
   </div>
@@ -89,10 +90,10 @@
         save.run();
       }}
     >
-      <Card title="Account">
+      <Card title={t('Account')}>
         <div class="space-y-4">
           <fieldset>
-            <legend class="mb-2 text-sm font-medium">Which account does this driver use?</legend>
+            <legend class="mb-2 text-sm font-medium">{t('Which account does this driver use?')}</legend>
             <div class="grid gap-3 sm:grid-cols-2">
               <label class="flex items-start gap-3 rounded-lg border border-line p-3">
                 <input
@@ -104,7 +105,7 @@
                   disabled={existingAccounts.length === 0}
                 />
                 <span>
-                  <span class="block text-sm font-medium">Existing driver account</span>
+                  <span class="block text-sm font-medium">{t('Existing driver account')}</span>
                   <span class="block text-sm text-muted">
                     {existingAccounts.length === 0
                       ? 'No driver account is waiting for a record.'
@@ -122,7 +123,7 @@
                   disabled={!session.can('users.manage')}
                 />
                 <span>
-                  <span class="block text-sm font-medium">Create a new account</span>
+                  <span class="block text-sm font-medium">{t('Create a new account')}</span>
                   <span class="block text-sm text-muted">
                     {session.can('users.manage')
                       ? 'The driver receives an activation link.'
@@ -135,7 +136,7 @@
 
           {#if mode === 'existing'}
             <Field
-              label="Driver account"
+              label={t('Driver account')}
               required
               options={[
                 { value: '', label: 'Choose an account' },
@@ -146,22 +147,22 @@
             />
           {:else}
             <div class="grid gap-4 sm:grid-cols-2">
-              <Field label="Name" required maxlength="100" bind:value={account.name} error={save.field('account.name')} />
-              <Field label="Email" type="email" required bind:value={account.email} error={save.field('account.email')} />
-              <Field label="Phone (optional)" type="tel" bind:value={account.phone} error={save.field('account.phone')} />
+              <Field label={t('Name')} required maxlength="100" bind:value={account.name} error={save.field('account.name')} />
+              <Field label={t('Email')} type="email" required bind:value={account.email} error={save.field('account.email')} />
+              <Field label={t('Phone (optional)')} type="tel" bind:value={account.phone} error={save.field('account.phone')} />
             </div>
           {/if}
         </div>
       </Card>
 
-      <Card title="Driver details">
+      <Card title={t('Driver details')}>
         <DriverFields bind:form action={save} />
       </Card>
 
       {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
       <div class="flex flex-wrap gap-3">
-        <Button type="submit" kind="primary" busy={save.busy}>Add driver</Button>
-        <Button href="#/drivers">Cancel</Button>
+        <Button type="submit" kind="primary" busy={save.busy}>{t('Add driver')}</Button>
+        <Button href="#/drivers">{t('Cancel')}</Button>
       </div>
     </form>
   </Loadable>

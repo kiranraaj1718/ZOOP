@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Siren from '@lucide/svelte/icons/siren';
   import { api } from '../services/api.js';
   import { onMessage, stayConnected } from '../services/live.js';
@@ -52,7 +53,7 @@
 </script>
 
 {#if active.length > 0 || error}
-  <section aria-label="Urgent alerts" class="mb-6 space-y-2">
+  <section aria-label={t('Urgent alerts')} class="mb-6 space-y-2">
     {#if error}<p role="status" class="rounded-lg bg-bad-50 p-3 text-sm font-semibold text-bad-700">{error}</p>{/if}
     <div role="alert" class="space-y-2">
       {#each items as item (item.id)}
@@ -61,7 +62,9 @@
             <div class="min-w-0">
               <p class="flex items-center gap-2 text-lg font-bold text-bad-700">
                 <Siren size={20} aria-hidden="true" />{INCIDENT_LABEL[item.type] ?? item.type}
-                <span class="text-sm font-medium text-ink">at {formatHour(item.reportedAt)}</span>
+                <span class="text-sm font-medium text-ink">
+                  {t('at {reportedAt}', { reportedAt: formatHour(item.reportedAt) })}
+                </span>
               </p>
               <p class="mt-1">
                 {item.trip?.route ?? 'A trip'}{item.bus ? ` · ${item.bus.name}` : ''}{item.driver?.name
@@ -73,42 +76,48 @@
                   href="tel:{item.driver.phone}"
                   class="mt-1 inline-flex min-h-11 items-center font-semibold text-bad-700 underline"
                 >
-                  Call the driver: {item.driver.phone}
+                  {t('Call the driver: {phone}', { phone: item.driver.phone })}
                 </a>
               {/if}
               {#if item.description}<p class="mt-1 text-sm">{item.description}</p>{/if}
               {#if DELIVERY[item.delivery]}<p class="mt-1 text-sm font-semibold text-bad-700">{DELIVERY[item.delivery]}.</p>{/if}
               {#if item.escalations.length > 0}
                 <p class="mt-1 text-sm">
-                  Escalated to {item.escalations
-                    .map((step) => (step.level === 'officials' ? 'school officials' : 'Super Admin'))
-                    .join(' and ')}.
+                  {t('Escalated to {whom}.', {
+                    whom: item.escalations
+                      .map((step) => (step.level === 'officials' ? t('school officials') : 'Super Admin'))
+                      .join(t(' and ')),
+                  })}
                 </p>
               {/if}
             </div>
             <div class="flex flex-wrap gap-2">
               <Button kind="danger" busy={busy === item.id} onclick={() => act(item, () => api.acknowledgeIncident(item.id))}>
-                I am handling this
+                {t('I am handling this')}
               </Button>
-              {#if item.trip}<Button href="#/trips/{item.trip.id}">Open the trip</Button>{/if}
+              {#if item.trip}<Button href="#/trips/{item.trip.id}">{t('Open the trip')}</Button>{/if}
             </div>
           </div>
         </div>
       {/each}
     </div>
     {#if handling.length > 0}
-      <ul class="rounded-xl border border-bad-700 bg-white p-3 text-sm" aria-label="Safety incidents not resolved yet">
+      <ul class="rounded-xl border border-bad-700 bg-white p-3 text-sm" aria-label={t('Safety incidents not resolved yet')}>
         {#each handling as item (item.id)}
           <li class="flex flex-wrap items-center justify-between gap-2 py-1">
             <span>
-              <strong>{INCIDENT_LABEL[item.type] ?? item.type}</strong>, {item.trip?.route ?? 'a trip'}: being handled by
-              {item.acknowledgedBy || 'the office'}, not resolved yet.
+              <strong>{INCIDENT_LABEL[item.type] ?? item.type}</strong>, {t('{trip}: being handled by {by}, not resolved yet.', {
+                trip: item.trip?.route ?? t('a trip'),
+                by: item.acknowledgedBy || t('the office'),
+              })}
             </span>
-            {#if item.trip}<Button href="#/trips/{item.trip.id}">Open the trip</Button>{/if}
+            {#if item.trip}<Button href="#/trips/{item.trip.id}">{t('Open the trip')}</Button>{/if}
           </li>
         {/each}
       </ul>
     {/if}
-    <p class="text-xs text-muted">Bell assists the transport office. It does not guarantee that every danger is noticed.</p>
+    <p class="text-xs text-muted">
+      {t('Bell assists the transport office. It does not guarantee that every danger is noticed.')}
+    </p>
   </section>
 {/if}

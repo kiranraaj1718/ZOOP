@@ -16,7 +16,7 @@
   });
 </script>
 
-<Card title="My trips">
+<Card title={t('My trips')}>
   <Loadable resource={trips} rows={2}>
     {#snippet children(data)}
       <ul class="space-y-3">

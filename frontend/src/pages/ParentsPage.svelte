@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Plus from '@lucide/svelte/icons/plus';
   import Button from '../components/Button.svelte';
   import Cell from '../components/Cell.svelte';
@@ -15,18 +16,20 @@
   const list = createList(api.parents, { sort: 'name', filters: { status: '', children: '' } });
 </script>
 
-<PageHeading title="Parents" text="Parent accounts and the children linked to them.">
+<PageHeading title={t('Parents')} text="Parent accounts and the children linked to them.">
   <div class="flex flex-wrap gap-3">
     {#if session.can('reports.read')}<ExportButton run={() => api.exportParents(list.chosen())} />{/if}
-    {#if session.can('users.manage')}<Button kind="primary" icon={Plus} href="#/users/new?role=parent">Add parent</Button>{/if}
+    {#if session.can('users.manage')}<Button kind="primary" icon={Plus} href="#/users/new?role=parent">
+        {t('Add parent')}
+      </Button>{/if}
   </div>
 </PageHeading>
 
 <div class="mb-5 grid gap-4 sm:grid-cols-3">
-  <Field label="Search" type="search" placeholder="Parent, email, phone or child" bind:value={list.filter.search} />
-  <Field label="Account" options={filterOptions('All accounts', USER_STATUS)} bind:value={list.filter.status} />
+  <Field label={t('Search')} type="search" placeholder={t('Parent, email, phone or child')} bind:value={list.filter.search} />
+  <Field label={t('Account')} options={filterOptions('All accounts', USER_STATUS)} bind:value={list.filter.status} />
   <Field
-    label="Children"
+    label={t('Children')}
     options={[
       { value: '', label: 'All parents' },
       { value: 'false', label: 'No child linked' },
@@ -37,8 +40,8 @@
 
 <DataTable
   {list}
-  label="Parents"
-  empty="No parents found"
+  label={t('Parents')}
+  empty={t('No parents found')}
   columns={[
     { label: 'Name', sort: 'name' },
     { label: 'Email', sort: 'email' },
@@ -49,9 +52,9 @@
 >
   {#snippet row(parent)}
     <Cell><a class="font-medium text-brand-700 underline" href="#/users/{parent.id}">{parent.name}</a></Cell>
-    <Cell label="Email"><span class="break-all">{parent.email}</span></Cell>
-    <Cell label="Phone">{parent.phone ?? 'Not given'}</Cell>
-    <Cell label="Children">
+    <Cell label={t('Email')}><span class="break-all">{parent.email}</span></Cell>
+    <Cell label={t('Phone')}>{parent.phone ?? 'Not given'}</Cell>
+    <Cell label={t('Children')}>
       {#each parent.children as child (child.id)}
         <span class="block">
           {#if session.can('students.read')}
@@ -61,7 +64,7 @@
             {child.name}, {child.class} {child.section}
           {/if}
         </span>
-      {:else}<span class="text-muted">None</span>{/each}
+      {:else}<span class="text-muted">{t('None')}</span>{/each}
     </Cell>
     <Cell><StatusBadge {...USER_STATUS[parent.status]} /></Cell>
   {/snippet}

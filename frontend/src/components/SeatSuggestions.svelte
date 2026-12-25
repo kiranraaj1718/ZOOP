@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { api } from '../services/api.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { formatClock } from '../utils/format.js';
@@ -24,10 +25,10 @@
   {#snippet children({ items, roadsAvailable })}
     {#if !roadsAvailable}
       <div class="mb-3">
-        <Notice>Road routing is not available, so only routes that already stop at this location are shown.</Notice>
+        <Notice>{t('Road routing is not available, so only routes that already stop at this location are shown.')}</Notice>
       </div>
     {/if}
-    <ul class="space-y-3 text-sm" aria-label="Suggested routes for the {direction}">
+    <ul class="space-y-3 text-sm" aria-label={t('Suggested routes for the {direction}', { direction })}>
       {#each items as item (item.routeId)}
         {@const choice = choiceOf(item)}
         {@const isChosen = chosen?.routeId === item.routeId}
@@ -35,7 +36,9 @@
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <a class="font-medium text-brand-700 underline" href="#/routes/{item.routeId}">{item.route}</a>
-              <span class="block text-muted">{item.bus?.name}, starts {formatClock(item.start)}</span>
+              <span class="block text-muted">
+                {t('{bus}, starts {start}', { bus: item.bus?.name, start: formatClock(item.start) })}
+              </span>
             </div>
             {#if choice}
               <Button
@@ -45,13 +48,13 @@
               >
                 {isChosen ? 'Chosen' : choice.text}
               </Button>
-            {:else}<a class="text-brand-700 underline" href="#/route-builder/{item.routeId}">Change this route</a>{/if}
+            {:else}<a class="text-brand-700 underline" href="#/route-builder/{item.routeId}">{t('Change this route')}</a>{/if}
           </div>
           <ul class="mt-2 list-disc space-y-0.5 pl-5 text-muted">
             {#each item.reasons as reason (reason)}<li>{reason}</li>{/each}
           </ul>
         </li>
-      {:else}<li class="text-muted">No published route of this school suits this location.</li>{/each}
+      {:else}<li class="text-muted">{t('No published route of this school suits this location.')}</li>{/each}
     </ul>
   {/snippet}
 </Loadable>

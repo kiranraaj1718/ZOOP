@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Field from './Field.svelte';
 
   /** New password with repetition. "valid" tells the form whether both entries match. */
@@ -11,17 +12,17 @@
 </script>
 
 <Field
-  label="New password"
+  label={t('New password')}
   type="password"
   autocomplete="new-password"
   required
   minlength="12"
-  hint="At least 12 characters. A few unrelated words are easy to remember and hard to guess."
+  hint={t('At least 12 characters. A few unrelated words are easy to remember and hard to guess.')}
   bind:value
   {error}
 />
 <Field
-  label="Repeat new password"
+  label={t('Repeat new password')}
   type="password"
   autocomplete="new-password"
   required

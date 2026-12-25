@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import ActivityList from '../components/ActivityList.svelte';
   import Card from '../components/Card.svelte';
   import ExportButton from '../components/ExportButton.svelte';
@@ -63,24 +64,26 @@
 </script>
 
 <PageHeading
-  title="Audit log"
+  title={t('Audit log')}
   text="Who did what, newest first. Entries cannot be changed here and are deleted automatically after the retention period."
 />
 {#if log.data?.retentionDays}
   <p class="-mt-3 mb-4 text-sm text-muted" data-testid="retention">
-    New entries are kept for {log.data.retentionDays} days. Older entries keep the period they were written with.
+    {t('New entries are kept for {retentionDays} days. Older entries keep the period they were written with.', {
+      retentionDays: log.data.retentionDays,
+    })}
   </p>
 {/if}
 
 <div class="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
   <Field
-    label="Event"
+    label={t('Event')}
     options={[{ value: '', label: 'All events' }, ...ACTION_OPTIONS]}
     bind:value={filters.action}
     onchange={first}
   />
   <Field
-    label="Result"
+    label={t('Result')}
     options={[
       { value: '', label: 'All results' },
       { value: 'success', label: 'Done' },
@@ -89,18 +92,18 @@
     bind:value={filters.outcome}
     onchange={first}
   />
-  <Field label="From" type="date" bind:value={filters.from} onchange={first} />
-  <Field label="To" type="date" bind:value={filters.to} onchange={first} />
+  <Field label={t('From')} type="date" bind:value={filters.from} onchange={first} />
+  <Field label={t('To')} type="date" bind:value={filters.to} onchange={first} />
   <Field
-    label="Role of the person acting"
-    hint="Older entries without a role are not matched"
+    label={t('Role of the person acting')}
+    hint={t('Older entries without a role are not matched')}
     options={[{ value: '', label: 'All roles' }, ...roleList.map((role) => ({ value: role.key, label: role.name }))]}
     bind:value={filters.role}
     onchange={first}
   />
-  <Field label="Search a person" type="search" placeholder="Name or email" bind:value={search} oninput={findPeople} />
+  <Field label={t('Search a person')} type="search" placeholder={t('Name or email')} bind:value={search} oninput={findPeople} />
   <Field
-    label="Person"
+    label={t('Person')}
     options={[
       { value: '', label: people.length ? 'Everybody' : 'Everybody (search first)' },
       ...people.map((person) => ({ value: person.id, label: `${person.name}, ${person.email}` })),
@@ -109,7 +112,7 @@
     onchange={first}
   />
   <div class="flex items-end">
-    <ExportButton label="Download CSV" run={() => api.exportAuditLogs(filters)} />
+    <ExportButton label={t('Download CSV')} run={() => api.exportAuditLogs(filters)} />
   </div>
 </div>
 

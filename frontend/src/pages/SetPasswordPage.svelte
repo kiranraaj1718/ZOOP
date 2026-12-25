@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import { push, replace, router } from 'svelte-spa-router';
   import { untrack } from 'svelte';
   import Button from '../components/Button.svelte';
@@ -27,14 +28,14 @@
   });
 </script>
 
-<EntryLayout title="Choose your password">
+<EntryLayout title={t('Choose your password')}>
   {#if done}
     <div class="space-y-5">
-      <Notice tone="good">Your password is set. You can now log in with your email address.</Notice>
-      <Button kind="primary" onclick={() => push('/login')}>Go to login</Button>
+      <Notice tone="good">{t('Your password is set. You can now log in with your email address.')}</Notice>
+      <Button kind="primary" onclick={() => push('/login')}>{t('Go to login')}</Button>
     </div>
   {:else if !token}
-    <Notice tone="bad">This page needs the link that your administrator gave you. Please open that link again.</Notice>
+    <Notice tone="bad">{t('This page needs the link that your administrator gave you. Please open that link again.')}</Notice>
   {:else}
     <form
       class="space-y-4"
@@ -45,7 +46,7 @@
     >
       {#if save.error && !save.field('password')}<Notice tone="bad">{save.error.message}</Notice>{/if}
       <NewPassword bind:value={password} bind:valid error={save.field('password')} />
-      <Button type="submit" kind="primary" busy={save.busy} disabled={!valid}>Save password</Button>
+      <Button type="submit" kind="primary" busy={save.busy} disabled={!valid}>{t('Save password')}</Button>
     </form>
   {/if}
 </EntryLayout>

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import { router } from 'svelte-spa-router';
   import Button from '../components/Button.svelte';
@@ -43,20 +44,20 @@
   const first = () => (page = 1);
 </script>
 
-<PageHeading title="Users" text="Everyone who has an account.">
-  {#if session.can('users.manage')}<Button kind="primary" icon={UserPlus} href="#/users/new">Add user</Button>{/if}
+<PageHeading title={t('Users')} text="Everyone who has an account.">
+  {#if session.can('users.manage')}<Button kind="primary" icon={UserPlus} href="#/users/new">{t('Add user')}</Button>{/if}
 </PageHeading>
 
 <div class="mb-5 grid gap-4 sm:grid-cols-3">
-  <Field label="Search" type="search" placeholder="Name or email" bind:value={search} oninput={first} />
-  <Field label="Role" options={roleOptions} bind:value={role} onchange={first} />
-  <Field label="Status" options={statusOptions} bind:value={status} onchange={first} />
+  <Field label={t('Search')} type="search" placeholder={t('Name or email')} bind:value={search} oninput={first} />
+  <Field label={t('Role')} options={roleOptions} bind:value={role} onchange={first} />
+  <Field label={t('Status')} options={statusOptions} bind:value={status} onchange={first} />
 </div>
 
 <Loadable resource={users} rows={6}>
   {#snippet children({ items, total, limit })}
     {#if total === 0}
-      <Message title="No users found" text="Try another name or remove a filter." />
+      <Message title={t('No users found')} text="Try another name or remove a filter." />
     {:else}
       <div class="space-y-4">
         <ul class="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">

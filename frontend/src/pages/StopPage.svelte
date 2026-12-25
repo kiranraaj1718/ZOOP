@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n/index.svelte.js';
   import Button from '../components/Button.svelte';
   import Card from '../components/Card.svelte';
   import Dialog from '../components/Dialog.svelte';
@@ -60,7 +61,7 @@
       <div class="flex flex-wrap items-center gap-3">
         <StatusBadge {...STOP_STATUS[stop.status]} />
         {#if session.can('students.manage') && !form}
-          <Button onclick={() => edit(stop)}>Edit</Button>
+          <Button onclick={() => edit(stop)}>{t('Edit')}</Button>
           <Button
             onclick={() => {
               setStatus.clear();
@@ -78,7 +79,7 @@
       <StopForm bind:form {save} oncancel={() => (form = null)} />
     {:else}
       <div class="grid items-start gap-5 lg:grid-cols-2">
-        <Card title="Position">
+        <Card title={t('Position')}>
           {#key stop}
             <StopsMap
               serviceArea={map.serviceArea}
@@ -90,43 +91,48 @@
           {/key}
           <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-2 [&_dd]:font-medium [&_dt]:text-muted">
             <div>
-              <dt>Coordinates (latitude, longitude)</dt>
+              <dt>{t('Coordinates (latitude, longitude)')}</dt>
               <dd>{stop.location[1]}, {stop.location[0]}</dd>
             </div>
             <div>
-              <dt>Geofence radius</dt>
+              <dt>{t('Geofence radius')}</dt>
               <dd>{stop.geofenceRadius} m</dd>
             </div>
             <div>
-              <dt>Address</dt>
+              <dt>{t('Address')}</dt>
               <dd>{stop.address || 'Not given'}</dd>
             </div>
             <div>
-              <dt>Notes</dt>
+              <dt>{t('Notes')}</dt>
               <dd>{stop.notes || 'None'}</dd>
             </div>
           </dl>
         </Card>
 
         <div class="space-y-5">
-          <Card title="Distance by road">
+          <Card title={t('Distance by road')}>
             <Loadable resource={road} rows={1}>
               {#snippet children({ school, toSchool, fromSchool })}
                 <dl class="grid gap-4 text-sm sm:grid-cols-2 [&_dd]:font-medium [&_dt]:text-muted">
                   {#each [[`To ${school}`, toSchool], [`From ${school}`, fromSchool]] as [label, way] (label)}
                     <div>
                       <dt>{label}</dt>
-                      <dd>{formatDistance(way.roadMeters)}, about {formatDuration(way.driveSeconds)} without traffic</dd>
+                      <dd>
+                        {t('{roadMeters}, about {driveSeconds} without traffic', {
+                          roadMeters: formatDistance(way.roadMeters),
+                          driveSeconds: formatDuration(way.driveSeconds),
+                        })}
+                      </dd>
                     </div>
                   {/each}
                 </dl>
               {/snippet}
             </Loadable>
           </Card>
-          <Card title="Students at this location">
+          <Card title={t('Students at this location')}>
             <Loadable resource={students}>
               {#snippet children({ items, total })}
-                {#if total === 0}<p class="text-sm text-muted">No student uses this location.</p>{/if}
+                {#if total === 0}<p class="text-sm text-muted">{t('No student uses this location.')}</p>{/if}
                 <ul class="max-h-80 divide-y divide-line overflow-y-auto text-sm">
                   {#each items as student (student.id)}
                     <li class="flex flex-wrap justify-between gap-2 py-2 pr-2">
@@ -140,7 +146,9 @@
                   {/each}
                 </ul>
                 {#if total > items.length}
-                  <a class="mt-3 block text-sm text-brand-700 underline" href="#/students?stopId={id}">Show all {total}</a>
+                  <a class="mt-3 block text-sm text-brand-700 underline" href="#/students?stopId={id}">
+                    {t('Show all {total}', { total })}
+                  </a>
                 {/if}
               {/snippet}
             </Loadable>
