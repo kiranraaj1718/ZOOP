@@ -132,4 +132,39 @@ describe('loadConfig', () => {
     expect(message).toContain('AI_INTERNAL_KEY');
     expect(message).not.toContain('my-short-secret');
   });
+
+  it('takes the port from PORT (hosting) when BACKEND_PORT is not set, and BACKEND_PORT first otherwise', () => {
+    expect(loadConfig({ ...unitEnv }).BACKEND_PORT).toBe(4100);
+    expect(loadConfig({ ...unitEnv, PORT: '8080' }).BACKEND_PORT).toBe(8080);
+    expect(loadConfig({ ...unitEnv, PORT: '8080', BACKEND_PORT: '' }).BACKEND_PORT).toBe(8080);
+    expect(loadConfig({ ...unitEnv, PORT: '8080', BACKEND_PORT: '4510' }).BACKEND_PORT).toBe(4510);
+    expect(() => loadConfig({ ...unitEnv, PORT: 'eighty' })).toThrow('BACKEND_PORT');
+  });
+
+  it('reads the health checker host names, and refuses anything that is not a host name', () => {
+    expect(loadConfig({ ...unitEnv }).HEALTHCHECK_HOSTS).toBeUndefined();
+    expect(loadConfig({ ...unitEnv, HEALTHCHECK_HOSTS: '' }).HEALTHCHECK_HOSTS).toBeUndefined();
+    expect(
+      loadConfig({ ...unitEnv, HEALTHCHECK_HOSTS: ' HealthCheck.Railway.app , probe.example.org' }).HEALTHCHECK_HOSTS,
+    ).toEqual(['healthcheck.railway.app', 'probe.example.org']);
+    for (const HEALTHCHECK_HOSTS of ['*', 'localhost', 'http://healthcheck.railway.app', '10.0.0.1', 'a b.test'])
+      expect(() => loadConfig({ ...unitEnv, HEALTHCHECK_HOSTS })).toThrow('HEALTHCHECK_HOSTS');
+  });
+
+  it('accepts the Railway production settings of the deployment template', () => {
+    const config = loadConfig({
+      ...unitEnv,
+      ...PRODUCTION,
+      TRUST_PROXY: undefined,
+      CLIENT_IP_HEADER: 'x-real-ip',
+      HEALTHCHECK_HOSTS: 'healthcheck.railway.app',
+      BACKEND_HOST: '::',
+      PORT: '4100',
+      MONGODB_TARGET: 'atlas',
+      MONGODB_ATLAS_URI: 'mongodb+srv://bell_app:placeholder@cluster0.example.mongodb.net/',
+      // Never contacted with the Atlas target, but the setting is still required (DR-20).
+      MONGODB_URI: 'mongodb://unused.invalid:27018/',
+    });
+    expect(config).toMatchObject({ BACKEND_HOST: '::', BACKEND_PORT: 4100, CLIENT_IP_HEADER: 'x-real-ip', isProduction: true });
+  });
 });

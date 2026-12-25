@@ -302,12 +302,16 @@ The owner chose Railway for the application services and the existing MongoDB At
 
 ### Services
 
+**Updated 25 December 2026 (`enhance/deployment-readiness`):** the services are built from the Dockerfiles in `deploy/` and defined in `.railway/railway.ts`; [deploy/README.md](../deploy/README.md) is the reference and replaces the table that was here. In short:
+
 | Railway service | Built from | Exposed | Notes |
 |---|---|---|---|
-| `web` | Node backend, also serving `frontend/dist` | Public HTTPS on the free `*.up.railway.app` address | One origin for the pages, `/api/v1` and `/socket.io`, as the app expects (relative URLs, no CORS change) |
-| `ai` | `ai-ml` (Python 3.13, uv, one uvicorn worker) | Private network only | Needs the model files of `ai-ml/artifacts/` in the image or a volume |
-| `osrm` | Official OSRM 26.10 image with the Coimbatore map | Private network only | Map built on Linux from the pinned extract (about 74 MB) on a volume |
-| `redis` | Official Redis 8 image | Private network only | Password, `maxmemory 128mb`, `allkeys-lru`, no persistence. Optional: `REDIS_ENABLED=false` works |
+| `web` | `deploy/web/Dockerfile`: Caddy 2.11.9 with `frontend/dist` | Public HTTPS on the free `*.up.railway.app` address (or a custom domain) | Serves the pages with the shared security headers (`shared/csp.js`) and forwards `/api/*` and `/socket.io/*` to `api` with Host and Origin unchanged; health check `/healthz` |
+| `api` | `deploy/api/Dockerfile`: Node.js 26 backend | Private network only; static outbound IPs | One replica; health check `/api/v1/health/ready` with `HEALTHCHECK_HOSTS=healthcheck.railway.app` |
+| `ai` | `deploy/ai/Dockerfile`: Python 3.13, uv, one uvicorn worker | Private network only | Model `eta-lgbm-1.0.0` in the image; health check `/livez` (no key) |
+| `osrm` | `deploy/osrm/Dockerfile`: official OSRM 26.10.0 image | Private network only | The Coimbatore map is built into the image from `deploy/osrm/coimbatore.osm.pbf` (the 2 MB extract development uses); no volume |
+| `redis` | `deploy/redis/Dockerfile`: official Redis 8.12.2 | Private network only | Password, `maxmemory 128mb`, `allkeys-lru`, no persistence, only the backend's commands. Optional: `REDIS_ENABLED=false` works |
+| `backup` | `deploy/backup/Dockerfile`: official MongoDB 9.0.8 image plus Node.js | Cron `30 20 * * *`; static outbound IPs | See "Off-site encrypted backups" below |
 | MongoDB | Existing Atlas cluster (`bell`, `bell_sim`) | Outside Railway | Not moved; the local copy stays the rollback |
 
 ### Decisions and limits to settle before deploying
@@ -316,7 +320,7 @@ The owner chose Railway for the application services and the existing MongoDB At
 - **Atlas network access:** static outbound IPs are a Pro plan feature (a stable set of shared IPv4 addresses per service; all must be allowed in Atlas). On the Hobby plan there is no fixed address, and Atlas would have to allow `0.0.0.0/0`, protected only by the database password and TLS. Recommended: Pro plan with the static addresses allowed as `/32` entries, and the temporary `0.0.0.0/0` entry removed.
 - **Proxy addresses:** Railway's documentation (checked 24 December 2026) names only `X-Real-IP` for the client address and says nothing about how its edge treats `X-Forwarded-For`, so `TRUST_PROXY=1` would rely on undocumented behaviour. Set `CLIENT_IP_HEADER=x-real-ip` instead: the address then comes only from that header, and a forged `X-Forwarded-For` counts for nothing (tested). Whether the edge overwrites a visitor's own `X-Real-IP` can only be seen on the deployed site: run `npm run check-client-address -- --url https://<name>.up.railway.app` after deploying. It must print PASS (the 6th of 6 failed logins for a made-up account, each with forged addresses, is refused). Run against a local backend with the default setting it prints FAIL, as it should.
 - **Production mode and data:** `NODE_ENV=production` refuses to start until the database is prepared. Run `npm run prepare-database` against Atlas from the developer machine first, after a backup. Decide demo mode (`SIMULATION_ENABLED=true`) or real mode.
-- **Not verified yet:** official Redis on Linux, the OSRM map built on Linux, background GPS on locked phones, and real vehicles.
+- **Not verified yet:** the six images built and run on Linux (Docker was not available on the developer computer; the Containers workflow does it on GitHub), Railway itself, background GPS on locked phones, and real vehicles.
 
 ### Estimated monthly cost (USD, usage-based; verify before buying)
 
@@ -332,7 +336,7 @@ Atlas stays on the Free tier (0). With the new retention (audit 90 days, GPS 30 
 ### Sequence (after approval)
 
 1. `npm run backup` and an Atlas export; `npm run storage-report -- --target atlas`.
-2. Create the Railway project and the four services in Singapore; set variables in Railway (never in Git): `NODE_ENV`, `JWT_SECRET`, `MONGODB_TARGET=atlas`, `MONGODB_ATLAS_URI`, `AI_INTERNAL_KEY`, `AI_SERVICE_URL` and `OSRM_URL` as private addresses, `REDIS_URL`, `CORS_ORIGINS` with the `*.up.railway.app` address, `CLIENT_IP_HEADER=x-real-ip`, `AUDIT_RETENTION_DAYS=90`.
+2. Create the Railway project with `.railway/railway.ts` (six services in Singapore, deploying only the branch `production`); set the variables of `deploy/production.env.example` in Railway (never in Git).
 3. Allow the static outbound addresses in Atlas (Pro), then `npm run prepare-database` against Atlas.
 4. Deploy; run `npm run check-client-address -- --url <address>` (must PASS); check `/api/v1/health/ready`, the role logins, a trip with GPS, an optimisation and the ETA; run the browser suite against the address and record the page times.
 5. Remove the temporary `0.0.0.0/0` Atlas entry.
@@ -350,11 +354,11 @@ The owner approved S3-compatible object storage for off-site backups, with Cloud
 3. Every run, good or failed, is written to `bell.backupRuns` (kept 400 days). The Status page shows the last run, and Super Admins get an alert when a run failed or none succeeded within 26 hours. A failed run never deletes or replaces anything, so the last good backup stays.
 4. On the restore-check day (`BACKUP_RESTORE_CHECK_DAY`, Sunday by default, or as soon as a week has passed without a successful check), it downloads the newest backup, starts a temporary `mongod` in a temporary folder, restores into it and compares every count, ID checksum and index with the manifest. The temporary server is then removed. The application databases are never the target.
 
-**Railway cron service** `backup` (same repository, same image as `web` plus the MongoDB tools):
+**Railway cron service** `backup` (same repository, `deploy/backup/Dockerfile`: the official MongoDB image, which has the tools and `mongod`, plus Node.js):
 
 | Setting | Value |
 |---|---|
-| Start command | `npm run backup-job` (exits when done, as Railway cron requires) |
+| Start command | `node scripts/backup-job.mjs` (the image's command; exits when done, as Railway cron requires) |
 | Schedule | `30 20 * * *` (Railway cron runs in UTC: 02:00 in India) |
 | Image needs | `mongodump`, `mongorestore` (MongoDB Database Tools) and `mongod` (for the temporary restore); set `MONGO_TOOLS_PATH` and `MONGOD_PATH` if they are not on the PATH |
 | Memory | about 0.5 GB while it runs; the temporary `mongod` uses a 0.25 GB cache |

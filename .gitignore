@@ -6,15 +6,13 @@
 .env
 .env.*
 !.env.example
-# Android signing keys and Firebase app files (DR-11): never in the repository
+# Android signing keys and their settings: kept outside Git, in the owner's password manager (DR-11).
+# Firebase app files hold the project's keys and identifiers (DR-08, DR-11): never in the repository either.
 *.jks
 *.keystore
 keystore.properties
 google-services.json
 GoogleService-Info.plist
-
-# Claude Code: local settings and worktrees (DR-29)
-.claude/
 
 # Dependencies and builds
 node_modules/
@@ -36,8 +34,12 @@ ai-ml/datasets/*
 !ai-ml/datasets/.gitkeep
 ai-ml/artifacts/*
 !ai-ml/artifacts/.gitkeep
+# The registered ETA model (simulated data only, no personal data, 348 KB) ships with the AI image; its files are
+# checked against the SHA-256 in its metadata before loading (DR-06). Other trained models stay local.
+!ai-ml/artifacts/eta-lgbm-1.0.0/
 
-# Editors and systems
+# Editors and systems; Claude Code's local settings and worktrees (DR-29)
+.claude/
 .vscode/
 .idea/
 Thumbs.db

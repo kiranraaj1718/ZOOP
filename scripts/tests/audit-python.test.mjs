@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judge } from '../audit-python.mjs';
+import { judge, uvPrograms } from '../audit-python.mjs';
 
 const exception = { id: 'CVE-1', package: 'lightgbm', version: '4.7.0', reviewBy: '2027-01-31', reason: 'not used' };
 const report = (vuln, version = '4.7.0') => [{ name: 'lightgbm', version, vulns: [vuln] }];
@@ -32,4 +32,12 @@ test('the listed exceptions are complete and dated', async () => {
     assert.ok(e.id && e.package && e.version && e.reason.length > 40, JSON.stringify(e));
     assert.match(e.reviewBy, /^\d{4}-\d{2}-\d{2}$/);
   }
+});
+
+test('uses the project uv by default, and BELL_UV on a Linux CI runner', () => {
+  const own = uvPrograms({}, 'win32');
+  assert.match(own.uv, /uv\.exe$/);
+  assert.match(own.uvx, /uvx\.exe$/);
+  assert.deepEqual(uvPrograms({ BELL_UV: '/usr/local/bin/uv' }, 'linux'), { uv: '/usr/local/bin/uv', uvx: '/usr/local/bin/uvx' });
+  assert.deepEqual(uvPrograms({ BELL_UV: '/opt/uv', BELL_UVX: '/opt/x/uvx' }, 'linux'), { uv: '/opt/uv', uvx: '/opt/x/uvx' });
 });

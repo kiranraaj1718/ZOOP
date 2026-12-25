@@ -1,0 +1,66 @@
+# The container integration test (deploy/test/containers.sh, run by .github/workflows/containers.yml). Not used in
+# production: Railway runs each image as its own service (.railway/railway.ts). Service names and ports mirror
+# Railway's private network (api:4100, ai:8000, osrm:5000, redis:6379). Every secret comes from TEST_ENV_FILE,
+# which the test script writes with fresh random values in the runner's temporary folder.
+name: bell-test
+
+x-env: &env
+  env_file: ${TEST_ENV_FILE:?run deploy/test/containers.sh}
+
+services:
+  mongo:
+    image: mongo:9.0.8@sha256:f3ab7aaf2a3e69494655e418eb450569a0bb6a1a913c3dc624245a0000bfaf4b
+    # A one-member replica set with a key file (logins on) and TLS only, as production requires of a remote database.
+    command:
+      - bash
+      - -c
+      - >-
+        openssl rand -base64 512 > /tmp/key && chmod 400 /tmp/key &&
+        exec mongod --bind_ip_all --replSet rs0 --keyFile /tmp/key --tlsMode requireTLS
+        --tlsCertificateKeyFile /certs/mongo.pem --tlsCAFile /certs/ca.pem --tlsAllowConnectionsWithoutCertificates
+    volumes:
+      - ${TEST_CERTS:?run deploy/test/containers.sh}:/certs:ro
+    ports: ['127.0.0.1:27099:27017']
+
+  redis:
+    <<: *env
+    build: { context: .., dockerfile: deploy/redis/Dockerfile }
+    image: bell-redis:test
+
+  osrm:
+    build: { context: .., dockerfile: deploy/osrm/Dockerfile }
+    image: bell-osrm:test
+    environment: { PORT: '5000' }
+
+  ai:
+    <<: *env
+    build: { context: .., dockerfile: deploy/ai/Dockerfile }
+    image: bell-ai:test
+    environment: { PORT: '8000' }
+
+  api:
+    <<: *env
+    build: { context: .., dockerfile: deploy/api/Dockerfile }
+    image: bell-api:test
+    environment: { PORT: '4100' }
+    volumes:
+      - ${TEST_CERTS}/ca.pem:/certs/ca.pem:ro
+    # Published only so the test can act as Railway's health checker, which calls the service directly.
+    ports: ['127.0.0.1:4100:4100']
+    depends_on: [mongo, redis, ai, osrm]
+
+  web:
+    build: { context: .., dockerfile: deploy/web/Dockerfile }
+    image: bell-web:test
+    environment: { PORT: '8080', API_UPSTREAM: 'api:4100' }
+    ports: ['127.0.0.1:8080:8080']
+    depends_on: [api]
+
+  backup:
+    <<: *env
+    build: { context: .., dockerfile: deploy/backup/Dockerfile }
+    image: bell-backup:test
+    profiles: [job]
+    volumes:
+      - ${TEST_CERTS}/ca.pem:/certs/ca.pem:ro
+    depends_on: [mongo]

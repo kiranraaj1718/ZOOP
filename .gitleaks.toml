@@ -1,0 +1,15 @@
+# Secret scanning (gitleaks, .github/workflows/ci.yml). The default rules, minus the made-up values of the automated
+# tests listed here one by one. Never allow a folder: a real key put into a test must still be found.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up values in tests (not credentials); the last is the sample key of RFC 6455"
+regexTarget = "line"
+regexes = [
+  '''token: 'gone-0123456789' ''',
+  '''apiKey: 'secret-key-0123456789abcdef',''',
+  '''token: 'tok-failing-0123456789', platform''',
+  '''apiKey: 'key-12345678'[,]''',
+  '''Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==''',
+]

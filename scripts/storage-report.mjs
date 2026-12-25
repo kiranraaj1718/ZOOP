@@ -9,10 +9,10 @@
  *
  * The connection string is never printed: only the host name.
  */
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { MongoClient, ObjectId } from 'mongodb';
-import { assertProjectMongo, loadEnv } from './lib/env.mjs';
+import { assertProjectMongo, ENV_FILE, loadEnv } from './lib/env.mjs';
 import { daysUntilFull, FREE_TIER_BYTES, median, projectDatabase, toMb } from './lib/storage.mjs';
 
 const DAY_MS = 86_400_000;
@@ -30,11 +30,12 @@ const { values } = parseArgs({
     out: { type: 'string' },
   },
 });
-const env = loadEnv();
+// The .env of a development computer; on a server or a CI runner (no .env) the process environment.
+const env = existsSync(ENV_FILE) ? loadEnv() : process.env;
 const target = values.target ?? env.MONGODB_TARGET ?? 'local';
 if (!['local', 'atlas'].includes(target)) throw new Error('--target must be local or atlas');
 const uri = target === 'atlas' ? env.MONGODB_ATLAS_URI : env.MONGODB_URI;
-if (!uri) throw new Error(`There is no ${target === 'atlas' ? 'MONGODB_ATLAS_URI' : 'MONGODB_URI'} in .env.`);
+if (!uri) throw new Error(`There is no ${target === 'atlas' ? 'MONGODB_ATLAS_URI' : 'MONGODB_URI'} in .env or the environment.`);
 if (target === 'local') assertProjectMongo(uri);
 const names = values.databases
   ?.split(',')

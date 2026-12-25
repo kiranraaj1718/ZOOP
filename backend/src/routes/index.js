@@ -4,7 +4,7 @@ import swaggerUi from 'swagger-ui-express';
 import { loadCities } from '../config/city.js';
 import { createOpenApiDocument } from '../config/openapi.js';
 import { createHealthController } from '../controllers/healthController.js';
-import { guards } from '../middleware/access.js';
+import { guards, healthProbe } from '../middleware/access.js';
 import { apiRateLimit, userOrIpKey } from '../middleware/rateLimit.js';
 import { MAX_FILE_BYTES } from '../services/importFile.js';
 import { AppError } from '../utils/errors.js';
@@ -67,10 +67,14 @@ export function createApiRouter({ config, healthService, rateLimitOptions, ...se
   // Health checks come before the rate limit, so monitoring keeps working during a traffic peak.
   const health = createHealthController({ healthService });
   router.get('/health', health.live);
-  // Readiness names the services behind Bell and how they answer: for the private network, or with system.read (DR-21).
+  // Readiness names the services behind Bell and how they answer: for the private network, the hosting's configured
+  // health checker (HEALTHCHECK_HOSTS, its host only: DR-01), or with system.read (DR-21).
   const readinessChecks = guards({ access: 'system.read' }, { auth: services.auth, config });
+  const isProbe = healthProbe(config);
   const mayReadReadiness = async (req, res, next) => {
-    if (!privateCaller(req))
+    // healthProbe knows the full paths (/api/v1/health/ready); inside this router req.path lacks the /api/v1 part.
+    const probe = isProbe({ method: req.method, headers: req.headers, path: req.baseUrl + req.path });
+    if (!privateCaller(req) && !probe)
       for (const check of readinessChecks)
         await new Promise((resolve, reject) => {
           Promise.resolve(check(req, res, (error) => (error ? reject(error) : resolve()))).catch(reject);

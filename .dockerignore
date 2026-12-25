@@ -1,0 +1,37 @@
+# Docker build context of every image in deploy/ (the repository root). Everything is left out except what an image
+# copies, so secrets, local databases, datasets and tools never reach a build (deploy/README.md, DR-02).
+*
+!package.json
+!package-lock.json
+!backend/package.json
+!backend/src/
+!frontend/
+!driver-app/package.json
+!shared/
+!config/cities.json
+!config/tools.json
+!scripts/backup-job.mjs
+!scripts/backup.mjs
+!scripts/restore-check.mjs
+!scripts/lib/
+!ai-ml/pyproject.toml
+!ai-ml/uv.lock
+!ai-ml/api/
+!ai-ml/optimization/
+!ai-ml/prediction/
+!ai-ml/preprocessing/
+!ai-ml/artifacts/eta-lgbm-1.0.0/
+!deploy/
+
+# Never, even inside an included folder.
+**/node_modules
+**/.env
+**/.env.*
+**/__pycache__
+**/*.pyc
+frontend/dist
+frontend/tests
+frontend/test-results
+deploy/**/*.md
+deploy/compose.yml
+deploy/test

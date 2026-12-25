@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1
+# backup: the daily encrypted backup and the weekly restore check (scripts/backup-job.mjs), run by Railway cron.
+# It needs mongodump, mongorestore and mongod (from the official MongoDB image) and Node.js with the mongodb driver.
+# It exits when done, as Railway cron requires (deploy/README.md). Build context: the repository root.
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY backend/package.json backend/package.json
+COPY frontend/package.json frontend/package.json
+COPY driver-app/package.json driver-app/package.json
+RUN npm ci --workspace backend --omit=dev --ignore-scripts --no-audit --no-fund
+
+FROM mongo:9.0.8@sha256:f3ab7aaf2a3e69494655e418eb450569a0bb6a1a913c3dc624245a0000bfaf4b
+COPY --from=deps /usr/local/bin/node /usr/local/bin/node
+WORKDIR /app
+COPY --from=deps /app/node_modules node_modules
+COPY config/tools.json config/tools.json
+COPY scripts/backup-job.mjs scripts/backup.mjs scripts/restore-check.mjs scripts/
+COPY scripts/lib scripts/lib
+# Local copies are only a step on the way to the bucket; the container's disk is emptied after every run.
+ENV BACKUP_DIR=/tmp/bell-backups \
+    BACKUP_RESTORE_SCRATCH=temporary \
+    NODE_ENV=production
+RUN node --version && mongodump --version && mongorestore --version && mongod --version \
+ && node -e "import('/app/scripts/backup-job.mjs').then((m) => { if (typeof m.runJob !== 'function') process.exit(1); })"
+USER mongodb
+ENTRYPOINT []
+CMD ["node", "scripts/backup-job.mjs"]

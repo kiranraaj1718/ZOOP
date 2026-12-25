@@ -1,0 +1,224 @@
+{
+ "version": "eta-lgbm 1.0.0",
+ "simulated": true,
+ "notice": "Trained and tested on simulated trips only. Says nothing reliable about real roads.",
+ "trainedAt": "2026-12-20T15:47:12+00:00",
+ "modelSha256": "bbb260d8ffa701b6e3909282d719af0bd68f2e8aaa7b859e8dc7e8c69826ac1b",
+ "historySha256": "28276de387e9b3ab8312555a036319a0add100c304b3cb7c740e15176d0f8961",
+ "dataset": {
+  "name": "sim-coimbatore-s42-2026-10-05-28d-mixed-optimised",
+  "hash": "d0d0b2b8ae664d80",
+  "split": {
+   "train": [
+    "2026-10-05",
+    "2026-10-06",
+    "2026-10-07",
+    "2026-10-08",
+    "2026-10-09",
+    "2026-10-12",
+    "2026-10-13",
+    "2026-10-14",
+    "2026-10-15",
+    "2026-10-16",
+    "2026-10-19",
+    "2026-10-20",
+    "2026-10-21",
+    "2026-10-22"
+   ],
+   "validation": [
+    "2026-10-23",
+    "2026-10-26",
+    "2026-10-27"
+   ],
+   "test": [
+    "2026-10-28",
+    "2026-10-29",
+    "2026-10-30"
+   ]
+  },
+  "routeSet": "optimised",
+  "cities": [
+   "coimbatore"
+  ]
+ },
+ "features": [
+  "baseline_seconds",
+  "remaining_meters",
+  "remaining_osrm_seconds",
+  "points_between",
+  "dwell_between",
+  "students_between",
+  "at_point",
+  "lateness_seconds",
+  "last_delay_seconds",
+  "recent_speed_mps",
+  "recent_speed_ratio",
+  "history_ratio",
+  "local_hour",
+  "day_of_week",
+  "evening",
+  "position_age_seconds",
+  "accuracy_m",
+  "elapsed_seconds",
+  "start_delay_seconds",
+  "share_done"
+ ],
+ "parameters": {
+  "objective": "l1",
+  "learning_rate": 0.05,
+  "feature_fraction": 0.8,
+  "bagging_fraction": 0.8,
+  "bagging_freq": 1,
+  "seed": 42,
+  "deterministic": true,
+  "force_row_wise": true,
+  "num_threads": 4,
+  "verbose": -1,
+  "num_leaves": 15,
+  "min_data_in_leaf": 500,
+  "bestIteration": 209
+ },
+ "target": "actual seconds to the point minus the shared baseline (1.0.0); prediction = baseline + correction, at least 0",
+ "rows": {
+  "train": 274898,
+  "validation": 55397,
+  "test": 52853
+ },
+ "trips": {
+  "train": 518,
+  "validation": 111,
+  "test": 111
+ },
+ "tuning": [
+  {
+   "num_leaves": 15,
+   "min_data_in_leaf": 100,
+   "bestIteration": 140,
+   "validationMaeSeconds": 96.4
+  },
+  {
+   "num_leaves": 15,
+   "min_data_in_leaf": 500,
+   "bestIteration": 209,
+   "validationMaeSeconds": 95.9
+  },
+  {
+   "num_leaves": 63,
+   "min_data_in_leaf": 100,
+   "bestIteration": 36,
+   "validationMaeSeconds": 96.4
+  },
+  {
+   "num_leaves": 63,
+   "min_data_in_leaf": 500,
+   "bestIteration": 35,
+   "validationMaeSeconds": 96.4
+  }
+ ],
+ "test": {
+  "baseline": {
+   "maeSeconds": 81.6,
+   "rmseSeconds": 126.6,
+   "pooledMaeSeconds": 101.9,
+   "pooledRmseSeconds": 151.3,
+   "biasSeconds": 82.8
+  },
+  "model": {
+   "maeSeconds": 79.0,
+   "rmseSeconds": 133.3,
+   "pooledMaeSeconds": 91.3,
+   "pooledRmseSeconds": 149.7,
+   "biasSeconds": 67.1
+  },
+  "improvementPercent": 3.2,
+  "byRemaining": [
+   {
+    "remaining": "0-5 min",
+    "rows": 9017,
+    "baseline": {
+     "maeSeconds": 19.9,
+     "rmseSeconds": 29.0,
+     "pooledMaeSeconds": 20.5,
+     "pooledRmseSeconds": 29.4,
+     "biasSeconds": 15.5
+    },
+    "model": {
+     "maeSeconds": 14.9,
+     "rmseSeconds": 23.8,
+     "pooledMaeSeconds": 14.4,
+     "pooledRmseSeconds": 23.2,
+     "biasSeconds": 5.2
+    }
+   },
+   {
+    "remaining": "5-15 min",
+    "rows": 15227,
+    "baseline": {
+     "maeSeconds": 54.6,
+     "rmseSeconds": 73.3,
+     "pooledMaeSeconds": 57.8,
+     "pooledRmseSeconds": 73.9,
+     "biasSeconds": 40.9
+    },
+    "model": {
+     "maeSeconds": 46.1,
+     "rmseSeconds": 71.1,
+     "pooledMaeSeconds": 44.1,
+     "pooledRmseSeconds": 65.8,
+     "biasSeconds": 21.5
+    }
+   },
+   {
+    "remaining": "over 15 min",
+    "rows": 28609,
+    "baseline": {
+     "maeSeconds": 122.0,
+     "rmseSeconds": 165.5,
+     "pooledMaeSeconds": 151.1,
+     "pooledRmseSeconds": 197.7,
+     "biasSeconds": 126.4
+    },
+    "model": {
+     "maeSeconds": 127.9,
+     "rmseSeconds": 181.8,
+     "pooledMaeSeconds": 140.6,
+     "pooledRmseSeconds": 197.4,
+     "biasSeconds": 110.8
+    }
+   }
+  ],
+  "uncertainty": {
+   "days": 3,
+   "resamples": 2000,
+   "differenceSeconds95": [
+    -17.6,
+    15.3
+   ]
+  },
+  "criterion": "Model MAE (trips weighted equally) lower than the baseline's on the held-out test days",
+  "met": true
+ },
+ "featureImportanceGain": {
+  "baseline_seconds": 65584.3,
+  "remaining_meters": 90302.2,
+  "remaining_osrm_seconds": 167310.7,
+  "points_between": 36127.0,
+  "dwell_between": 2057.9,
+  "students_between": 100553.9,
+  "at_point": 8191.1,
+  "lateness_seconds": 470950.3,
+  "last_delay_seconds": 100190.9,
+  "recent_speed_mps": 9739.0,
+  "recent_speed_ratio": 235522.3,
+  "history_ratio": 49972.2,
+  "local_hour": 79863.4,
+  "day_of_week": 214069.3,
+  "evening": 1324.2,
+  "position_age_seconds": 12578.8,
+  "accuracy_m": 0.0,
+  "elapsed_seconds": 74477.0,
+  "start_delay_seconds": 343661.9,
+  "share_done": 35139.6
+ },
+ "seconds": 13.0
+}
