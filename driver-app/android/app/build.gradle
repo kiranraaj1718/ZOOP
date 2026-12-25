@@ -16,6 +16,12 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
+    // Lint's SARIF writer crashes on this project (AGP 9, SarifReporter.computeContext, 25 Dec 2026); the text,
+    // HTML and XML reports and every check stay on, and an error still fails the build.
+    lint {
+        sarifReport false
+        abortOnError true
+    }
     namespace = "transport.bell.driver"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {

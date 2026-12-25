@@ -60,7 +60,10 @@ function main() {
     ANDROID_SDK_ROOT: sdk,
     GRADLE_USER_HOME: path.join(tools, 'cache', 'gradle'),
   };
-  writeFileSync(path.join(here, 'android', 'local.properties'), `sdk.dir=${sdk.replaceAll('\\', '\\\\')}\n`);
+  writeFileSync(
+    path.join(here, 'android', 'local.properties'),
+    `sdk.dir=${sdk.replaceAll('\\', '\\\\').replaceAll(':', '\\:')}\n`,
+  );
   // The release network rules (https only) are kept in Git; a debug sync with cleartext would change them (DR-11).
   const networkRules = path.join(here, 'android', 'app', 'src', 'main', 'res', 'xml', 'network_security_config.xml');
   const kept = readFileSync(networkRules);
