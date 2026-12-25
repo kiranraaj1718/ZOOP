@@ -84,21 +84,23 @@ into chat, an issue, a commit, a screenshot or a file inside a repository.
 
 ## 4. GitHub: private repository under the personal account, and the manual push
 
-The repository goes only to a **private repository under the owner's personal GitHub account**, never the SharpAbacus
+The repository goes only to a **private repository under the owner's personal GitHub account**, never a work
 account, organisation or credentials. The windows do not push, add remotes, change credentials or change Git
 settings; every command here is the owner's.
 
 ### 4.1 Before: freeze and decide (owner and Window 1, 10 minutes)
 
-1. Window 1 has merged this branch into `integration/bell-final`, the full regression is green, and `main` holds the
-   approved integration (Window 1, with the owner's approval of the merge into `main`).
+1. `integration/bell-final` holds everything (both windows' work merged), its full regression is green, and its final
+   commit is the one named in `docs/28-final-development-report-2026-12-25.md`'s hand-over. **`main` stays at
+   `398a941`**: it changes only when the owner approves, through the pull request of step 4.4.
 2. Both windows stop committing until the push is done. Anything committed later in the old repository has other
    commit IDs than the published one (step 4.3) and must be carried over (step 4.6).
-3. **Commit identity.** All 116 commits on the branches (25 December) name the SharpAbacus account as author and committer, from
-   this repository's own `.git/config`. No file and no commit message names it. Choose:
-   - **A (recommended):** rewrite the name and address in a fresh copy before the first push (step 4.3). Every commit
-     ID changes; the content does not.
-   - **B:** push as it is. The SharpAbacus name and address stay visible to everyone with access to the repository
+3. **Commit identity.** Every commit names the work account as author and committer, from this repository's own
+   `.git/config` (not a global setting). One commit message (`783242f`) and, in that commit's version, four documents
+   name the organisation; the current documents do not (integration, 25 Dec). Choose:
+   - **A (recommended):** rewrite names, addresses and that message in a fresh copy before the first push (step 4.3).
+     Every commit ID changes; no file changes.
+   - **B:** push as it is. The work account's name and address stay visible to everyone with access to the repository
      and are not linked to the personal account.
 
 ### 4.2 Personal account and repository (owner, 15 minutes)
@@ -113,62 +115,85 @@ settings; every command here is the owner's.
 
 ### 4.3 Publishing copy and identity rewrite (owner, 20 minutes, Git Bash)
 
-Run in **Git Bash**. `C:\bell-publish` is a new folder outside every existing checkout; the local repository and the
-windows' worktrees stay as they are.
+Run in **Git Bash**. `C:\bell-publish` is a new folder outside every existing checkout. The original repository
+`C:\project\bell` and the windows' worktrees are only read: nothing in them changes, and the copy has no way back to
+them (its `origin` is removed at once).
 
 ```sh
-git clone --no-local --single-branch --branch main /c/project/bell /c/bell-publish
+# 1. The copy: the two branches to publish, nothing else.
+git clone --no-local --branch integration/bell-final /c/project/bell /c/bell-publish
 cd /c/bell-publish
-git log --oneline -1                     # must be the approved merge on main
-git tag baseline-2026-12-23 398a941      # the frozen baseline; no tag exists yet
+git branch main origin/main
+git remote remove origin                  # no path back to the original repository
+git branch --list                         # exactly: integration/bell-final and main
+git log --oneline -1 integration/bell-final   # the final commit of the report's hand-over
+git log --oneline -1 main                 # 398a941
+git tag baseline-2026-12-23 398a941       # the frozen baseline (DR-37)
 
-# Only for choice A. Every commit today has the same author, so every one is set to the personal identity.
-NAME='<your name>'
-EMAIL='<id>+<username>@users.noreply.github.com'
-git config user.name "$NAME"             # this copy only
-git config user.email "$EMAIL"
-git log --reverse --topo-order --format=%h main > /c/bell-old-ids.txt
-FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch --env-filter "
-  export GIT_AUTHOR_NAME='$NAME' GIT_AUTHOR_EMAIL='$EMAIL'
-  export GIT_COMMITTER_NAME='$NAME' GIT_COMMITTER_EMAIL='$EMAIL'
-" --tag-name-filter cat -- --branches --tags
-git log --reverse --topo-order --format=%h main > /c/bell-new-ids.txt
-paste /c/bell-old-ids.txt /c/bell-new-ids.txt > /c/bell-commit-map.txt   # old ID -> new ID, for the documents
+# 2. Only for choice A. No apostrophe in the name, or quote it accordingly.
+export BELL_NAME='<your name>'
+export BELL_EMAIL='<id>+<username>@users.noreply.github.com'
+git config user.name "$BELL_NAME"         # this copy only, never --global
+git config user.email "$BELL_EMAIL"
+git log --reverse --topo-order --format=%H integration/bell-final > /c/bell-old-ids.txt
+FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch \
+  --env-filter 'export GIT_AUTHOR_NAME="$BELL_NAME" GIT_AUTHOR_EMAIL="$BELL_EMAIL"
+                export GIT_COMMITTER_NAME="$BELL_NAME" GIT_COMMITTER_EMAIL="$BELL_EMAIL"' \
+  --msg-filter 'sed "s/[Ss]harp[Aa]bacus/work account/g"' \
+  --tag-name-filter cat -- --branches --tags
+git log --reverse --topo-order --format=%H integration/bell-final > /c/bell-new-ids.txt
+paste -d ' ' /c/bell-old-ids.txt /c/bell-new-ids.txt > /c/bell-commit-map.txt   # old ID -> new ID
 ```
 
 Check before pushing (all of them):
 
 ```sh
+wc -l < /c/bell-old-ids.txt; wc -l < /c/bell-new-ids.txt                      # the same number
+while read old new; do [ "$(git rev-parse "$old^{tree}")" = "$(git rev-parse "$new^{tree}")" ] \
+  || echo "DIFFERENT FILES: $old $new"; done < /c/bell-commit-map.txt         # prints nothing
 git log --format='%an <%ae> | %cn <%ce>' --branches --tags | sort | uniq -c   # one line: your name and address
-git status                                                                      # clean
-git show main:ai-ml/artifacts/eta-lgbm-1.0.0/model.txt | sha256sum             # starts with bbb260d8
-git show main:deploy/osrm/coimbatore.osm.pbf | sha256sum                        # starts with dd4b2249
+git log --format=%B --branches | grep -ci sharpabacus                         # 0
+git grep -il sharpabacus integration/bell-final -- . | wc -l                  # 0
+git status                                                                    # clean
+git show integration/bell-final:ai-ml/artifacts/eta-lgbm-1.0.0/model.txt | sha256sum   # starts with bbb260d8
+git show integration/bell-final:deploy/osrm/coimbatore.osm.pbf | sha256sum             # starts with dd4b2249
 git for-each-ref --format='%(refname)' refs/original/ | xargs -r -n1 git update-ref -d   # drop the old refs
+git reflog expire --expire=now --all && git gc --prune=now -q   # the old commits leave the copy
+git log --format='%an <%ae>' --all | sort -u                    # still one line
 ```
 
-The documents name commit IDs of the old history (`398a941`, `cf6e3bc`, …); `C:\bell-commit-map.txt` gives the new ID
-of each. A secret scan is not needed again for the rewrite (it changes no file); scan again if anything was committed
-after 25 December (gitleaks: `gitleaks git . --config .gitleaks.toml --redact`).
+The tree check proves that the rewrite changed no file. Older documents name commit IDs of the old history
+(`398a941`, `cf6e3bc`, …); `C:\bell-commit-map.txt` gives the new ID of each. In the history, commit `783242f`'s own
+version of four documents still names the organisation (the current version does not); removing that too would need a
+tree rewrite and is not part of this procedure. A secret scan is not needed again for the rewrite (it changes no
+file); scan again if anything was committed after the report (`gitleaks git . --config .gitleaks.toml --redact`).
 
-Set the repository in the Railway definition, in this copy, as one more commit:
+Set the repository in the Railway definition, in this copy, as one more commit on `integration/bell-final`:
 
 ```sh
+git switch integration/bell-final
 sed -i "s#const REPOSITORY = 'OWNER/bell';#const REPOSITORY = '<username>/bell';#" .railway/railway.ts
 git diff --stat && git commit -am "Set the GitHub repository for Railway"
 ```
 
-### 4.4 Push (owner, 5 minutes)
+### 4.4 Push and the first checks (owner, 10 minutes)
 
 ```sh
-git remote set-url origin https://<username>@github.com/<username>/bell.git
-git push -u origin main
+git remote add origin https://<username>@github.com/<username>/bell.git
+git push -u origin main                     # 398a941, rewritten: the unchanged baseline
+git push origin integration/bell-final
 git push origin baseline-2026-12-23
 ```
 
 The user name in the address makes Git Credential Manager sign in as the personal account (a browser window opens the
 first time). If the push is refused for another account's name, Git used a stored sign-in of that account: stop, and
-sign in again as the personal account; never push with the SharpAbacus account. Do not push `production` yet
-(section 11), do not push any other branch, never use `--force`.
+sign in again as the personal account; never push with the work account. Do not push `production` yet (section 11),
+do not push any other branch, never use `--force`.
+
+Then on github.com: **New pull request**, base `main`, compare `integration/bell-final`, and create it **without
+merging**. The workflows run on pull requests (`ci.yml`, `containers.yml`; a push to a branch other than `main` or
+`production` starts none): this is the first build of the six images (section 5). Merge the pull request only when its
+checks are green and the owner approves the merge into `main`.
 
 ### 4.5 Repository settings (owner, 10 minutes)
 
@@ -192,7 +217,7 @@ worktrees stay as an archive; a fix made there after the freeze is carried over 
 
 ## 5. GitHub Actions: the first container build (owner reads, Window 2 interprets; 30 to 90 minutes)
 
-The push to `main` starts two workflows (Actions tab):
+The pull request of step 4.4 (`integration/bell-final` into `main`, not merged) starts two workflows (Actions tab):
 
 | Workflow | Jobs (required checks) | What it proves | Estimated time |
 | --- | --- | --- | --- |

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Container integration test of the deployment images (DR-02 to DR-05). Builds the six images, starts them as Railway
 # would (production mode, private service names, TLS to MongoDB, a readWrite-only database user) and checks:
-#   - Railway's health checks of web and api, and that the checker's host opens nothing else (DR-01). The checks hold
-#     both for this branch and after the merge with integration/bell-final, where /api/v1/health answers any host
-#     (docs/review/deployment-guide.md, "Merging");
+#   - Railway's health checks of web and api, and that the checker's host opens nothing else (DR-01). On
+#     integration/bell-final only the configured checker host (HEALTHCHECK_HOSTS) passes the host check, and readiness
+#     answers it, the private network or a system.read login (DR-21; docs/27-branch-integration-plan.md, 7.3);
 #   - the pages through Caddy: security headers, caching, the SPA fallback (DR-03);
 #   - the API and the live updates (HTTP and WebSocket) through Caddy with Host and Origin preserved;
 #   - that api reaches the database, Redis, the AI service and OSRM by their private names (DR-04);

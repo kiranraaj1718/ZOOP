@@ -520,7 +520,7 @@ without a conflict.
 | --- | --- | --- | --- |
 | [DR-34](#dr-34) | High | Every backup on Railway would fail: the job could not write its tool login file | Resolved (`deploy/backup/Dockerfile`, test in `scripts/tests/deploy.test.mjs`) |
 | [DR-35](#dr-35) | Medium | GitHub Free offers no branch protection for a private repository | Open: owner decision (GitHub Pro, about USD 4 a month) |
-| [DR-36](#dr-36) | Medium | Every commit names the SharpAbacus account as author and committer | Open: owner decision before the first push; commands in the guide |
+| [DR-36](#dr-36) | Medium | Every commit names the work account as author and committer | Open: owner decision before the first push; commands in the guide |
 | [DR-37](#dr-37) | Low | The documented tag `baseline-2026-12-23` does not exist | Open: created in the publishing copy (guide section 4.3) |
 | [DR-38](#dr-38) | Low | Smoke test S16 ran the browser suite "against the domain", which it cannot | Resolved: read-only `scripts/load/deployed-site.js` |
 
@@ -551,10 +551,12 @@ without a conflict.
 
 ### DR-36
 
-**Every commit names the SharpAbacus account.**
+**Every commit names the work account.**
 
 - **Evidence:** all 116 commits on the branches (25 December) have the same author and committer, from
-  `C:\project\bell\.git\config` (repository settings, not global). No file and no commit message names it.
+  `C:\project\bell\.git\config` (repository settings, not global). No file names the address; the message of
+  `783242f` and that commit's version of four documents named the organisation, and the current documents no longer
+  do (integration, 25 Dec; the guide's rewrite also cleans the message).
 - **Impact:** pushed as it is, the name and address are visible to everyone with access to the private repository and
   are not linked to the owner's personal account.
 - **Correction (owner):** rewrite the identity in a fresh publishing copy before the first push (guide section 4.3).

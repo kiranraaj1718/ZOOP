@@ -116,18 +116,19 @@ creates, changes or removes one.
 ## GitHub
 
 Railway deploys from GitHub. The repository is a **private repository under the owner's personal GitHub account**,
-never the SharpAbacus account, organisation or credentials. The owner creates it and pushes by hand; no window adds a
+never a work account, organisation or credentials. The owner creates it and pushes by hand; no window adds a
 remote, changes a credential or pushes. The exact commands are in
 [docs/review/deployment-guide.md, section 4](../docs/review/deployment-guide.md#4-github-private-repository-under-the-personal-account-and-the-manual-push).
 In short:
 
-1. Freeze both windows once `main` holds the approved integration.
-2. Make a publishing copy (`git clone --no-local --single-branch --branch main`), tag `baseline-2026-12-23` at
-   `398a941` (no tag exists yet), and, if chosen, rewrite the commit identity: every commit today names the
-   SharpAbacus account, from this repository's own `.git/config`.
+1. Freeze both windows once `integration/bell-final` holds the verified integration; `main` stays at `398a941`.
+2. Make a publishing copy of `integration/bell-final` and `main` with no remote back to this repository, tag
+   `baseline-2026-12-23` at `398a941` (no tag exists yet), and, if chosen, rewrite the commit identity: every commit
+   today names the work account, from this repository's own `.git/config`.
 3. Check the identity, the model and map checksums, then set `REPOSITORY` in `.railway/railway.ts`.
-4. `git remote set-url origin https://<username>@github.com/<username>/bell.git`, then push `main` and the tag.
-   Never `--force`; no other branch.
+4. `git remote add origin https://<username>@github.com/<username>/bell.git`, then push `main`,
+   `integration/bell-final` and the tag, and open a pull request into `main` without merging it: the workflows run
+   on it. Never `--force`; no other branch.
 5. Branch protection and rulesets on a private repository need **GitHub Pro**; with Pro, protect `main` (pull
    request with 0 approvals, the checks `javascript`, `python`, `secrets` and `images`, no force push) and
    `production` (the same checks, no force push).

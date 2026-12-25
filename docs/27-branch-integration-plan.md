@@ -144,20 +144,21 @@ Full record: `docs/test-results/migration-test-2026-12-25.txt`.
 Found and fixed during the test: every start re-stamped `updatedAt` on all 7 roles (Mongoose timestamps on
 `updateOne`), so the preparation was not repeatable. Since `5d7145e` existing roles are not touched at all.
 
-### 7.3 For the merge with Codex's deployment work
+### 7.3 Merge of Codex's deployment work (`e7ea853`)
 
-Codex works on `enhance/deployment-readiness` (`.claude/worktrees/deploy`, based on `2a05e01`, uncommitted on
-25 Dec). Both branches change `backend/src/config/env.js`, `backend/tests/unit/app.test.js`,
-`backend/tests/unit/env.test.js` and `docs/18-deployment-plan.md`, so expect textual conflicts there. One needs a
-decision:
+`enhance/deployment-readiness` `290378e` was merged after this branch's own checks passed (backend 2,275 passed,
+0 failed). Two files conflicted; both sides were kept:
 
-- **Railway health check of `api`.** This branch follows DR-21 as the register wrote it: `/api/v1/health` is public
-  and answered for any host; `/api/v1/health/ready` answers only a private-network caller (no `X-Forwarded-For`,
-  private address) or a login with `system.read`. Codex's uncommitted plan uses `/api/v1/health/ready` as Railway's
-  health path (so `api` becomes Active only with a working database) and lets the checker host through
-  `HEALTHCHECK_HOSTS`. Whether Railway's checker comes from a private address is not known. **Recommendation:** allow
-  `/health/ready` also for Codex's `healthProbe` (checker host, `GET`/`HEAD`, no `Origin`), keep everything else of
-  DR-21, and run check S2 signed in as Super Admin.
-- With DR-20 in this branch, the placeholder `MONGODB_URI=mongodb://unused.invalid:27018/` of the runbook is no longer
-  needed (it is still accepted).
+- `.gitignore`: both rule sets; `google-services.json` and `GoogleService-Info.plist` stay ignored (the open question
+  of Codex's report); `.claude/` once.
+- `backend/tests/unit/app.test.js`: Codex's health-checker tests and this branch's DR-21 test.
 
+One design had to be chosen: both branches had fixed DR-01. This branch answered `/api/v1/health` for any host;
+Codex's `HEALTHCHECK_HOSTS` lets only the configured checker through, and its test requires a refusal without that
+setting. Codex's stricter version was kept and this branch's early route removed. DR-21 was kept and extended:
+readiness answers the private network, the configured checker (so Railway can keep `/api/v1/health/ready` as the
+`api` health path) or `system.read`. A new test found that the probe must get the full path inside the `/api/v1`
+router; fixed in the merge commit. `env.js`, `env.test.js` and `access.js` merged without conflict and keep both
+sides (`HEALTHCHECK_HOSTS`, the `PORT` fallback, the optional `MONGODB_URI`). Runbook check S2 now reads readiness
+signed in as Super Admin. After the merge: DR-32 (map setup) was done, and `npm run lint` over the whole repository
+found two small issues, fixed.

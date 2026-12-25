@@ -25,7 +25,7 @@ runbook keeps the checklists it refers to.
 
 ## 1. GitHub: safe push and pull-request procedure
 
-A **private repository under the owner's personal GitHub account**, never the SharpAbacus account or organisation; the owner pushes by hand. The exact commands, including the commit identity and the missing `baseline-2026-12-23` tag, are in [deployment-guide.md, section 4](deployment-guide.md#4-github-private-repository-under-the-personal-account-and-the-manual-push), which replaces the short list below. In short:
+A **private repository under the owner's personal GitHub account**, never a work account or organisation; the owner pushes by hand. The exact commands, including the commit identity and the missing `baseline-2026-12-23` tag, are in [deployment-guide.md, section 4](deployment-guide.md#4-github-private-repository-under-the-personal-account-and-the-manual-push), which replaces the short list below. In short:
 
 1. **[approval]** Owner creates a **private**, empty repository in an organisation they control; members need two-factor login. Developer gets write access, not admin.
 2. Before the first push, in the main checkout: `git status` clean; `git log --oneline main -1` shows the approved commit; `gitleaks git . --config .gitleaks.toml --log-opts="--all" --redact` prints "no leaks found" (run on 25 December 2026 over this branch's 101 commits: none). `.claude/`, `*.jks`, `*.keystore` and `keystore.properties` are ignored on this branch (DR-11, DR-29); `google-services.json` and `GoogleService-Info.plist` are ignored as well (integration, 25 Dec 2026): keep them with the signing key, outside Git.
