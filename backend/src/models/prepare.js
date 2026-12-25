@@ -60,12 +60,22 @@ async function alignExpiry(model) {
 
 export async function prepareDatabase(models) {
   await prepareCollections(models);
+  // Without automatic timestamps an existing role is not touched at all, not even its updatedAt, so a second
+  // start changes nothing (migration test of 25 Dec 2026). A new role gets its times here.
   for (const role of SYSTEM_ROLES) {
-    await models.Role.updateOne({ key: role.key }, { $setOnInsert: { ...role, system: true } }, { upsert: true });
+    const now = new Date();
+    await models.Role.updateOne(
+      { key: role.key },
+      { $setOnInsert: { ...role, system: true, createdAt: now, updatedAt: now } },
+      { upsert: true, timestamps: false },
+    );
   }
   // The one exception: Super Admin always has everything, including permissions added by an update.
   const { permissions } = SYSTEM_ROLES.find((role) => role.key === SUPER_ADMIN);
-  await models.Role.updateOne({ key: SUPER_ADMIN }, { $set: { permissions } });
+  const current = await models.Role.findOne({ key: SUPER_ADMIN }, { permissions: 1 }).lean();
+  if (current && JSON.stringify(current.permissions) !== JSON.stringify(permissions)) {
+    await models.Role.updateOne({ key: SUPER_ADMIN }, { $set: { permissions } });
+  }
 }
 
 /** Names what prepareDatabase would add. Reads only. */

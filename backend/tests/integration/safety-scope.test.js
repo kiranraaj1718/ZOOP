@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { SYSTEM_ROLES } from '../../src/config/permissions.js';
 import { createSafetyService } from '../../src/services/safetyService.js';
 import { forgetTracks } from '../../src/services/routeTrack.js';
 import { forgetSafety } from '../../src/services/schoolSafety.js';
@@ -434,5 +435,23 @@ describe('trips.close_exception: granted to one Transport Admin at a time, never
     // Other role changes still need no reason.
     const name = await boss.send('patch', '/roles/transport_admin', { description: 'Transport operations' });
     expect(name.status).toBe(200);
+  });
+
+  it('on a database prepared before the grant existed, Super Admin first offers it on the role, then grants one person', async () => {
+    // As on the Atlas copy of 24 Dec 2026 (migration test): the stored role keeps its empty grantable list.
+    const { permissions } = SYSTEM_ROLES.find((role) => role.key === 'transport_admin');
+    await system.models.Role.updateOne({ key: 'transport_admin' }, { $set: { permissions, grantable: [] } });
+    const boss = await system.loginAs(await system.addUser('super_admin'));
+    const chosen = await system.addUser('transport_admin');
+    const other = await system.addUser('transport_admin');
+    const reason = 'Head of transport for the Coimbatore schools.';
+    expect(code(await boss.send('put', `/users/${chosen.id}/role`, grant(reason)))).toBe('GRANT_NOT_ALLOWED');
+    const offered = await boss.send('patch', '/roles/transport_admin', { grantable: ['trips.close_exception'] });
+    expect(offered.status).toBe(200);
+    expect(offered.body.permissions).not.toContain('trips.close_exception');
+    expect(await system.models.AuditLog.exists({ action: 'role.updated', targetId: 'transport_admin' })).toBeTruthy();
+    expect((await boss.send('put', `/users/${chosen.id}/role`, grant(reason))).status).toBe(200);
+    expect(await permissionsOf(boss, chosen.id)).toContain('trips.close_exception');
+    expect(await permissionsOf(boss, other.id)).not.toContain('trips.close_exception');
   });
 });

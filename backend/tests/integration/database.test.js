@@ -82,6 +82,16 @@ describe('MongoDB', () => {
     await production.close();
   });
 
+  it('a second preparation changes no role at all, not even its update time (migration test, 25 Dec 2026)', async () => {
+    const { models } = database.environments.live;
+    await prepareDatabase(models);
+    const before = await models.Role.find().sort({ key: 1 }).lean();
+    expect(before.every((role) => role.createdAt instanceof Date && role.updatedAt instanceof Date)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await prepareDatabase(models);
+    expect(await models.Role.find().sort({ key: 1 }).lean()).toEqual(before);
+  });
+
   it('reads the roles of the database user, which holds no administrative role here', async () => {
     const { roles, admin } = await rolesOf(database.live.db);
     expect(roles.length).toBeGreaterThan(0);
