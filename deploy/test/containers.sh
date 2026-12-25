@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Container integration test of the deployment images (DR-02 to DR-05). Builds the six images, starts them as Railway
 # would (production mode, private service names, TLS to MongoDB, a readWrite-only database user) and checks:
-#   - Railway's health checks of web and api, and that the checker's host opens nothing else (DR-01);
+#   - Railway's health checks of web and api, and that the checker's host opens nothing else (DR-01). The checks hold
+#     both for this branch and after the merge with integration/bell-final, where /api/v1/health answers any host
+#     (docs/review/deployment-guide.md, "Merging");
 #   - the pages through Caddy: security headers, caching, the SPA fallback (DR-03);
 #   - the API and the live updates (HTTP and WebSocket) through Caddy with Host and Origin preserved;
 #   - that api reaches the database, Redis, the AI service and OSRM by their private names (DR-04);
@@ -133,10 +135,12 @@ expect "readiness status" ready "$(node -e 'console.log(JSON.parse(process.argv[
 
 # --- DR-01: the checker's host opens the two health addresses only ---------------------------------------------------
 expect "checker host, GET /api/v1/health" 200 "$(status_of -H 'Host: healthcheck.railway.app' http://127.0.0.1:4100/api/v1/health)"
-expect "checker host, other address refused" 403 "$(status_of -H 'Host: healthcheck.railway.app' http://127.0.0.1:4100/api/v1/city)"
-expect "checker host with an Origin refused" 403 "$(status_of -H 'Host: healthcheck.railway.app' -H 'Origin: https://evil.example' http://127.0.0.1:4100/api/v1/health)"
+expect "checker host, HEAD /api/v1/health/ready" 200 "$(status_of -I -H 'Host: healthcheck.railway.app' http://127.0.0.1:4100/api/v1/health/ready)"
+expect "checker host, other address refused" 403 "$(status_of -H 'Host: healthcheck.railway.app' http://127.0.0.1:4100/api/v1/cities)"
+expect "checker host with an Origin refused" 403 "$(status_of -H 'Host: healthcheck.railway.app' -H 'Origin: https://evil.example' http://127.0.0.1:4100/api/v1/health/ready)"
 expect "checker host, POST refused" 403 "$(status_of -X POST -H 'Host: healthcheck.railway.app' http://127.0.0.1:4100/api/v1/auth/login)"
-expect "foreign host refused" 403 "$(status_of -H 'Host: evil.example' http://127.0.0.1:4100/api/v1/health)"
+expect "foreign host refused (readiness)" 403 "$(status_of -H 'Host: evil.example' http://127.0.0.1:4100/api/v1/health/ready)"
+expect "foreign host refused (data)" 403 "$(status_of -H 'Host: evil.example' http://127.0.0.1:4100/api/v1/cities)"
 
 # --- DR-03: pages through Caddy --------------------------------------------------------------------------------------
 headers=$(curl -s -D - -o /dev/null --max-time 10 http://localhost:8080/)
@@ -152,7 +156,7 @@ expect "unknown page falls back to the app" 200 "$(status_of http://localhost:80
 
 # --- API and live updates through Caddy ------------------------------------------------------------------------------
 expect "API through Caddy with the app's Host" 200 "$(status_of http://localhost:8080/api/v1/health)"
-expect "Caddy keeps the Host: a foreign one is refused by api" 403 "$(status_of -H 'Host: evil.example' http://127.0.0.1:8080/api/v1/health)"
+expect "Caddy keeps the Host: a foreign one is refused by api" 403 "$(status_of -H 'Host: evil.example' http://127.0.0.1:8080/api/v1/cities)"
 api_headers=$(curl -s -D - -o /dev/null --max-time 10 http://localhost:8080/api/v1/health)
 contains "API answers keep the API policy" "content-security-policy: default-src 'none'" "${api_headers,,}"
 contains "Socket.IO handshake through Caddy" '"sid"' "$(curl -s --max-time 10 -H 'Origin: http://localhost:8080' 'http://localhost:8080/socket.io/?EIO=4&transport=polling')"

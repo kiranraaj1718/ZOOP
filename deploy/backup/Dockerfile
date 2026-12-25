@@ -21,8 +21,11 @@ COPY scripts/lib scripts/lib
 ENV BACKUP_DIR=/tmp/bell-backups \
     BACKUP_RESTORE_SCRATCH=temporary \
     NODE_ENV=production
+# Each mongodump/mongorestore run reads its login from a file in /app/.data that only it can read and that is removed
+# when the tool ends (scripts/lib/mongo-tools.mjs). /app belongs to root, so the job's user gets this one folder.
 RUN node --version && mongodump --version && mongorestore --version && mongod --version \
- && node -e "import('/app/scripts/backup-job.mjs').then((m) => { if (typeof m.runJob !== 'function') process.exit(1); })"
+ && node -e "import('/app/scripts/backup-job.mjs').then((m) => { if (typeof m.runJob !== 'function') process.exit(1); })" \
+ && install -d -o mongodb -g mongodb -m 0700 /app/.data
 USER mongodb
 ENTRYPOINT []
 CMD ["node", "scripts/backup-job.mjs"]
