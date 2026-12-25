@@ -9,6 +9,7 @@
   import NewPassword from '../components/NewPassword.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeading from '../components/PageHeading.svelte';
+  import PhoneAlerts from '../components/PhoneAlerts.svelte';
   import Pages from '../components/Pages.svelte';
   import SecondFactor from '../components/SecondFactor.svelte';
   import { api } from '../services/api.js';
@@ -100,6 +101,8 @@
   </Card>
 
   {#if user.portal === 'admin' || user.mfa?.enabled}<SecondFactor />{/if}
+
+  <PhoneAlerts />
 
   <Card title={t('Where you are logged in')}>
     {#if endSession.error}<Notice tone="bad">{endSession.error.message}</Notice>{/if}

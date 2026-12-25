@@ -443,6 +443,10 @@ export const api = {
   acknowledgeIncident: (id) => post(`/incidents/${id}/acknowledge`),
   tellFamilies: (id) => post(`/incidents/${id}/tell-families`),
   driverEmergency: () => request('/driver/emergency'),
+  // Phone alerts (DR-08): whether they are set up, and this phone's or browser's token.
+  pushStatus: () => request('/devices/push'),
+  registerDevice: (body) => post('/devices', body),
+  removeDevice: (body) => request('/devices', { method: 'DELETE', body }),
 
   settings: () => request('/settings'),
   updateSettings: (body) => patch('/settings', body),

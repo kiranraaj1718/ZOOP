@@ -287,6 +287,19 @@ export default {
     '{name} பேருந்தில் வரமாட்டார் என்றால், {days} நாட்கள் முன்பு வரை போக்குவரத்து அலுவலகத்திற்கு முன்கூட்டியே தெரிவிக்கவும். பயணம் தொடங்கிய பிறகு, அலுவலகத்தை அழைக்கவும்.',
   'The notices could not be loaded.': 'அறிவிப்புகளை ஏற்ற முடியவில்லை.',
   'Loading…': 'ஏற்றுகிறது…',
+  'Phone alerts': 'தொலைபேசி அறிவிப்புகள்',
+  'Phone alerts are not set up on this server yet. Alerts appear in Bell while it is open, and the office phones you about anything urgent.':
+    'தொலைபேசி அறிவிப்புகள் இந்தச் சேவையகத்தில் இன்னும் அமைக்கப்படவில்லை. Bell திறந்திருக்கும்போது அறிவிப்புகள் அதில் தெரியும்; அவசரமான எதற்கும் அலுவலகம் உங்களைத் தொலைபேசியில் அழைக்கும்.',
+  'This phone or browser cannot receive phone alerts. Alerts appear in Bell while it is open.':
+    'இந்தத் தொலைபேசி அல்லது உலாவியில் தொலைபேசி அறிவிப்புகளைப் பெற முடியாது. Bell திறந்திருக்கும்போது அறிவிப்புகள் அதில் தெரியும்.',
+  'Get alerts on this phone or browser even when Bell is closed.':
+    'Bell மூடப்பட்டிருக்கும்போதும் இந்தத் தொலைபேசி அல்லது உலாவியில் அறிவிப்புகளைப் பெறுங்கள்.',
+  'Phone alerts are blocked in the settings of this phone or browser. Allow notifications for Bell there, then come back.':
+    'இந்தத் தொலைபேசி அல்லது உலாவியின் அமைப்புகளில் தொலைபேசி அறிவிப்புகள் தடுக்கப்பட்டுள்ளன. அங்கே Bell-க்கு அறிவிப்புகளை அனுமதித்துவிட்டுத் திரும்ப வாருங்கள்.',
+  'Phone alerts are on for this phone or browser.': 'இந்தத் தொலைபேசி அல்லது உலாவிக்குத் தொலைபேசி அறிவிப்புகள் இயக்கத்தில் உள்ளன.',
+  'Phone alerts could not be turned on. Try again later.': 'தொலைபேசி அறிவிப்புகளை இயக்க முடியவில்லை. பிறகு மீண்டும் முயலுங்கள்.',
+  'Turn on phone alerts': 'தொலைபேசி அறிவிப்புகளை இயக்கு',
+  'Turn off phone alerts': 'தொலைபேசி அறிவிப்புகளை நிறுத்து',
   'Choose the morning, the evening or both.': 'காலை, மாலை அல்லது இரண்டையும் தேர்வு செய்யவும்.',
   'No notice given.': 'எந்த அறிவிப்பும் கொடுக்கப்படவில்லை.',
   'Notices given for {name}': '{name} க்குக் கொடுத்த அறிவிப்புகள்',
@@ -1507,6 +1520,8 @@ export default {
   'Traffic is not available at the moment. Arrival times use route estimates.':
     'இப்போது போக்குவரத்துத் தகவல் கிடைக்கவில்லை. வருகை நேரங்கள் வழித்தட மதிப்பீடுகளைப் பயன்படுத்துகின்றன.',
   'Train candidate': 'புதிய மாதிரிக்குப் பயிற்சி அளி',
+  'Models are trained on the development computer and shipped with a release. This server does not retrain them.':
+    'மாதிரிகள் உருவாக்கக் கணினியில் பயிற்சி பெற்று, வெளியீட்டுடன் அனுப்பப்படுகின்றன. இந்தச் சேவையகம் அவற்றை மீண்டும் பயிற்றுவிப்பதில்லை.',
   'Training data': 'பயிற்சித் தரவு',
   Transport: 'போக்குவரத்து',
   'Transport card': 'போக்குவரத்து அட்டை',
@@ -2252,6 +2267,12 @@ export default {
   "Closing trips by exception is given on the account's page after it is created, with a reason.":
     'விதிவிலக்காகப் பயணங்களை மூடும் அனுமதி, கணக்கு உருவான பிறகு அதன் பக்கத்தில், காரணத்துடன் வழங்கப்படும்.',
   // Messages from the server (errors and field messages), see i18n/serverMessages.js.
+  'Only a user who works for the whole city can register a school.':
+    'நகரம் முழுவதற்கும் பணியாற்றும் பயனர் மட்டுமே பள்ளியைப் பதிவு செய்ய முடியும்.',
+  'One or more stops do not exist. Reload the list.': 'ஒன்று அல்லது அதற்கு மேற்பட்ட நிறுத்தங்கள் இல்லை. பட்டியலை மீண்டும் ஏற்றுங்கள்.',
+  'An office user you manage must answer for at least one of your schools.':
+    'நீங்கள் நிர்வகிக்கும் அலுவலகப் பயனர் உங்கள் பள்ளிகளில் குறைந்தது ஒன்றுக்குப் பொறுப்பாக இருக்க வேண்டும்.',
+  'must contain at least one of your schools': 'உங்கள் பள்ளிகளில் குறைந்தது ஒன்று இருக்க வேண்டும்',
   'Set up your second factor first (My account).': 'முதலில் உங்கள் இரண்டாம் காரணியை அமைக்கவும் (என் கணக்கு).',
   'Please read the privacy notice first.': 'முதலில் தனியுரிமை அறிவிப்பைப் படிக்கவும்.',
   'This request did not come from the application.': 'இந்தக் கோரிக்கை பயன்பாட்டிலிருந்து வரவில்லை.',

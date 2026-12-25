@@ -1,5 +1,6 @@
 import { api, clearApiCache, renew, setAccessToken, whenSessionEnds } from '../services/api.js';
 import { attendanceQueue } from '../services/attendanceQueue.js';
+import { getPush } from '../services/push.js';
 import { cityStore } from './city.svelte.js';
 import { gpsQueue } from './tracker.svelte.js';
 import { language, languageChoice, setLanguage } from '../i18n/index.svelte.js';
@@ -39,6 +40,10 @@ function becomeUser(answer) {
   notice = null;
   cityStore.load(answer.user?.portal);
   adoptLanguage(answer.user);
+  // A phone with alerts on registers again: keeps its token alive and picks up a replaced one (DR-08). Never asks.
+  getPush()
+    .then((push) => push.refresh())
+    .catch(() => {});
 }
 
 /** The account's language, unless the person chose another one on the login page just now: then the account keeps that. */
@@ -92,6 +97,10 @@ export const session = {
     tabs?.postMessage('changed');
   },
   async logout() {
+    // A shared phone must not keep getting this person's alerts. A slow or failed removal does not hold up logout.
+    await Promise.race([getPush().then((push) => push.turnOff()), new Promise((resolve) => setTimeout(resolve, 3000))]).catch(
+      () => {},
+    );
     // If the server cannot be reached the user must know that the login is still valid there.
     await api.logout();
     becomeGuest('You have logged out.');

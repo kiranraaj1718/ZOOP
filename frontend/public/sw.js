@@ -63,3 +63,38 @@ self.addEventListener('fetch', (event) => {
   if (SHELL_FILES.includes(url.pathname))
     event.respondWith(fetch(request).catch(async () => (await caches.match(request, { cacheName: SHELL })) ?? Response.error()));
 });
+
+/*
+ * Phone alerts (DR-08, add-notification-channels 1.3), from whichever push service the server uses. The server's
+ * message holds only the title and text the app itself shows, so this shows them unchanged and adds nothing, such
+ * as a child's name. One alert is shown once: its ID is the tag. A tap opens Bell, never another site.
+ */
+self.addEventListener('push', (event) => {
+  let message = {};
+  try {
+    message = event.data?.json() ?? {};
+  } catch {
+    message = { notification: { body: event.data?.text?.() ?? '' } };
+  }
+  const shown = message.notification ?? {};
+  const data = message.data ?? {};
+  const title = shown.title || data.title || 'Bell';
+  const options = {
+    body: shown.body ?? data.text ?? '',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    data: { kind: data.kind ?? null },
+  };
+  if (data.notificationId) options.tag = data.notificationId;
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
+      return open ? open.focus() : self.clients.openWindow('/');
+    }),
+  );
+});

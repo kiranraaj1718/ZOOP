@@ -160,6 +160,12 @@ describe('Urgent alerts reach the responders and escalate', () => {
     expect(items.every((item) => item.fcm?.state === 'not_configured')).toBe(true);
   });
 
+  it('tells a signed-in person whether phone alerts are set up, so no phone is asked for a token in vain (DR-08)', async () => {
+    const browser = await system.loginAs(await system.addUser('parent'));
+    expect((await browser.send('get', '/devices/push')).body).toEqual({ configured: false, provider: null });
+    expect((await system.client().send('get', '/devices/push')).status).toBe(401);
+  });
+
   it('sends phone alerts to registered devices, records failures and removes tokens FCM no longer knows', async () => {
     const user = await system.addUser('transport_staff');
     const browser = await system.loginAs(user);

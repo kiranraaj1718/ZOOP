@@ -167,6 +167,11 @@ export function createTripEndpoints({ trips, days, attendants, tracking, safety,
       response: s.emergencyResponse,
       handler: ({ actor }) => safety.emergencyFor(actor, { fcmConfigured: Boolean(fcm?.configured) }),
     }),
+    get('/devices/push', OWN, 'Safety', 'Whether phone alerts are set up on this server, and by which service', {
+      response: s.pushStatusResponse,
+      // The client asks for a phone's token only when a provider is set up (DR-08); no provider detail is secret.
+      handler: () => ({ configured: Boolean(fcm?.configured), provider: fcm?.configured ? 'fcm' : null }),
+    }),
     post('/devices', OWN, 'Safety', 'Register this phone or browser for phone alerts', {
       ...{ body: s.deviceTokenBody, response: s.okResponse },
       handler: ({ actor, body, req }) => safety.registerDevice(actor, body, req),

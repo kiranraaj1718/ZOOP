@@ -404,6 +404,9 @@ export const deviceTokenBody = z.strictObject({
   platform: z.enum(['web', 'android']),
 });
 export const deviceTokenRemoveBody = z.strictObject({ token: z.string().min(20).max(4096) });
+export const pushStatusResponse = z
+  .object({ configured: z.boolean(), provider: z.enum(['fcm']).nullable() })
+  .openapi('PushStatus');
 export const emergencyResponse = z.object({
   schools: z.array(
     z.object({
