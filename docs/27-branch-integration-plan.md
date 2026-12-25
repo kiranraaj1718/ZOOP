@@ -1,7 +1,8 @@
 # Branch integration plan: `enhance/pilot-readiness` and `enhance/safety-security`
 
-Status: **proposed, not executed.** Prepared 25 December 2026. Nothing here is done until the owner approves it.
-No branch, database or deployment is changed by this document.
+Status: **steps 1 to 3 executed locally on 25 December 2026** on the new branch `integration/bell-final` (owner
+approval of the same day). Steps 4 and 5 (Atlas, `main`) are not done and wait for approval. Section 7 records what
+was done and verified. No push, no deployment, no Atlas change.
 
 ## 1. Where the branches stand
 
@@ -9,7 +10,8 @@ No branch, database or deployment is changed by this document.
 | --- | --- | --- |
 | `main` | `398a941` | Rollback baseline; stays as it is until the owner approves a merge into it |
 | `enhance/pilot-readiness` | `cf6e3bc` | Frozen. Its code runs the Atlas demo (main checkout, port 4100) |
-| `enhance/safety-security` | this branch | All later development; isolated MongoDB on port 27038 |
+| `enhance/safety-security` | `9c52993` | Verified head; kept as it is |
+| `integration/bell-final` | from `9c52993` | Merge of both (`f3fb85c`) and all later corrections; isolated MongoDB on port 27038 |
 
 `enhance/safety-security` was started from `enhance/pilot-readiness` at **`4c6f185`**, so the pilot readiness work
 up to that commit (login history, sessions, office simplification, absence notices, transport contact, retention,
@@ -48,7 +50,9 @@ step 5 about 10 minutes.
 ### 3.1 Added automatically at the first start (no existing document changes)
 
 `prepareDatabase` creates missing collections and indexes and inserts missing system roles. It never edits an
-existing document, except that Super Admin always receives every permission.
+existing document, except that Super Admin always receives every permission. **Verified on 25 Dec** on isolated
+copies of the Atlas snapshot of 24 Dec (section 7.2): every other existing document stayed byte-identical, and a
+second run changed nothing.
 
 | Kind | What |
 | --- | --- |
@@ -56,19 +60,31 @@ existing document, except that Super Admin always receives every permission.
 | New indexes on existing collections | `users {schoolIds, status}`; `buses {attendantId}` (unique, only where set); `notifications {incidentId}` and `{urgent, delivery.state, delivery.nextAttemptAt}`; `tripIncidents` urgent and one-per-request-key indexes |
 | Indexes that delete old records (TTL) | `backupRuns`, `healthChecks`, `channelDeliveries`, `deviceTokens`: only their own new records |
 | New system role | `attendant` (permission `own.attendance`) |
-| Super Admin | Gains `system.recovery`, `trips.close_exception`, `trips.close_admin` (the existing "Super Admin has everything" rule) |
+| Super Admin | Gains `system.recovery`, `trips.close_exception`, `trips.close_admin` (the existing "Super Admin has everything" rule); written only when the list differs |
 | New fields with defaults | `School.safety.attendantRule` = `warn`, `Trip.attendantId`, `User.language` = `en`, `Session.scope` = `full`: read with their default, not written |
 | New trip status | `closed` (administrative closure). The old code would not list such trips; only the new code writes them |
 
 Rollback for 3.1: switching the demo back to `cf6e3bc` is safe. The old code ignores the extra collections, indexes
 and the `attendant` role. Nothing has to be removed.
 
-### 3.2 Needs an owner decision: the Transport Admin role on Atlas
+### 3.2 The Transport Admin role on Atlas: what Super Admin does, nothing automatic
 
-The default Transport Admin now has `trips.close_exception` (close a trip although a child has no drop-off, with
-reasons and escalation). Existing roles are never changed automatically, so on Atlas the existing Transport Admin role
-**does not get it**. Options: (a) add it through the Roles page as Super Admin (audited), (b) leave it to Super Admin
-only. The earlier approved removal of "View the audit log" from that role is not affected.
+Since `48aa896` the exceptional closure (`trips.close_exception`: close a trip although a child has no drop-off) is
+**not** in the default Transport Admin role. It is granted **to one person at a time** by Super Admin, with a reason of
+at least 10 characters, audited as `user.role_changed`, removable without a reason. A Transport Admin cannot pass it
+on or give it to themselves, and it cannot be given to Transport Staff or with a new account.
+
+On a new database the role offers it (`grantable`). An existing database keeps its stored role, so on Atlas:
+
+1. Super Admin, Roles page, Transport Admin: add "close a trip as an exception" to the permissions that may be given to
+   single persons (`grantable`). Audited as `role.updated`. Nobody receives it by this step.
+2. Users page, the chosen Transport Admin: give the permission, with the reason. Only that person has it.
+
+Tested in `safety-scope.test.js` (an existing database whose role does not offer it yet). The migration test found
+that on the Atlas copy of 24 Dec **no Transport Admin holds it** and the role offers nothing.
+
+Separately, the Atlas `bell` Transport Admin role still holds `audit.read` (16 permissions; the approved removal is
+the deferred "live role correction" of the deployment phase). The migration does not touch it.
 
 ### 3.3 Not to be done during integration
 
@@ -102,3 +118,46 @@ checkout needs no change for the demo (it is not production).
 - After step 4: run the demo from `cf6e3bc` again; additions of 3.1 stay harmlessly. A role change of 3.2 is undone on
   the Roles page. The Atlas backup taken in step 4 is the last resort.
 - After step 5: `main` back to `398a941` (or the tag) only with explicit approval.
+
+## 7. Executed integration (25 December 2026)
+
+### 7.1 Branch
+
+`integration/bell-final` was created from `enhance/safety-security` `9c52993`, then `enhance/pilot-readiness` `cf6e3bc`
+was merged (`f3fb85c`, no conflicts). `main` `398a941`, `enhance/pilot-readiness` `cf6e3bc` and
+`enhance/safety-security` `9c52993` are unchanged. Later commits on the integration branch: helper scripts, the
+per-person closure grant, server messages in Tamil, the Codex review corrections (DR-09, DR-01/16/20/21, DR-08, DR-11/29),
+F-43, repeatable database preparation, and the Android rebuild. Losslessness of the merge: every file of both heads is
+either identical or merged; index definitions 0 removed or changed, 22 added; permissions only added.
+
+### 7.2 Migration test on isolated copies
+
+Source: the read-only Atlas snapshot `atlas-snapshot-2026-12-24T11-20-06-485Z`, restored on the local test server
+(port 27038) as `bell_migtest` and `bell_migtest_sim`. Each document's canonical EJSON was hashed before and after.
+Full record: `docs/test-results/migration-test-2026-12-25.txt`.
+
+| Database | Documents | First run | Second run |
+| --- | --- | --- | --- |
+| `bell_migtest` (274 documents, 34 collections) | 274 -> 275 | 9 collections and 6 indexes on existing collections added; role `attendant` added; Super Admin permissions updated | no change |
+| `bell_migtest_sim` (110,049 documents, 35 collections) | 110,049 -> 110,050 | the same; all indexes built on the existing 3,709 users, 40 buses, 1,306 notifications and 12 incidents without a conflict | no change |
+
+Found and fixed during the test: every start re-stamped `updatedAt` on all 7 roles (Mongoose timestamps on
+`updateOne`), so the preparation was not repeatable. Since `5d7145e` existing roles are not touched at all.
+
+### 7.3 For the merge with Codex's deployment work
+
+Codex works on `enhance/deployment-readiness` (`.claude/worktrees/deploy`, based on `2a05e01`, uncommitted on
+25 Dec). Both branches change `backend/src/config/env.js`, `backend/tests/unit/app.test.js`,
+`backend/tests/unit/env.test.js` and `docs/18-deployment-plan.md`, so expect textual conflicts there. One needs a
+decision:
+
+- **Railway health check of `api`.** This branch follows DR-21 as the register wrote it: `/api/v1/health` is public
+  and answered for any host; `/api/v1/health/ready` answers only a private-network caller (no `X-Forwarded-For`,
+  private address) or a login with `system.read`. Codex's uncommitted plan uses `/api/v1/health/ready` as Railway's
+  health path (so `api` becomes Active only with a working database) and lets the checker host through
+  `HEALTHCHECK_HOSTS`. Whether Railway's checker comes from a private address is not known. **Recommendation:** allow
+  `/health/ready` also for Codex's `healthProbe` (checker host, `GET`/`HEAD`, no `Origin`), keep everything else of
+  DR-21, and run check S2 signed in as Super Admin.
+- With DR-20 in this branch, the placeholder `MONGODB_URI=mongodb://unused.invalid:27018/` of the runbook is no longer
+  needed (it is still accepted).
+
