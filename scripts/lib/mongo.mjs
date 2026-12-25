@@ -39,6 +39,8 @@ storage:
 systemLog:
   destination: file
   logAppend: true
+  # Without the line per opened and closed connection, which made the log grow by about 60 MB an hour.
+  quiet: true
   path: ${quote(path.join(LOGS, 'mongo.log'))}
 net:
   port: ${port}

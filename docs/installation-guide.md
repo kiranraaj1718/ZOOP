@@ -61,6 +61,26 @@ node scripts/services.mjs status
 
 Valid service names: `mongo`, `redis`, `osrm`, `osrm-chennai`, `ai`, `backend`, `frontend`.
 
+### Keeping the services running during a demo (development computer)
+
+```sh
+npm run watch                              # all started services; Ctrl+C ends the watch, not the services
+node scripts/services.mjs watch backend frontend
+```
+
+The watch checks every 30 seconds. A service that has stopped, or that has not answered for 2 minutes, is
+restarted, at most 3 times an hour each; after that it is left stopped and the journal says why. Every change is
+written to the services journal (`services.log` in the logs folder) with the last lines of that service's log. It runs only while its
+window is open: it is not a Windows service and changes no system setting.
+
+When `npm start` finds services that ended without `npm stop`, it notes this in the journal, with the Windows
+shutdown, sleep and unexpected-restart events of that period (read only), and starts them again. This is how the stop
+of 25 December 2026 was explained (F-46): Windows logged a power off started from the desktop at 01:21, then sleep;
+it was not a Bell fault.
+
+The local MongoDB no longer writes a line for every connection opened and closed (`systemLog.quiet`), which made its
+log grow by about 60 MB an hour under load.
+
 ## 4. Seeding and logging in
 
 ```sh

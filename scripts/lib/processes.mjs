@@ -38,3 +38,17 @@ export async function findListeners(ports) {
 export async function killTree(pid) {
   await execFileAsync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }).catch(() => {});
 }
+
+/**
+ * What Windows recorded between two moments about the end of the session: shutdown or sign-out started
+ * (1074), sleep (42), wake (107), an unexpected shutdown (6008). Read only; nothing is changed. Used to explain
+ * services that stopped without "npm stop" (F-46: on 25 Dec 2026 a power off from the Start menu ended them all).
+ */
+export async function powerEvents(from, to = new Date()) {
+  const script = [
+    `$from = [datetime]::Parse('${from.toISOString()}').ToLocalTime(); $to = [datetime]::Parse('${to.toISOString()}').ToLocalTime();`,
+    "Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 42, 107, 6008; StartTime = $from; EndTime = $to } -ErrorAction SilentlyContinue",
+    "| Sort-Object TimeCreated | Select-Object -First 20 | ForEach-Object { [pscustomobject]@{ at = $_.TimeCreated.ToUniversalTime().ToString('o'); id = $_.Id; text = (($_.Message -split [char]10)[0]).Trim() } } | ConvertTo-Json -Compress",
+  ].join(' ');
+  return powershell(script).catch(() => []);
+}

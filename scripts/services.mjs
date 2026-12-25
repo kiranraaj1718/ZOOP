@@ -5,6 +5,7 @@
  *   node scripts/services.mjs stop [names...]
  *   node scripts/services.mjs restart [names...]
  *   node scripts/services.mjs status
+ *   node scripts/services.mjs watch [names...]   checks every 30 s, restarts a stopped service (at most 3 an hour)
  *
  * Only processes started by this script are ever stopped. If another program already uses
  * a port, nothing is started and that program is left alone.
@@ -16,7 +17,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { loadEnv } from './lib/env.mjs';
 import { DATA, LOGS } from './lib/paths.mjs';
-import { describeProcesses, findListeners, killTree } from './lib/processes.mjs';
+import { describeProcesses, findListeners, killTree, powerEvents } from './lib/processes.mjs';
 import { serviceList } from './lib/service-list.mjs';
 
 const MAX_LOG_BYTES = 10 * 1024 * 1024;
@@ -50,6 +51,99 @@ async function findRunning(services) {
     if (found && found.created === record.created) running.set(service.name, record);
   });
   return running;
+}
+
+/** Services with a record whose process has gone: they ended without "npm stop". */
+async function findLost(services) {
+  const running = await findRunning(services);
+  return services
+    .map((service) => ({ service, record: readRecord(service.name) }))
+    .filter(({ service, record }) => record && !running.has(service.name));
+}
+
+/** Notes, once, which services ended without "npm stop", and what Windows recorded since (F-46). */
+async function explainLost(services) {
+  const lost = await findLost(services);
+  if (lost.length === 0) return;
+  const since = new Date(Math.min(...lost.map(({ record }) => Date.parse(record.created))));
+  journal(
+    `ended without "npm stop": ${lost.map(({ service }) => service.name).join(', ')} (started from ${since.toISOString()})`,
+  );
+  const events = await powerEvents(since);
+  for (const event of events) journal(`  windows ${event.at} event ${event.id}: ${event.text}`);
+  console.log(
+    `  Note: ${lost.map(({ service }) => service.label).join(', ')} ended without "npm stop".${
+      events.length ? ` Windows recorded: ${events.map((event) => event.text).join(' / ')}` : ''
+    } (see ${path.join(LOGS, 'services.log')})`,
+  );
+  for (const { service } of lost) await rm(recordFile(service.name), { force: true });
+}
+
+/** The last lines of a service's log, for the journal when it stops or hangs. */
+function tailOf(name, bytes = 1500) {
+  try {
+    const text = readFileSync(logFile(name), 'utf8');
+    return text.slice(-bytes).split('\n').slice(1).filter(Boolean).slice(-8);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * A development supervisor in this terminal only: no Windows service, no change to Windows. It checks every
+ * service it was asked to watch and records every change of state with the end of the service's log. A service
+ * that stopped is started again, at most 3 times an hour; one that does not answer for 2 minutes is restarted.
+ */
+export async function watch(services, { every = 30_000, most = 3 } = {}) {
+  const seen = new Map();
+  const silent = new Map();
+  const restarts = new Map();
+  journal(`watch ${services.map((service) => service.name).join(', ')}`);
+  console.log(`Watching ${services.map((service) => service.label).join(', ')} every ${every / 1000} s. Stop with Ctrl+C.`);
+  const recover = async (service, why) => {
+    const recent = (restarts.get(service.name) ?? []).filter((at) => Date.now() - at < 3_600_000);
+    if (recent.length >= most) {
+      journal(`watch: ${service.label} ${why}; not restarted, ${most} restarts in the last hour already`);
+      return;
+    }
+    restarts.set(service.name, [...recent, Date.now()]);
+    journal(`watch: restarting ${service.label} (${why})`);
+    try {
+      await stop([service]);
+      await start([service]);
+      journal(`watch: ${service.label} ready again`);
+    } catch (error) {
+      journal(`watch: ${service.label} restart failed: ${error.message.replaceAll('\n', ' | ')}`);
+    }
+  };
+  for (;;) {
+    const running = await findRunning(services);
+    for (const service of services) {
+      const record = running.get(service.name);
+      const state = !record
+        ? 'stopped'
+        : (await Promise.resolve(service.ready()).catch(() => false))
+          ? 'ready'
+          : 'not responding';
+      const before = seen.get(service.name);
+      if (before !== state) {
+        journal(`watch: ${service.label} ${before ?? 'first check'} -> ${state}`);
+        console.log(`${new Date().toLocaleTimeString()} ${service.label}: ${state}`);
+        if (before && state !== 'ready') for (const line of tailOf(service.name)) journal(`  ${service.name}.log: ${line}`);
+      }
+      seen.set(service.name, state);
+      silent.set(service.name, state === 'not responding' ? (silent.get(service.name) ?? 0) + 1 : 0);
+      // Only a service that this watch saw working is started again; it does not start what was never running.
+      if (state === 'stopped' && before && before !== 'stopped') {
+        await recover(service, 'stopped');
+        seen.set(service.name, 'restarted');
+      } else if (silent.get(service.name) >= Math.ceil(120_000 / every)) {
+        silent.set(service.name, 0);
+        await recover(service, 'not responding for 2 minutes');
+      }
+    }
+    await sleep(every);
+  }
 }
 
 async function waitUntilReady(service, child) {
@@ -106,6 +200,7 @@ export async function start(services, { firstTime = false } = {}) {
   const missing = firstTime ? [] : services.map((service) => service.missing?.()).filter(Boolean);
   if (missing.length > 0) throw new Error(`Nothing was started. ${missing.join('. ')}. Run "npm run setup".`);
 
+  if (!firstTime) await explainLost(services).catch(() => {});
   const running = await findRunning(services);
   const wanted = services.filter((service) => !running.has(service.name));
   const listeners = await findListeners(services.map((service) => service.port));
@@ -230,8 +325,10 @@ if (import.meta.main) {
       await start(services);
     } else if (action === 'status') {
       await status(services);
+    } else if (action === 'watch') {
+      await watch(services);
     } else {
-      throw new Error(`Unknown action "${action}". Use start, stop, restart or status.`);
+      throw new Error(`Unknown action "${action}". Use start, stop, restart, status or watch.`);
     }
   } catch (error) {
     console.error(`\n${error.message}`);
