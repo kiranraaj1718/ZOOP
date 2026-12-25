@@ -1,0 +1,479 @@
+# Defect register: deployment readiness and security review
+
+Baseline `9c52993` (`enhance/safety-security`). The findings also apply to `integration/bell-final` at `f3fb85c`. 25
+December 2026. Findings come from reading the code and documentation, not from real-world tests. **No correction
+has been made:** each one that changes application code needs the owner's approval first.
+
+Severity:
+
+- **Critical:** blocks deployment, or exposes children's data now.
+- **High:** must be fixed or explicitly accepted before real children use the system.
+- **Medium:** fix before or during the pilot.
+- **Low:** hardening.
+
+Effort: S under 2 hours, M under 1 day, L more.
+
+| ID | Severity | Title | Type | Effort |
+| --- | --- | --- | --- | --- |
+| [DR-01](#dr-01) | Critical | Railway health checks are refused by the host check | Code (3 lines) or configuration | S |
+| [DR-02](#dr-02) | Critical | No Dockerfiles, `.dockerignore` or Railway service definitions | New deployment files | M |
+| [DR-03](#dr-03) | Critical | Nothing serves the built frontend on Railway | New deployment files | S |
+| [DR-04](#dr-04) | High | Loopback bind addresses and a start command that needs `.env` | Configuration | S |
+| [DR-07](#dr-07) | High | Atlas `0.0.0.0/0` entry may still be present | Owner check in Atlas | S |
+| [DR-08](#dr-08) | High | Push alerts cannot reach a closed app | Code (blocked on Firebase project) | L |
+| [DR-09](#dr-09) | High | School-level isolation covers incidents only; other office reads are city-wide | Code or owner acceptance | M–L |
+| [DR-10](#dr-10) | High | Background GPS on real phones not verified | Field test | M |
+| [DR-11](#dr-11) | High | Android release: cleartext allowed, unsigned, keys not ignored | Configuration | S |
+| [DR-24](#dr-24) | High | No Git remote; repository ownership not set up | Owner action | S |
+| [DR-05](#dr-05) | Medium | AI `/health` needs the internal key, so an HTTP health check fails | Configuration | S |
+| [DR-06](#dr-06) | Medium | ETA model files are gitignored, so a build from GitHub has no model | Approval and file change | S |
+| [DR-12](#dr-12) | Medium | Trust in `X-Real-IP` on Railway is not verified | Post-deployment check | S |
+| [DR-13](#dr-13) | Medium | Railway static outbound IPs may be shared with other customers | Owner acceptance; Atlas user hygiene | S |
+| [DR-14](#dr-14) | Medium | Second factor optional for Transport Admin and Staff; enrolment window; one Super Admin | Configuration and procedure | S |
+| [DR-15](#dr-15) | Medium | Atlas M0 limits (100 ops/s, no backups) are untested under pilot load | Capacity test, maybe a paid tier | M |
+| [DR-16](#dr-16) | Medium | Retraining writes models to a disposable container disk | Configuration or code | S |
+| [DR-17](#dr-17) | Medium | Compute in Singapore, database in Mumbai: latency and data transfer | Measurement and legal check | S |
+| [DR-25](#dr-25) | Medium | First production start needs `prepare-database` with an administrator, from a machine Atlas allows | Procedure | S |
+| [DR-26](#dr-26) | Medium | Server messages stay English for Tamil users, including safety refusals | Code | L |
+| [DR-30](#dr-30) | Medium | Off-site backup never run against a real bucket or on Railway | Test after deployment | S |
+| [DR-31](#dr-31) | Medium | The app address is built into the Android app | Owner decision (domain) | S |
+| [DR-18](#dr-18) | Low | `uv sync --frozen` installs test and map tools in production | Configuration | S |
+| [DR-19](#dr-19) | Low | Backend must run as exactly one replica | Configuration and documentation | S |
+| [DR-20](#dr-20) | Low | `MONGODB_URI` is required even when the target is Atlas | Configuration (placeholder) | S |
+| [DR-21](#dr-21) | Low | Public readiness endpoint lists internal services | Code | S |
+| [DR-22](#dr-22) | Low | Map tiles from the public OpenStreetMap server | Owner decision | S–M |
+| [DR-23](#dr-23) | Low | CI gaps: Python audit, image builds, pinning, branch protection | CI | S |
+| [DR-28](#dr-28) | Low | A known office email can be locked out of login for 15 minutes | Accept or tune | S |
+| [DR-29](#dr-29) | Low | `.claude/` (including `settings.local.json`) is not gitignored | `.gitignore` | S |
+| [DR-27](#dr-27) | Info | Uncommitted integration changes were not reviewed | Re-review | S |
+
+---
+
+## Critical
+
+### DR-01
+
+**Railway health checks are refused by the host check.**
+
+- **Files:** `backend/src/app.js:57` (`app.use(ownClientsOnly(config))` runs before the router) and
+  `backend/src/middleware/access.js:48-62` (`ownClient` allows only loopback names, `BACKEND_HOST` and the host
+  names in `CORS_ORIGINS`).
+- **Evidence:** Railway's documentation says health checks use the host name `healthcheck.railway.app`, and that
+  apps which filter by host must allow it. That host is not in the allowed set, so `/api/v1/health` answers
+  `403 FOREIGN_REQUEST`. The health routes (`routes/index.js:43-44`) sit behind this middleware.
+- **Impact:** With an HTTP health check configured, the first deployment never becomes active: it times out after
+  300 s by default. After go-live, Railway keeps checking and restarts replicas that fail.
+- **Correction (needs approval):** Answer `GET /api/v1/health` and `GET /api/v1/health/ready` before
+  `ownClientsOnly` in `app.js`. They need no login and return no personal data. Alternatively, add
+  `healthcheck.railway.app` to the allowed hosts **for these two paths only**. Add a test that the health paths
+  answer for that host and every other path still refuses it.
+- **Workaround without a code change:** a Railway health command in the `api` service that calls
+  `http://127.0.0.1:4100/api/v1/health` (host `127.0.0.1` is allowed). Alternatively, let only the Caddy `web`
+  service have an HTTP check and give `api` a TCP check. A TCP check does not prove MongoDB is up.
+
+### DR-02
+
+**No Dockerfiles, `.dockerignore` or Railway service definitions.**
+
+- **Files:** none exist (`find . -name 'Dockerfile*' -o -name 'railway*'` finds nothing). docs/18 section 1 says so.
+- **Impact:** Railway's default builder would try to build the npm workspace root. It would not build the AI
+  service, OSRM, the backup image with MongoDB tools, or the Caddy web service. Without a `.dockerignore`, 33 MB of
+  screenshots and any local `.data`, `.tools` or `.env` in the build directory go into the build context.
+- **Correction:** six Dockerfiles (`deploy/web`, `deploy/api`, `deploy/ai`, `deploy/osrm`, `deploy/backup`, plus
+  Redis from the official image), a root `.dockerignore`, and the service settings of section 4 of the review.
+- **Service settings:** Railway marks `railway.json`/`railway.toml` as deprecated, with existing files honoured only
+  for legacy services until 2027-01-01. Configure new services in the dashboard or with Railway's Infrastructure as
+  Code, and record the chosen settings in docs/18.
+- **Base images:** pin each one by digest. Build each image in CI (DR-23).
+
+### DR-03
+
+**Nothing serves the built frontend on Railway.**
+
+- **Files:** `backend/src/app.js` mounts only `/api/v1` (no `express.static` and no `sendFile` anywhere in
+  `backend/src`). docs/18 section 9's table says the `web` service is "Node backend, also serving `frontend/dist`".
+- **Impact:** Following docs/18 section 9 gives a site whose pages return `404 NOT_FOUND`.
+- **Correction (recommended, no application code change):** a `web` service with Caddy, as in section 4. It serves
+  `dist` with the same headers as the docs/18 Caddyfile (CSP from `shared/csp.js`, HSTS, nosniff, `no-referrer`)
+  and proxies `/api/*` and `/socket.io/*` to `api.railway.internal:4100`. It keeps the original `Host` header, which
+  is Caddy's default, so `ownClientsOnly` and `CORS_ORIGINS` work unchanged. The backend then needs no public
+  domain.
+- **Alternative (code change, needs approval):** static serving in Express, with the app CSP on HTML and
+  `index.html` for unknown non-API paths.
+- **Update docs/18 section 9 either way.**
+
+## High
+
+### DR-04
+
+**Loopback bind addresses and a start command that needs `.env`.**
+
+- **Files:**
+  - `backend/src/config/env.js:22` (`BACKEND_HOST` defaults to `127.0.0.1`)
+  - `backend/package.json:6` (`node --env-file=../.env src/server.js`)
+  - docs/18 lines 93 and 176 (uvicorn `--host 127.0.0.1`)
+- **Evidence:** Railway's private network needs services to listen on `::`. On a missing file, Node's `--env-file`
+  stops at start-up.
+- **Impact:** The services are unreachable from the other services, or the backend does not start at all.
+- **Correction (configuration):**
+  - Set `BACKEND_HOST=::` and `BACKEND_PORT=4100`.
+  - Start command `node src/server.js` with the working directory `backend`.
+  - uvicorn `--host :: --port 8000`.
+  - OSRM `--ip 0.0.0.0` (works in environments created after 16 Oct 2025; check that OSRM accepts `::` before using
+    it).
+
+### DR-07
+
+**The Atlas `0.0.0.0/0` entry may still be present.**
+
+- **Files:** docs/18 line 249 ("the temporary `0.0.0.0/0` entry must be removed afterwards"), line 253 (open
+  checkbox: "Remove the temporary `0.0.0.0/0` entry"), and line 338.
+- **Evidence:** documents only. This review is not allowed to open Atlas and has not checked the current list.
+- **Impact:** If the entry is still there, the Atlas cluster holding `bell` (live) and `bell_sim` accepts
+  connections from any address, protected only by the password and TLS. The free tier has no database auditing to
+  show attempts (docs/23).
+- **Correction (owner, now):** open Atlas → Network Access. Remove `0.0.0.0/0` and keep only the current working
+  address. After deploying, add the Railway static IPs of `api` and `backup`. If the entry was there for days,
+  consider rotating the app user's password.
+
+### DR-08
+
+**Push alerts cannot reach a closed app.**
+
+- **Files:**
+  - Server side exists: `backend/src/services/fcmService.js`, `POST /devices` in
+    `backend/src/routes/tripEndpoints.js:170`.
+  - No client code: `frontend/src` has no token registration. There is no Firebase web configuration, no push
+    plugin in `driver-app/package.json`, and no `google-services.json`. The Gradle file skips the Google services
+    plugin when it is missing (`driver-app/android/app/build.gradle:47-54`).
+  - The OpenSpec tasks are open: `openspec/changes/add-notification-channels/tasks.md` 1.1 ("**blocked**, needs the
+    owner's Firebase project"), 1.3, 6.2 and 6.3.
+- **Impact:** SOS, unaccounted-child and delay alerts reach parents only while the app is open. Email and SMS are
+  for office accounts only (`env.js:117-137`). Configuring `FCM_SERVICE_ACCOUNT_JSON` on Railway changes nothing
+  until clients register.
+- **Correction:** the owner creates a Firebase project. Then build the PWA service-worker registration, plus
+  optionally `@capacitor/push-notifications` with `google-services.json` for the Android app, and run tasks 1.1,
+  1.3 and 6.2.
+- **Until then:** the pilot procedure must not rely on parents being alerted outside the app. The supervised pilot
+  checklist covers this with phone calls by the office.
+
+### DR-09
+
+**School-level isolation covers incidents only; other office reads are city-wide.**
+
+- **Files:**
+  - `backend/src/services/records.js:45-60`: `schoolIdsOfCity` and `citySchoolFilter` limit by **city**.
+  - `backend/src/services/studentService.js:107-113`: the student list uses every school of the city when no
+    `schoolId` is given.
+  - `backend/src/services/tripService.js:899` and `safetyService.js:25-29`: `schoolIds` limits incidents only.
+  - The same city-wide pattern appears in the parent, driver, maintenance, import and privacy services
+    (`grep schoolIdsOfCity`).
+  - docs/21 line 399 confirms that a user with no school duties can open their whole city's incidents.
+- **Impact:** If two schools with separate office staff share one deployment, a Transport Admin or Staff member of
+  school A can list and open school B's students: names, classes, home stops, parents, live buses, attendance and
+  reports. Super Admin sees all by design. For a single transport operator that serves every school, this is
+  acceptable.
+- **Correction:** either (a) the owner records that one operator runs all schools in a deployment and that office
+  users are that operator's staff, or (b) code change: when `actor.user.schoolIds` is non-empty, intersect every
+  office read filter with it. Do this in `records.js` so all services inherit it. Add tests per service for
+  "assigned to A cannot read B", and give office users without schools no school access in production.
+- **Decide before a second school is onboarded.**
+
+### DR-10
+
+**Background GPS on real phones not verified.**
+
+- **Files:** docs/25 sections 4–6 ("Recorded device results: None yet"). OpenSpec
+  `add-android-background-tracking` has 3 tasks open.
+- **Impact:** The core safety feature, office and parents seeing the bus, can stop silently when the screen locks,
+  under battery savers, or after the app is swiped away. The office would see "GPS signal lost" or "Offline", which
+  is designed, but the risk is real.
+- **Correction:** the Android checklist in the runbook (D1–D14 plus additions) on at least two phones, one of them
+  the drivers' actual budget model, before any real child is tracked.
+
+### DR-11
+
+**Android release: cleartext allowed, unsigned, keys not ignored.**
+
+- **Files:**
+  - `driver-app/android/app/src/main/res/xml/network_security_config.xml:3-4` sets
+    `<base-config cleartextTrafficPermitted="true" />` with the comment "capacitor:cleartext created ref". It was
+    generated by a debug `http` sync, and it is tracked, so it applies to release builds.
+  - `driver-app/android/app/build.gradle:26-29`: the release build type has no `signingConfig`, so
+    `build.mjs release` produces an unsigned APK.
+  - Not ignored (checked with `git check-ignore`): `*.jks`, `*.keystore`, `keystore.properties` and
+    `google-services.json`.
+- **Impact:** A release APK may talk plain HTTP if navigation ever reaches an `http` address. The release cannot be
+  installed until it is signed by hand. A signing key could be committed by accident, and losing or leaking it
+  breaks updates for every driver.
+- **Correction:**
+  - Set `cleartextTrafficPermitted="false"` for release, using a debug-only override in `src/debug/res/xml`.
+  - Add a `signingConfig` that reads `keystore.properties` (ignored), with the keystore kept outside the repository
+    and backed up in the owner's password manager.
+  - Add the ignore rules.
+  - Verify the release manifest with `aapt dump xmltree`, or Android Studio's APK analyser.
+- **Also note:** the Capacitor bridge is exposed to every page of the allowed host. The strict CSP
+  (`script-src 'self'`) is what keeps injected script away from the native location plugin. Never relax the CSP
+  for the driver pages.
+
+### DR-24
+
+**No Git remote; repository ownership not set up.**
+
+- **Evidence:** `git remote -v` prints nothing.
+- **Impact:** Railway cannot deploy from GitHub, there is no off-machine copy of the code, and CI has never run
+  on GitHub.
+- **Correction (owner):** create a **private** repository under an organisation the owner controls, with two-factor
+  login required for members. Push only after approval, as in runbook section 1. Protect `main`: PRs only, CI must
+  pass, no force-push.
+
+## Medium
+
+### DR-05
+
+**AI `/health` needs the internal key, so an HTTP health check fails.**
+
+- **Files:** `ai-ml/api/main.py:89-99`. The key check is an app-wide dependency, so `/health` needs `X-Internal-Key`
+  as well.
+- **Impact:** An HTTP health check on `ai` gets 401, and the deployment never becomes active.
+- **Correction:** a TCP health check on port 8000 (configuration). Keeping `/health` behind the key is right: it
+  reveals model versions.
+
+### DR-06
+
+**ETA model files are gitignored, so a build from GitHub has no model.**
+
+- **Files:** `.gitignore:28-29` (`ai-ml/artifacts/*`); `ai-ml/prediction/eta_model.py:18`. The registered
+  `eta-lgbm-1.0.0` is 348 KB in the main checkout (`model.txt`, `metadata.json`, `history.json`).
+- **Impact:** The AI service starts without a model, and ETAs fall back to the baseline. The fallback is designed
+  and safe, but it is not the evaluated behaviour, and `/health/ready` reports `etaMethod: baseline`.
+- **Correction (needs approval):** commit only `ai-ml/artifacts/eta-lgbm-1.0.0/` with a `.gitignore` exception. It
+  is small, its SHA-256 is checked before loading, and it contains no personal data (trained on simulated
+  Coimbatore data). Alternative: download it during the image build from the private R2 bucket and check its
+  checksum.
+
+### DR-12
+
+**Trust in `X-Real-IP` on Railway is not verified.**
+
+- **Files:** `backend/src/app.js:16-26, 35-38`; `scripts/check-client-address.mjs`.
+- **Evidence:** Railway's documentation lists `X-Real-IP` as set by the edge, but does not say whether a value sent
+  by the client is replaced. Caddy in front passes the header through unchanged.
+- **Impact:** If a client can choose its own `X-Real-IP`, it can rotate it. That bypasses the per-IP limits on
+  logins (100 per 15 min from one address), recovery, links and the general 600-per-minute limit, and it falsifies
+  the network recorded in the audit log. The limits per account (5 per account and address, 50 per account) still
+  hold.
+- **Correction:** run `npm run check-client-address -- --url https://<domain>` right after the first deployment. It
+  must print PASS. If it fails, stop and fix before real users. For example, have Caddy set
+  `header_up X-Real-IP {http.request.header.X-Real-IP}` only from the edge, or move to `TRUST_PROXY` with Railway's
+  documented hop count.
+
+### DR-13
+
+**Railway static outbound IPs may be shared with other customers.**
+
+- **Evidence:** Railway's documentation says the addresses "may be shared with other customers". Each service gets
+  its own, and they change if the service moves region.
+- **Impact:** Allowing these IPs in Atlas narrows access to a shared Railway pool, not to Bell alone. The database
+  credentials remain the real protection.
+- **Correction:**
+  - Use the separate least-privilege users already designed: app `readWrite` on `bell` and `bell_sim` only; backup
+    `bellBackupJob` (docs/18 section 9).
+  - Use long random passwords, stored only as Railway variables.
+  - Allow exactly the IPs listed for `api` and `backup`, as `/32` entries.
+  - Re-check the list after any region change.
+  - Consider Atlas M10 or higher with private networking only if real data grows (docs/23).
+
+### DR-14
+
+**Second factor optional for Transport Admin and Staff; enrolment window; one Super Admin.**
+
+- **Files:** `backend/src/config/env.js:44-54, 234` (production adds only `super_admin`);
+  `backend/src/services/authService.js:195` (no factor gives an `mfa_setup` session, which can enrol);
+  `authService.js:524` (no email recovery for Super Admin); `mfaService.js:167-168` (another Super Admin is needed).
+- **Impact:**
+  - Transport Admin can read every child in the city, decide privacy requests and close trips by exception, with a
+    password alone.
+  - Between creating a Super Admin and its first enrolment, anyone who has the password can enrol their own
+    authenticator.
+  - With only one Super Admin, a lost phone plus lost recovery codes leaves no one who can reset the factor.
+- **Correction (configuration and procedure):**
+  - Set `MFA_REQUIRED_ROLES=transport_admin,transport_staff`.
+  - Create each Super Admin only when its owner is present, and enrol at once.
+  - Create two Super Admins, and keep their recovery codes offline.
+
+### DR-15
+
+**Atlas M0 limits are untested under pilot load.**
+
+- **Evidence:** Atlas M0 is limited to 512 MB, up to 100 operations a second and 500 connections, with no automatic
+  backups. MongoDB does not recommend free clusters for production. The capacity run (docs/test-results
+  capacity-2026-12-25) was local only.
+- **Impact:** At peak, 20 buses posting GPS every 10 s (each point writes history and the latest position, then
+  ETA and watch state), plus parents opening the app, plus the sweeps, could reach the operations limit. Requests
+  would then slow or fail.
+- **Correction:** run `verify-capacity-and-scale` task 3 against the deployed setup. Use the simulation data only,
+  and never put load records on the live database. If the Atlas metrics approach 100 ops/s or 70 % of storage,
+  move to Flex (USD 8–30 a month, 5 GB) or M10 before real children are tracked.
+
+### DR-16
+
+**Retraining writes models to a disposable container disk.**
+
+- **Files:** `ai-ml/api/main.py:135-150` (`/training`), `ai-ml/training/retraining.py:13` (a dataset under
+  `ai-ml/datasets`, which is gitignored).
+- **Impact:** On Railway the dataset is absent, so retraining fails. If it ever ran, the new model would vanish at
+  the next deploy while the backend's model registry still names it. ETAs would then fall back to the baseline.
+- **Correction:** do not offer retraining in production for the pilot. Leave the dataset out, and train on the
+  development machine, then ship the model as in DR-06. Later, store models in R2 or a volume.
+
+### DR-17
+
+**Compute in Singapore, database in Mumbai.**
+
+- **Evidence:**
+  - Railway's only Asian region is Singapore. Atlas is in AWS `ap-south-1` (docs/18 section 7).
+  - Some pages make about 20 database round trips in a row (docs/18 section 7). The integration branch cut some of
+    them (`familyService.js`).
+- **Impact:**
+  - Page and GPS handling times are unknown until measured.
+  - Children's locations and personal data are processed in Singapore, though stored in India.
+- **Correction:** measure in staging: the browser suite with `E2E_ON_ATLAS=true` on simulation data, with page times
+  recorded. Confirm the cross-border processing against docs/22 (legal verification) and the data processing
+  agreement template (docs/24) before real data.
+
+### DR-25
+
+**First production start needs `prepare-database` with an administrator, from a machine Atlas allows.**
+
+- **Evidence:**
+  - docs/18 line 101: in production the backend refuses to start if collections, validators, indexes or roles are
+    missing.
+  - docs/27 section 3.1: nine new collections and new indexes come with this branch.
+  - `scripts/lib/env.mjs:9-15`: the scripts read `.env` and stop without it.
+  - The app user is limited to `readWrite`, which cannot change validators.
+- **Impact:** The first Railway deployment of the new code fails its start-up checks.
+- **Correction:** runbook steps 3.3–3.5. Back up first, then from the development machine, with its current address
+  temporarily allowed in Atlas, run `npm run prepare-database` (dry run) and then `-- --apply`, using an
+  administrative user that the server never gets.
+
+### DR-26
+
+**Server messages stay English for Tamil users.**
+
+- **Evidence:** docs/28 section 4. 1,983 Tamil texts cover the screens. Server refusals, errors and office
+  notifications stay in English. The Tamil texts are a draft, not yet reviewed by a native speaker.
+- **Impact:** A Tamil-only driver or attendant may misread a refusal at a safety-relevant moment, such as "cannot
+  complete: a child is still on the bus".
+- **Correction:** have a native speaker review the safety texts before the pilot. Translate the server's
+  safety-relevant error codes on the client, keyed by code. Train drivers on the English messages that remain.
+
+### DR-30
+
+**Off-site backup never run against a real bucket or on Railway.**
+
+- **Evidence:** docs/18 line 386 ("Not verified yet: a real R2 bucket, the lifecycle and lock rules in practice, the
+  Railway cron start with the MongoDB tools in its image").
+- **Impact:** The first real backup of Atlas, which has no automatic backups on M0, is still unproven.
+- **Correction:** the backup verification procedure in the runbook (section 5), before go-live and again weekly.
+
+### DR-31
+
+**The app address is built into the Android app.**
+
+- **Files:** `driver-app/build.mjs:20-43` (the `BELL_APP_URL` origin becomes `server.url` and `allowNavigation`).
+- **Impact:** A release APK built for `https://<name>.up.railway.app` must be rebuilt and reinstalled on every
+  driver's phone if the service is renamed, moved to another project or given a custom domain later.
+- **Correction:** decide the final address before building the release APK. A custom domain (about USD 10–15 a
+  year) keeps the APK valid if the hosting changes.
+
+## Low
+
+### DR-18
+
+**`uv sync --frozen` installs test and map tools in production.**
+
+- **Files:** `ai-ml/pyproject.toml:26` (`default-groups = ["dev", "maps"]`); docs/18 line 210.
+- **Correction:** `uv sync --frozen --no-dev --no-group maps` in the `ai` image. Line 93 of docs/18 already omits
+  `maps` but not `dev`.
+
+### DR-19
+
+**Backend must run as exactly one replica.**
+
+- **Evidence:**
+  - `express-rate-limit` uses its default in-memory store (`middleware/rateLimit.js`).
+  - Socket.IO has no shared adapter. `sockets/family.js` says "Other servers look after their own".
+  - The watchers, sweeps and samplers run inside the process (`server.js:62-74`).
+- **Correction:** set replicas to 1 and document it in docs/18. Scaling out needs a Redis store for the limits, the
+  Socket.IO Redis adapter and leader election for the sweeps.
+
+### DR-20
+
+**`MONGODB_URI` is required even when the target is Atlas.**
+
+- **Files:** `backend/src/config/env.js:73`.
+- **Correction:** on Railway set a placeholder, for example `mongodb://unused.invalid:27018/`. It is never used with
+  `MONGODB_TARGET=atlas`. Later, make it optional when the target is `atlas`.
+
+### DR-21
+
+**Public readiness endpoint lists internal services.**
+
+- **Files:** `backend/src/controllers/healthController.js:3-6`, `services/healthService.js:88-102`.
+- **Evidence:** It needs no login and shows the dependency names, latencies, whether the optimiser is ready and
+  whether ETA uses the model.
+- **Correction:** keep `/health` public, and limit `/health/ready` to private network callers or `system.read`.
+  Railway can use `/health`.
+
+### DR-22
+
+**Map tiles from the public OpenStreetMap server.**
+
+- **Files:** `shared/csp.js:10` (`https://tile.openstreetmap.org`).
+- **Impact:** Every parent's phone fetches tiles of the area around their child's bus directly from the
+  OpenStreetMap Foundation. That reveals the phone's IP address and the area being viewed (`Referrer-Policy` is
+  `no-referrer`, which helps). OSMF's tile usage policy also limits heavy use by apps.
+- **Correction:** acceptable for a 20-bus pilot. Name OSMF as a recipient in the privacy notice. For scale, use a
+  commercial tile provider or self-hosted tiles.
+
+### DR-23
+
+**CI gaps.**
+
+- **Files:** `.github/workflows/ci.yml`.
+- **Correction:**
+  - Add `npm run audit:python`.
+  - Add a Docker build of each image (no push).
+  - Pin third-party actions by commit SHA.
+  - Run on PRs into `main` and on pushes to `main`, as now.
+  - Protect `main` with required checks.
+
+### DR-28
+
+**A known office email can be locked out of login for 15 minutes.**
+
+- **Files:** `backend/src/services/authService.js:157-161` (`login:<identifier>` allows 50 attempts in 15 minutes,
+  from any address).
+- **Impact:** Anyone who knows an office email can block that person's logins for 15 minutes, repeatedly.
+  Sessions already open keep working.
+- **Correction:** accept for the pilot and watch for "too many attempts" entries in the audit log. Later, exempt
+  logins that pass the second factor from the per-account counter.
+
+### DR-29
+
+**`.claude/` is not gitignored.**
+
+- **Evidence:** `.claude/worktrees/` is excluded only in the local `.git/info/exclude`.
+  `.claude/settings.local.json` is not ignored (checked with `git check-ignore`).
+- **Correction:** add `.claude/` to `.gitignore` before the first push.
+
+## Info
+
+### DR-27
+
+**Uncommitted integration changes were not reviewed.**
+
+The integration worktree had uncommitted edits to `backend/src/config/permissions.js` and
+`backend/src/validators/accountSchemas.js`, plus two new `scripts/lib/wrap-*.cjs` files, while this review ran.
+Permissions are security-critical. Review them, and the final integration commit, before deployment.
