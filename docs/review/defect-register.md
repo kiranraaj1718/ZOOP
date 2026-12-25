@@ -510,3 +510,73 @@ Permissions are security-critical. Review them, and the final integration commit
 - **Evidence:** in a checkout without `.env` (as on GitHub's runner) the test failed: "The project is not set up yet".
 - **Correction (made):** without `.env` the script reads the process environment, as `prepare-database` and the
   backup job do. The full backend suite then passes on a checkout without `.env` (2,258 passed, 2 skipped).
+
+## Found on 25 December 2026, evening
+
+Not in the summary table above, which `integration/bell-final` keeps up to date; listed here so the two branches merge
+without a conflict.
+
+| ID | Severity | Title | Status |
+| --- | --- | --- | --- |
+| [DR-34](#dr-34) | High | Every backup on Railway would fail: the job could not write its tool login file | Resolved (`deploy/backup/Dockerfile`, test in `scripts/tests/deploy.test.mjs`) |
+| [DR-35](#dr-35) | Medium | GitHub Free offers no branch protection for a private repository | Open: owner decision (GitHub Pro, about USD 4 a month) |
+| [DR-36](#dr-36) | Medium | Every commit names the SharpAbacus account as author and committer | Open: owner decision before the first push; commands in the guide |
+| [DR-37](#dr-37) | Low | The documented tag `baseline-2026-12-23` does not exist | Open: created in the publishing copy (guide section 4.3) |
+| [DR-38](#dr-38) | Low | Smoke test S16 ran the browser suite "against the domain", which it cannot | Resolved: read-only `scripts/load/deployed-site.js` |
+
+### DR-34
+
+**Every backup on Railway would have failed: the backup job could not write its tool login file.**
+
+- **Files:** `scripts/lib/mongo-tools.mjs:47-48` and `:78-79` write `<root>/.data/tools-<random>.yml` before every
+  `mongodump` and `mongorestore`; `deploy/backup/Dockerfile` (as of `290378e`) runs the job as `mongodb` in `/app`,
+  which belongs to root.
+- **Evidence:** read from the image definition against the code. The native test of 25 December ran in the repository,
+  where `.data` is writable, so it did not show it; the container test on GitHub would have.
+- **Impact:** `mkdir /app/.data` fails with "permission denied", so no backup is made and the off-site copy never
+  starts (the app would show a failed run).
+- **Correction (made, `10e021c`):** the image creates `/app/.data` for the `mongodb` user with mode 0700. A deployment
+  check fails if the folder is missing or made after the user changes; it fails on the previous Dockerfile.
+
+### DR-35
+
+**GitHub Free offers no branch protection or rulesets for a private repository.**
+
+- **Evidence:** GitHub Docs, "About protected branches" and "About rulesets": available for public repositories on
+  GitHub Free, and for private repositories on GitHub Pro, Team and Enterprise (read 25 December 2026).
+- **Impact:** on GitHub Free nothing stops a direct or forced push to `main` or `production`. Railway still deploys a
+  `production` commit only after its checks pass ("wait for CI").
+- **Correction (owner):** GitHub Pro on the personal account, then the rules of guide section 4.5; or accept the risk
+  and follow the pull-request rule by hand.
+
+### DR-36
+
+**Every commit names the SharpAbacus account.**
+
+- **Evidence:** all 116 commits on the branches (25 December) have the same author and committer, from
+  `C:\project\bell\.git\config` (repository settings, not global). No file and no commit message names it.
+- **Impact:** pushed as it is, the name and address are visible to everyone with access to the private repository and
+  are not linked to the owner's personal account.
+- **Correction (owner):** rewrite the identity in a fresh publishing copy before the first push (guide section 4.3).
+  Every commit ID changes; `C:\bell-commit-map.txt` maps old to new IDs for the documents. Afterwards the GitHub
+  repository is the source of truth (guide section 4.6).
+
+### DR-37
+
+**The tag `baseline-2026-12-23`, which the runbook and `deploy/README.md` (as of `290378e`) said to push, does not
+exist.**
+
+- **Evidence:** `git tag` lists no tag (25 December 2026); `398a941` is an ancestor of `integration/bell-final`.
+- **Correction:** created in the publishing copy before the identity rewrite (guide section 4.3), so the tag moves with
+  it.
+
+### DR-38
+
+**Smoke test S16 ran the browser suite "against the domain", which the suite cannot do.**
+
+- **Evidence:** `playwright.config.js` sets `baseURL` to `http://127.0.0.1:<FRONTEND_PORT>`; `E2E_ON_ATLAS=true` only
+  lets the local setup use Atlas.
+- **Correction (made):** `scripts/load/deployed-site.js`, a read-only k6 check of the deployed site (page, one built
+  script, service worker, liveness, readiness hidden without a login), with response-time thresholds; run against a
+  local Caddy on 25 December (page checks pass; the API checks need the deployed backend). Runbook S16 and guide
+  section 12.2 use it.

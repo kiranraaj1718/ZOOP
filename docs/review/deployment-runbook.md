@@ -10,23 +10,27 @@ defect IDs refer to the [defect register](defect-register.md).
 
 Roles used below: **Owner** (accounts, payments, Atlas, approvals), **Developer** (code, builds, checks).
 
+**The step-by-step order with exact commands, times and the work of each window is
+[deployment-guide.md](deployment-guide.md) (25 December evening); where the two differ, the guide is newer.** This
+runbook keeps the checklists it refers to.
+
 ## 0. Preconditions (must all be true before step 1)
 
-- [ ] Integration finished and approved: `integration/bell-final` merged into `main` by the procedure of docs/27, with the full regression green; uncommitted integration changes reviewed (DR-27).
-- [ ] `enhance/deployment-readiness` (DR-01 to DR-06, deployment files, CI) reviewed and merged into `main` after the integration, by pull request; both workflows green on GitHub, including the container test that could not run locally **[approval: merge]**.
-- [ ] DR-11 Android configuration corrected (the key files are now ignored; cleartext and signing remain) **[approval]**.
+- [ ] Integration finished and approved: `integration/bell-final` merged into `main` by the procedure of docs/27, with the full regression green; the integration changes re-reviewed (DR-27).
+- [ ] `enhance/deployment-readiness` in `integration/bell-final` (its first commit since merge `e7ea853`; the later ones by a merge without conflict, guide section 14), then in `main`; both workflows green on GitHub, including the container test that could not run locally **[approval: merge]**.
+- [ ] DR-11 Android configuration (done on `integration/bell-final`: release https only, signing from an ignored `keystore.properties`); the owner's signing key made (guide section 13) **[approval]**.
 - [ ] Owner has checked Atlas Network Access and removed `0.0.0.0/0` (DR-07).
 - [ ] Owner decisions recorded: demo or real mode (`SIMULATION_ENABLED`), custom domain or `*.up.railway.app` (DR-31), single operator or per-school isolation (DR-09), Atlas tier (DR-15).
 - [ ] Two people available for the deployment window (one operates, one checks); 3–4 hours; not during school travel times (avoid 06:30–09:30 and 14:30–18:00 IST).
 
 ## 1. GitHub: safe push and pull-request procedure
 
-The exact commands are in [deploy/README.md, "GitHub"](../../deploy/README.md#github). In short:
+A **private repository under the owner's personal GitHub account**, never the SharpAbacus account or organisation; the owner pushes by hand. The exact commands, including the commit identity and the missing `baseline-2026-12-23` tag, are in [deployment-guide.md, section 4](deployment-guide.md#4-github-private-repository-under-the-personal-account-and-the-manual-push), which replaces the short list below. In short:
 
 1. **[approval]** Owner creates a **private**, empty repository in an organisation they control; members need two-factor login. Developer gets write access, not admin.
 2. Before the first push, in the main checkout: `git status` clean; `git log --oneline main -1` shows the approved commit; `gitleaks git . --config .gitleaks.toml --log-opts="--all" --redact` prints "no leaks found" (run on 25 December 2026 over this branch's 101 commits: none). `.claude/`, `*.jks`, `*.keystore` and `keystore.properties` are ignored on this branch (DR-11, DR-29); `google-services.json` is left to the notification work (coordinate before adding it).
 3. **[approval: push]** `git remote add origin <url>`; `git push origin main`; `git push origin baseline-2026-12-23` (tag at `398a941`). Do not push `draft/*` or `review/*` unless asked. Never `--force`.
-4. Protect `main`: pull requests only, one approving review, required checks `javascript`, `python`, `secrets` and `images`, no force-push, no deletion. Protect `production` the same way and allow only the owner to push.
+4. Protect `main` (needs **GitHub Pro** for a private repository; GitHub Free offers no protection there): pull requests only, 0 approvals (a single owner cannot approve their own pull request), required checks `javascript`, `python`, `secrets` and `images`, no force-push, no deletion. Protect `production` with the same checks, no force-push, no deletion.
 5. Every later change: branch from `main` → commit → push the branch → PR with description and test evidence → CI green → review → merge commit. **Deploying is a separate, approved step:** `git push origin main:production`. Railway builds only `production`, and only after the checks pass on that commit.
 
 ## 2. Accounts and services (Owner)
@@ -135,11 +139,11 @@ Use simulation data and demo accounts only; never create test records in `bell` 
 | S9 | Optimisation | One optimisation run completes (OSRM + AI); proposal visible; nothing approved |
 | S10 | ETA | Parent view shows ETA; `/health/ready` says model |
 | S11 | Redis fallback | Temporarily stop `redis` (staging only): app keeps working, readiness `degraded` |
-| S12 | Safety alert | Simulated SOS: office alert appears; escalation timer behaves; parent in-app notification arrives (push not expected, DR-08) |
+| S12 | Safety alert | Simulated SOS: office alert appears; escalation timer behaves; parent in-app notification arrives (no push to a closed phone until the native plugin of DR-08 is in) |
 | S13 | Administrative closure | On a simulated abandoned trip: refused without reason; closes with reason; audit entry |
 | S14 | Rate limit | 6th wrong login for a made-up account from one address within 15 minutes refused (covered by S3) |
 | S15 | Not exposed | `api`, `ai`, `osrm`, `redis` have no public domain; `/api/v1/docs` and `/openapi.json` return 404 in production |
-| S16 | Performance | Browser suite with `E2E_ON_ATLAS=true` against the domain (simulation data), page times recorded (DR-17) |
+| S16 | Performance | `k6 run --env SITE_URL=https://<domain> scripts/load/deployed-site.js` (read-only) passes; page times of the live map and a trip recorded (DR-17). The browser suite runs only against the local setup |
 | S17 | Logs | No `error`/`fatal` lines in `api`, `ai` after 30 minutes; no secret or e-mail address visible in logs |
 | S18 | Capacity | `verify-capacity-and-scale` task 3 on staging (simulation data only); Atlas ops/s and connections recorded (DR-15) |
 | S19 | Railway health | All six services Active; `api` log shows `backend started` on `::` port 4100, `Redis connected`, `MongoDB connected`; no `MongoDB connection refused` |
@@ -205,7 +209,7 @@ Record results in docs/25 section 6 (date, phone, Android, app version, result, 
 ## 10. Final deployment checklist (one page)
 
 - [ ] Preconditions of section 0 complete
-- [ ] GitHub private repo, `main` protected, secret scan clean, pushed with approval (section 1)
+- [ ] GitHub private repo under the personal account, identity decided, secret scan clean, pushed by the owner; `main` protected if on GitHub Pro (section 1, guide section 4)
 - [ ] Railway Pro, Singapore, usage limit set (section 2)
 - [ ] Atlas: `0.0.0.0/0` removed; backup taken; `prepare-database --apply` done; least-privilege users (section 3)
 - [ ] `.railway/railway.ts` applied (plan checked); variables from `deploy/production.env.example`; `api` single replica, no public domain; static outbound IPs on `api` and `backup` allowed in Atlas (section 4)

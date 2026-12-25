@@ -251,6 +251,18 @@ services as built. Two additions:
   six images and runs the integration test, estimated at 20 to 30 minutes a run; CI about 10 minutes. Check the
   allowance of the organisation's GitHub plan before relying on it (not verified in this review).
 
+**Updated 25 December 2026, evening** (the repository goes to the owner's personal GitHub account):
+
+- **GitHub Free:** USD 12 of Actions compute a month for private repositories (about 2,000 Linux minutes) and 500 MB of
+  artifact storage, but **no branch protection or rulesets for a private repository** (DR-35). **GitHub Pro** (about
+  USD 4 a month; price from older pages, confirm on github.com/pricing) adds them and USD 18 of compute. A change runs
+  CI (about 10 to 15 minutes, estimate) and Containers (about 20 to 30 minutes, estimate) on its pull request, on
+  `main` and on `production`: about 100 minutes, so about 20 changes a month fit in the Free allowance.
+- **Email:** Railway allows outgoing SMTP only on Pro (Railway staff answers on its community forum); the planned Pro
+  plan covers it.
+- **Totals:** about USD 20 to 31 a month with Atlas M0 and GitHub Free; 28 to 65 with Atlas Flex and GitHub Pro. The
+  step-by-step plan with these figures is [deployment-guide.md, section 15](deployment-guide.md#15-monthly-cost-usd-check-prices-on-the-day-of-purchase).
+
 ## 9. Sources (official documentation, read 25 December 2026)
 
 - Railway: [pricing plans](https://docs.railway.com/pricing/plans) · [static outbound IPs](https://docs.railway.com/reference/static-outbound-ips) ·
@@ -263,6 +275,12 @@ services as built. Two additions:
   [Flex costs](https://www.mongodb.com/docs/atlas/billing/atlas-flex-costs/) · [service limits](https://www.mongodb.com/docs/atlas/reference/atlas-limits/)
 - Cloudflare: [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
 - Firebase: [pricing plans](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans)
+- GitHub (read 25 December 2026, evening): [about protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) ·
+  [available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) ·
+  [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) ·
+  [product usage included](https://docs.github.com/en/billing/reference/product-usage-included) ·
+  [Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+- Railway community (not official documentation): [outbound SMTP on Pro](https://station.railway.com/questions/outbound-smtp-port-465-still-blocked-a-580551e5)
 
 Railway facts, as read:
 

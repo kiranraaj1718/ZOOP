@@ -115,36 +115,27 @@ creates, changes or removes one.
 
 ## GitHub
 
-Railway deploys from GitHub. Steps for the owner (nothing has been pushed):
+Railway deploys from GitHub. The repository is a **private repository under the owner's personal GitHub account**,
+never the SharpAbacus account, organisation or credentials. The owner creates it and pushes by hand; no window adds a
+remote, changes a credential or pushes. The exact commands are in
+[docs/review/deployment-guide.md, section 4](../docs/review/deployment-guide.md#4-github-private-repository-under-the-personal-account-and-the-manual-push).
+In short:
 
-1. Create a **private**, empty repository in an organisation the owner controls (no README, licence or `.gitignore`),
-   for example `<org>/bell`. Require two-factor login for the organisation's members. Give the developer write
-   access, not admin.
-2. On the developer computer, in the main checkout (`C:\project\bell`), after `main` holds the approved integration
-   and this branch has been merged by pull request (see Integration):
+1. Freeze both windows once `main` holds the approved integration.
+2. Make a publishing copy (`git clone --no-local --single-branch --branch main`), tag `baseline-2026-12-23` at
+   `398a941` (no tag exists yet), and, if chosen, rewrite the commit identity: every commit today names the
+   SharpAbacus account, from this repository's own `.git/config`.
+3. Check the identity, the model and map checksums, then set `REPOSITORY` in `.railway/railway.ts`.
+4. `git remote set-url origin https://<username>@github.com/<username>/bell.git`, then push `main` and the tag.
+   Never `--force`; no other branch.
+5. Branch protection and rulesets on a private repository need **GitHub Pro**; with Pro, protect `main` (pull
+   request with 0 approvals, the checks `javascript`, `python`, `secrets` and `images`, no force push) and
+   `production` (the same checks, no force push).
+6. Install Railway's GitHub app with access to this one repository only.
 
-   ```sh
-   git status                       # clean
-   git remote -v                    # no remote yet
-   gitleaks git . --config .gitleaks.toml --log-opts="--all" --redact   # must print "no leaks found"
-   git remote add origin https://github.com/<org>/bell.git
-   git push origin main
-   git push origin baseline-2026-12-23
-   ```
-
-   Push other branches only when asked. Never `--force`.
-
-3. Branch protection (Settings → Branches):
-   - `main`: pull request with one approving review; required checks `javascript`, `python`, `secrets` (CI) and
-     `images` (Containers); no force-push, no deletion.
-   - `production`: the same required checks; only the owner may push; no force-push, no deletion.
-4. Create `production` at the approved commit: `git push origin <approved commit>:refs/heads/production`. This is
-   the deployment: Railway builds that commit once its checks pass.
-5. Install Railway's GitHub app with access to this one repository only.
-
-Later changes: branch from `main`, pull request, checks and review, merge. Deploy by moving `production` to the
-merged commit (`git push origin main:production`) after approval. Dependabot proposes updates weekly as pull
-requests; none merges or deploys by itself.
+From the push on, the GitHub repository is the source of truth: new work starts from a clone of it. Deploy by moving
+`production` to an approved `main` commit (`git push origin main:production`). Dependabot proposes updates weekly
+as pull requests; none merges or deploys by itself.
 
 ## Continuous integration
 
@@ -157,7 +148,7 @@ requests; none merges or deploys by itself.
 
 ## Integration
 
-This branch, `enhance/deployment-readiness`, is based on `review/deployment-readiness` (`2a05e01`), which is
-`enhance/safety-security` (`9c52993`) plus the review documents. Merge it after `integration/bell-final` is in
-`main`; the files that may meet the integration changes are listed in
-[docs/review/deployment-implementation-report.md](../docs/review/deployment-implementation-report.md#integration-instructions).
+`integration/bell-final` merged this branch's first commit `290378e` (merge `e7ea853`), keeping this branch's
+`HEALTHCHECK_HOSTS` check and letting the configured health checker read readiness (DR-21). The commits of
+25 December evening merge into it without a conflict (trial merge on `88a3169`: lint, script and backend unit tests
+green); see [docs/review/deployment-guide.md](../docs/review/deployment-guide.md#1-where-things-stand).
