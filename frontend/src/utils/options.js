@@ -1,12 +1,17 @@
 import { api } from '../services/api.js';
 
-/** The list endpoints return at most 100 records at a time. This follows the pages until all are read. */
+/**
+ * The list endpoints return at most 100 records at a time. This follows the pages until all are read. A record
+ * added by someone else between two pages moves the others down, so the last one of a page comes again on the
+ * next: each record is kept once (F-52). One added meanwhile may be missing until the list is read again.
+ */
 export async function readAll(load) {
   const first = await load(1);
-  const items = [...first.items];
+  const byId = new Map(first.items.map((item) => [item.id, item]));
   const pages = Math.ceil(first.total / first.limit);
-  for (let page = 2; page <= pages && page <= 100; page += 1) items.push(...(await load(page)).items);
-  return items;
+  for (let page = 2; page <= pages && page <= 100; page += 1)
+    for (const item of (await load(page)).items) if (!byId.has(item.id)) byId.set(item.id, item);
+  return [...byId.values()];
 }
 
 export const allStops = (filters = {}) => readAll((page) => api.stops({ ...filters, page, limit: 100 }));

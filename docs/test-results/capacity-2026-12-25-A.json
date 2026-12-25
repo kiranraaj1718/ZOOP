@@ -1,0 +1,52 @@
+{
+  "buses": 12,
+  "minutes": 30,
+  "positionsPlanned": 2160,
+  "officeScreens": 10,
+  "parents": 589,
+  "positionsSent": 2160,
+  "results": {
+    "accepted": 2160
+  },
+  "requestFailures": 0,
+  "failureReasons": {},
+  "accessRenewals": 1222,
+  "disconnectReasons": {},
+  "storeMs": {
+    "median": 50,
+    "p95": 136,
+    "p99": 337,
+    "max": 613
+  },
+  "officeDeliveryMs": {
+    "median": 37,
+    "p95": 125,
+    "p99": 488,
+    "max": 569
+  },
+  "messagesReceived": 21843,
+  "expectedMessages": 21600,
+  "parentDeliveryMs": {
+    "median": 40,
+    "p95": 178,
+    "p99": 491,
+    "max": 572
+  },
+  "parentPositionsReceived": 105945,
+  "parentPositionsExpected": 106020,
+  "parentMessagesAboutOtherBuses": 0,
+  "parentsOver5Seconds": 0,
+  "socketDisconnects": 0,
+  "positionsStoredInTestDatabase": 2160,
+  "backendCpuPercentOfOneCore": {
+    "average": 36.1,
+    "highest10s": 128
+  },
+  "databaseCpuPercentOfOneCore": 11.8,
+  "backendMemoryMb": {
+    "start": 219,
+    "highest": 335,
+    "end": 237
+  },
+  "backendErrorOutput": 0
+}

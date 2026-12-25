@@ -24,6 +24,9 @@
   let retryTimer = null;
   let requestKey = null;
   let started = 0;
+  // What holds the button: 'key', or the id of the pointer. Only that one can let go: a mouse resting on the
+  // button while the page moves must not cancel an SOS held with the keyboard (F-51).
+  let holder = null;
 
   const newKey = () => `sos-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
   let received = $state.raw(null);
@@ -35,30 +38,35 @@
     progress = Math.min(1, (performance.now() - started) / HOLD_MS);
     if (progress < 1) frame = requestAnimationFrame(tick);
   }
-  function press(event) {
+  function press(event, by) {
     if (state === 'sending' || holdTimer) return;
     event?.preventDefault?.();
+    holder = by;
     started = performance.now();
     frame = requestAnimationFrame(tick);
     holdTimer = setTimeout(() => {
       holdTimer = null;
+      holder = null;
       progress = 0;
       fire();
     }, HOLD_MS);
   }
-  function release() {
-    if (!holdTimer) return;
+  function release(by) {
+    if (!holdTimer || by !== holder) return;
+    holder = null;
     clearTimeout(holdTimer);
     holdTimer = null;
     cancelAnimationFrame(frame);
     progress = 0;
   }
   const onKeyDown = (event) => {
-    if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) press(event);
+    if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) press(event, 'key');
   };
   const onKeyUp = (event) => {
-    if (event.key === ' ' || event.key === 'Enter') release();
+    if (event.key === ' ' || event.key === 'Enter') release('key');
   };
+  const onPointerDown = (event) => press(event, event.pointerId);
+  const onPointerEnd = (event) => release(event.pointerId);
 
   // An SOS not sent yet is kept on the phone, so a reload or a closed tab does not lose it.
   const PENDING = `bell-sos:${tripId}`;
@@ -137,10 +145,10 @@
     class="relative flex min-h-20 w-full items-center justify-center gap-3 overflow-hidden rounded-xl bg-bad-700 text-xl font-bold text-white disabled:opacity-70"
     aria-describedby="sos-hint"
     disabled={state === 'sending'}
-    onpointerdown={press}
-    onpointerup={release}
-    onpointerleave={release}
-    onpointercancel={release}
+    onpointerdown={onPointerDown}
+    onpointerup={onPointerEnd}
+    onpointerleave={onPointerEnd}
+    onpointercancel={onPointerEnd}
     onkeydown={onKeyDown}
     onkeyup={onKeyUp}
     oncontextmenu={(event) => event.preventDefault()}

@@ -154,6 +154,38 @@ test('an SOS without a connection says that nobody has been contacted, and is se
   }
 });
 
+test('an SOS held with the pointer is sent, and one slid off before two seconds is not', async ({ page, request }, info) => {
+  test.setTimeout(180_000);
+  const family = await prepareFamily(request, info);
+  await family.start();
+  try {
+    await login(page, family.email, { path: `/drive/${family.trip.id}` });
+    await expectHeading(page, family.name);
+    const sos = page.getByRole('button', { name: 'SOS' });
+    const box = await sos.boundingBox();
+    const centre = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(...centre);
+    await page.mouse.down();
+    await page.waitForTimeout(800);
+    await page.mouse.move(centre[0], box.y + box.height + 120);
+    await page.waitForTimeout(1700);
+    await page.mouse.up();
+    await expect(page.getByRole('list', { name: 'SOS progress' })).toBeHidden();
+    await page.mouse.move(...centre);
+    await page.mouse.down();
+    await page.waitForTimeout(2300);
+    await page.mouse.up();
+    await expect(page.getByRole('list', { name: 'SOS progress' })).toContainText('Received by Bell at');
+    const admin = await apiOf(request, PEOPLE.admin);
+    const sent = (await admin('GET', '/incidents?urgent=active')).items.filter(
+      (item) => item.trip?.id === family.trip.id && item.type === 'sos',
+    );
+    expect(sent).toHaveLength(1);
+  } finally {
+    await acknowledgeAll(request, family.trip.id);
+  }
+});
+
 test('only a person allowed to close abandoned trips sees the closure, and a trip still in use is refused', async ({
   page,
   browser,

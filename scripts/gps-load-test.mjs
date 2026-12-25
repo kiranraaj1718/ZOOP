@@ -2,7 +2,7 @@
  * GPS load test: 20 buses send a position every 10 seconds while 5 office screens follow the live map and 200
  * parents follow the bus of their child.
  *
- *   node scripts/gps-load-test.mjs [--minutes 10] [--buses 20] [--watchers 5] [--parents 200]
+ *   node scripts/gps-load-test.mjs [--minutes 10] [--buses 20] [--watchers 5] [--parents 200] [--access-minutes 1]
  *
  * Runs a second backend on its own port against the test databases (bell_test, bell_test_sim), fills them
  * with the demonstration data of both cities, and removes them again at the end, as the automated tests do.
@@ -29,12 +29,21 @@ const { values } = parseArgs({
     parents: { type: 'string', default: '200' },
     port: { type: 'string', default: '4195' },
     out: { type: 'string' },
+    // Only to check the renewal quickly: a shorter access lifetime than the platform's 15 minutes.
+    'access-minutes': { type: 'string' },
   },
 });
 // Always the local test databases, also when the platform uses Atlas.
 const TEST = { MONGODB_TARGET: 'local', MONGODB_DB_LIVE: 'bell_test', MONGODB_DB_SIMULATION: 'bell_test_sim' };
 const base = `http://127.0.0.1:${values.port}`;
-const env = { ...loadEnv(), ...TEST, BACKEND_PORT: values.port, LOG_LEVEL: 'warn', RATE_LIMIT_PER_MINUTE: '100000' };
+const env = {
+  ...loadEnv(),
+  ...TEST,
+  BACKEND_PORT: values.port,
+  LOG_LEVEL: 'warn',
+  RATE_LIMIT_PER_MINUTE: '100000',
+  ...(values['access-minutes'] && { ACCESS_TOKEN_MINUTES: values['access-minutes'] }),
+};
 const { DEMO_PASSWORD } = parseEnv(readFileSync(fromRoot('.env.demo'), 'utf8'));
 const percentile = (list, share) => {
   const sorted = [...list].sort((a, b) => a - b);
@@ -111,8 +120,13 @@ try {
   const used = new Set(
     items.filter((item) => ['in_progress', 'interrupted'].includes(item.status)).flatMap((item) => [item.bus.id, item.driver.id]),
   );
+  const states = {};
+  for (const item of items) states[`${item.direction} ${item.status}`] = (states[`${item.direction} ${item.status}`] ?? 0) + 1;
+  console.log(`Today's trips: ${JSON.stringify(states)}`);
+  // One trip per bus: the morning one, or the evening one when the morning trip cannot run any more today.
   const chosen = [];
-  for (const trip of items.filter((item) => item.status === 'scheduled' && item.direction === 'morning')) {
+  const order = (item) => (item.direction === 'morning' ? 0 : 1);
+  for (const trip of items.filter((item) => item.status === 'scheduled').sort((x, y) => order(x) - order(y))) {
     if (used.has(trip.bus.id) || used.has(trip.driver.id)) continue;
     used.add(trip.bus.id).add(trip.driver.id);
     chosen.push(trip);
@@ -131,7 +145,7 @@ try {
     const started = await api.call('POST', `/trips/${trip.id}/start`, { token });
     if (started.status !== 200) throw new Error(`${trip.route.name}: ${started.body?.error?.message}`);
     const shape = (await api.call('GET', `/trips/${trip.id}/shape`, { token })).body;
-    buses.push({ trip: started.body, token, bus: createBus(started.body, shape) });
+    buses.push({ trip: started.body, token, email: driver.email, bus: createBus(started.body, shape) });
   }
   console.log(`${buses.length} buses running`);
 
@@ -139,14 +153,47 @@ try {
   const sentAt = new Map();
   const delivery = [];
   let disconnects = 0;
+  let renewals = 0;
   let closing = false;
   let received = 0;
   const watchers = [];
+  const disconnectReasons = {};
+  /**
+   * A socket that behaves like the app (frontend/src/services/live.js): when the server ends the connection
+   * because the access expired, it renews the access, connects again and subscribes again. Without this, every
+   * client was cut off 15 minutes after its login (run of 25 Dec 2026). Renewing logs in again: costlier than a
+   * refresh, so the figures are, if anything, pessimistic.
+   */
+  async function follow(email, subscribe) {
+    const holder = { token: await api.login(email, DEMO_PASSWORD) };
+    const socket = io(base, { auth: (send) => send({ token: holder.token }), transports: ['websocket'], forceNew: true });
+    let first = true;
+    const subscribed = new Promise((resolve, reject) => {
+      socket.on('ready', async () => {
+        const answer = await subscribe(socket);
+        if (!answer.ok) return first ? reject(new Error(`Subscription refused: ${answer.message}`)) : undefined;
+        if (first) {
+          first = false;
+          resolve();
+        }
+      });
+    });
+    socket.on('disconnect', async (reason) => {
+      if (closing) return;
+      if (reason === 'io server disconnect') {
+        renewals += 1;
+        holder.token = await api.login(email, DEMO_PASSWORD);
+        socket.connect();
+      } else {
+        disconnects += 1;
+        disconnectReasons[reason] = (disconnectReasons[reason] ?? 0) + 1;
+      }
+    });
+    await subscribed;
+    return socket;
+  }
   for (let index = 0; index < Number(values.watchers); index += 1) {
-    const token = await api.login(`admin${(index % 3) + 1}@example.com`, DEMO_PASSWORD);
-    const socket = io(base, { auth: { token }, transports: ['websocket'] });
-    await new Promise((resolve) => socket.once('ready', resolve));
-    socket.on('disconnect', () => !closing && (disconnects += 1));
+    const socket = await follow(`admin${(index % 3) + 1}@example.com`, (own) => own.emitWithAck('fleet:subscribe', {}));
     // Later messages can repeat a position, for example when a newer one was refused. Only the first counts.
     const seen = new Set();
     socket.on('trip:position', (message) => {
@@ -155,8 +202,6 @@ try {
       if (sentAt.has(key) && !seen.has(key)) delivery.push(performance.now() - sentAt.get(key));
       seen.add(key);
     });
-    const answer = await socket.emitWithAck('fleet:subscribe', {});
-    if (!answer.ok) throw new Error(`Subscription refused: ${answer.message}`);
     watchers.push(socket);
   }
 
@@ -179,13 +224,7 @@ try {
     parents.push({ email: user.email, childId: String(child.studentId), tripId, delivery: [], seen: new Set(), strange: 0 });
   }
   for (const parent of parents) {
-    const socket = io(base, {
-      auth: { token: await api.login(parent.email, DEMO_PASSWORD) },
-      transports: ['websocket'],
-      forceNew: true,
-    });
-    await new Promise((resolve) => socket.once('ready', resolve));
-    socket.on('disconnect', () => !closing && (disconnects += 1));
+    const socket = await follow(parent.email, (own) => own.emitWithAck('child:subscribe', { childId: parent.childId }));
     socket.on('child:position', (leg) => {
       if (leg.tripId !== parent.tripId) parent.strange += 1;
       if (!leg.position) return;
@@ -194,8 +233,6 @@ try {
         parent.delivery.push(performance.now() - sentAt.get(`${leg.tripId} ${at}`));
       parent.seen.add(at);
     });
-    const answer = await socket.emitWithAck('child:subscribe', { childId: parent.childId });
-    if (!answer.ok) throw new Error(`A parent was refused: ${answer.message}`);
     watchers.push(socket);
   }
   console.log(
@@ -206,6 +243,7 @@ try {
   const latency = [];
   const results = {};
   let failures = 0;
+  const failureReasons = {};
   const rounds = Number(values.minutes) * 6;
   await sample();
   const sampler = setInterval(sample, 10_000);
@@ -225,16 +263,22 @@ try {
         const started = performance.now();
         sentAt.set(`${item.trip.id} ${point.recordedAt}`, started);
         try {
-          const answer = await api.call('POST', `/trips/${item.trip.id}/positions`, {
-            token: item.token,
-            body: { points: [point] },
-          });
+          const post = () =>
+            api.call('POST', `/trips/${item.trip.id}/positions`, { token: item.token, body: { points: [point] } });
+          let answer = await post();
+          // The app renews an expired access and sends the queued point again.
+          if (answer.status === 401) {
+            renewals += 1;
+            item.token = await api.login(item.email, DEMO_PASSWORD);
+            answer = await post();
+          }
           if (answer.status !== 200) throw new Error(String(answer.status));
           latency.push(answer.ms);
           const { result, reason } = answer.body.results[0];
           results[reason ?? result] = (results[reason ?? result] ?? 0) + 1;
-        } catch {
+        } catch (error) {
           failures += 1;
+          failureReasons[error.message] = (failureReasons[error.message] ?? 0) + 1;
         }
       }
     }),
@@ -262,6 +306,9 @@ try {
     positionsSent: latency.length + failures,
     results,
     requestFailures: failures,
+    failureReasons,
+    accessRenewals: renewals,
+    disconnectReasons,
     storeMs: times(latency),
     officeDeliveryMs: times(delivery),
     messagesReceived: received,
