@@ -275,13 +275,24 @@ describe('No trip completes with a child unaccounted for', () => {
     const good = [{ studentId: a.id, outcome: 'handed_to_school', reason: 'Child walked to the school office.' }];
     expect((await staff.send('post', `/trips/${trip.id}/close-exception`, await body(good))).status).toBe(403);
     expect((await driver.send('post', `/trips/${trip.id}/close-exception`, await body(good))).status).toBe(403);
+    // Not every Transport Admin has it (owner decision, 25 Dec 2026): Super Admin grants it to one person, with a reason.
+    expect((await admin.send('post', `/trips/${trip.id}/close-exception`, await body(good))).status).toBe(403);
+    const boss = await system.loginAs(await system.addUser('super_admin'));
+    const chosen = await system.addUser('transport_admin');
+    const grant = {
+      role: 'transport_admin',
+      grants: ['trips.close_exception'],
+      reason: 'Head of transport, approved by the owner.',
+    };
+    expect((await boss.send('put', `/users/${chosen.id}/role`, grant)).status).toBe(200);
+    const officer = await system.loginAs(chosen);
     const short = [{ studentId: a.id, outcome: 'handed_to_school', reason: 'short' }];
-    expect((await admin.send('post', `/trips/${trip.id}/close-exception`, await body(short))).status).toBe(400);
+    expect((await officer.send('post', `/trips/${trip.id}/close-exception`, await body(short))).status).toBe(400);
     const other = await world.plan.student(school, stops[0]);
     const wrong = [{ studentId: other, outcome: 'other', reason: 'Not the right child at all.' }];
-    expect(code(await admin.send('post', `/trips/${trip.id}/close-exception`, await body(wrong)))).toBe('CHILDREN_MISMATCH');
+    expect(code(await officer.send('post', `/trips/${trip.id}/close-exception`, await body(wrong)))).toBe('CHILDREN_MISMATCH');
 
-    const closed = await admin.send('post', `/trips/${trip.id}/close-exception`, await body(good));
+    const closed = await officer.send('post', `/trips/${trip.id}/close-exception`, await body(good));
     expect(closed.status).toBe(200);
     expect(closed.body).toMatchObject({ status: 'completed', closure: { kind: 'exception', children: [{ name: 'Anu' }] } });
     // The attendance stays honest: still no drop-off.
@@ -293,7 +304,7 @@ describe('No trip completes with a child unaccounted for', () => {
     const audit = await system.models.AuditLog.findOne({ action: 'trip.closed_by_exception' }).lean();
     expect(audit.changes.children).toEqual([{ studentId: a.id, outcome: 'handed_to_school', reason: good[0].reason }]);
     // The trip is over: a second exception is refused.
-    expect((await admin.send('post', `/trips/${trip.id}/close-exception`, await body(good))).status).toBe(409);
+    expect((await officer.send('post', `/trips/${trip.id}/close-exception`, await body(good))).status).toBe(409);
   });
 
   it('keeps offline marks that arrive after completion, and alerts when a late boarding has no drop-off', async () => {

@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
-import { PROFILE_OF, SUPER_ADMIN } from '../config/permissions.js';
+import { PROFILE_OF, REASON_NEEDED, SUPER_ADMIN } from '../config/permissions.js';
 import { AppError, notFound } from '../utils/errors.js';
-import { assertCanManage, assertGrants, canManage, effectivePermissions } from './accessService.js';
+import { assertCanManage, assertGrants, assertReasonFor, canManage, effectivePermissions } from './accessService.js';
 import { recordAudit } from './auditService.js';
 import { DEVICE_SYSTEMS, deviceLabel } from '../utils/device.js';
 import { driverFields } from './driverService.js';
@@ -248,6 +248,17 @@ export function createUserService({ auth, city, mfa = null }) {
       const role = await readRole(models, input.role, session);
       assertCanManage(actor, { role });
       assertGrants(actor, role, input.grants);
+      // A safety exception is given only on the person's page, with a reason; a new account cannot start with one.
+      const sensitive = input.grants.filter((permission) => REASON_NEEDED.includes(permission));
+      if (sensitive.length > 0)
+        throw new AppError(
+          400,
+          'GRANT_AFTER_CREATION',
+          'Create the account first, then give this permission on its page with a reason.',
+          {
+            details: [{ field: 'grants', message: 'can be given only after the account exists, with a reason' }],
+          },
+        );
       // A driver's or student's details can follow later, from their respective pages.
       if (input.profile || !['driver', 'student'].includes(role.portal)) checkProfile(role.portal, input.profile);
       const { email, name, phone, grants } = input;
@@ -301,7 +312,7 @@ export function createUserService({ auth, city, mfa = null }) {
     return get(actor, id);
   }
 
-  async function setRole(actor, id, { role: key, grants }, request) {
+  async function setRole(actor, id, { role: key, grants, reason = '' }, request) {
     await change(actor, id, request, async ({ user, role: oldRole, models, session }) => {
       await lockRole(models, key, session);
       const role = await readRole(models, key, session);
@@ -312,10 +323,15 @@ export function createUserService({ auth, city, mfa = null }) {
         throw new AppError(400, 'DIFFERENT_AREA', message);
       }
       if (role.key !== oldRole.key) await keepOneSuperAdmin(models, user, session);
-      const changes = { role: { from: user.role, to: key }, grants: { from: [...user.grants], to: grants } };
+      // A grant that the person already had is not given again, so only a new one needs a reason.
+      const had = role.key === oldRole.key ? user.grants : [];
+      const added = grants.filter((permission) => !had.includes(permission));
+      assertReasonFor(added, reason, 'this person');
+      const changes = { role: { from: user.role, to: key }, grants: { from: [...user.grants], to: grants, added } };
       user.set({ role: key, grants });
       await user.save({ session });
-      return { audit: { action: 'user.role_changed', changes }, endAccess: true };
+      const audit = { action: 'user.role_changed', changes, ...(reason.trim() && { reason: reason.trim() }) };
+      return { audit, endAccess: true };
     });
     return get(actor, id);
   }

@@ -1,6 +1,6 @@
-import { isOwnPermission, PERMISSIONS, SUPER_ADMIN, SYSTEM_ROLES } from '../config/permissions.js';
+import { isOwnPermission, PERMISSIONS, REASON_NEEDED, SUPER_ADMIN, SYSTEM_ROLES } from '../config/permissions.js';
 import { AppError, notFound } from '../utils/errors.js';
-import { covers, forbidden } from './accessService.js';
+import { assertReasonFor, covers, forbidden } from './accessService.js';
 import { recordAudit } from './auditService.js';
 
 /**
@@ -12,8 +12,7 @@ const newDefaultsOf = (role) => {
   const defaults = SYSTEM_ROLES.find((item) => item.key === role.key)?.permissions ?? [];
   return defaults.filter((permission) => !role.permissions.includes(permission));
 };
-/** Permissions whose grant to a role needs a written reason in the audit (safety exceptions). */
-export const REASON_NEEDED = ['trips.close_exception', 'trips.close_admin'];
+export { REASON_NEEDED };
 
 const toRole = (role, users = 0) => ({
   key: role.key,
@@ -88,11 +87,7 @@ export function createRoleService({ auth }) {
       role.set(input);
       checkPermissions(actor, role);
       const added = role.permissions.filter((permission) => !from.permissions.includes(permission));
-      const needsReason = added.filter((permission) => REASON_NEEDED.includes(permission));
-      if (needsReason.length && reason.trim().length < 10)
-        throw new AppError(400, 'REASON_REQUIRED', `Say why this role gets ${needsReason.join(', ')} (at least 10 characters).`, {
-          details: [{ field: 'reason', message: 'must say why (at least 10 characters)' }],
-        });
+      assertReasonFor(added, reason, 'this role');
       await role.save({ session });
       await recordAudit(
         models,

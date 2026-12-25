@@ -1,5 +1,6 @@
 <script>
   import { t } from '../i18n/index.svelte.js';
+  import { REASON_NEEDED } from '../utils/accounts.js';
   import Check from '@lucide/svelte/icons/check';
   import Plus from '@lucide/svelte/icons/plus';
   import Button from '../components/Button.svelte';
@@ -39,8 +40,6 @@
 
   const mayEdit = (role) => session.can('roles.manage') && role.key !== 'super_admin' && role.key !== session.user.role.key;
 
-  /** Permissions whose grant needs a written reason (kept in the audit). The server checks the same list. */
-  const REASON_NEEDED = ['trips.close_exception'];
   let dialog = $state(null);
   let form = $state({});
   let message = $state(null);

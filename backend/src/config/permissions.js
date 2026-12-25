@@ -45,6 +45,8 @@ export const PERMISSIONS = Object.freeze({
 });
 
 export const ALL_PERMISSIONS = Object.freeze(Object.keys(PERMISSIONS));
+/** Safety exceptions: granting one, to a role or to one person, needs a written reason that the audit keeps. */
+export const REASON_NEEDED = Object.freeze(['trips.close_exception', 'trips.close_admin']);
 export const isOwnPermission = (permission) => permission.startsWith('own.');
 
 /** Areas of the web application. Each role opens one of them. */
@@ -90,13 +92,14 @@ export const SYSTEM_ROLES = Object.freeze([
       // The audit log and the open-sessions overview cover everybody, so only Super Admin has them by default.
       'system.read',
       'routes.approve',
-      'trips.close_exception',
       'tracking.view_all',
       'simulator.manage',
       'reports.read',
       'privacy.decide',
     ],
-    grantable: [],
+    // Owner decision of 25 Dec 2026: closing a trip although a child has no drop-off is not for every Transport
+    // Admin. Super Admin grants it to one authorised person at a time, with a written reason that the audit keeps.
+    grantable: ['trips.close_exception'],
   },
   {
     key: 'transport_staff',

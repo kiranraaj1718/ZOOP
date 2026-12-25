@@ -1,4 +1,4 @@
-import { ALL_PERMISSIONS, isAdministrative, isOwnPermission, SUPER_ADMIN } from '../config/permissions.js';
+import { ALL_PERMISSIONS, isAdministrative, isOwnPermission, REASON_NEEDED, SUPER_ADMIN } from '../config/permissions.js';
 import { AppError, notFound } from '../utils/errors.js';
 
 export const forbidden = (message = 'You do not have permission to do this.', code = 'FORBIDDEN') =>
@@ -32,6 +32,15 @@ export function assertGrants(actor, role, grants) {
   if (notAllowed.length > 0)
     throw new AppError(400, 'GRANT_NOT_ALLOWED', `The role ${role.name} cannot receive: ${notAllowed.join(', ')}.`);
   if (!covers(actor, grants)) throw forbidden('You cannot grant a permission that you do not have.');
+}
+
+/** A safety exception (REASON_NEEDED) that is newly given needs a written reason of at least 10 characters. */
+export function assertReasonFor(added, reason, who) {
+  const sensitive = added.filter((permission) => REASON_NEEDED.includes(permission));
+  if (sensitive.length > 0 && (reason ?? '').trim().length < 10)
+    throw new AppError(400, 'REASON_REQUIRED', `Say why ${who} gets ${sensitive.join(', ')} (at least 10 characters).`, {
+      details: [{ field: 'reason', message: 'must say why (at least 10 characters)' }],
+    });
 }
 
 /*

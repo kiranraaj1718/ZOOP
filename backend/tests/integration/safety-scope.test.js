@@ -9,8 +9,8 @@ import { createTripWorld, gps } from '../helpers/trips.js';
 /**
  * Safety follow-ups of 24 December 2026, verified through the API: child safety alerts reach only people
  * responsible for the school; school and city scoping of every safety action; escalation retries, duplicates and
- * restarts; closure by exception leaves attendance and the child's incident as they are; the reviewed grant of
- * trips.close_exception to an existing Transport Admin role.
+ * restarts; closure by exception leaves attendance and the child's incident as they are; trips.close_exception granted
+ * by Super Admin to one Transport Admin at a time, with a reason (owner decision, 25 Dec 2026).
  */
 const roads = fakeRoads();
 let system;
@@ -34,7 +34,8 @@ beforeEach(async () => {
   schoolB = await world.school();
   stopsA = await world.plan.stops(schoolA, 2);
   stopsB = await world.plan.stops(schoolB, 2);
-  admin = await system.loginAs(await system.addUser('transport_admin'));
+  // This Transport Admin was granted the closure exception (since 25 Dec 2026 given to one person at a time).
+  admin = await system.loginAs(await system.addUser('transport_admin', { grants: ['trips.close_exception'] }));
 });
 
 const code = (response) => response.body.error?.code;
@@ -166,7 +167,7 @@ describe('School and city scoping of safety actions, through the API', () => {
   });
 
   it('refuses closure by exception to people of other schools, even with the permission', async () => {
-    const forB = await system.addUser('transport_admin', { schoolIds: [schoolB] });
+    const forB = await system.addUser('transport_admin', { schoolIds: [schoolB], grants: ['trips.close_exception'] });
     const browser = await system.loginAs(forB);
     const {
       trip,
@@ -359,20 +360,75 @@ describe('Closure by exception never confirms a drop-off', () => {
   });
 });
 
-describe('Reviewed grant of trips.close_exception to an existing Transport Admin role', () => {
-  it('lists the missing permission, needs a reason, records it, and then lists nothing', async () => {
-    await system.models.Role.updateOne({ key: 'transport_admin' }, { $pull: { permissions: 'trips.close_exception' } });
+describe('trips.close_exception: granted to one Transport Admin at a time, never to all automatically', () => {
+  const grant = (reason) => ({ role: 'transport_admin', grants: ['trips.close_exception'], ...(reason && { reason }) });
+  const permissionsOf = async (boss, id) => (await boss.send('get', `/users/${id}`)).body.permissions;
+
+  it('is not in the default role, is not offered to the whole role, and may be granted to one person', async () => {
     const boss = await system.loginAs(await system.addUser('super_admin'));
     const role = (await boss.send('get', '/roles')).body.items.find((item) => item.key === 'transport_admin');
-    expect(role.newDefaults).toEqual(['trips.close_exception']);
+    expect(role.permissions).not.toContain('trips.close_exception');
+    expect(role.grantable).toEqual(['trips.close_exception']);
+    // An existing database is not asked to give it to every Transport Admin.
+    expect(role.newDefaults).toEqual([]);
+  });
 
+  it('needs a reason, is audited, applies to that person only, and is removed without a reason', async () => {
+    const boss = await system.loginAs(await system.addUser('super_admin'));
+    const chosen = await system.addUser('transport_admin');
+    const other = await system.addUser('transport_admin');
+    const path = `/users/${chosen.id}/role`;
+    expect(code(await boss.send('put', path, grant()))).toBe('REASON_REQUIRED');
+    expect(code(await boss.send('put', path, grant('short')))).toBe('REASON_REQUIRED');
+    const reason = 'Head of transport for the Coimbatore schools.';
+    expect((await boss.send('put', path, grant(reason))).status).toBe(200);
+    expect(await permissionsOf(boss, chosen.id)).toContain('trips.close_exception');
+    expect(await permissionsOf(boss, other.id)).not.toContain('trips.close_exception');
+    const audit = await system.models.AuditLog.findOne({ action: 'user.role_changed', targetId: chosen.id }).lean();
+    expect(audit).toMatchObject({
+      reason,
+      changes: { grants: { from: [], to: ['trips.close_exception'], added: ['trips.close_exception'] } },
+    });
+    // Saving the role again with the grant kept gives nothing new, so it needs no new reason.
+    expect((await boss.send('put', path, grant())).status).toBe(200);
+    // Taking it away needs no reason and is audited too.
+    expect((await boss.send('put', path, { role: 'transport_admin', grants: [] })).status).toBe(200);
+    expect(await permissionsOf(boss, chosen.id)).not.toContain('trips.close_exception');
+    expect(await system.models.AuditLog.countDocuments({ action: 'user.role_changed', targetId: chosen.id })).toBe(3);
+  });
+
+  it('cannot be given by a Transport Admin, to oneself, to Transport Staff, or with a new account', async () => {
+    const boss = await system.loginAs(await system.addUser('super_admin'));
+    const holder = await system.addUser('transport_admin');
+    expect((await boss.send('put', `/users/${holder.id}/role`, grant('Head of transport, approved by the owner.'))).status).toBe(
+      200,
+    );
+    const officer = await system.loginAs(holder);
+    const colleague = await system.addUser('transport_admin');
+    const reason = 'Covering for the head of transport.';
+    // Even a Transport Admin who has it cannot hand it on, nor change their own account.
+    expect((await officer.send('put', `/users/${colleague.id}/role`, grant(reason))).status).toBe(403);
+    expect(code(await officer.send('put', `/users/${holder.id}/role`, grant(reason)))).toBe('OWN_ACCOUNT');
+    const staff = await system.addUser('transport_staff');
+    const staffGrant = { role: 'transport_staff', grants: ['trips.close_exception'], reason };
+    expect(code(await boss.send('put', `/users/${staff.id}/role`, staffGrant))).toBe('GRANT_NOT_ALLOWED');
+    const created = await boss.send('post', '/users', {
+      ...{ email: 'new-admin@example.com', name: 'New Admin', role: 'transport_admin', grants: ['trips.close_exception'] },
+      profile: { type: 'staff', employeeCode: 'EMP-NEW', jobTitle: 'Transport office' },
+    });
+    expect(code(created)).toBe('GRANT_AFTER_CREATION');
+    expect(await system.models.User.exists({ email: 'new-admin@example.com' })).toBeNull();
+  });
+
+  it('can still be given to a whole role on purpose, with a reason, as before', async () => {
+    const boss = await system.loginAs(await system.addUser('super_admin'));
+    const role = (await boss.send('get', '/roles')).body.items.find((item) => item.key === 'transport_admin');
     const permissions = [...role.permissions, 'trips.close_exception'];
     expect(code(await boss.send('patch', '/roles/transport_admin', { permissions }))).toBe('REASON_REQUIRED');
     expect(code(await boss.send('patch', '/roles/transport_admin', { permissions, reason: 'short' }))).toBe('REASON_REQUIRED');
     const reason = 'Approved by the owner on 24 Dec for the transport office.';
     const granted = await boss.send('patch', '/roles/transport_admin', { permissions, reason });
     expect(granted.status).toBe(200);
-    expect(granted.body.newDefaults).toEqual([]);
     const audit = await system.models.AuditLog.findOne({ action: 'role.updated', targetId: 'transport_admin' }).lean();
     expect(audit).toMatchObject({ reason, changes: { added: ['trips.close_exception'] } });
     // Other role changes still need no reason.

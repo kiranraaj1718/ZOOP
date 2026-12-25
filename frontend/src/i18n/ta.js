@@ -2247,4 +2247,8 @@ export default {
   '{name} has a seat on {place}.': '{name}-க்கு {place}-இல் இருக்கை உள்ளது.',
   '{name} is no longer on the list.': '{name} இனி பட்டியலில் இல்லை.',
   'Your recent activity': 'உங்கள் சமீபத்திய செயல்பாடு',
+  'Why does this person get the safety exception? (at least 10 characters)':
+    'இந்த நபருக்கு ஏன் பாதுகாப்பு விதிவிலக்கு? (குறைந்தது 10 எழுத்துகள்)',
+  "Closing trips by exception is given on the account's page after it is created, with a reason.":
+    'விதிவிலக்காகப் பயணங்களை மூடும் அனுமதி, கணக்கு உருவான பிறகு அதன் பக்கத்தில், காரணத்துடன் வழங்கப்படும்.',
 };

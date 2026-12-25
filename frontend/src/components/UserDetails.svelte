@@ -19,7 +19,7 @@
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
   import { session } from '../stores/session.svelte.js';
-  import { assignableRoles, emptyProfile, toChildLinks } from '../utils/accounts.js';
+  import { assignableRoles, emptyProfile, REASON_NEEDED, toChildLinks } from '../utils/accounts.js';
   import { formatDate, formatDateTime } from '../utils/format.js';
   import { USER_STATUS } from '../utils/labels.js';
 
@@ -90,7 +90,8 @@
     }, 'The details are saved.'),
     role: change(() => {
       const { grantable } = choices.data.roles.find((role) => role.key === form.role);
-      return api.setRole(id, { role: form.role, grants: form.grants.filter((permission) => grantable.includes(permission)) });
+      const grants = form.grants.filter((permission) => grantable.includes(permission));
+      return api.setRole(id, { role: form.role, grants, ...(addsSensitive && { reason: form.reason.trim() }) });
     }, 'The role is saved and applies at once.'),
     children: change(() => api.setChildren(id, toChildLinks(form.children)), 'The children are saved.'),
     schools: change(() => api.updateUser(id, { schoolIds: form.schoolIds }), 'The schools are saved and apply at once.'),
@@ -106,6 +107,15 @@
     }, null),
   };
   const chosenRole = $derived(choices.data?.roles.find((role) => role.key === form.role));
+  /** A safety exception newly given to this person: the server asks for a reason, kept in the audit. */
+  const addsSensitive = $derived(
+    (form.grants ?? []).some(
+      (key) =>
+        REASON_NEEDED.includes(key) &&
+        chosenRole?.grantable.includes(key) &&
+        !(form.role === account.data?.role.key && account.data.grants.includes(key)),
+    ),
+  );
 </script>
 
 {#snippet confirm(name, title, confirmLabel, kind, content)}
@@ -320,6 +330,21 @@
           label={t('Extra permissions for this person')}
           permissions={choices.data.permissions.filter((permission) => chosenRole.grantable.includes(permission.key))}
           bind:selected={form.grants}
+        />
+      {/if}
+      {#if addsSensitive}
+        <p class="text-sm">
+          {t(
+            "It lets them close a trip when a child has no drop-off, with a reason for each child. The officials are alerted, the attendance stays as recorded and the child's incident stays open until it is resolved.",
+          )}
+        </p>
+        <Field
+          label={t('Why does this person get the safety exception? (at least 10 characters)')}
+          required
+          minlength="10"
+          maxlength="300"
+          bind:value={form.reason}
+          error={actions.role.field('reason')}
         />
       {/if}
     {/snippet}

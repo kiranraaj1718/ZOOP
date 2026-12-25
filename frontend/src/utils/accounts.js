@@ -12,6 +12,9 @@ export const emptyProfile = () => ({
 });
 export const toChildLinks = (children) => children.map(({ id, relationship }) => ({ studentId: id, relationship }));
 
+/** Safety exceptions: given only to an existing account, with a written reason. The server checks the same list. */
+export const REASON_NEEDED = ['trips.close_exception', 'trips.close_admin'];
+
 const ADMINISTRATIVE = ['users.manage', 'users.manage_admins', 'roles.manage', 'settings.manage'];
 
 /** Leaves out roles that the server would refuse, so nobody fills in a form in vain. */

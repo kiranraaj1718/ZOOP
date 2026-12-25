@@ -111,7 +111,12 @@ export const updateUserBody = z.strictObject({
   phone: phone.optional(),
   profile: z.discriminatedUnion('type', [staffProfile, driverProfile, attendantProfile]).optional(),
 });
-export const userRoleBody = z.strictObject({ role: key, grants: permissionList.default([]) });
+export const userRoleBody = z.strictObject({
+  role: key,
+  grants: permissionList.default([]),
+  /** Needed when a safety exception is granted (REASON_NEEDED); kept in the audit. */
+  reason: z.string().trim().max(300).optional(),
+});
 export const deactivateBody = z.strictObject({ reason: text(200) });
 export const childrenBody = z.strictObject({ children });
 

@@ -14,7 +14,7 @@
   import { api } from '../services/api.js';
   import { createAction } from '../stores/action.svelte.js';
   import { createResource } from '../stores/resource.svelte.js';
-  import { assignableRoles, emptyProfile, PROFILE_TYPE, toChildLinks } from '../utils/accounts.js';
+  import { assignableRoles, emptyProfile, PROFILE_TYPE, REASON_NEEDED, toChildLinks } from '../utils/accounts.js';
 
   const choices = createResource(async () => {
     const [roles, permissions] = await Promise.all([api.roles(), api.permissions()]);
@@ -28,6 +28,8 @@
   let form = $state({ ...empty(), role: new URLSearchParams(router.querystring).get('role') ?? '' });
   let created = $state.raw(null);
   const role = $derived(choices.data?.roles.find((item) => item.key === form.role));
+  /** Duties offered here: a safety exception needs an existing account and a reason. */
+  const offered = $derived((role?.grantable ?? []).filter((key) => !REASON_NEEDED.includes(key)));
   const type = $derived(role && PROFILE_TYPE[role.portal]);
 
   const save = createAction(async () => {
@@ -43,7 +45,7 @@
       phone: phone.trim() || null,
       role: form.role,
       ...(details && { profile: { type, ...details } }),
-      grants: grants.filter((permission) => role.grantable.includes(permission)),
+      grants: grants.filter((permission) => offered.includes(permission)),
     });
   });
 </script>
@@ -92,14 +94,19 @@
         {#if type === 'parent'}
           <Card title={t('Children')}><ChildrenEditor bind:children={form.children} /></Card>
         {/if}
-        {#if role?.grantable.length > 0}
+        {#if offered.length > 0}
           <Card title={t('Duties')}>
             <PermissionList
               label={t('What may this person do, besides the basics?')}
-              permissions={permissions.filter((permission) => role.grantable.includes(permission.key))}
+              permissions={permissions.filter((permission) => offered.includes(permission.key))}
               bind:selected={form.grants}
             />
           </Card>
+        {/if}
+        {#if role?.grantable.some((key) => REASON_NEEDED.includes(key))}
+          <p class="text-sm text-muted">
+            {t("Closing trips by exception is given on the account's page after it is created, with a reason.")}
+          </p>
         {/if}
         {#if save.error}<Notice tone="bad">{save.error.message}</Notice>{/if}
         <Button type="submit" kind="primary" busy={save.busy} disabled={!role}>{t('Create account')}</Button>
