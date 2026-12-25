@@ -24,7 +24,7 @@ Roles used below: **Owner** (accounts, payments, Atlas, approvals), **Developer*
 The exact commands are in [deploy/README.md, "GitHub"](../../deploy/README.md#github). In short:
 
 1. **[approval]** Owner creates a **private**, empty repository in an organisation they control; members need two-factor login. Developer gets write access, not admin.
-2. Before the first push, in the main checkout: `git status` clean; `git log --oneline main -1` shows the approved commit; `gitleaks git . --config .gitleaks.toml --log-opts="--all" --redact` prints "no leaks found" (run on 25 December 2026 over this branch's 101 commits: none). `.claude/`, `*.jks`, `*.keystore` and `keystore.properties` are ignored on this branch (DR-11, DR-29); `google-services.json` is left to the notification work (coordinate before adding it).
+2. Before the first push, in the main checkout: `git status` clean; `git log --oneline main -1` shows the approved commit; `gitleaks git . --config .gitleaks.toml --log-opts="--all" --redact` prints "no leaks found" (run on 25 December 2026 over this branch's 101 commits: none). `.claude/`, `*.jks`, `*.keystore` and `keystore.properties` are ignored on this branch (DR-11, DR-29); `google-services.json` and `GoogleService-Info.plist` are ignored as well (integration, 25 Dec 2026): keep them with the signing key, outside Git.
 3. **[approval: push]** `git remote add origin <url>`; `git push origin main`; `git push origin baseline-2026-12-23` (tag at `398a941`). Do not push `draft/*` or `review/*` unless asked. Never `--force`.
 4. Protect `main`: pull requests only, one approving review, required checks `javascript`, `python`, `secrets` and `images`, no force-push, no deletion. Protect `production` the same way and allow only the owner to push.
 5. Every later change: branch from `main` → commit → push the branch → PR with description and test evidence → CI green → review → merge commit. **Deploying is a separate, approved step:** `git push origin main:production`. Railway builds only `production`, and only after the checks pass on that commit.
@@ -74,7 +74,7 @@ Rollback for this section: the new collections and indexes are harmless to the o
 
 Copy each section of [`deploy/production.env.example`](../../deploy/production.env.example) into that service's Variables tab and replace every `<placeholder>`. A test (`scripts/tests/deploy.test.mjs`) proves the `api` section passes the backend's production settings check. Points to watch:
 
-- `api`: `PORT=4100` (not `BACKEND_PORT`), `HEALTHCHECK_HOSTS=healthcheck.railway.app`, `CLIENT_IP_HEADER=x-real-ip`, `MONGODB_URI=mongodb://unused.invalid:27018/` (placeholder, DR-20), `OSRM_URL=http://osrm.railway.internal:5000`, `MFA_REQUIRED_ROLES=transport_admin,transport_staff` (DR-14), `SIMULATION_ENABLED=false`.
+- `api`: `PORT=4100` (not `BACKEND_PORT`), `HEALTHCHECK_HOSTS=healthcheck.railway.app`, `CLIENT_IP_HEADER=x-real-ip`, `MONGODB_URI=mongodb://unused.invalid:27018/` (placeholder, DR-20; since the integration no longer needed with `MONGODB_TARGET=atlas`, and still accepted), `OSRM_URL=http://osrm.railway.internal:5000`, `MFA_REQUIRED_ROLES=transport_admin,transport_staff` (DR-14), `SIMULATION_ENABLED=false`.
 - `web`: only `API_UPSTREAM=api.railway.internal:4100` (`PORT` is Railway's).
 - `ai` and `api` share `AI_INTERNAL_KEY`; `redis` and `api` share the Redis password (`REDIS_PASSWORD`, in `REDIS_URL`). A Railway reference variable (`${{ai.AI_INTERNAL_KEY}}`, `${{redis.REDIS_PASSWORD}}`) keeps them equal.
 - `backup`: the backup user's address, the encryption key and the R2 settings.
@@ -125,7 +125,7 @@ Use simulation data and demo accounts only; never create test records in `bell` 
 | # | Test | Pass when |
 | --- | --- | --- |
 | S1 | `GET https://<domain>/api/v1/health` | 200 `status: ok` |
-| S2 | `GET /api/v1/health/ready` | `database`, `cache`, `routing`, `ai` all `up`; `etaMethod: model` (DR-06) |
+| S2 | Signed in as Super Admin, System Status page (or `GET /api/v1/health/ready` with that login) | `database`, `cache`, `routing`, `ai` all `up`; `etaMethod: model` (DR-06). From outside without a login the address answers 401 and names nothing (DR-21); Railway's checker reads it through `HEALTHCHECK_HOSTS` |
 | S3 | `npm run check-client-address -- --url https://<domain>` | **PASS** (DR-12) — if FAIL, stop before real users |
 | S4 | Response headers of `/` | CSP equal to `shared/csp.js`, HSTS, `nosniff`, `Referrer-Policy: no-referrer`; `/api/*` has the API policy and `Cache-Control: no-store` |
 | S5 | Cookie | `bell_refresh` is `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` |

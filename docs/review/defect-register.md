@@ -25,10 +25,10 @@ Effort: S under 2 hours, M under 1 day, L more.
 | [DR-03](#dr-03) | Critical | Nothing serves the built frontend on Railway | New deployment files | S | Resolved |
 | [DR-04](#dr-04) | High | Loopback bind addresses and a start command that needs `.env` | Configuration | S | Resolved |
 | [DR-07](#dr-07) | High | Atlas `0.0.0.0/0` entry may still be present | Owner check in Atlas | S | Open: owner check in Atlas |
-| [DR-08](#dr-08) | High | Push alerts cannot reach a closed app | Code (blocked on Firebase project) | L | Open: notification work (other session) and a Firebase project |
-| [DR-09](#dr-09) | High | School-level isolation covers incidents only; other office reads are city-wide | Code or owner acceptance | M–L | Open: school access work (other session) |
+| [DR-08](#dr-08) | High | Push alerts cannot reach a closed app | Code (blocked on Firebase project) | L | Partly on `integration/bell-final`: provider-independent registration, status endpoint, alerts in the service worker, all tested; the native push plugin, `google-services.json` and the Firebase project wait for owner approval |
+| [DR-09](#dr-09) | High | School-level isolation covers incidents only; other office reads are city-wide | Code or owner acceptance | M–L | Resolved on `integration/bell-final`: assigned schools limit lists, searches, exports, dashboards, changes and live updates (`school-scope.test.js`) |
 | [DR-10](#dr-10) | High | Background GPS on real phones not verified | Field test | M | Open: field test |
-| [DR-11](#dr-11) | High | Android release: cleartext allowed, unsigned, keys not ignored | Configuration | S | Partly: key files ignored; cleartext and signing are Android work (other session) |
+| [DR-11](#dr-11) | High | Android release: cleartext allowed, unsigned, keys not ignored | Configuration | S | Resolved on `integration/bell-final`: release https only, cleartext in debug builds only, release signing from an ignored `keystore.properties`; no production key created |
 | [DR-24](#dr-24) | High | No Git remote; repository ownership not set up | Owner action | S | Open: owner action; instructions in deploy/README.md |
 | [DR-05](#dr-05) | Medium | AI `/health` needs the internal key, so an HTTP health check fails | Configuration | S | Resolved |
 | [DR-06](#dr-06) | Medium | ETA model files are gitignored, so a build from GitHub has no model | Approval and file change | S | Resolved |
@@ -36,23 +36,23 @@ Effort: S under 2 hours, M under 1 day, L more.
 | [DR-13](#dr-13) | Medium | Railway static outbound IPs may be shared with other customers | Owner acceptance; Atlas user hygiene | S | Open: owner acceptance |
 | [DR-14](#dr-14) | Medium | Second factor optional for Transport Admin and Staff; enrolment window; one Super Admin | Configuration and procedure | S | Partly: setting in the template; two Super Admins is procedure |
 | [DR-15](#dr-15) | Medium | Atlas M0 limits (100 ops/s, no backups) are untested under pilot load | Capacity test, maybe a paid tier | M | Open: capacity test after deployment |
-| [DR-16](#dr-16) | Medium | Retraining writes models to a disposable container disk | Configuration or code | S | Mitigated: no training data in the image |
+| [DR-16](#dr-16) | Medium | Retraining writes models to a disposable container disk | Configuration or code | S | Resolved: production does not retrain (409 `TRAINING_NOT_OFFERED`, `integration/bell-final`); no training data in the image |
 | [DR-17](#dr-17) | Medium | Compute in Singapore, database in Mumbai: latency and data transfer | Measurement and legal check | S | Open: measurement after deployment |
 | [DR-25](#dr-25) | Medium | First production start needs `prepare-database` with an administrator, from a machine Atlas allows | Procedure | S | Resolved: procedure, and prepare-database runs without `.env` |
-| [DR-26](#dr-26) | Medium | Server messages stay English for Tamil users, including safety refusals | Code | L | Open: code (other session) |
+| [DR-26](#dr-26) | Medium | Server messages stay English for Tamil users, including safety refusals | Code | L | Resolved on `integration/bell-final`: screens show server error and field messages in Tamil, by code and template (draft Tamil); a message without a translation stays English; a coverage test fails on a new untranslated message |
 | [DR-30](#dr-30) | Medium | Off-site backup never run against a real bucket or on Railway | Test after deployment | S | Partly: job verified on TLS with least privilege; bucket and cron after deployment |
 | [DR-31](#dr-31) | Medium | The app address is built into the Android app | Owner decision (domain) | S | Open: owner decision |
 | [DR-18](#dr-18) | Low | `uv sync --frozen` installs test and map tools in production | Configuration | S | Resolved |
 | [DR-19](#dr-19) | Low | Backend must run as exactly one replica | Configuration and documentation | S | Resolved |
-| [DR-20](#dr-20) | Low | `MONGODB_URI` is required even when the target is Atlas | Configuration (placeholder) | S | Resolved by placeholder (code change deferred) |
-| [DR-21](#dr-21) | Low | Public readiness endpoint lists internal services | Code | S | Open: code change; coordinate (the Status page reads it) |
+| [DR-20](#dr-20) | Low | `MONGODB_URI` is required even when the target is Atlas | Configuration (placeholder) | S | Resolved in code on `integration/bell-final`: `MONGODB_URI` is needed only with `MONGODB_TARGET=local`; the placeholder is still accepted |
+| [DR-21](#dr-21) | Low | Public readiness endpoint lists internal services | Code | S | Resolved on `integration/bell-final`: readiness for the private network, the configured health checker or `system.read`; `/health` stays public |
 | [DR-22](#dr-22) | Low | Map tiles from the public OpenStreetMap server | Owner decision | S–M | Open: owner decision |
 | [DR-23](#dr-23) | Low | CI gaps: Python audit, image builds, pinning, branch protection | CI | S | Resolved; branch protection is an owner step |
 | [DR-28](#dr-28) | Low | A known office email can be locked out of login for 15 minutes | Accept or tune | S | Open: accept for the pilot |
 | [DR-29](#dr-29) | Low | `.claude/` (including `settings.local.json`) is not gitignored | `.gitignore` | S | Resolved |
-| [DR-32](#dr-32) | Medium | The pinned map extract was removed by Geofabrik: `npm run setup` fails on a new computer | Configuration (coordinate) | S | Open: deployment does not depend on it |
+| [DR-32](#dr-32) | Medium | The pinned map extract was removed by Geofabrik: `npm run setup` fails on a new computer | Configuration (coordinate) | S | Resolved on `integration/bell-final`: setup builds Coimbatore from the kept map; same routes as the original build (F-57) |
 | [DR-33](#dr-33) | Low | `storage-report` needed `.env`, so the backend suite failed on a CI runner | Script | S | Resolved |
-| [DR-27](#dr-27) | Info | Uncommitted integration changes were not reviewed | Re-review | S | Open: the integration changes are still not reviewed here |
+| [DR-27](#dr-27) | Info | Uncommitted integration changes were not reviewed | Re-review | S | Open: the integration changes are committed on `integration/bell-final`, ready for re-review |
 
 ---
 
