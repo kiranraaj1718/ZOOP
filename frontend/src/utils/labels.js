@@ -362,6 +362,8 @@ const ACTIONS = {
   'bus.deactivated': 'Bus deactivated',
   'bus.reactivated': 'Bus reactivated',
   'bus.driver_changed': 'Bus driver changed',
+  'bus.attendant_changed': 'Bus attendant changed',
+  'trip.attendant_changed': 'Trip attendant changed',
   'maintenance.created': 'Maintenance added',
   'maintenance.updated': 'Maintenance changed',
   'driver.created': 'Driver added',

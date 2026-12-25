@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { sha256 } from '../../src/utils/secrets.js';
 import { PASSWORD, startTestSystem } from '../helpers/accounts.js';
 
 /**
@@ -117,12 +118,22 @@ describe('forgot password', () => {
     expect((await ask(other.email)).status).toBe(202);
     // The fourth request for one address in 15 minutes is refused, whoever sends it.
     expect((await ask(other.email)).status).toBe(429);
-    expect((await entries()).map((entry) => entry.reason)).toEqual([
-      'office link pending',
-      'sent',
-      'recently sent',
-      'recently sent',
-    ]);
+    // Each entry is written when its request is done, and sending takes longer: the order is not fixed.
+    const [first, ...rest] = (await entries()).map((entry) => entry.reason);
+    expect(first).toBe('office link pending');
+    expect(rest.sort()).toEqual(['recently sent', 'recently sent', 'sent']);
+  });
+
+  it('sends one link only when the same address asks several times at the same moment', async () => {
+    const staff = await system.addUser('transport_staff');
+    const answers = await Promise.all(Array.from({ length: 3 }, () => ask(staff.email)));
+    await done();
+    expect(answers.map((answer) => answer.status)).toEqual([202, 202, 202]);
+    expect(sent).toHaveLength(1);
+    // The link that was sent is the one that works.
+    const { link } = await system.models.User.findById(staff.id).select('+link').lean();
+    expect(link.hash).toBe(sha256(tokenOf(sent[0])));
+    expect((await entries()).map((entry) => entry.reason).sort()).toEqual([...['recently sent', 'recently sent', 'sent']]);
   });
 
   it('keeps the token and the link out of the audit log and the answer', async () => {

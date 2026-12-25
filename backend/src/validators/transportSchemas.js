@@ -65,6 +65,7 @@ const schoolFields = {
     offlineAfterSeconds: z.number().int().min(60).max(7200).optional(),
     escalateAfterSeconds: z.number().int().min(30).max(1800).optional(),
     speedLimitKmh: z.number().int().min(10).max(120).nullable().optional(),
+    attendantRule: z.enum(['warn', 'block']).optional(),
     emergencySteps: optional(1000).optional(),
   }),
   /** Office users who get urgent alerts first, and school officials who get them when nobody answers. */
@@ -93,6 +94,7 @@ const school = z.object({
     offlineAfterSeconds: z.number(),
     escalateAfterSeconds: z.number(),
     speedLimitKmh: z.number().nullable(),
+    attendantRule: z.enum(['warn', 'block']),
     emergencySteps: z.string(),
   }),
   responders: z.array(id),
@@ -155,6 +157,7 @@ export const busResponse = z
     ...{ registrationNumber: z.string(), year: z.number().nullable() },
     ...{ insuranceExpiry: date, fitnessExpiry: date, registrationExpiry: date },
     ...{ id, version, schoolId: id, status: busStatus, driver: z.object({ id, name: z.string() }).nullable() },
+    attendantId: id.nullable(),
     ...{ insuranceState: expiry, fitnessState: expiry, registrationState: expiry },
     problems: z.array(z.string()).openapi({ description: 'Why this bus cannot be used today. Empty if it can.' }),
   })

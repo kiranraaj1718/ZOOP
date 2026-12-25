@@ -1,4 +1,5 @@
 <script>
+  import TripAttendant from '../components/TripAttendant.svelte';
   import Attendance from '../components/Attendance.svelte';
   import { onDestroy } from 'svelte';
   import Button from '../components/Button.svelte';
@@ -237,6 +238,7 @@
               {data.driver.name}{#if data.driver.phone}<span class="block font-normal text-muted">{data.driver.phone}</span>{/if}
             </dd>
           </div>
+          <TripAttendant trip={data} onchanged={() => trip.reload()} />
           <div>
             <dt class="text-muted">Route version</dt>
             <dd>

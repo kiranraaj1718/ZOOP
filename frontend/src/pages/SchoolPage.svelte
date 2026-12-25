@@ -17,7 +17,7 @@
   const id = $derived(params?.id);
   let form = $state();
   // People who may receive urgent alerts: active office users. The server checks the choice again.
-  const PORTAL_ROLES = new Set(['parent', 'driver', 'student']);
+  const PORTAL_ROLES = new Set(['parent', 'driver', 'attendant', 'student']);
   const officePeople = async () => {
     if (!session.can('users.read')) return null;
     const answer = await api.users({ status: 'active', limit: 100 });

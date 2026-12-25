@@ -526,13 +526,25 @@ export function createAuthService({ config, environments, mfa: mfaOf = null, pri
     else if (pending && user.link.purpose !== 'recover') outcome = 'office link pending';
     else if (pending && user.link.expiresAt - now > (RECOVERY_MINUTES - 15) * 60_000) outcome = 'recently sent';
     let reason = null;
+    const token = `${name}.${randomToken()}`;
     if (outcome === 'sent') {
-      const token = `${name}.${randomToken()}`;
       const expiresAt = new Date(now + RECOVERY_MINUTES * 60_000);
-      await models.User.updateOne(
-        { _id: user._id, status: 'active' },
+      // Claimed in one step: of two requests at the same moment only one sets a link and sends it. Without
+      // this both passed the check above, both sent, and the second link made the first one useless.
+      const claimed = await models.User.updateOne(
+        {
+          ...{ _id: user._id, status: 'active' },
+          $or: [
+            { 'link.expiresAt': trusted({ $exists: false }) },
+            { 'link.expiresAt': trusted({ $lte: new Date(now) }) },
+            { 'link.purpose': 'recover', 'link.expiresAt': trusted({ $lte: new Date(now + (RECOVERY_MINUTES - 15) * 60_000) }) },
+          ],
+        },
         { $set: { link: { hash: sha256(token), purpose: 'recover', expiresAt } } },
       );
+      if (claimed.modifiedCount === 0) outcome = 'recently sent';
+    }
+    if (outcome === 'sent') {
       const answer = await mail.send(user.email, {
         subject: 'Reset your Bell password',
         text: [

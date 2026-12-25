@@ -2,7 +2,9 @@ import mongoose from 'mongoose';
 import { SUPER_ADMIN } from '../config/permissions.js';
 import { AppError, notFound } from '../utils/errors.js';
 import { forbidden } from './accessService.js';
+import { attendantsOfTrips, isAttendantOf } from './attendantService.js';
 import { busProblems, driverProblems } from './eligibility.js';
+import { safetyOf } from './schoolSafety.js';
 import * as r from './records.js';
 import { dayAt } from './schoolClock.js';
 import { tripDate, tripNow } from './simClock.js';
@@ -115,11 +117,14 @@ export function createTripService({ city, osrmClient, notifications = null, late
     }
     const driver = await driverOf(actor);
     if (driver && same(driver._id, trip.driverId)) return { trip, own: true, driver };
+    // The attendant of the trip sees it, without its live position; recording is checked where it happens.
+    if (await isAttendantOf(actor, trip)) return { trip, own: false, attendant: true };
     throw notFound('This trip was not found.');
   }
 
   async function toResponse(actor, trips, { detail = false } = {}) {
     const names = await namesFor(actor.models, trips);
+    const attendants = await attendantsOfTrips(actor.models, trips);
     const tripIds = trips.map((trip) => trip._id);
     const latest = latestPositions
       ? await latestPositions.find(actor.models, actor.environment.name, tripIds, { suspects: 0 })
@@ -137,6 +142,8 @@ export function createTripService({ city, osrmClient, notifications = null, late
         routeVersion: { id: String(trip.versionId), number: trip.versionNumber },
         bus: names.bus.get(String(trip.busId)) ?? { id: String(trip.busId), name: '', registrationNumber: '' },
         driver: names.driver.get(String(trip.driverId)) ?? { id: String(trip.driverId), name: '', phone: null },
+        attendant: attendants.get(String(trip._id)) ?? null,
+        attendantChosen: Boolean(trip.attendantChosen),
         ...{ reassigned: trip.reassigned, plannedStart: trip.plannedStart, plannedEnd: trip.plannedEnd },
         ...{ actualStart: trip.actualStart, actualEnd: trip.actualEnd, reportedDelay: trip.reportedDelay ?? null },
         ...{ reason: trip.reason, warnings: trip.warnings, students: trip.studentIds.length },
@@ -404,6 +411,16 @@ export function createTripService({ city, osrmClient, notifications = null, late
       ...{ from: ['ready'], to: 'in_progress', doing: 'be started', who: ['driver'], action: 'started' },
       check: async (trip, models, session) => {
         await assertCanRun(trip, models, session);
+        // The attendant is fixed at the start; a school can require one (add-fleet-compliance-operations).
+        const attendant = (await attendantsOfTrips(models, [trip.toObject()])).get(String(trip._id));
+        if (!attendant && (await safetyOf(models, trip.schoolId)).attendantRule === 'block')
+          throw new AppError(
+            409,
+            'NO_ATTENDANT',
+            'This school requires an attendant on every trip. Ask the transport office to assign one.',
+          );
+        trip.attendantId = attendant ? r.toId(attendant.id) : null;
+        trip.attendantChosen = true;
         // The students who travel are fixed at the start.
         const seats = await travellersOn(models, [trip.routeId], r.day(trip.serviceDate), session);
         trip.studentIds = seats.map((seat) => seat.studentId);

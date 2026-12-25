@@ -188,6 +188,8 @@ const schoolSchema = new Schema(
           offlineAfterSeconds: { type: Number, min: 60, max: 7200, default: 300 },
           escalateAfterSeconds: { type: Number, min: 30, max: 1800, default: 120 },
           speedLimitKmh: { type: Number, min: 10, max: 120, default: null },
+          /** A trip without an attendant: "warn" the office, or "block" its start (add-fleet-compliance-operations). */
+          attendantRule: { type: String, enum: ['warn', 'block'], default: 'warn' },
           emergencySteps: optionalText(1000),
         },
         { _id: false },
@@ -321,6 +323,16 @@ const driverSchema = new Schema(
 );
 driverSchema.index({ licenceExpiry: 1 });
 
+/** A bus attendant (add-fleet-compliance-operations). No photo is stored; the ID number is optional. */
+const attendantSchema = new Schema(
+  {
+    userId: profileOf,
+    gender: { type: String, enum: ['female', 'male', 'other'], required: true },
+    idNumber: optionalText(30),
+  },
+  options,
+);
+
 const staffSchema = new Schema(
   { userId: profileOf, employeeCode: { ...text(30), uppercase: true, unique: true }, jobTitle: text(60) },
   options,
@@ -343,6 +355,8 @@ const busSchema = new Schema(
     /** "Assigned" is not stored: it is an available bus with a driver. */
     state: { type: String, enum: ['available', 'maintenance', 'unavailable', 'inactive'], default: 'available' },
     driverId: { type: ObjectId, ref: 'Driver', default: null },
+    /** The attendant who goes with this bus by default; a trip can have another (add-fleet-compliance-operations). */
+    attendantId: { type: ObjectId, ref: 'Attendant', default: null },
     insuranceExpiry: { type: Date, required: true },
     fitnessExpiry: { type: Date, required: true },
     registrationExpiry: { type: Date, required: true },
@@ -357,6 +371,7 @@ const busSchema = new Schema(
   options,
 );
 busSchema.index({ driverId: 1 }, { unique: true, partialFilterExpression: { driverId: { $type: 'objectId' } } });
+busSchema.index({ attendantId: 1 }, { unique: true, partialFilterExpression: { attendantId: { $type: 'objectId' } } });
 busSchema.index({ state: 1, name: 1 });
 for (const field of ['insuranceExpiry', 'fitnessExpiry', 'registrationExpiry']) busSchema.index({ [field]: 1 });
 
@@ -571,6 +586,7 @@ const SCHEMAS = {
   Student: [studentSchema, 'students'],
   Parent: [parentSchema, 'parents'],
   Driver: [driverSchema, 'drivers'],
+  Attendant: [attendantSchema, 'attendants'],
   Staff: [staffSchema, 'staff'],
   AuditLog: [auditSchema, 'auditLogs'],
   RateLimit: [rateLimitSchema, 'rateLimits'],

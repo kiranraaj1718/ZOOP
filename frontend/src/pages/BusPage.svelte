@@ -4,6 +4,7 @@
   import Card from '../components/Card.svelte';
   import CheckboxField from '../components/CheckboxField.svelte';
   import Field from '../components/Field.svelte';
+  import BusAttendant from '../components/BusAttendant.svelte';
   import FuelLog from '../components/FuelLog.svelte';
   import Loadable from '../components/Loadable.svelte';
   import Notice from '../components/Notice.svelte';
@@ -206,6 +207,8 @@
         </Card>
 
         <FuelLog busId={id} />
+
+        <BusAttendant bus={b} onsaved={() => bus.reload()} />
 
         <Card title="Driver">
           {#if b.driver && !session.can('fleet.manage')}

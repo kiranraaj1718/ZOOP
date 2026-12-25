@@ -6,7 +6,7 @@ import { get, post, put, remove } from './transportEndpoints.js';
  * Trips, positions and live tracking. Addresses marked "authenticated" are used by drivers for their own trips
  * and by the office; the service checks each trip, and a trip of someone else looks like one that does not exist.
  */
-export function createTripEndpoints({ trips, days, tracking, safety, fcm }) {
+export function createTripEndpoints({ trips, days, attendants, tracking, safety, fcm }) {
   const OWN = 'authenticated';
   const OFFICE = 'trips.manage';
   const trip = { params: idParams, response: s.tripResponse };
@@ -60,6 +60,25 @@ export function createTripEndpoints({ trips, days, tracking, safety, fcm }) {
       (...args) => trips.complete(...args),
       s.optionalReasonBody,
     ),
+    get('/attendant/trips', 'own.attendance', 'Attendants', 'The own trips of an attendant: today and the next two days', {
+      ...{ response: s.ownAttendantTrips },
+      handler: ({ actor }) => attendants.ownTrips(actor),
+    }),
+    get('/attendants', 'drivers.read', 'Attendants', 'Active attendants, for choosing one for a bus or a trip', {
+      ...{ response: s.attendantsResponse },
+      handler: ({ actor }) => attendants.list(actor),
+    }),
+    put('/buses/:id/attendant', 'fleet.manage', 'Attendants', 'The attendant who goes with a bus by default, or none', {
+      ...{ params: idParams, body: s.busAttendantBody },
+      handler: ({ actor, params, body, req }) => attendants.assignToBus(actor, params.id, body, req),
+    }),
+    put('/trips/:id/attendant', OFFICE, 'Attendants', 'Another attendant, or none, for one trip that has not started', {
+      ...{ ...trip, body: s.tripAttendantBody },
+      handler: async ({ actor, params, body, req }) => {
+        await attendants.assignToTrip(actor, params.id, body, req);
+        return trips.get(actor, params.id);
+      },
+    }),
     get('/trip-days/cancellations', OFFICE, 'Trips', 'Whole days cancelled in the last 30 days and ahead', {
       ...{ query: s.dayCancellationQuery, response: s.dayCancellationsResponse },
       handler: ({ actor, query }) => days.listDays(actor, query),

@@ -11,6 +11,7 @@ export const SAFETY_DEFAULTS = {
   escalateAfterSeconds: 120,
   speedLimitKmh: null,
   emergencySteps: '',
+  attendantRule: 'warn',
 };
 const minutes = (seconds) => Math.round((seconds / 60) * 10) / 10;
 
@@ -33,6 +34,7 @@ export function toSchoolForm(school = EMPTY) {
       escalateMinutes: minutes(rules.escalateAfterSeconds),
       speedLimitKmh: rules.speedLimitKmh ?? '',
       emergencySteps: rules.emergencySteps ?? '',
+      attendantRule: rules.attendantRule ?? 'warn',
     },
     ...{ responders: [...responders], officials: [...officials] },
     ...{ longitude: location[0], latitude: location[1] },
@@ -59,6 +61,7 @@ export function fromSchoolForm({ longitude, latitude, days, holidays, classes, s
       escalateAfterSeconds: seconds(safety.escalateMinutes),
       speedLimitKmh: safety.speedLimitKmh === '' || safety.speedLimitKmh === null ? null : Number(safety.speedLimitKmh),
       emergencySteps: safety.emergencySteps.trim(),
+      attendantRule: safety.attendantRule,
     },
     location: [Number(longitude), Number(latitude)],
     operatingDays: days.flatMap((checked, day) => (checked ? [day] : [])),

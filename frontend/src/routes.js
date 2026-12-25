@@ -78,6 +78,7 @@ const PAGES = [
     only: (user) => user.environment === 'simulation',
   },
   { path: '/drive/:id', page: () => import('./pages/DriverTripPage.svelte'), needs: ['own.trips'] },
+  { path: '/attend/:id', page: () => import('./pages/AttendantTripPage.svelte'), needs: ['own.attendance'] },
   { path: '/attendance', page: () => import('./pages/AttendancePage.svelte'), needs: ['students.read'] },
   { path: '/concerns', page: () => import('./pages/ConcernsOfficePage.svelte'), needs: ['students.read'] },
   { path: '/analytics', page: () => import('./pages/AnalyticsPage.svelte'), needs: ['reports.read'] },
@@ -262,7 +263,11 @@ const STUDENT_QUICK = [
   { path: '/my-attendance', label: 'Attendance', short: 'Attendance', icon: History },
 ];
 
-const PORTAL_MODULES = { parent: PARENT_MODULES, driver: DRIVER_MODULES, student: STUDENT_MODULES };
+const ATTENDANT_MODULES = [
+  { id: 'trips', label: 'My trips', icon: BusFront, tabs: [{ path: '/', label: 'My trips', match: ['/attend'] }] },
+];
+
+const PORTAL_MODULES = { parent: PARENT_MODULES, driver: DRIVER_MODULES, attendant: ATTENDANT_MODULES, student: STUDENT_MODULES };
 
 /**
  * The menu follows the user's permissions. This is for convenience only: the server checks every request

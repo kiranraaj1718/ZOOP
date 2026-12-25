@@ -27,7 +27,9 @@ const toUser = (user, role) => ({
 
 const targetOf = (user) => ({ type: 'user', id: user._id, name: user.name });
 const modelOf = (models, portal) =>
-  ({ staff: models.Staff, driver: models.Driver, parent: models.Parent, student: models.Student })[PROFILE_OF[portal]];
+  ({ staff: models.Staff, driver: models.Driver, attendant: models.Attendant, parent: models.Parent, student: models.Student })[
+    PROFILE_OF[portal]
+  ];
 
 async function readRole(models, key, session = null) {
   const role = await models.Role.findOne({ key }).session(session).lean();
@@ -127,6 +129,13 @@ async function profileOf(models, userId, portal, today) {
       availability: profile.availability ?? 'available',
       bus: bus && { name: bus.name, registrationNumber: bus.registrationNumber },
       trips: await driverTrips(models, profile._id, today),
+    };
+  }
+  if (type === 'attendant') {
+    const bus = await models.Bus.findOne({ attendantId: profile._id }).lean();
+    return {
+      ...{ type, id: String(profile._id), gender: profile.gender, idNumber: profile.idNumber ?? '' },
+      bus: bus && { name: bus.name, registrationNumber: bus.registrationNumber },
     };
   }
   return { type, employeeCode: profile.employeeCode, jobTitle: profile.jobTitle };

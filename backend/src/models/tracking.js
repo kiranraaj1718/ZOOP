@@ -119,6 +119,12 @@ export const tripSchema = new Schema(
     /** Delay the driver reported, as a condition of the trip, not a status. */
     reportedDelay: { type: sub({ minutes: Number, reason: String, at: Date }), default: null },
     reason: optionalText(300),
+    /**
+     * The attendant of this trip (add-fleet-compliance-operations). Until "attendantChosen", the bus's attendant
+     * counts; the office can choose another, or none, for one trip. Fixed when the trip starts.
+     */
+    attendantId: { type: ObjectId, default: null },
+    attendantChosen: { type: Boolean, default: false },
     /** Set while the trip is cancelled as part of a whole day (add-fleet-compliance-operations). */
     dayCancellationId: { type: ObjectId, default: null },
     /** Only for simulated trips: the run that drives it, and its own clock (see services/simClock.js). */

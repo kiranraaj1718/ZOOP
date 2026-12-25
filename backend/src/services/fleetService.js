@@ -43,6 +43,7 @@ export function createFleetService({ city }) {
       kmPerUnit: bus.kmPerUnit,
       status: busStatus(bus),
       driver: driver ? { id: String(driver._id), name: driverUser?.name ?? '' } : null,
+      attendantId: bus.attendantId ? String(bus.attendantId) : null,
       insuranceExpiry: r.day(bus.insuranceExpiry),
       insuranceState: expiryState(bus.insuranceExpiry, settings.insuranceWarningDays, on),
       fitnessExpiry: r.day(bus.fitnessExpiry),

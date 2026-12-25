@@ -8,6 +8,9 @@ export default async function cleanup() {
     database.environments.simulation.models;
   const ids = (await User.collection.find({ email: /^e2e-/ }).toArray()).map((user) => user._id);
   await User.collection.deleteMany({ _id: { $in: ids } });
+  // Their profiles too; until 25 Dec 2026 these were left behind without a user.
+  const { Attendant } = database.environments.simulation.models;
+  for (const profile of [Driver, Staff, Parent, Attendant]) await profile.collection.deleteMany({ userId: { $in: ids } });
   const buses = await Bus.collection.distinct('_id', { code: /^E2E-/ });
   const { Route, RouteVersion, SeatAllocation, Waiting } = planning;
   const routes = await Route.collection.distinct('_id', { name: /^E2E / });

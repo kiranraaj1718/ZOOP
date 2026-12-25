@@ -2,8 +2,8 @@
 
 ## 1. Attendants and handover (2 d)
 
-- [ ] 1.1 Role, profile, assignment per bus and trip; "No attendant" warn or block per school setting
-- [ ] 1.2 Attendant trip screen (attendance and handover only); permission tests for every endpoint
+- [x] 1.1 Role, profile, assignment per bus and trip; "No attendant" warn or block per school setting
+- [x] 1.2 Attendant trip screen (attendance and handover only); permission tests for every endpoint
 - [x] 1.3 Handover choices, authorised-person name per child (up to 5 remembered); "No adult at stop" keeps the child boarded and alerts the office once (`attendanceService.noAdult`, `handover.test.js`; evening drop-off choices on the driver screen; browser test pending, see docs/21 F-41)
 
 ## 2. Reminders (0.5 d)
@@ -20,5 +20,5 @@
 
 ## 5. Tests
 
-- [ ] 5.1 Integration: attendant sees only assigned trips; handover alert; reminders once; cancellation notices once per child
+- [x] 5.1 Integration: attendant sees only assigned trips; handover alert; reminders once; cancellation notices once per child
 - [ ] 5.2 Browser: attendant flow on a phone; fuel entry; cancel a day and undo

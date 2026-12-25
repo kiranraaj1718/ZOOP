@@ -33,6 +33,7 @@ import { createNotificationService } from './notificationService.js';
 import { createRecoveryService } from './recoveryService.js';
 import { createComplianceService } from './complianceService.js';
 import { createDayCancellation } from './dayCancellation.js';
+import { createAttendantService } from './attendantService.js';
 import { createHealthHistory } from './healthHistory.js';
 import { createSafetyService } from './safetyService.js';
 import { createPrivacyService } from './privacyService.js';
@@ -167,6 +168,7 @@ export function createServices({
     dashboard: createDashboardService({ city }),
     trips,
     days: createDayCancellation({ trips, notifications, city }),
+    attendants: createAttendantService({ city }),
     tracking,
     simulator: createSimulationService({ city, trips, tracking, logger, ...simulatorOptions }),
     family,

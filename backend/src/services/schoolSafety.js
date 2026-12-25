@@ -6,6 +6,7 @@ export const SAFETY_DEFAULTS = Object.freeze({
   offlineAfterSeconds: 300,
   escalateAfterSeconds: 120,
   speedLimitKmh: null,
+  attendantRule: 'warn',
   emergencySteps: '',
 });
 

@@ -30,6 +30,22 @@ export const summaryQuery = z.strictObject({ date: day.optional(), schoolId: id.
 export const pointParams = z.object({ id, index: z.coerce.number().int().min(0).max(200) });
 
 export const reasonBody = z.strictObject({ reason });
+export const tripAttendantBody = z.strictObject({ attendantId: id.nullable(), reason });
+export const busAttendantBody = z.strictObject({ version: z.number().int(), attendantId: id.nullable() });
+export const attendantsResponse = z.object({
+  items: z.array(z.object({ id, name: z.string(), gender: z.string(), bus: z.string().nullable() })),
+});
+export const ownAttendantTrips = z.object({
+  items: z.array(
+    z.object({
+      ...{ id, date: z.string(), direction, status: z.string() },
+      route: z.object({ name: z.string(), code: z.string() }),
+      bus: z.object({ name: z.string(), registrationNumber: z.string() }),
+      ...{ plannedStart: moment, plannedEnd: moment, students: z.number() },
+      points: z.array(z.object({ name: z.string(), kind: z.string(), state: z.string(), plannedArrival: at.optional() })),
+    }),
+  ),
+});
 export const dayCancellationBody = z.strictObject({
   date: day,
   schoolId: id,
@@ -231,6 +247,8 @@ export const tripResponse = z
     routeVersion: z.object({ id, number: z.number().int() }),
     bus: z.object({ id, name: z.string(), registrationNumber: z.string() }),
     driver: z.object({ id, name: z.string(), phone: z.string().nullable() }),
+    attendant: z.object({ id, name: z.string(), phone: z.string().nullable(), gender: z.string() }).nullable(),
+    attendantChosen: z.boolean(),
     reassigned: z.boolean(),
     plannedStart: moment,
     plannedEnd: moment,

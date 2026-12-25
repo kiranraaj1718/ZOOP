@@ -1,12 +1,13 @@
 <script>
   import { t } from '../i18n/index.svelte.js';
+  import AttendantHome from '../components/AttendantHome.svelte';
   import DriverHome from '../components/DriverHome.svelte';
   import ParentHome from '../components/ParentHome.svelte';
   import StudentHome from '../components/StudentHome.svelte';
   import PageHeading from '../components/PageHeading.svelte';
   import { session } from '../stores/session.svelte.js';
 
-  const homes = { driver: DriverHome, parent: ParentHome, student: StudentHome };
+  const homes = { driver: DriverHome, attendant: AttendantHome, parent: ParentHome, student: StudentHome };
   const { user } = session;
   const Home = homes[user.portal];
 </script>

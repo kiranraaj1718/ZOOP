@@ -1,4 +1,5 @@
 import { cardCode, readCardCode } from './studentCard.js';
+import { isAttendantOf } from './attendantService.js';
 import { ATTENDANCE_WORDS_TA } from './wordsTa.js';
 import { AppError, notFound } from '../utils/errors.js';
 import { forbidden } from './accessService.js';
@@ -44,8 +45,10 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
     const driver = await driverOf(actor);
     const own = Boolean(driver && same(driver._id, trip.driverId));
     const office = actor.permissions.has('trips.manage') || actor.permissions.has('tracking.view_all');
-    if (!own && !office) throw notFound('This trip was not found.');
-    return { trip, own, mayRecord: own || actor.permissions.has('trips.manage') };
+    // The attendant of the trip records attendance and handover like the driver (add-fleet-compliance-operations).
+    const attendant = !own && !office && (await isAttendantOf(actor, trip));
+    if (!own && !office && !attendant) throw notFound('This trip was not found.');
+    return { trip, own: own || attendant, mayRecord: own || attendant || actor.permissions.has('trips.manage') };
   }
 
   /** Students of the trip in the order the bus reaches them, with what was recorded. */

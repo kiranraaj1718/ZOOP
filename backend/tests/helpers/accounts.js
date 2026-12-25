@@ -72,6 +72,7 @@ export async function startTestSystem({
     const user = await models.User.create({ email, name: `${role} ${counter}`, role, status: 'active', passwordHash, ...fields });
     const userId = user._id;
     if (role === 'driver') await models.Driver.create({ userId, licenceNumber: `TEST-${counter}`, licenceExpiry: '2030-01-01' });
+    else if (role === 'attendant') await models.Attendant.create({ userId, gender: 'female' });
     else if (role === 'parent') await models.Parent.create({ userId, children: children.map((studentId) => ({ studentId })) });
     else if (role === 'student') {
       if (studentId) await models.Student.updateOne({ _id: studentId }, { $set: { userId } });

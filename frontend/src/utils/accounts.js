@@ -1,8 +1,15 @@
 import { session } from '../stores/session.svelte.js';
 
 /** Which extra details an account has. The server decides by the same rule. */
-export const PROFILE_TYPE = { admin: 'staff', driver: 'driver', parent: 'parent', student: 'student' };
-export const emptyProfile = () => ({ employeeCode: '', jobTitle: '', licenceNumber: '', licenceExpiry: '' });
+export const PROFILE_TYPE = { admin: 'staff', driver: 'driver', attendant: 'attendant', parent: 'parent', student: 'student' };
+export const emptyProfile = () => ({
+  employeeCode: '',
+  jobTitle: '',
+  licenceNumber: '',
+  licenceExpiry: '',
+  gender: 'female',
+  idNumber: '',
+});
 export const toChildLinks = (children) => children.map(({ id, relationship }) => ({ studentId: id, relationship }));
 
 const ADMINISTRATIVE = ['users.manage', 'users.manage_admins', 'roles.manage', 'settings.manage'];

@@ -13,6 +13,7 @@ const school = {
     escalateAfterSeconds: 120,
     speedLimitKmh: 40,
     emergencySteps: 'Stop.',
+    attendantRule: 'block',
   },
   ...{ responders: ['u1'], officials: ['u2', 'u3'] },
 };
@@ -32,10 +33,12 @@ it('safety thresholds are edited in minutes, and an empty speed limit means no s
   const form = toSchoolForm();
   expect(form.safety).toEqual({
     ...{ gpsLostMinutes: 2, offlineMinutes: 5, escalateMinutes: 2, speedLimitKmh: '', emergencySteps: '' },
+    attendantRule: 'warn',
   });
   form.safety.gpsLostMinutes = '1.5';
   expect(fromSchoolForm(form).safety).toEqual({
     ...{ gpsLostAfterSeconds: 90, offlineAfterSeconds: 300, escalateAfterSeconds: 120, speedLimitKmh: null, emergencySteps: '' },
+    attendantRule: 'warn',
   });
   expect(fromSchoolForm({ ...form, safety: { ...form.safety, speedLimitKmh: 40 } }).safety.speedLimitKmh).toBe(40);
 });

@@ -80,6 +80,11 @@ const driverProfile = z.strictObject({
   licenceNumber: text(30).toUpperCase(),
   licenceExpiry: date,
 });
+const attendantProfile = z.strictObject({
+  type: z.literal('attendant'),
+  gender: z.enum(['female', 'male', 'other']),
+  idNumber: z.string().trim().max(30).default(''),
+});
 const parentProfile = z.strictObject({ type: z.literal('parent'), children: children.default([]) });
 const studentProfile = z.strictObject({ type: z.literal('student'), studentId: id });
 
@@ -90,7 +95,9 @@ export const createUserBody = z.strictObject({
   role: key,
   grants: permissionList.default([]),
   /** Only a driver's or student's link may follow later. */
-  profile: z.discriminatedUnion('type', [staffProfile, driverProfile, parentProfile, studentProfile]).optional(),
+  profile: z
+    .discriminatedUnion('type', [staffProfile, driverProfile, attendantProfile, parentProfile, studentProfile])
+    .optional(),
 });
 export const updateUserBody = z.strictObject({
   email: email.optional(),
@@ -102,7 +109,7 @@ export const updateUserBody = z.strictObject({
     .optional(),
   name: text(100).optional(),
   phone: phone.optional(),
-  profile: z.discriminatedUnion('type', [staffProfile, driverProfile]).optional(),
+  profile: z.discriminatedUnion('type', [staffProfile, driverProfile, attendantProfile]).optional(),
 });
 export const userRoleBody = z.strictObject({ role: key, grants: permissionList.default([]) });
 export const deactivateBody = z.strictObject({ reason: text(200) });
@@ -214,6 +221,13 @@ const profile = z
       availability: z.string(),
       bus: z.object({ name: z.string(), registrationNumber: z.string() }).nullable(),
       trips: z.array(ownTrip),
+    }),
+    z.object({
+      type: z.literal('attendant'),
+      id,
+      gender: z.enum(['female', 'male', 'other']),
+      idNumber: z.string(),
+      bus: z.object({ name: z.string(), registrationNumber: z.string() }).nullable(),
     }),
     z.object({
       type: z.literal('parent'),

@@ -1,7 +1,7 @@
 <script>
   import Field from './Field.svelte';
 
-  /** The extra details that a driver or an office user has. */
+  /** The extra details that a driver, an attendant or an office user has. */
   let { type, profile = $bindable(), action } = $props();
 </script>
 
@@ -20,6 +20,19 @@
     bind:value={profile.licenceExpiry}
     error={action.field('licenceExpiry')}
   />
+{:else if type === 'attendant'}
+  <Field
+    label="Gender"
+    required
+    options={[
+      { value: 'female', label: 'Female' },
+      { value: 'male', label: 'Male' },
+      { value: 'other', label: 'Other' },
+    ]}
+    bind:value={profile.gender}
+    error={action.field('gender')}
+  />
+  <Field label="ID number (optional)" maxlength="30" bind:value={profile.idNumber} error={action.field('idNumber')} />
 {:else if type === 'staff'}
   <Field label="Employee code" required maxlength="30" bind:value={profile.employeeCode} error={action.field('employeeCode')} />
   <Field label="Job title" required maxlength="60" bind:value={profile.jobTitle} error={action.field('jobTitle')} />

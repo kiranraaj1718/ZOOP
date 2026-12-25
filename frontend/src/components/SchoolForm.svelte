@@ -140,6 +140,16 @@
       bind:value={form.safety.speedLimitKmh}
       error={action.field('speedLimitKmh')}
     />
+    <Field
+      label="Trip without an attendant"
+      options={[
+        { value: 'warn', label: 'Warn the office, the trip may start' },
+        { value: 'block', label: 'The trip cannot start' },
+      ]}
+      hint="What happens when a bus has no attendant at the start of a trip."
+      bind:value={form.safety.attendantRule}
+      error={action.field('attendantRule')}
+    />
     <div class="sm:col-span-2">
       <Field
         label="Emergency steps for drivers (optional)"

@@ -615,4 +615,7 @@ export default {
   'Handed to this person': 'இவரிடம் ஒப்படைக்கப்பட்டது',
   'No adult at the stop: keep on the bus': 'நிறுத்தத்தில் பெரியவர் இல்லை: பேருந்திலேயே வை',
   'No adult at the stop': 'நிறுத்தத்தில் பெரியவர் இல்லை',
+  'You have no trip in the next three days.': 'அடுத்த மூன்று நாட்களில் உங்களுக்குப் பயணம் இல்லை.',
+  'Call the driver': 'ஓட்டுநரை அழை',
+  'Attendance opens when the driver starts the trip.': 'ஓட்டுநர் பயணத்தைத் தொடங்கும்போது வருகைப் பதிவு திறக்கும்.',
 };

@@ -40,15 +40,19 @@ export const PERMISSIONS = Object.freeze({
   'own.children': { label: "View own children's transport", group: 'Own records', phase: 2 },
   'own.transport': { label: 'View own student transport', group: 'Own records', phase: 2 },
   'own.trips': { label: 'Run own assigned trips', group: 'Own records', phase: 5 },
+  // add-fleet-compliance-operations: the bus attendant records attendance and handover on own trips only.
+  'own.attendance': { label: 'Record attendance and handover on own assigned trips', group: 'Own records', phase: 17 },
 });
 
 export const ALL_PERMISSIONS = Object.freeze(Object.keys(PERMISSIONS));
 export const isOwnPermission = (permission) => permission.startsWith('own.');
 
 /** Areas of the web application. Each role opens one of them. */
-export const PORTALS = Object.freeze(['admin', 'driver', 'parent', 'student']);
+export const PORTALS = Object.freeze(['admin', 'driver', 'attendant', 'parent', 'student']);
 /** Extra record a user has, decided by the area their role opens. */
-export const PROFILE_OF = Object.freeze({ admin: 'staff', driver: 'driver', parent: 'parent', student: 'student' });
+export const PROFILE_OF = Object.freeze({
+  ...{ admin: 'staff', driver: 'driver', attendant: 'attendant', parent: 'parent', student: 'student' },
+});
 
 const ADMINISTRATIVE = ['users.manage', 'users.manage_admins', 'roles.manage', 'settings.manage'];
 /** Accounts with such a role can be changed only with "users.manage_admins". */
@@ -108,6 +112,14 @@ export const SYSTEM_ROLES = Object.freeze([
     description: 'Own profile and assigned trips',
     portal: 'driver',
     permissions: ['own.trips'],
+    grantable: [],
+  },
+  {
+    key: 'attendant',
+    name: 'Attendant',
+    description: 'Attendance and handover on own assigned trips',
+    portal: 'attendant',
+    permissions: ['own.attendance'],
     grantable: [],
   },
   {
