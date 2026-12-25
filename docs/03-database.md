@@ -91,7 +91,7 @@ Every record has `createdAt` and `updatedAt`. Records that people edit also have
 |---|---|---|
 | `roles` | key, name, description, portal, system, permissions[], grantable[] | Unique key; unique name |
 | `users` | email, name, phone, role, grants[], status (invited, active, inactive), passwordHash, link{hash, purpose, expiresAt}, lastLoginAt | Unique email; role + status + name; name; unique link hash where present |
-| `sessions` | userId, tokenHash, previousHash, device, network (/24), lastUsedAt, expiresAt, absoluteExpiresAt, revokedAt, revokedReason | userId + revokedAt; revokedAt + expiresAt + lastUsedAt (open-sessions page); automatic deletion 7 days after the end |
+| `sessions` | userId, role (from 24 December 2026), tokenHash, previousHash, device, network (/24), lastUsedAt, expiresAt, absoluteExpiresAt, revokedAt, revokedReason, revokedByName | userId + revokedAt; revokedAt + expiresAt + lastUsedAt (open sessions); revokedAt + lastUsedAt (ended and expired sessions); automatic deletion 90 days after the session's latest possible end (`SESSION_HISTORY_DAYS`; until 24 December 2026 it was 7 days, and the existing index is changed in place without deleting anything) |
 | `parents` | userId, children[{studentId, relationship}], secondaryContact{name, phone}, notifyBy[] | Unique userId; children.studentId |
 | `drivers` | userId, licenceNumber, licenceExpiry, licenceCategory, experienceYears, employment, availability, emergencyContact{name, phone}, notes | Unique userId; unique licenceNumber; licenceExpiry |
 | `staff` | userId, employeeCode, jobTitle | Unique userId; unique employeeCode |
@@ -104,7 +104,7 @@ Every record has `createdAt` and `updatedAt`. Records that people edit also have
 |---|---|---|
 | `buses` | code, name, registrationNumber, schoolId, manufacturer, model, year, capacity, vehicleType, fuelType, kmPerUnit, state, driverId, insuranceExpiry, fitnessExpiry, registrationExpiry, notes, occupied{morning, evening} | Unique code; unique registrationNumber; unique driverId where present; state + name; each expiry date |
 | `maintenanceRecords` | busId, type, description, startDate, expectedEnd, completedOn, status, cost | busId + startDate; status + startDate; unique busId while in progress |
-| `schools` | code, name, address, city, phone, email, location, timeZone, openingTime, closingTime, morningArrival, eveningDeparture, operatingDays[], holidays[{date, name}], classes[], sections[], status | Unique code; location (2dsphere) |
+| `schools` | code, name, address, city, phone, transportPhone (optional, shown to families), email, location, timeZone, openingTime, closingTime, morningArrival, eveningDeparture, operatingDays[], holidays[{date, name}], classes[], sections[], status | Unique code; location (2dsphere) |
 | `stops` | code, name, address, city, schoolId, location, morning, evening, geofenceRadius, status, notes | Unique code; location (2dsphere); schoolId + status + name |
 | `importHistory` | fileHash, fileSize, schoolId, createdBy, status, counts, problems[], rows (until finished), nextRow, lockedUntil, expireAt | createdAt; automatic deletion of unconfirmed files after a day |
 | `routes` | code, name, schoolId, city, direction, status (draft, published, inactive, archived), lastNumber, periods[{versionId, number, from, to, busId, driverId, start, end, days[], stopIds[]}] | Unique code; unique schoolId + direction + name while not archived; status + schoolId + direction; bus, driver and locations of the periods |
@@ -131,7 +131,8 @@ Every record has `createdAt` and `updatedAt`. Records that people edit also have
 | `notifications` (Phase 10, also the outbox) | _id = "eventId:userId", eventId, userId, kind, title, text, tripId, studentIds[], occurredAt, readAt, delivery{state (pending, delivered, not_connected), attempts, nextAttemptAt, deliveredAt, lastError}, expireAt | Unique _id (one per event and person); userId + occurredAt; userId + readAt; delivery.state + delivery.nextAttemptAt; studentIds; automatic expiry |
 | `deletionRequests` (Phase 13) | studentId, schoolId, requestedBy, reason, status (pending, rejected, completed, failed), studentLabel (cleared after deletion), decidedBy, decidedByName, decidedAt, decisionNote, removed{counts}, kept{counts}, verification{at, passed, remaining} | Unique studentId while pending; status + createdAt; requestedBy + createdAt |
 | `concerns` (after Phase 15) | parentUserId, parentName, studentId, schoolId, category (delay, safety, driver, route, stop, attendance, other), subject, status (open, in_progress, resolved), messages[{at, byId, byName, side (parent, office), text}], resolvedAt, resolvedByName, createdAt, updatedAt | status + updatedAt; parentUserId + updatedAt; studentId; schoolId + status |
-| `auditLogs` | at, action, outcome, actorId, actorName, actorRole, city, targetType, targetId, targetName, changes, reason, network, requestId, expireAt | at; actorId + at; targetId + at; action + at; actorRole + at; automatic deletion after `AUDIT_RETENTION_DAYS` (default 365) |
+| `auditLogs` | at, action, outcome, actorId, actorName, actorRole, city, targetType, targetId, targetName, changes, reason, network, device (browser and system, from 24 December 2026), requestId, expireAt | at; actorId + at; targetId + at; action + at; actorRole + at; each entry is deleted at its own `expireAt`, set when it is written from `AUDIT_RETENTION_DAYS` (default 90 since 24 December 2026, earlier 365) |
+| `absenceNotices` (24 December 2026) | studentId, schoolId, serviceDate, directions[] (morning, evening), reason (only the office sees it), reportedBy, reportedByName, cancelledAt, expireAt (service date + 90 days), createdAt, updatedAt | Unique studentId + serviceDate; schoolId + serviceDate; automatic expiry. A notice is not attendance: the driver confirms it as an `absent` mark with source `parent_notice` |
 | `locationAccessLogs` | userId, userName, role, channel (live, trip, history, parent), tripId, studentId, method, outcome, reason, startedAt, endedAt, expireAt | userId + startedAt; tripId + startedAt; studentId + startedAt; automatic expiry |
 | `simulationRuns` | type (live, dataset), status, active, config{direction, buses, speed, seed, scenario, weather, cities, days, firstDate}, clock, tripIds[], counters, events[] (last 300), dataset{name, path, hash, counts, coverage, validation, split, files}, startedBy, endedAt, error | type + createdAt; unique type while active (one live run) |
 | `modelVersions` (Phase 9) | version, kind, status, simulated, datasetHash, trainedAt, criterionMet, metadata (metrics, features, artefact hash), activatedAt, activatedById, activatedByName, retiredAt | Unique version; one active model per kind |
@@ -166,9 +167,14 @@ Those marked "tested" were run against MongoDB 9.0.8 on this computer.
 
 | Data | Default | After that |
 |---|---|---|
-| GPS history, ETA predictions, location access logs | 90 days (setting `gpsRetentionDays`) | Deleted automatically; trips and their times are kept |
+| GPS history, ETA predictions | 30 days for new records (setting `gpsRetentionDays`; 90 before 24 December 2026) | Deleted automatically; trips and their times are kept |
+| Location access logs | 180 days | Deleted automatically |
 | Notifications | 90 days | Deleted automatically |
-| Audit logs | 1 year | Deleted automatically |
+| Audit logs | 90 days for new entries (`AUDIT_RETENTION_DAYS`; 365 before 24 December 2026) | Deleted automatically |
+| Ended and expired sessions | 90 days after the session's latest possible end | Deleted automatically |
+| Parent absence notices | 90 days after the day they are for | Deleted automatically |
+
+Every expiry is fixed when a record is written, so changing a retention setting never shortens the life of records already stored: they leave at their own date. `npm run storage-report` (read-only) shows each collection's size, indexes, daily growth, retention and expiry range, and projects the databases against the Atlas Free tier's 512 MB.
 | Trips and attendance | Until an administrator removes them | – |
 
 Twenty buses running two one-hour trips a day produce about 14,400 GPS records a day, or roughly 1 million over 90 days including weekends off. That is comfortably within range for a single MongoDB server.

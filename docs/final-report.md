@@ -1,6 +1,191 @@
 # Final report: Phases 9–15 and the integration round
 
-## 0. Final verification, 23 December 2026 (read this first)
+## Pilot readiness enhancements, 24 December 2026 (branch `enhance/pilot-readiness`, read this first)
+
+Approved change: `openspec/changes/prepare-pilot-readiness/` (all four areas, with the owner's decisions of 23 December). Built on its own branch from `398a941`, which stays the rollback baseline on `main`. Nothing was pushed, merged or deployed. On Atlas only the approved additions were made (below); no record was changed or removed.
+
+### What was added
+
+| Area | Result |
+|---|---|
+| 1. Login history and sessions (Super Admin only) | Role recorded also on failed logins and logouts of known accounts; device (browser and system) on every audit entry; User Sessions shows open, ended and expired sessions, who ended one and why, with search and filters by role, device and last activity; ended and expired sessions kept 90 days (the existing 7-day index is changed in place, nothing deleted). Older entries show "role not recorded" or "device not recorded"; nothing is filled in afterwards |
+| 2. Simpler office screens | Dashboard starts with "Needs attention"; charts, map, activity and conditions are sections opened on demand (the map loads only when opened); seat allocation shows School, Direction and Search with the rest under "More filters"; plain words on AI Optimisation; notifications filtered by kind and marked read per kind; on phones a one-row top bar and scrolling tab strips |
+| 3. Parent absence notice and contact | Parents tell the office a child is not travelling (morning, evening or both, today to 14 days ahead, optional reason) and can take it back until the trip starts; then they get the office number. The driver sees "Parent: not travelling" without the reason and confirms announced children absent in one tap (boarded children skipped). The office's Attendance page lists the day's notices with the reason and can show only those children. Optional transport office phone per school; a Transport office card for parents and students; no driver's own number |
+| 4. Retention and storage | New audit entries kept 90 days (`AUDIT_RETENTION_DAYS`), new GPS history 30 days (`gpsRetentionDays`); existing records keep their own expiry. `npm run storage-report` (read-only) projects the databases against the Atlas Free tier. Railway plan added to [18 Deployment plan](18-deployment-plan.md) section 9 |
+
+### Faults found and fixed during this work
+
+| Fault | Fix |
+|---|---|
+| Two status messages announced at once in the new absence form (nested live regions) | Removed the extra roles; the message component already announces |
+| The dashboard and analytics browser tests expected charts drawn on load (charts are now opened on demand) and checked the layout while a chart was still at print width after print emulation | The tests open the sections; the analytics test waits until the chart has been redrawn, then runs the same layout and accessibility checks |
+| The database document said location access logs follow the GPS setting | They are kept a fixed 180 days; corrected |
+| The storage report printed a long driver trace when it could not connect | One line with the host name only |
+
+### Test results (24 December 2026, this computer; local MongoDB, isolated test copies)
+
+| Suite | Result |
+|---|---|
+| Backend unit and integration | **1,751 passed**, 0 failed (46 files) |
+| Frontend unit | **74 passed** |
+| Scripts | **43 passed** |
+| Python AI | **70 passed** |
+| Browser (Playwright, phone, tablet and desktop; restored copies `bell_test` and `bell_test_sim`) | **243 passed, 0 failed, 12 skipped by design** (tests that change shared state run in one browser; phone-only layouts) |
+| Lint (ESLint and Prettier) and production build | Clean; build succeeds |
+
+New tests cover: login history and the three session views; refusal of every audit and session view to the five other roles through the API and the pages; the session index change keeping every document; parent ownership, other roles refused, city isolation, the 14-day and trip-started rules, cancelling, one-tap confirmation, audit entries without the reason, the daily limit, contacts, and deletion of a child's notices with the child's data; existing audit entries keeping their expiry after starting with 90 days; and the storage report changing nothing (database hashes and counts before and after).
+
+### Storage (local copy of the migrated data, read-only)
+
+83.4 MB of data and indexes now (16% of 512 MB). At the growth of the last 14 days, which is inflated by automated tests and simulations (for example 4,301 audit entries and 2,182 GPS points a day on average), the projection is 226 MB in 30 days, 428 MB in 90 days and the limit in about 217 days. A real school's day differs; measure again after a pilot week.
+
+### Atlas verification (24 December 2026, approved additions; this computer's IP allowed)
+
+| Step | Result |
+|---|---|
+| Connection | Atlas reachable from the newly allowed IP; round trip from this mobile network about 150 ms (73 to 228 ms) |
+| Before any change | `bell` 33 collections, 274 documents; `bell_sim` 34 collections, 109,784 documents; counts, index lists and a hash of every record id written down |
+| Backup | Fresh `mongodump` of both databases (`.data/backups/atlas-snapshot-2026-12-24T06-13-21-728Z`, not in Git), proven by restoring it into the local test copies: all 67 collections identical in count and id hash |
+| Expected changes (dry check) | Exactly the approved ones, in both databases: the `absenceNotices` collection with its indexes, the sessions index on `revokedAt` + `lastUsedAt`, and the session expiry from 604,800 s (7 days) to 7,776,000 s (90 days) |
+| Applied | `npm run prepare-database -- --apply`; the dry check then reports nothing missing |
+| Records preserved | After the change every collection has the same count and the same record ids as before; the only differences are the three index changes above and the new empty collection |
+| App on Atlas | Started from this branch; the backend's only database connections go to the three Atlas nodes |
+| Browser tests on Atlas (tests that create only E2E records, removed afterwards; the notification test that would mark the demo notifications read was left out) | 20 of 21 passed on desktop: every role's home page, a typed address refused, login and logout, audit filters and download, ending a session, the session views, the retention notice, and Transport Admin, Transport Staff, Driver, Parent and Student refused the audit log and sessions. The parent absence flow passed on desktop and phone. The six-role login test passed in one run and ran out of its 30-second budget in the next: it logs in six people one after the other, at 2.0 to 2.7 s a login on this link |
+| After the tests | Compared with the state after the change: only the audit log (+150), sessions (+83), login-limit counters (17, expire in 15 minutes) and today's 32 planned trips grew. No E2E record is left; the absence notices the tests made were removed (the browser test cleanup gained that step today) |
+| Storage on Atlas | 87.7 MB of data and indexes (17% of 512 MB). New audit entries now expire after 90 days and ended sessions after 90 days; older audit entries keep their December 2027 date |
+
+### Faster parent pages on a distant database
+
+The parent's children list read its data in a chain of about ten database round trips. The reads that do not need each other's answers now run at the same time. Measured on Atlas from this computer at a similar round trip: warm calls 890 ms instead of 1,550 to 2,070 ms; the first call of a day, which also plans the day, 4.2 s instead of 5.7 s. Same answers: the family, student portal, absence, notification, operations, tracking and multi-city suites pass.
+
+### Remaining drawbacks found today
+
+- **Atlas latency from this computer:** logins take 2.0 to 2.7 s and pages 1 to 2.5 s at about 150 ms a round trip. The dashboard after a reload is close to 5 s. Deploying the app next to the Atlas cluster removes most of this; measure there before deciding on more work (login and dashboard queries can be combined in the same way as above).
+- **Free tier growth:** at the last 14 days' rate, inflated by automated tests on the shared copy (up to 20,517 audit entries on one day), Atlas would pass 512 MB in about 87 days. Audit entries are 60% of the data. Keep browser tests on the local copies. The test-generated audit entries of 17 to 23 December are kept, as decided on 24 December; storage is watched with `npm run storage-report -- --target atlas`.
+- **Older test leftovers in `bell_sim`:** the 81 test records were removed with approval (see below). The 2 trips left running from 18 and 21 December stay open, unchanged; their closure is handed to `enhance/safety-security`.
+- **One intermittent backend test:** see the follow-up checks below; not reproduced in 12 later runs.
+
+### Approved cleanup and final verification, 24 December 2026 (evening)
+
+Details are in [test-results/bell-sim-test-leftovers-2026-12-24.md](test-results/bell-sim-test-leftovers-2026-12-24.md).
+
+**Cleanup:** the 81 approved test records were removed from Atlas `bell_sim`:
+- 9 deletion requests;
+- 6 attendance records;
+- 66 notifications.
+
+How it was done:
+- a fresh backup, proven by a local restore (69 of 69 collections identical);
+- a dry run against the exact ids, with every record still matching its evidence and no document in either database mentioning any of them;
+- deletion by id in one transaction, recorded in the audit log as `data.test_records_removed`.
+
+The other 65 collections and the live `bell` database are unchanged, and the 21 relations have no orphans.
+
+**Audit history:** every entry kept, with its expiry unchanged.
+
+**Two trips left running:** not closed, needs the owner's decision. Each was started by the simulation with 39 and 42 children on board and has no boarding or drop-off mark. Completing either would tell all 81 families "Trip completed" today.
+
+**Verification on Atlas after the cleanup:**
+
+| Check | Result |
+|---|---|
+| Browser tests on Atlas (the same 21 as in the morning) | **21 of 21 passed**. The six-role login test took 21 s against its 30 s limit; Atlas now answers this computer in about 60 ms, against 150 ms in the morning |
+| Parent absence flow on Atlas, desktop and phone | 2 of 2 passed |
+| Direct API calls, all six roles | Every role logs in and reads its own account. Only Super Admin gets the audit log, its download and the sessions (200). Transport Admin, Transport Staff, Driver, Parent and Student are refused all three (403). Super Admin sees the cleanup entry |
+| After the tests | Only the audit log (+142), sessions (+49) and login-limit counters (42, expire after 15 minutes) grew. No E2E record is left. Relations have no orphans. Demo database ready |
+
+Side effects:
+- my first API check used wrong demo usernames, so it recorded six failed logins (two each for `driver1`, `parent436` and `student334`) in the audit log;
+- my check script left its sessions open (corrected in the final maintenance section below).
+
+### Final maintenance, 24 December 2026 (late evening)
+
+**Closing the two trips left running: stopped, because the app has no suitable way.**
+
+The approval asked for an administrative closure with no message to families, without presenting the trips as completed. Every existing way breaks one of those conditions:
+
+| Existing action | What it does to these trips | Why it was not used |
+|---|---|---|
+| Complete (office, with a reason) | Status "completed"; sends "Trip completed" to 52 + 56 = 108 parents | Messages families, and records the trips as completed journeys |
+| Interrupt, then cancel (office, with a reason) | Interrupting sends no message. Cancelling sends "<trip> was cancelled. <reason>" to the same 108 parents | Messages families |
+| Interrupt only | Quiet, with the reason and an audit entry | The trip stays unfinished: it still counts as running for its bus and driver |
+
+So nothing was changed: no backup, no dry run, no write. Writing a status directly in MongoDB, or changing the code, was ruled out. The trips are as before: running, 3 history entries, 91 GPS points each, and no notification, attendance or incident record.
+
+A clean closure needs a small code change after the freeze, for example a cancellation by the office that tells no one for trips from an earlier day, with its own audit entry. That needs approval.
+
+**Leftover Super Admin sessions: ended.**
+- I corrected my earlier report of one leftover session. My check script's logout calls had sent no login cookie, so they ended nothing.
+- All four Super Admin sessions it opened (device "node", 11:32 to 11:33 UTC) were still open. They were ended through the account's own "end one of my sessions" action at 11:39 UTC: four `auth.session_ended` entries, reason "ended by the user". (The administrators' session ending refuses one's own account.)
+- That run logged itself out properly with the cookie.
+- The six failed-login entries are kept.
+- The other nine sessions the same script opened were ended after approval. Each was rechecked before ending: device "node", opened 11:32:30 to 11:33:16 UTC, still open.
+
+  | Account | Sessions |
+  |---|---:|
+  | Transport Admin `admin1` | 3 |
+  | Transport Staff `staff1` | 3 |
+  | `driver1` | 1 |
+  | `parent436` | 1 |
+  | `student334` | 1 |
+
+  The 13 successful logins in that window match these nine plus the four above. They were ended by Super Admin through the sessions page action (`DELETE /sessions/:id`): nine `user.session_ended` entries, reason "ended by an administrator". No other session was ended; 31 other open sessions from older scripts were left alone.
+
+**Outstanding: closing trips left running.** Two simulation trips stay "in progress", unchanged, as decided:
+- `6b24c7cdc6840fba4a0b8940`, 14 Tollgate, 18 December;
+- `6b295db90e9819d2ce4ccf34`, 16 Appanaickenpalayam, 21 December.
+
+The app has no way to close a running trip without messaging families or recording it as completed. That function is handed to the drawback rectification work on `enhance/safety-security`.
+
+**Freeze:** `enhance/pilot-readiness` is frozen with this commit for later integration with `enhance/safety-security`. It is not pushed or merged; `main` stays at `398a941`. The demo app keeps running on Atlas.
+
+The live `bell` database was not touched by any of this.
+
+### Follow-up checks, 24 December 2026 (afternoon, read-only on Atlas)
+
+**Atlas browser test timeout: network latency multiplied by sequential round trips.** It is not a test-design or functional fault. The test "each role logs in and sees its home" logs in all six roles in turn:
+- locally it takes 6.2 to 6.6 s;
+- on Atlas it takes 31 to 37 s, against its 30 s limit.
+
+Server-side, a login on Atlas took a median of 2,240 ms (90th percentile 3,027 ms):
+- the password check (bcrypt cost 12) takes 319 ms and does not depend on the database;
+- the rest is about 13 database steps that run one after another (user, rate-limit counters, a transaction writing the session and the audit entry, limiter release, loading the actor), each paying one round trip of 60 to 150 ms from this computer.
+
+The test was not changed. Each role's login also passes separately on Atlas. The fix, if hosting near Atlas does not remove it, is to combine those login steps.
+
+**Intermittent backend test:** "the live list and the history of a trip need the right to track all buses, and each look is recorded" (`backend/tests/integration/tracking.test.js`).
+- It failed once, at about 12:10 IST, and its failure output was not kept.
+- It has since passed in every run:
+  - 2 reruns of the same seven-suite group;
+  - 2 runs of the tracking suite alone (27 of 27);
+  - 8 back-to-back runs of the seven-suite group (82 of 82 each);
+  - the full backend suite (1,751 of 1,751).
+- The code it tests waits for the access record before answering, so no cause was found and no code was changed.
+
+Four other failures in the first repeat loop came from the computer sleeping, 13:01 to 16:23 ("server monitor timeout"), not from the code.
+
+**Test leftovers and test audit entries:** an exact inventory and a cleanup proposal are in [test-results/bell-sim-test-leftovers-2026-12-24.md](test-results/bell-sim-test-leftovers-2026-12-24.md). They cover:
+- 81 test records with ids and evidence, none referred to by any other record;
+- 2 trips left running;
+- 41,547 audit entries made by or about tests, 67% of the audit log.
+
+Nothing was deleted.
+
+**Storage:** 87.6 MB of 512 MB (17%) on 24 December. For real use, one bus with 40 children needs about 42 MB at steady state (GPS 30 days, audit and notifications 90 days), plus 4.6 MB a year of trips. The free tier therefore holds a pilot of about 9 buses; a larger fleet needs a paid tier or a longer GPS interval. The calculation is in the same document.
+
+### Remaining performance and verification limits
+
+- **Atlas latency from this computer:** about 60 ms per round trip on the current network, up to 150 ms earlier.
+  - Server medians on Atlas: dashboard 3.1 s, seat allocation summary 2.9 s, driver trips 2.2 s, parent children 0.9 s (after the change above), session check 0.6 s.
+  - Hosting next to the cluster should remove most of this, but it has not been measured there.
+- **Mobile network IP changes:** Atlas refused this computer three times on 23 and 24 December because the public IP changed after a reconnect or sleep. The demo needs a current Atlas access entry. Railway's Hobby plan has no fixed outgoing IP.
+- **Not verified:**
+  - Redis on Linux (only Memurai on Windows has been tested);
+  - background GPS on real phones;
+  - real buses and real devices;
+  - Railway hosting.
+
+## 0. Final verification, 23 December 2026
 
 Everything in this section was run on 23 December 2026 against `main` at `7dd1369` plus the fixes listed below. Coimbatore is the demonstration city; Chennai data and its OSRM router are kept and were not changed.
 

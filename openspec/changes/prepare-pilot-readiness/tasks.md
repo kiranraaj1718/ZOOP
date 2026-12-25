@@ -47,7 +47,7 @@ Rollback baseline: commit `398a941`. Each section is committed separately. No ex
 
 ## 5. Regression, documentation and commits (about 1 day)
 
-- [ ] 5.1 Full backend, frontend, scripts and Python suites; full local browser suite; lint and build
-- [ ] 5.2 Atlas smoke test of the Super Admin-only rule and the new views (no destructive tests on Atlas)
-- [ ] 5.3 Update `docs/09-authentication.md`, `docs/final-report.md`, the database document and `docs/18-deployment-plan.md`
-- [ ] 5.4 Separate local commits per section; secret scan; no push
+- [x] 5.1 Full backend, frontend, scripts and Python suites; full local browser suite; lint and build
+- [x] 5.2 Atlas smoke test of the Super Admin-only rule and the new views (no destructive tests on Atlas)
+- [x] 5.3 Update `docs/09-authentication.md`, `docs/final-report.md`, the database document and `docs/18-deployment-plan.md`
+- [x] 5.4 Separate local commits per section; secret scan; no push

@@ -88,16 +88,17 @@ Change: `openspec/changes/add-audit-session-monitoring/`. It extends the existin
 
 | Need | Where |
 |---|---|
-| Logins (success and failure with reason), logout, session ended, token reuse, access denied | `backend/src/services/authService.js`, `backend/src/middleware/access.js` → `auditLogs` (`auth.*`, `access.denied`) |
+| Logins (success and failure with reason), logout, session ended, token reuse, access denied; the role is recorded also on failures and logouts of known accounts, and the device (browser and system) on every entry from 24 December 2026 | `backend/src/services/authService.js`, `backend/src/middleware/access.js` → `auditLogs` (`auth.*`, `access.denied`) |
 | About 70 change events (users, roles, schools, students, guardians, drivers, buses, stops, routes, seats, waiting list, trips, attendance, settings, imports, exports, privacy) | `recordAudit` in each service, written in the same transaction as the change |
 | Role and city of the person acting | `auditLogs.actorRole`, `auditLogs.city` (entries from 23 December 2026 on) |
 | Search by person; filters by event, result, role, record type, date; pages | `GET /audit-logs`, page **Administration → Audit Logs** (`frontend/src/pages/AuditPage.svelte`) |
 | CSV download | `GET /audit-logs/export`: newest 10,000 matching entries; the download itself is audited (`list.exported`) |
-| Open sessions of everybody, login counts (24 hours, 7 days) | `GET /sessions`, page **Administration → User Sessions** (`frontend/src/pages/SessionsPage.svelte`) |
+| Open, ended and expired sessions of everybody, with who ended a session and why; search by person; filters by role, device (system) and last activity; login counts (24 hours, 7 days) | `GET /sessions?status=open\|ended\|expired`, page **Administration → User Sessions** (`frontend/src/pages/SessionsPage.svelte`) |
 | End one session | `DELETE /sessions/:id` (`users.manage` and `audit.read`, same rank rules as other account changes; own sessions end on My account). Audited as `user.session_ended`; the session's live connection closes |
-| Retention | `AUDIT_RETENTION_DAYS` (default 365, 30 to 3650); MongoDB deletes expired entries itself (TTL on `expireAt`) |
+| Retention | `AUDIT_RETENTION_DAYS` (default 90 since 24 December 2026, earlier 365; 30 to 3650), fixed per entry when written, so existing entries keep their date; MongoDB deletes expired entries itself (TTL on `expireAt`). Ended and expired sessions are kept 90 days. The Audit Logs and User Sessions pages state both |
 
 - **Not recorded:** passwords, tokens, keys, request bodies, GPS points, ordinary reads. The network is stored cut to /24 (`203.0.113.0`), the device as the browser's description.
+- **Older entries are shown as they were recorded:** where the role or device was not recorded yet, the pages say "role not recorded" or "device not recorded"; nothing is filled in afterwards.
 - **An open session is not proof that someone is online**: it only means the login has not ended or expired. The page says so.
 - **Entries cannot be changed or deleted through the app.** The only exception is an approved privacy deletion, which replaces the person's name.
 - **Owner decision (23 December 2026): global audit access is Super Admin only by default.** `audit.read` is no longer in the default Transport Admin role, and ending a single session needs `audit.read` as well as `users.manage`. So the audit log, per-user activity, who-viewed-locations and User Sessions are Super Admin pages; Transport Admin keeps account management, including "end all sessions" of an account. Existing databases keep stored roles, so the change is made there on the Roles page (audited). A Super Admin can grant the permission to another role.

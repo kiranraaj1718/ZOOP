@@ -33,6 +33,7 @@ export default async function cleanup() {
   await DeletionRequest.collection.deleteMany({ studentId: { $in: students } });
   await planning.Concern.collection.deleteMany({ $or: [{ studentId: { $in: students } }, { parentUserId: { $in: ids } }] });
   await Attendance.collection.deleteMany({ studentId: { $in: students } });
+  await planning.AbsenceNotice.collection.deleteMany({ studentId: { $in: students } });
   await Notification.collection.deleteMany({ studentIds: { $in: students } });
   await Student.collection.deleteMany({ _id: { $in: students } });
   await Stop.collection.deleteMany({ name: /^E2E / });
