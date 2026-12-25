@@ -4,6 +4,11 @@ Baseline `9c52993` (`enhance/safety-security`). The findings also apply to `inte
 December 2026. Findings come from reading the code and documentation, not from real-world tests. **No correction
 has been made:** each one that changes application code needs the owner's approval first.
 
+**Update, 25 December 2026, evening:** the owner approved the deployment work. The status column shows the result
+on `enhance/deployment-readiness`; the evidence is in
+[deployment-implementation-report.md](deployment-implementation-report.md). DR-32 and DR-33 were found during that
+work.
+
 Severity:
 
 - **Critical:** blocks deployment, or exposes children's data now.
@@ -13,39 +18,41 @@ Severity:
 
 Effort: S under 2 hours, M under 1 day, L more.
 
-| ID | Severity | Title | Type | Effort |
-| --- | --- | --- | --- | --- |
-| [DR-01](#dr-01) | Critical | Railway health checks are refused by the host check | Code (3 lines) or configuration | S |
-| [DR-02](#dr-02) | Critical | No Dockerfiles, `.dockerignore` or Railway service definitions | New deployment files | M |
-| [DR-03](#dr-03) | Critical | Nothing serves the built frontend on Railway | New deployment files | S |
-| [DR-04](#dr-04) | High | Loopback bind addresses and a start command that needs `.env` | Configuration | S |
-| [DR-07](#dr-07) | High | Atlas `0.0.0.0/0` entry may still be present | Owner check in Atlas | S |
-| [DR-08](#dr-08) | High | Push alerts cannot reach a closed app | Code (blocked on Firebase project) | L |
-| [DR-09](#dr-09) | High | School-level isolation covers incidents only; other office reads are city-wide | Code or owner acceptance | M–L |
-| [DR-10](#dr-10) | High | Background GPS on real phones not verified | Field test | M |
-| [DR-11](#dr-11) | High | Android release: cleartext allowed, unsigned, keys not ignored | Configuration | S |
-| [DR-24](#dr-24) | High | No Git remote; repository ownership not set up | Owner action | S |
-| [DR-05](#dr-05) | Medium | AI `/health` needs the internal key, so an HTTP health check fails | Configuration | S |
-| [DR-06](#dr-06) | Medium | ETA model files are gitignored, so a build from GitHub has no model | Approval and file change | S |
-| [DR-12](#dr-12) | Medium | Trust in `X-Real-IP` on Railway is not verified | Post-deployment check | S |
-| [DR-13](#dr-13) | Medium | Railway static outbound IPs may be shared with other customers | Owner acceptance; Atlas user hygiene | S |
-| [DR-14](#dr-14) | Medium | Second factor optional for Transport Admin and Staff; enrolment window; one Super Admin | Configuration and procedure | S |
-| [DR-15](#dr-15) | Medium | Atlas M0 limits (100 ops/s, no backups) are untested under pilot load | Capacity test, maybe a paid tier | M |
-| [DR-16](#dr-16) | Medium | Retraining writes models to a disposable container disk | Configuration or code | S |
-| [DR-17](#dr-17) | Medium | Compute in Singapore, database in Mumbai: latency and data transfer | Measurement and legal check | S |
-| [DR-25](#dr-25) | Medium | First production start needs `prepare-database` with an administrator, from a machine Atlas allows | Procedure | S |
-| [DR-26](#dr-26) | Medium | Server messages stay English for Tamil users, including safety refusals | Code | L |
-| [DR-30](#dr-30) | Medium | Off-site backup never run against a real bucket or on Railway | Test after deployment | S |
-| [DR-31](#dr-31) | Medium | The app address is built into the Android app | Owner decision (domain) | S |
-| [DR-18](#dr-18) | Low | `uv sync --frozen` installs test and map tools in production | Configuration | S |
-| [DR-19](#dr-19) | Low | Backend must run as exactly one replica | Configuration and documentation | S |
-| [DR-20](#dr-20) | Low | `MONGODB_URI` is required even when the target is Atlas | Configuration (placeholder) | S |
-| [DR-21](#dr-21) | Low | Public readiness endpoint lists internal services | Code | S |
-| [DR-22](#dr-22) | Low | Map tiles from the public OpenStreetMap server | Owner decision | S–M |
-| [DR-23](#dr-23) | Low | CI gaps: Python audit, image builds, pinning, branch protection | CI | S |
-| [DR-28](#dr-28) | Low | A known office email can be locked out of login for 15 minutes | Accept or tune | S |
-| [DR-29](#dr-29) | Low | `.claude/` (including `settings.local.json`) is not gitignored | `.gitignore` | S |
-| [DR-27](#dr-27) | Info | Uncommitted integration changes were not reviewed | Re-review | S |
+| ID | Severity | Title | Type | Effort | Status (25 Dec, deployment branch) |
+| --- | --- | --- | --- | --- | --- |
+| [DR-01](#dr-01) | Critical | Railway health checks are refused by the host check | Code (3 lines) or configuration | S | Resolved on `enhance/deployment-readiness` |
+| [DR-02](#dr-02) | Critical | No Dockerfiles, `.dockerignore` or Railway service definitions | New deployment files | M | Resolved (first image build runs in CI) |
+| [DR-03](#dr-03) | Critical | Nothing serves the built frontend on Railway | New deployment files | S | Resolved |
+| [DR-04](#dr-04) | High | Loopback bind addresses and a start command that needs `.env` | Configuration | S | Resolved |
+| [DR-07](#dr-07) | High | Atlas `0.0.0.0/0` entry may still be present | Owner check in Atlas | S | Open: owner check in Atlas |
+| [DR-08](#dr-08) | High | Push alerts cannot reach a closed app | Code (blocked on Firebase project) | L | Open: notification work (other session) and a Firebase project |
+| [DR-09](#dr-09) | High | School-level isolation covers incidents only; other office reads are city-wide | Code or owner acceptance | M–L | Open: school access work (other session) |
+| [DR-10](#dr-10) | High | Background GPS on real phones not verified | Field test | M | Open: field test |
+| [DR-11](#dr-11) | High | Android release: cleartext allowed, unsigned, keys not ignored | Configuration | S | Partly: key files ignored; cleartext and signing are Android work (other session) |
+| [DR-24](#dr-24) | High | No Git remote; repository ownership not set up | Owner action | S | Open: owner action; instructions in deploy/README.md |
+| [DR-05](#dr-05) | Medium | AI `/health` needs the internal key, so an HTTP health check fails | Configuration | S | Resolved |
+| [DR-06](#dr-06) | Medium | ETA model files are gitignored, so a build from GitHub has no model | Approval and file change | S | Resolved |
+| [DR-12](#dr-12) | Medium | Trust in `X-Real-IP` on Railway is not verified | Post-deployment check | S | Open: check after deployment (S3) |
+| [DR-13](#dr-13) | Medium | Railway static outbound IPs may be shared with other customers | Owner acceptance; Atlas user hygiene | S | Open: owner acceptance |
+| [DR-14](#dr-14) | Medium | Second factor optional for Transport Admin and Staff; enrolment window; one Super Admin | Configuration and procedure | S | Partly: setting in the template; two Super Admins is procedure |
+| [DR-15](#dr-15) | Medium | Atlas M0 limits (100 ops/s, no backups) are untested under pilot load | Capacity test, maybe a paid tier | M | Open: capacity test after deployment |
+| [DR-16](#dr-16) | Medium | Retraining writes models to a disposable container disk | Configuration or code | S | Mitigated: no training data in the image |
+| [DR-17](#dr-17) | Medium | Compute in Singapore, database in Mumbai: latency and data transfer | Measurement and legal check | S | Open: measurement after deployment |
+| [DR-25](#dr-25) | Medium | First production start needs `prepare-database` with an administrator, from a machine Atlas allows | Procedure | S | Resolved: procedure, and prepare-database runs without `.env` |
+| [DR-26](#dr-26) | Medium | Server messages stay English for Tamil users, including safety refusals | Code | L | Open: code (other session) |
+| [DR-30](#dr-30) | Medium | Off-site backup never run against a real bucket or on Railway | Test after deployment | S | Partly: job verified on TLS with least privilege; bucket and cron after deployment |
+| [DR-31](#dr-31) | Medium | The app address is built into the Android app | Owner decision (domain) | S | Open: owner decision |
+| [DR-18](#dr-18) | Low | `uv sync --frozen` installs test and map tools in production | Configuration | S | Resolved |
+| [DR-19](#dr-19) | Low | Backend must run as exactly one replica | Configuration and documentation | S | Resolved |
+| [DR-20](#dr-20) | Low | `MONGODB_URI` is required even when the target is Atlas | Configuration (placeholder) | S | Resolved by placeholder (code change deferred) |
+| [DR-21](#dr-21) | Low | Public readiness endpoint lists internal services | Code | S | Open: code change; coordinate (the Status page reads it) |
+| [DR-22](#dr-22) | Low | Map tiles from the public OpenStreetMap server | Owner decision | S–M | Open: owner decision |
+| [DR-23](#dr-23) | Low | CI gaps: Python audit, image builds, pinning, branch protection | CI | S | Resolved; branch protection is an owner step |
+| [DR-28](#dr-28) | Low | A known office email can be locked out of login for 15 minutes | Accept or tune | S | Open: accept for the pilot |
+| [DR-29](#dr-29) | Low | `.claude/` (including `settings.local.json`) is not gitignored | `.gitignore` | S | Resolved |
+| [DR-32](#dr-32) | Medium | The pinned map extract was removed by Geofabrik: `npm run setup` fails on a new computer | Configuration (coordinate) | S | Open: deployment does not depend on it |
+| [DR-33](#dr-33) | Low | `storage-report` needed `.env`, so the backend suite failed on a CI runner | Script | S | Resolved |
+| [DR-27](#dr-27) | Info | Uncommitted integration changes were not reviewed | Re-review | S | Open: the integration changes are still not reviewed here |
 
 ---
 
@@ -477,3 +484,29 @@ Effort: S under 2 hours, M under 1 day, L more.
 The integration worktree had uncommitted edits to `backend/src/config/permissions.js` and
 `backend/src/validators/accountSchemas.js`, plus two new `scripts/lib/wrap-*.cjs` files, while this review ran.
 Permissions are security-critical. Review them, and the final integration commit, before deployment.
+
+## Found during the deployment work (25 December 2026)
+
+### DR-32
+
+**The pinned map extract was removed by Geofabrik.**
+
+- **Files:** `config/cities.json:7-9` (`southern-zone-261215.osm.pbf`, md5 `08d23d8f8001c4c1a0de063d733c0124`).
+- **Evidence:** the address answers 404 (checked 25 December 2026). Geofabrik keeps the first extract of recent months
+  (`southern-zone-261201.osm.pbf`, md5 `15b2b9d2a811a9c5fa7deef268fe7fbc`, 560,715,161 bytes) and the 1 January
+  extract of each year.
+- **Impact:** `npm run setup` stops at the map download on any computer that does not already have the file, for
+  example a new developer's. Existing computers and the deployment are not affected: the `osrm` image uses
+  `deploy/osrm/coimbatore.osm.pbf`, the clipped map development built on 16 December (sha256 checked at build).
+- **Correction (not made: it changes every developer's map and the regression baseline, so coordinate first):** let
+  `scripts/setup-map.mjs` use `deploy/osrm/coimbatore.osm.pbf` when its checksum matches, so the large extract is
+  only needed for a new city; or move `config/cities.json` to the 1 December extract and rebuild everywhere.
+
+### DR-33
+
+**`storage-report` needed `.env`, so the backend suite failed on a CI runner.**
+
+- **Files:** `scripts/storage-report.mjs:33`; `backend/tests/integration/retention.test.js:55` runs it.
+- **Evidence:** in a checkout without `.env` (as on GitHub's runner) the test failed: "The project is not set up yet".
+- **Correction (made):** without `.env` the script reads the process environment, as `prepare-database` and the
+  backup job do. The full backend suite then passes on a checkout without `.env` (2,258 passed, 2 skipped).

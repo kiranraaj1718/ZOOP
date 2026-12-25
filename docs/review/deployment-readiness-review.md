@@ -240,6 +240,17 @@ egress.
 Hobby would cost about USD 12–20 but has no static outbound IPs. Atlas would then have to accept `0.0.0.0/0`,
 which this review does not recommend for children's data.
 
+**Updated 25 December 2026 for `enhance/deployment-readiness`.** The estimate above still holds for the six
+services as built. Two additions:
+
+- **Upper bounds.** `.railway/railway.ts` caps every service at 1 vCPU and 0.25 to 2 GB of memory (5.5 GB in all).
+  Railway bills use, not the cap: at the expected use the bill stays at the Pro fee of USD 20. Only a fault that kept
+  every service at its cap for a whole month could reach about USD 55 (memory) plus USD 120 (CPU), so the hard usage
+  limit in Railway billing (runbook section 2: alert at USD 30, hard limit at USD 50) is the real protection.
+- **GitHub Actions minutes.** A private repository uses the plan's included minutes. The Containers workflow builds
+  six images and runs the integration test, estimated at 20 to 30 minutes a run; CI about 10 minutes. Check the
+  allowance of the organisation's GitHub plan before relying on it (not verified in this review).
+
 ## 9. Sources (official documentation, read 25 December 2026)
 
 - Railway: [pricing plans](https://docs.railway.com/pricing/plans) · [static outbound IPs](https://docs.railway.com/reference/static-outbound-ips) ·

@@ -1,6 +1,8 @@
 # Deployment runbook and checklists (Railway + existing Atlas)
 
-Prepared 25 December 2026 by the independent review. **Nothing in this document has been carried out.** Every step
+Prepared 25 December 2026 by the independent review; updated the same day for the deployment files of
+`enhance/deployment-readiness` ([deploy/README.md](../../deploy/README.md)). **Nothing in this document has been
+carried out.** Every step
 marked **[approval]** needs the owner's explicit approval at that moment; an approval for one step does not cover
 the next. Secrets are typed only into Railway's variables or the owner's password manager, never into Git, chat,
 tickets or logs. The architecture is the one in [the review, section 4](deployment-readiness-review.md#4-recommended-railway-architecture);
@@ -11,22 +13,21 @@ Roles used below: **Owner** (accounts, payments, Atlas, approvals), **Developer*
 ## 0. Preconditions (must all be true before step 1)
 
 - [ ] Integration finished and approved: `integration/bell-final` merged into `main` by the procedure of docs/27, with the full regression green; uncommitted integration changes reviewed (DR-27).
-- [ ] DR-01, DR-02, DR-03 corrected on a branch (health paths, deployment files, `web` service), reviewed, CI green **[approval: code change]**.
-- [ ] DR-11 Android configuration corrected; DR-06 model decision taken **[approval]**.
+- [ ] `enhance/deployment-readiness` (DR-01 to DR-06, deployment files, CI) reviewed and merged into `main` after the integration, by pull request; both workflows green on GitHub, including the container test that could not run locally **[approval: merge]**.
+- [ ] DR-11 Android configuration corrected (the key files are now ignored; cleartext and signing remain) **[approval]**.
 - [ ] Owner has checked Atlas Network Access and removed `0.0.0.0/0` (DR-07).
 - [ ] Owner decisions recorded: demo or real mode (`SIMULATION_ENABLED`), custom domain or `*.up.railway.app` (DR-31), single operator or per-school isolation (DR-09), Atlas tier (DR-15).
 - [ ] Two people available for the deployment window (one operates, one checks); 3–4 hours; not during school travel times (avoid 06:30–09:30 and 14:30–18:00 IST).
 
 ## 1. GitHub: safe push and pull-request procedure
 
-1. **[approval]** Owner creates a **private** repository in an organisation they control; members need two-factor login. Developer is added as collaborator with write access, not admin.
-2. Locally, before the first push:
-   - add `.claude/`, `*.jks`, `*.keystore`, `keystore.properties`, `google-services.json` to `.gitignore` (DR-11, DR-29) on a branch, through review;
-   - run a secret scanner over **all refs** that will be pushed, e.g. `gitleaks detect --log-opts="--all"`; this review's pattern search found nothing, the scanner is a second check;
-   - `git status` clean; `git log --oneline main -1` shows the approved commit.
-3. **[approval: push]** Add the remote and push only the agreed branches: `git remote add origin <url>`; `git push origin main` and `git push origin --tags` (with `baseline-2026-12-23` at `398a941`). Do not push `draft/*` or `review/*` unless asked. Never `--force`.
-4. Protect `main`: pull requests only, CI (`javascript`, `python`) must pass, at least one approving review, no force-push, no deletion.
-5. Every later change: branch from `main` → commit → push the branch → PR with description and test evidence → CI green → review → merge commit → Railway deploys `main`.
+The exact commands are in [deploy/README.md, "GitHub"](../../deploy/README.md#github). In short:
+
+1. **[approval]** Owner creates a **private**, empty repository in an organisation they control; members need two-factor login. Developer gets write access, not admin.
+2. Before the first push, in the main checkout: `git status` clean; `git log --oneline main -1` shows the approved commit; `gitleaks git . --config .gitleaks.toml --log-opts="--all" --redact` prints "no leaks found" (run on 25 December 2026 over this branch's 101 commits: none). `.claude/`, `*.jks`, `*.keystore` and `keystore.properties` are ignored on this branch (DR-11, DR-29); `google-services.json` is left to the notification work (coordinate before adding it).
+3. **[approval: push]** `git remote add origin <url>`; `git push origin main`; `git push origin baseline-2026-12-23` (tag at `398a941`). Do not push `draft/*` or `review/*` unless asked. Never `--force`.
+4. Protect `main`: pull requests only, one approving review, required checks `javascript`, `python`, `secrets` and `images`, no force-push, no deletion. Protect `production` the same way and allow only the owner to push.
+5. Every later change: branch from `main` → commit → push the branch → PR with description and test evidence → CI green → review → merge commit. **Deploying is a separate, approved step:** `git push origin main:production`. Railway builds only `production`, and only after the checks pass on that commit.
 
 ## 2. Accounts and services (Owner)
 
@@ -55,65 +56,37 @@ Rollback for this section: the new collections and indexes are harmless to the o
 
 ### 4.1 Project
 
-1. New project, region **Southeast Asia (Singapore)**, environment `production`. Optional second environment `staging` (same services, `SIMULATION_ENABLED=true`, its own Atlas databases or only `bell_sim`); recommended for the first deployment, deleted or slept afterwards to save cost.
-2. Connect the GitHub repository; deploy branch `main` only; turn on waiting for CI checks.
+1. New project `bell`, environment `production`, region **Southeast Asia (Singapore)** (`asia-southeast1-eqsg3a`). Optional second environment `staging` (same services, `SIMULATION_ENABLED=true`, only `bell_sim`); recommended for the first deployment, deleted or slept afterwards to save cost.
+2. Replace `OWNER/bell` in `.railway/railway.ts`, then `cd .railway && npm ci && railway link && railway config plan`. Check the plan: six services, Singapore, source branch `production` with "wait for CI", the Dockerfile paths and health paths of 4.2, replicas 1, cron on `backup`, and **no variables**. Then `railway config apply`. (Without the IaC engine: create the same in the dashboard.)
 
-### 4.2 Services (create in this order: redis, osrm, ai, api, web, backup)
+### 4.2 Services (as defined in `.railway/railway.ts`)
 
-| Service | Root / Dockerfile | Settings |
-| --- | --- | --- |
-| `redis` | official `redis:8` | Start: `redis-server --requirepass ${REDIS_PASSWORD} --maxmemory 128mb --maxmemory-policy allkeys-lru --save "" --appendonly no`; no volume; no public domain; restart Always |
-| `osrm` | `deploy/osrm/Dockerfile` | No public domain; TCP check 5001; restart Always; watch paths `config/cities.json`, `deploy/osrm/**`, `scripts/map/**` |
-| `ai` | `deploy/ai/Dockerfile` | No public domain; TCP check 8000; 1 worker; restart Always; watch `ai-ml/**`, `deploy/ai/**` |
-| `api` | `deploy/api/Dockerfile` | No public domain; health check `/api/v1/health` (after DR-01) or health command; **replicas 1**; restart Always; serverless off; **static outbound IPs on**; watch `backend/**`, `shared/**`, `config/**`, `package-lock.json` |
-| `web` | `deploy/web/Dockerfile` | Public domain (generate `*.up.railway.app` or attach the custom domain); HTTP check `/healthz`; restart Always; watch `frontend/**`, `shared/**`, `deploy/web/**` |
-| `backup` | `deploy/backup/Dockerfile` | Cron `30 20 * * *`; start `node scripts/backup-job.mjs`; restart Never; **static outbound IPs on**; no domain |
+| Service | Dockerfile | Health check | Settings |
+| --- | --- | --- | --- |
+| `redis` | `deploy/redis/Dockerfile` | none (api readiness reports it) | Memory only, password, command list; restart Always; no domain |
+| `osrm` | `deploy/osrm/Dockerfile` | `/nearest/v1/driving/76.9558,11.0168` | Map built into the image (2 MB source in Git, no download); port 5000; restart Always; no domain |
+| `ai` | `deploy/ai/Dockerfile` | `/livez` (no key) | 1 worker; model `eta-lgbm-1.0.0` in the image; port 8000; restart Always; no domain |
+| `api` | `deploy/api/Dockerfile` | `/api/v1/health/ready` (ready only with a prepared database) | **Replicas 1**; port 4100; draining 15 s; restart Always; serverless off; **static outbound IPs on** (dashboard); no domain |
+| `web` | `deploy/web/Dockerfile` | `/healthz` (Caddy) | **Public domain** (dashboard: generate `*.up.railway.app` or attach the custom domain, target port 8080); restart Always |
+| `backup` | `deploy/backup/Dockerfile` | none | Cron `30 20 * * *` (UTC); restart Never; **static outbound IPs on** (dashboard); no domain |
 
-### 4.3 Variables (values only in Railway; use reference variables between services)
+### 4.3 Variables (values only in Railway)
 
-`api`:
+Copy each section of [`deploy/production.env.example`](../../deploy/production.env.example) into that service's Variables tab and replace every `<placeholder>`. A test (`scripts/tests/deploy.test.mjs`) proves the `api` section passes the backend's production settings check. Points to watch:
 
-```
-NODE_ENV=production
-LOG_LEVEL=info
-CITY=coimbatore
-BACKEND_HOST=::
-BACKEND_PORT=4100
-CORS_ORIGINS=https://<public domain>
-PUBLIC_APP_URL=https://<public domain>
-CLIENT_IP_HEADER=x-real-ip
-JWT_SECRET=<48+ random characters>
-MFA_ENCRYPTION_KEY=<32 random bytes, base64>
-MFA_REQUIRED_ROLES=transport_admin,transport_staff
-BCRYPT_COST=12
-MONGODB_TARGET=atlas
-MONGODB_ATLAS_URI=<app user, mongodb+srv>
-MONGODB_URI=mongodb://unused.invalid:27018/        # placeholder, DR-20
-MONGODB_DB_LIVE=bell
-MONGODB_DB_SIMULATION=bell_sim
-SIMULATION_ENABLED=<true for demo | false for real>
-REDIS_ENABLED=true
-REDIS_URL=redis://default:${{redis.REDIS_PASSWORD}}@redis.railway.internal:6379/0
-AI_SERVICE_URL=http://ai.railway.internal:8000
-AI_INTERNAL_KEY=${{ai.AI_INTERNAL_KEY}}
-OSRM_URL=http://osrm.railway.internal:5001
-AUDIT_RETENTION_DAYS=90
-STORAGE_LIMIT_MB=512                                # 5120 on Flex
-# optional: FCM_SERVICE_ACCOUNT_JSON, SMTP_*, MAIL_FROM, SMS_*, TOMTOM_API_KEY
-```
+- `api`: `PORT=4100` (not `BACKEND_PORT`), `HEALTHCHECK_HOSTS=healthcheck.railway.app`, `CLIENT_IP_HEADER=x-real-ip`, `MONGODB_URI=mongodb://unused.invalid:27018/` (placeholder, DR-20), `OSRM_URL=http://osrm.railway.internal:5000`, `MFA_REQUIRED_ROLES=transport_admin,transport_staff` (DR-14), `SIMULATION_ENABLED=false`.
+- `web`: only `API_UPSTREAM=api.railway.internal:4100` (`PORT` is Railway's).
+- `ai` and `api` share `AI_INTERNAL_KEY`; `redis` and `api` share the Redis password (`REDIS_PASSWORD`, in `REDIS_URL`). A Railway reference variable (`${{ai.AI_INTERNAL_KEY}}`, `${{redis.REDIS_PASSWORD}}`) keeps them equal.
+- `backup`: the backup user's address, the encryption key and the R2 settings.
 
-`ai`: `AI_INTERNAL_KEY=<32+ random characters>`, `LOG_LEVEL=info`.
-`redis`: `REDIS_PASSWORD=<32+ random characters>`.
-`backup`: `BACKUP_ENCRYPTION_KEY`, `BACKUP_MONGODB_URI` (backup user), `BACKUP_STORAGE=s3`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION=auto`, `BACKUP_S3_BUCKET`, `BACKUP_S3_PREFIX=bell/`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_KEEP_DAILY=14`, `BACKUP_KEEP_WEEKLY=8`, `BACKUP_RESTORE_CHECK_DAY=sunday`, `BACKUP_RESTORE_SCRATCH=temporary`, `MONGODB_DB_LIVE=bell`, `MONGODB_DB_SIMULATION=bell_sim`, `MONGO_TOOLS_PATH`/`MONGOD_PATH` if not on `PATH`.
-
-Generate secrets on the owner's machine (`node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`), paste into Railway, store in the password manager. Keep `BACKUP_ENCRYPTION_KEY` and `MFA_ENCRYPTION_KEY` in the password manager — losing them loses the backups / every second factor.
+Generate secrets on the owner's machine (`node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`; for the Redis password `randomBytes(24).toString('hex')`), paste into Railway, store in the password manager. Keep `BACKUP_ENCRYPTION_KEY` and `MFA_ENCRYPTION_KEY` in the password manager: losing them loses the backups / every second factor.
 
 ### 4.4 to 4.10 Sequence
 
-4.4 Deploy `redis`, `osrm`, `ai`; wait until each is Active (osrm image build may take several minutes the first time).
-4.5 Deploy `api`. Expected first failure if 3.5 was skipped: production start refuses an unprepared database — stop and do 3.5.
+4.4 **[approval: deploy]** `git push origin <approved commit>:refs/heads/production`. Railway builds all six images once the GitHub checks pass. `redis`, `osrm` and `ai` become Active first (the map is built during the image build, about a minute).
+4.5 `api` becomes Active only when `/api/v1/health/ready` answers 200. If 3.5 was skipped, or the static IPs are not yet allowed in Atlas, the health check keeps failing and Railway gives up after the timeout: nothing was replaced. Do 3.5 / 4.7, then redeploy.
 4.6 Deploy `web`; open `https://<domain>/` — login page loads; `https://<domain>/api/v1/health` returns `{"status":"ok"}`.
-4.7 **[approval: Atlas change]** Copy the static outbound IPs shown for `api` and for `backup` into Atlas Network Access as `/32` entries with comments; remove the development machine's entry when no longer needed.
+4.7 **[approval: Atlas change]** Before 4.4: turn on static outbound IPs for `api` and `backup` (dashboard), then copy the static outbound IPs shown for `api` and for `backup` into Atlas Network Access as `/32` entries with comments; remove the development machine's entry when no longer needed.
 4.8 Run the smoke tests (section 7). Any failure of S1–S6: stop and roll back (section 6).
 4.9 Trigger `backup` once manually; perform the backup verification (section 5).
 4.10 Record in docs/18: deployment id per service, commit, time, who, smoke-test results, page times.
@@ -143,7 +116,7 @@ Decide quickly; rollback is cheaper than debugging in production while buses run
 | Whole Railway deployment unusable during school hours | Announce to the office (phone); drivers use the fallback procedure of the pilot checklist; run the demo again from the local setup at `398a941`/`cf6e3bc` with `MONGODB_TARGET=atlas` (needs the laptop IP in Atlas) or `local` |
 | Data damaged | Stop writes (scale `api` to 0); **[approval]** restore the last verified backup into **new** databases (`npm run restore -- --suffix restored_<date> --from s3`, target `RESTORE_MONGODB_URI`), verify, then point `MONGODB_DB_LIVE`/`MONGODB_DB_SIMULATION` at them and redeploy `api`. Never restore over the running databases. Check Atlas storage first (two copies need twice the space) |
 | Secret leaked | Rotate in this order: Atlas user password → `MONGODB_ATLAS_URI`; `JWT_SECRET` (ends every session); `AI_INTERNAL_KEY`; R2 token; redeploy. `MFA_ENCRYPTION_KEY` cannot be rotated without re-enrolling every factor |
-| Git | `main` back to the previous merge only with explicit approval; `398a941` (tag `baseline-2026-12-23`) stays reachable |
+| Git | Do not move `production` backwards (its protection forbids force-push). Redeploy the previous Railway deployment, then fix forward: a revert commit on `main` by pull request, then `git push origin main:production` with approval. `main` back to the previous merge only with explicit approval; `398a941` (tag `baseline-2026-12-23`) stays reachable |
 
 ## 7. Post-deployment smoke tests
 
@@ -169,6 +142,8 @@ Use simulation data and demo accounts only; never create test records in `bell` 
 | S16 | Performance | Browser suite with `E2E_ON_ATLAS=true` against the domain (simulation data), page times recorded (DR-17) |
 | S17 | Logs | No `error`/`fatal` lines in `api`, `ai` after 30 minutes; no secret or e-mail address visible in logs |
 | S18 | Capacity | `verify-capacity-and-scale` task 3 on staging (simulation data only); Atlas ops/s and connections recorded (DR-15) |
+| S19 | Railway health | All six services Active; `api` log shows `backend started` on `::` port 4100, `Redis connected`, `MongoDB connected`; no `MongoDB connection refused` |
+| S20 | Health checker scope | From outside, `curl -H 'Host: healthcheck.railway.app' https://<domain>/api/v1/city` is not answered with data (Railway routes by host; the api would refuse it with 403 anyway) |
 
 ## 8. Physical Android device testing checklist
 
@@ -233,8 +208,9 @@ Record results in docs/25 section 6 (date, phone, Android, app version, result, 
 - [ ] GitHub private repo, `main` protected, secret scan clean, pushed with approval (section 1)
 - [ ] Railway Pro, Singapore, usage limit set (section 2)
 - [ ] Atlas: `0.0.0.0/0` removed; backup taken; `prepare-database --apply` done; least-privilege users (section 3)
-- [ ] Six services configured; `api` single replica, no public domain; static outbound IPs on `api` and `backup` allowed in Atlas (section 4)
-- [ ] Smoke tests S1–S18 recorded; S3 PASS (section 7)
+- [ ] `.railway/railway.ts` applied (plan checked); variables from `deploy/production.env.example`; `api` single replica, no public domain; static outbound IPs on `api` and `backup` allowed in Atlas (section 4)
+- [ ] Containers workflow green on the deployed commit (the container test never ran on the developer computer: no Docker there)
+- [ ] Smoke tests S1–S20 recorded; S3 PASS (section 7)
 - [ ] First R2 backup verified and restore-checked (section 5)
 - [ ] Rollback tested once on staging: redeploy previous `web` and `api` deployments (section 6)
 - [ ] Android release signed, built for the final domain, D1–D14 + A1–A8 recorded (section 8)

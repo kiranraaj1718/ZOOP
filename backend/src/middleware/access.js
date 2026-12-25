@@ -54,10 +54,32 @@ export function ownClient(config) {
   };
 }
 
+/** The only addresses a health checker of the hosting may call with its own host name. Neither needs a login. */
+export const HEALTH_PATHS = Object.freeze(['/api/v1/health', '/api/v1/health/ready']);
+
+/**
+ * A health check of the hosting (HEALTHCHECK_HOSTS, for example healthcheck.railway.app on Railway): GET or HEAD,
+ * one of the two health addresses exactly, the checker's host name, and no Origin, so no web page can use it.
+ */
+export function healthProbe(config) {
+  const hosts = new Set(config.HEALTHCHECK_HOSTS ?? []);
+  return (req) =>
+    hosts.size > 0 &&
+    (req.method === 'GET' || req.method === 'HEAD') &&
+    req.headers.origin === undefined &&
+    HEALTH_PATHS.includes(req.path) &&
+    hosts.has(
+      String(req.headers.host ?? '')
+        .replace(/:\d+$/, '')
+        .toLowerCase(),
+    );
+}
+
 export function ownClientsOnly(config) {
   const isOwn = ownClient(config);
+  const isProbe = healthProbe(config);
   return (req, _res, next) => {
-    if (!isOwn(req)) throw forbidden('This request belongs to another application.', 'FOREIGN_REQUEST');
+    if (!isOwn(req) && !isProbe(req)) throw forbidden('This request belongs to another application.', 'FOREIGN_REQUEST');
     next();
   };
 }

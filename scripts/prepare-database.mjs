@@ -5,14 +5,16 @@
  *   npm run prepare-database              shows what is missing
  *   npm run prepare-database -- --apply   adds it
  */
+import { existsSync } from 'node:fs';
 import mongoose from 'mongoose';
 import { loadConfig } from '../backend/src/config/env.js';
 import { createModels } from '../backend/src/models/index.js';
 import { missingParts, prepareDatabase } from '../backend/src/models/prepare.js';
-import { loadEnv } from './lib/env.mjs';
+import { ENV_FILE, loadEnv } from './lib/env.mjs';
 
 async function main() {
-  const config = loadConfig(loadEnv());
+  // The .env of a development computer; on a server or in a container (no .env) the process environment.
+  const config = loadConfig(existsSync(ENV_FILE) ? loadEnv() : process.env);
   const apply = process.argv.includes('--apply');
   const names = [config.MONGODB_DB_LIVE, ...(config.SIMULATION_ENABLED ? [config.MONGODB_DB_SIMULATION] : [])];
   const connection = await mongoose

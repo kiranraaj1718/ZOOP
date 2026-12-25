@@ -22,6 +22,9 @@ from prediction import eta_model
 
 logger = logging.getLogger("ai")
 VALID_REQUEST_ID = re.compile(r"[\w-]{8,64}")
+# The one address without the internal key: the hosting's health check (Railway sends no key). It answers
+# {"status": "ok"} and nothing about versions or models; /health keeps needing the key (deploy/README.md).
+LIVENESS_PATH = "/livez"
 
 
 class SolverStatus(BaseModel):
@@ -86,7 +89,10 @@ class HealthResponse(BaseModel):
 def create_app(settings: Settings) -> FastAPI:
     configure_logging(settings.log_level)
 
-    def require_internal_key(x_internal_key: Annotated[str, Header()] = "") -> None:
+    def require_internal_key(request: Request, x_internal_key: Annotated[str, Header()] = "") -> None:
+        # The hosting's liveness check has no key; it learns only that the process answers (LIVENESS_PATH).
+        if request.method == "GET" and request.url.path == LIVENESS_PATH:
+            return
         # Constant-time comparison: the response time reveals nothing about the key.
         if not hmac.compare_digest(x_internal_key.encode(), settings.internal_key.encode()):
             raise HTTPException(401, "A valid internal key is required.")
@@ -119,6 +125,10 @@ def create_app(settings: Settings) -> FastAPI:
         level = logging.DEBUG if request.url.path == "/health" and response.status_code == 200 else logging.INFO
         logger.log(level, "request", extra={"fields": fields})
         return response
+
+    @app.get(LIVENESS_PATH)
+    def livez() -> dict[str, str]:
+        return {"status": "ok"}
 
     @app.get("/health")
     def health() -> HealthResponse:

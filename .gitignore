@@ -6,6 +6,10 @@
 .env
 .env.*
 !.env.example
+# Android signing keys and their settings: kept outside Git, in the owner's password manager (DR-11)
+*.jks
+*.keystore
+keystore.properties
 
 # Dependencies and builds
 node_modules/
@@ -27,8 +31,12 @@ ai-ml/datasets/*
 !ai-ml/datasets/.gitkeep
 ai-ml/artifacts/*
 !ai-ml/artifacts/.gitkeep
+# The registered ETA model (simulated data only, no personal data, 348 KB) ships with the AI image; its files are
+# checked against the SHA-256 in its metadata before loading (DR-06). Other trained models stay local.
+!ai-ml/artifacts/eta-lgbm-1.0.0/
 
-# Editors and systems
+# Editors and systems; Claude Code's local settings and worktrees (DR-29)
+.claude/
 .vscode/
 .idea/
 Thumbs.db

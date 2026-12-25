@@ -132,6 +132,51 @@ describe('protection', () => {
     await send({ Host: '127.0.0.1:4100', Origin: 'http://127.0.0.1:4100' }).expect(200);
   });
 
+  describe("the hosting's health checker (HEALTHCHECK_HOSTS, DR-01)", () => {
+    const RAILWAY = 'healthcheck.railway.app';
+    const probing = () => createTestApp({ env: { HEALTHCHECK_HOSTS: RAILWAY } }).app;
+
+    it('reaches both health addresses with its own host name', async () => {
+      const app = probing();
+      const live = await request(app).get('/api/v1/health').set('Host', RAILWAY).expect(200);
+      expect(live.body.status).toBe('ok');
+      const ready = await request(app).get('/api/v1/health/ready').set('Host', `${RAILWAY}:8080`).expect(200);
+      expect(ready.body.status).toBe('ready');
+      await request(app).head('/api/v1/health').set('Host', RAILWAY.toUpperCase()).expect(200);
+    });
+
+    it('reaches nothing else, and nothing with an Origin or another method', async () => {
+      const app = probing();
+      const refused = [
+        request(app).get('/api/v1/city').set('Host', RAILWAY),
+        request(app).get('/api/v1/health/').set('Host', RAILWAY),
+        request(app).get('/api/v1/healthz').set('Host', RAILWAY),
+        request(app).get('/api/v1/docs/').set('Host', RAILWAY),
+        request(app).post('/api/v1/auth/login').set('Host', RAILWAY).send({}),
+        request(app).post('/api/v1/health').set('Host', RAILWAY),
+        request(app)
+          .get('/api/v1/health')
+          .set({ Host: RAILWAY, Origin: `https://${RAILWAY}` }),
+        request(app).get('/api/v1/health').set('Host', `evil.${RAILWAY}`),
+        request(app).get('/api/v1/health').set('Host', `${RAILWAY}.evil.test`),
+      ];
+      for (const call of refused) expect((await call.expect(403)).body.error.code).toBe('FOREIGN_REQUEST');
+    });
+
+    it('is refused when no checker is configured, as before', async () => {
+      const { app } = createTestApp();
+      const { body } = await request(app).get('/api/v1/health').set('Host', RAILWAY).expect(403);
+      expect(body.error.code).toBe('FOREIGN_REQUEST');
+    });
+
+    it('does not change who the API and live updates serve', async () => {
+      const app = probing();
+      await request(app).get('/api/v1/health').set({ Host: '127.0.0.1:4100', Origin: 'http://127.0.0.1:5173' }).expect(200);
+      const foreign = await request(app).get('/api/v1/health').set('Host', 'other-app.test').expect(403);
+      expect(foreign.body.error.code).toBe('FOREIGN_REQUEST');
+    });
+  });
+
   it('limits repeated requests, isolates authenticated users, and spares health checks', async () => {
     const { app } = createTestApp({ rateLimitOptions: { limit: 2 } });
     await get(app, '/city').expect(200);

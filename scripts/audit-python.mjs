@@ -17,6 +17,14 @@ import { fromRoot, programs, TOOLS, uvEnv } from './lib/paths.mjs';
 
 export const PIP_AUDIT = 'pip-audit==2.10.1';
 
+/** The project's uv in .tools, or the one named in BELL_UV (CI on Linux, where setup-uv puts it on the PATH). */
+export function uvPrograms(env = process.env, platform = process.platform) {
+  const uv = env.BELL_UV || programs.uv;
+  const paths = platform === 'win32' ? path.win32 : path.posix;
+  const uvx = env.BELL_UVX || paths.join(paths.dirname(uv), platform === 'win32' ? 'uvx.exe' : 'uvx');
+  return { uv, uvx };
+}
+
 /** Splits findings into those that fail the audit and those covered by a valid exception. */
 export function judge(dependencies, exceptions, today = new Date().toISOString().slice(0, 10)) {
   const failing = [];
@@ -54,12 +62,12 @@ async function main() {
   const folder = mkdtempSync(path.join(tmpdir(), 'bell-pip-audit-'));
   try {
     const requirements = path.join(folder, 'requirements.txt');
-    const exported = run(programs.uv, [
+    const { uv, uvx } = uvPrograms();
+    const exported = run(uv, [
       ...['export', '--frozen', '--format', 'requirements-txt', '--all-groups', '--no-emit-project'],
       ...['-o', requirements],
     ]);
     if (exported.status !== 0) throw new Error(`uv export failed:\n${exported.stderr}`);
-    const uvx = path.join(path.dirname(programs.uv), 'uvx.exe');
     const audited = run(uvx, [
       ...['--python', '3.13', '--from', PIP_AUDIT, 'pip-audit', '-r', requirements],
       ...['--require-hashes', '--disable-pip', '--progress-spinner', 'off', '--aliases', 'on', '-f', 'json'],

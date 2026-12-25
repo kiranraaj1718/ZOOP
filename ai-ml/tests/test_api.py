@@ -37,6 +37,24 @@ def test_requests_without_the_right_key_are_refused(client, headers):
     assert response.json()["error"]["code"] == "UNAUTHENTICATED"
 
 
+def test_liveness_needs_no_key_and_tells_nothing(client):
+    response = client.get("/livez")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize(
+    "method, path",
+    [("GET", "/health"), ("GET", "/training"), ("POST", "/training"), ("POST", "/eta"), ("POST", "/optimisation")],
+)
+def test_every_other_address_still_needs_the_key(client, method, path):
+    assert client.request(method, path).status_code == 401
+
+
+def test_liveness_answers_reading_only(client):
+    assert client.post("/livez").status_code == 405
+
+
 def test_api_description_is_not_published(client):
     for path in ("/docs", "/redoc", "/openapi.json"):
         assert client.get(path, headers={"X-Internal-Key": KEY}).status_code == 404

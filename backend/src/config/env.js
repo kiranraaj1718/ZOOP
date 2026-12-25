@@ -25,6 +25,30 @@ const schema = z
       .string()
       .transform((value) => value.split(',').map((origin) => origin.trim()))
       .pipe(z.array(httpUrl).min(1)),
+    /**
+     * Host names of the hosting's health checker, for example "healthcheck.railway.app" (Railway sends its checks
+     * with that host). Such a request may call only GET /api/v1/health and /api/v1/health/ready, without an Origin;
+     * every other address still refuses it. Unset: no exception (deploy/README.md).
+     */
+    HEALTHCHECK_HOSTS: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .transform((value) =>
+          value
+            .split(',')
+            .map((host) => host.trim().toLowerCase())
+            .filter(Boolean),
+        )
+        .pipe(
+          z.array(
+            z
+              .string()
+              .regex(/^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/, 'must be host names such as healthcheck.railway.app'),
+          ),
+        )
+        .optional(),
+    ),
     JWT_SECRET: z.string().min(32, 'must have at least 32 characters'),
     ACCESS_TOKEN_MINUTES: z.coerce.number().positive().max(60).default(15),
     SESSION_IDLE_HOURS: z.coerce.number().positive().default(12),
@@ -215,10 +239,12 @@ const schema = z
 
 /** Reads and checks all settings once at startup. Error messages name the setting but never show its value. */
 export function loadConfig(source = process.env) {
-  const result = schema.safeParse(source);
+  // Hostings such as Railway tell the port in PORT. An explicit BACKEND_PORT (as written by the setup) still wins.
+  const port = source.BACKEND_PORT === undefined || source.BACKEND_PORT === '' ? source.PORT : source.BACKEND_PORT;
+  const result = schema.safeParse(port === undefined ? source : { ...source, BACKEND_PORT: port });
   if (!result.success) {
     const problems = result.error.issues.map((issue) => `  ${issue.path.join('.')}: ${issue.message}`);
-    throw new Error(`Invalid settings. Check the .env file:\n${problems.join('\n')}`);
+    throw new Error(`Invalid settings. Check the .env file, or the service variables on the hosting:\n${problems.join('\n')}`);
   }
   const isProduction = result.data.NODE_ENV === 'production';
   const atlas = result.data.MONGODB_TARGET === 'atlas';
