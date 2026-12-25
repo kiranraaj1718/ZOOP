@@ -5,7 +5,7 @@ import { assertCanManage, assertGrants, assertReasonFor, canManage, effectivePer
 import { recordAudit } from './auditService.js';
 import { DEVICE_SYSTEMS, deviceLabel } from '../utils/device.js';
 import { driverFields } from './driverService.js';
-import { contains, day, today as todayIn } from './records.js';
+import { contains, crewSchools, day, ids, mayHandle, notIn, officeSchools, today as todayIn } from './records.js';
 import { driverTrips, seatsOfStudents } from './transportView.js';
 import { studentsById, toStudent } from './studentService.js';
 
@@ -41,7 +41,7 @@ async function readRole(models, key, session = null) {
  * The schools an office user answers for. Only office accounts have them; every school must exist. The change is
  * kept in the audit as IDs (no personal data), and the save happens with the rest of the update.
  */
-async function schoolChange(models, user, role, schoolIds, session) {
+async function schoolChange(models, user, role, schoolIds, session, actor = null) {
   if (role.portal !== 'admin')
     throw new AppError(400, 'NOT_OFFICE_USER', 'Only office users answer for schools.', {
       details: [{ field: 'schoolIds', message: 'is only for office users' }],
@@ -53,9 +53,76 @@ async function schoolChange(models, user, role, schoolIds, session) {
     });
   const from = (user.schoolIds ?? []).map(String);
   if (from.length === schoolIds.length && from.every((value) => schoolIds.includes(value))) return null;
+  // An office user assigned to schools may add or remove only those schools, and may not leave an account with
+  // none, which would open the whole city to it (DR-09).
+  if (officeSchools(actor)) {
+    const touched = [
+      ...from.filter((value) => !schoolIds.includes(value)),
+      ...schoolIds.filter((value) => !from.includes(value)),
+    ];
+    if (touched.some((value) => !mayHandle(actor, value)))
+      throw new AppError(400, 'UNKNOWN_SCHOOL', 'A chosen school does not exist.', {
+        details: [{ field: 'schoolIds', message: 'contains an unknown school' }],
+      });
+    if (schoolIds.length === 0)
+      throw new AppError(400, 'SCHOOL_NEEDED', 'An office user you manage must answer for at least one of your schools.', {
+        details: [{ field: 'schoolIds', message: 'must contain at least one of your schools' }],
+      });
+  }
   user.set({ schoolIds });
   return { from, to: schoolIds };
 }
+
+const toObjectId = (value) => new mongoose.Types.ObjectId(String(value));
+
+/**
+ * Accounts an office user assigned to schools may not see or change (DR-09): office users who share none of the
+ * actor's schools (also those of the whole city), and parents, students, drivers and attendants linked only to
+ * other schools. Accounts linked to no school yet stay visible, as the pool to choose from. Null: no limit.
+ */
+async function hiddenAccounts(actor, session = null) {
+  const allowed = officeSchools(actor);
+  if (!allowed) return null;
+  const { models } = actor;
+  const read = (query) => query.session(session).lean();
+  const officeRoles = await models.Role.distinct('key', { portal: 'admin' }).session(session);
+  const [office, students, parents, drivers, attendants, crew] = await Promise.all([
+    read(models.User.find({ role: ids(officeRoles) }, { schoolIds: 1 })),
+    read(models.Student.find({}, { schoolId: 1, userId: 1 })),
+    read(models.Parent.find({}, { userId: 1, 'children.studentId': 1 })),
+    read(models.Driver.find({}, { userId: 1 })),
+    read(models.Attendant.find({}, { userId: 1 })),
+    crewSchools(models, session),
+  ]);
+  const schoolsOf = new Map();
+  const link = (userId, schoolId) => {
+    if (!userId || !schoolId) return;
+    const key = String(userId);
+    if (!schoolsOf.has(key)) schoolsOf.set(key, new Set());
+    schoolsOf.get(key).add(String(schoolId));
+  };
+  const schoolOfStudent = new Map(students.map((student) => [String(student._id), student.schoolId]));
+  for (const student of students) link(student.userId, student.schoolId);
+  for (const parent of parents)
+    for (const child of parent.children ?? []) link(parent.userId, schoolOfStudent.get(String(child.studentId)));
+  const userOfDriver = new Map(drivers.map((driver) => [String(driver._id), driver.userId]));
+  const userOfAttendant = new Map(attendants.map((attendant) => [String(attendant._id), attendant.userId]));
+  for (const [driverId, schools] of crew.drivers) for (const schoolId of schools) link(userOfDriver.get(driverId), schoolId);
+  for (const [attendantId, schools] of crew.attendants)
+    for (const schoolId of schools) link(userOfAttendant.get(attendantId), schoolId);
+  const mine = (schools) => [...schools].some((schoolId) => allowed.includes(String(schoolId)));
+  const hidden = [];
+  for (const user of office) {
+    if (String(user._id) !== String(actor.id) && !mine(user.schoolIds ?? [])) hidden.push(user._id);
+  }
+  const officeIds = new Set(office.map((user) => String(user._id)));
+  for (const [userId, schools] of schoolsOf) if (!officeIds.has(userId) && !mine(schools)) hidden.push(toObjectId(userId));
+  return hidden;
+}
+
+const assertVisible = (hidden, id) => {
+  if (hidden?.some((value) => String(value) === String(id))) throw notFound('This user was not found.');
+};
 
 /** Makes changes that depend on this role wait for each other. */
 const lockRole = (models, key, session) => models.Role.updateOne({ key }, { $inc: { guard: 1 } }, { session });
@@ -142,11 +209,17 @@ async function profileOf(models, userId, portal, today) {
 }
 
 /** Children who are linked already may have left the school. Only new links need an active student. */
-async function assertStudents(models, children, session, linked = []) {
+async function assertStudents(models, children, session, linked = [], actor = null) {
   const ids = [...new Set(children.map((child) => child.studentId))];
   if (ids.length !== children.length) throw new AppError(400, 'DUPLICATE_CHILD', 'A child can be linked only once.');
   const added = ids.filter((id) => !linked.includes(id));
-  const found = await models.Student.countDocuments({ _id: trusted({ $in: added }), status: 'active' }, { session });
+  const allowed = officeSchools(actor);
+  const filter = {
+    _id: trusted({ $in: added }),
+    status: 'active',
+    ...(allowed && { schoolId: trusted({ $in: allowed.map(toObjectId) }) }),
+  };
+  const found = await models.Student.countDocuments(filter, { session });
   if (found !== added.length) throw new AppError(400, 'UNKNOWN_STUDENT', 'One of the students does not exist or is not active.');
 }
 
@@ -174,6 +247,7 @@ export function createUserService({ auth, city, mfa = null }) {
     await environment.transaction(async (session) => {
       const user = await models.User.findById(id).select('+passwordHash').session(session);
       if (!user) throw notFound('This user was not found.');
+      assertVisible(await hiddenAccounts(actor, session), user._id);
       const role = await readRole(models, user.role, session);
       assertCanManage(actor, { id: user._id, role, grants: user.grants });
       outcome = await work({ user, role, models, session });
@@ -190,6 +264,8 @@ export function createUserService({ auth, city, mfa = null }) {
       ...(status && { status }),
       ...(search && { $or: [{ name: contains(search) }, { email: contains(search) }] }),
     };
+    const hidden = await hiddenAccounts(actor);
+    if (hidden) filter._id = notIn(hidden);
     const [users, total, roles] = await Promise.all([
       User.find(filter)
         .sort({ name: 1, _id: 1 })
@@ -204,8 +280,12 @@ export function createUserService({ auth, city, mfa = null }) {
   }
 
   async function summary(actor) {
+    const hidden = await hiddenAccounts(actor);
     const [rows, roles] = await Promise.all([
-      actor.models.User.aggregate([{ $group: { _id: { role: '$role', status: '$status' }, count: { $sum: 1 } } }]),
+      actor.models.User.aggregate([
+        ...(hidden ? [{ $match: { _id: notIn(hidden) } }] : []),
+        { $group: { _id: { role: '$role', status: '$status' }, count: { $sum: 1 } } },
+      ]),
       actor.models.Role.find().sort({ createdAt: 1, _id: 1 }).lean(),
     ]);
     const count = (role, status) => rows.find((row) => row._id.role === role.key && row._id.status === status)?.count ?? 0;
@@ -224,6 +304,7 @@ export function createUserService({ auth, city, mfa = null }) {
     const { models } = actor;
     const user = await models.User.findById(id).lean();
     if (!user) throw notFound('This user was not found.');
+    assertVisible(await hiddenAccounts(actor), user._id);
     const role = await readRole(models, user.role);
     const [profile, activeSessions] = await Promise.all([
       profileOf(models, user._id, role.portal, today()),
@@ -263,6 +344,8 @@ export function createUserService({ auth, city, mfa = null }) {
       if (input.profile || !['driver', 'student'].includes(role.portal)) checkProfile(role.portal, input.profile);
       const { email, name, phone, grants } = input;
       const account = { email, name, phone, role: role.key, grants, status: 'invited', link: link.stored };
+      // Made by an office user assigned to schools, a new office account answers for the same schools, never the city.
+      if (role.portal === 'admin' && officeSchools(actor)) account.schoolIds = officeSchools(actor).map(toObjectId);
       const [user] = await models.User.create([account], { session });
       if (input.profile) {
         const { type, ...profile } = input.profile;
@@ -275,12 +358,12 @@ export function createUserService({ auth, city, mfa = null }) {
           if (modifiedCount === 0)
             throw new AppError(400, 'UNKNOWN_STUDENT', 'This student does not exist, is inactive or already has an account.');
         } else {
-          if (type === 'parent') await assertStudents(models, profile.children, session);
+          if (type === 'parent') await assertStudents(models, profile.children, session, [], actor);
           const fields = type === 'driver' ? driverFields(profile) : profile;
           await modelOf(models, role.portal).create([{ ...fields, userId: user._id }], { session });
         }
       }
-      const changes = { role: role.key, grants };
+      const changes = { role: role.key, grants, ...(account.schoolIds && { schools: account.schoolIds.map(String) }) };
       await recordAudit(models, request, { action: 'user.created', actor, target: targetOf(user), changes }, session);
       id = user._id;
     });
@@ -292,7 +375,7 @@ export function createUserService({ auth, city, mfa = null }) {
       const before = { email: user.email, name: user.name, phone: user.phone };
       user.set(fields);
       const changed = Object.keys(before).filter((field) => before[field] !== user[field]);
-      const schools = schoolIds && (await schoolChange(models, user, role, schoolIds, session));
+      const schools = schoolIds && (await schoolChange(models, user, role, schoolIds, session, actor));
       await user.save({ session });
       if (profile) {
         checkProfile(role.portal, profile);
@@ -389,7 +472,7 @@ export function createUserService({ auth, city, mfa = null }) {
       if (role.portal !== 'parent') throw new AppError(400, 'NOT_A_PARENT', 'Only parent accounts can have children.');
       const ids = (list) => list.map((child) => String(child.studentId));
       const linked = await models.Parent.findOne({ userId: user._id }).session(session).lean();
-      await assertStudents(models, children, session, ids(linked?.children ?? []));
+      await assertStudents(models, children, session, ids(linked?.children ?? []), actor);
       const options = { session, upsert: true, runValidators: true };
       const before = await models.Parent.findOneAndUpdate({ userId: user._id }, { $set: { children } }, options).lean();
       const changes = { children: { from: ids(before?.children ?? []), to: ids(children) } };

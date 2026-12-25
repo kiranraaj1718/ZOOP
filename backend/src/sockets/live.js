@@ -1,5 +1,6 @@
 import { loadCities } from '../config/city.js';
 import { ACTIVE_STATUSES } from '../models/tracking.js';
+import { officeSchools, mayHandle, schoolScope } from '../services/records.js';
 import { seesLocation, driverOf } from '../services/tripService.js';
 import { trackingOf } from '../services/tripView.js';
 import { childChanged, handleFamily, parentChanged, tellPosition, tripChanged } from './family.js';
@@ -12,18 +13,28 @@ const ALL_CITIES = loadCities();
 /**
  * Rooms carry the database (and city for fleet views), so a session never hears about another DB or city:
  *   <env>:fleet:<city>   everyone allowed to track all buses in that city
+ *   <env>:school:<id>    office users assigned to schools: only the buses of those schools (DR-09)
  *   <env>:trip:<id>      one trip: the office and the trip's driver
  * Parents never join these. They have their own rooms with less in them, see family.js.
  */
 export const fleetRoom = (env, cityKey = null) => (cityKey ? `${env}:fleet:${cityKey}` : `${env}:fleet`);
 export const tripRoom = (env, id) => `${env}:trip:${id}`;
+export const schoolRoom = (env, id) => `${env}:school:${id}`;
+
+/** The account as it is now: assigned schools can change while a connection is open. */
+async function current(actor) {
+  if (!actor.user?._id || actor.role?.portal !== 'admin') return actor;
+  const user = await actor.models.User.findById(actor.user._id, { schoolIds: 1 }).lean();
+  return { ...actor, user: { ...actor.user, schoolIds: user?.schoolIds ?? [] } };
+}
 
 /**
  * Who may follow a whole trip. Parents may not: they ask for their child instead.
  * Each subscription is checked against the database, never against what the client says.
  */
 async function mayFollow(actor, trip) {
-  if (seesLocation(actor)) return { allowed: true, recorded: true };
+  if (seesLocation(actor))
+    return mayHandle(await current(actor), trip.schoolId) ? { allowed: true, recorded: true } : { allowed: false };
   const driver = await driverOf(actor);
   if (driver && same(driver._id, trip.driverId)) return { allowed: true, recorded: false };
   return { allowed: false };
@@ -46,16 +57,33 @@ export function handleSubscriptions(socket, { tracking, family }) {
     return { ok: true, city: actor.role?.portal === 'admin' ? requested : null };
   };
   let joinedFleetRoom = null;
+  let joinedSchoolRooms = [];
+  const leaveSchools = async () => {
+    for (const room of joinedSchoolRooms) await socket.leave(room);
+    joinedSchoolRooms = [];
+  };
 
   socket.on('fleet:subscribe', async (payload, ack) => {
     try {
       if (!seesLocation(actor)) return refuse(ack, 'FORBIDDEN', 'You may not track all buses.');
       const picked = chosenCity(payload);
       if (!picked.ok) return refuse(ack, 'UNKNOWN_CITY', 'Unknown city.');
-      const nextRoom = fleetRoom(env, picked.city);
-      if (joinedFleetRoom && joinedFleetRoom !== nextRoom) await socket.leave(joinedFleetRoom);
-      joinedFleetRoom = nextRoom;
-      await socket.join(joinedFleetRoom);
+      const now = await current(actor);
+      if (officeSchools(now)) {
+        // Only the buses of the assigned schools, of the chosen city if there is one.
+        const filter = { ...schoolScope(now, '_id'), ...(picked.city && { city: picked.city }) };
+        const schools = await actor.models.School.find(filter, { _id: 1 }).lean();
+        await leaveSchools();
+        if (joinedFleetRoom) await socket.leave(joinedFleetRoom);
+        joinedFleetRoom = null;
+        joinedSchoolRooms = schools.map((school) => schoolRoom(env, school._id));
+        if (joinedSchoolRooms.length > 0) await socket.join(joinedSchoolRooms);
+      } else {
+        const nextRoom = fleetRoom(env, picked.city);
+        if (joinedFleetRoom && joinedFleetRoom !== nextRoom) await socket.leave(joinedFleetRoom);
+        joinedFleetRoom = nextRoom;
+        await socket.join(joinedFleetRoom);
+      }
       if (!accessIds.has('fleet')) accessIds.set('fleet', await tracking.logAccess(actor, 'live'));
       answer(ack, { ok: true });
     } catch {
@@ -67,7 +95,7 @@ export function handleSubscriptions(socket, { tracking, family }) {
     try {
       const tripId = payload?.tripId;
       if (typeof tripId !== 'string' || !ID.test(tripId)) return refuse(ack, 'VALIDATION_FAILED', 'Unknown trip.');
-      const trip = await actor.models.Trip.findById(tripId, { driverId: 1, status: 1 }).lean();
+      const trip = await actor.models.Trip.findById(tripId, { driverId: 1, status: 1, schoolId: 1 }).lean();
       const decision = trip ? await mayFollow(actor, trip) : { allowed: false };
       // The same answer for a trip that does not exist and one of somebody else.
       if (!decision.allowed) return refuse(ack, 'NOT_FOUND', 'This trip was not found.');
@@ -91,10 +119,12 @@ export function handleSubscriptions(socket, { tracking, family }) {
     if (picked.ok && picked.city && joinedFleetRoom && fleetRoom(env, picked.city) !== joinedFleetRoom) {
       return answer(ack, { ok: true });
     }
-    return leave('fleet', joinedFleetRoom ?? fleetRoom(env)).then(() => {
-      joinedFleetRoom = null;
-      answer(ack, { ok: true });
-    });
+    return leaveSchools()
+      .then(() => leave('fleet', joinedFleetRoom ?? fleetRoom(env)))
+      .then(() => {
+        joinedFleetRoom = null;
+        answer(ack, { ok: true });
+      });
   });
   socket.on('trip:unsubscribe', (payload, ack) => {
     const tripId = String(payload?.tripId ?? '');
@@ -183,6 +213,7 @@ export function watchChanges(io, environments, logger, family) {
       const targets = trip.city
         ? [fleetRoom(env), fleetRoom(env, trip.city), tripRoom(env, trip._id)]
         : [fleetRoom(env), tripRoom(env, trip._id)];
+      if (trip.schoolId) targets.push(schoolRoom(env, trip.schoolId));
       io.to(targets).emit('trip:position', message);
       if (family) await tellPosition(io, env, models, trip, document, family);
       return;
@@ -202,6 +233,7 @@ export function watchChanges(io, environments, logger, family) {
     };
     const room = tripRoom(env, document._id);
     const targets = document.city ? [fleetRoom(env), fleetRoom(env, document.city), room] : [fleetRoom(env), room];
+    if (document.schoolId) targets.push(schoolRoom(env, document.schoolId));
     io.to(targets).emit('trip:changed', message);
     // Another driver: everyone has to ask again, so the one before no longer hears where the bus is.
     if (fields.includes('driverId')) {

@@ -34,7 +34,7 @@ export function createFuelService({ city }) {
   async function busOf(actor, busId, session = null) {
     const bus = await r.load(actor.models.Bus, busId, 'bus', session);
     const activeCity = r.activeCityOf(actor, city);
-    if (activeCity?.key) await r.assertSchoolInCity(actor.models, bus.schoolId, activeCity.key, session);
+    if (activeCity?.key) await r.assertSchoolInCity(actor.models, bus.schoolId, activeCity.key, session, actor);
     return bus;
   }
 

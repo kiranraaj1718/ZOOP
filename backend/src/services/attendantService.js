@@ -75,17 +75,22 @@ export function createAttendantService({ city }) {
     const profiles = await actor.models.Attendant.find({ userId: r.ids(users.map((u) => u._id)) }).lean();
     const buses = await actor.models.Bus.find(
       { attendantId: r.ids(profiles.map((p) => p._id)) },
-      { attendantId: 1, name: 1 },
+      { attendantId: 1, name: 1, schoolId: 1 },
     ).lean();
     const userOf = new Map(users.map((user) => [String(user._id), user]));
-    const busOf = new Map(buses.map((bus) => [String(bus.attendantId), bus.name]));
+    const busOf = new Map(buses.map((bus) => [String(bus.attendantId), bus]));
+    // Office users assigned to schools see attendants of those schools' buses and those without a bus (DR-09).
+    const shown = profiles.filter((profile) => {
+      const bus = busOf.get(String(profile._id));
+      return !bus || r.mayHandle(actor, bus.schoolId);
+    });
     return {
-      items: profiles
+      items: shown
         .map((profile) => ({
           id: String(profile._id),
           name: userOf.get(String(profile.userId))?.name ?? '',
           gender: profile.gender,
-          bus: busOf.get(String(profile._id)) ?? null,
+          bus: busOf.get(String(profile._id))?.name ?? null,
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
     };
@@ -97,7 +102,7 @@ export function createAttendantService({ city }) {
       const bus = await models.Bus.findById(r.toId(busId)).session(session);
       if (!bus) throw notFound('This bus was not found.');
       const cityKey = r.activeCityOf(actor, city)?.key;
-      if (cityKey) await r.assertSchoolInCity(models, bus.schoolId, cityKey, session);
+      if (cityKey) await r.assertSchoolInCity(models, bus.schoolId, cityKey, session, actor);
       r.assertVersion(bus, version);
       if (attendantId) {
         await assertAttendant(models, attendantId, session);
@@ -126,6 +131,7 @@ export function createAttendantService({ city }) {
       if (!trip) throw notFound('This trip was not found.');
       const cityKey = r.activeCityOf(actor, city)?.key;
       if (cityKey && trip.city && trip.city !== cityKey) throw notFound('This trip was not found.');
+      r.assertMayHandle(actor, trip.schoolId, 'This trip was not found.');
       if (!['scheduled', 'ready'].includes(trip.status))
         throw new AppError(409, 'WRONG_STATUS', 'The attendant can be changed only before the trip starts.');
       if (attendantId) await assertAttendant(models, attendantId, session);

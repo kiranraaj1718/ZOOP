@@ -58,7 +58,7 @@ export function createFleetService({ city }) {
   async function list(actor, { search, schoolId, status, vehicleType, attention, ...paging }) {
     const settings = await readSettings(actor.models);
     const activeCity = r.activeCityOf(actor, city);
-    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
+    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId, actor);
     const soon = (days) => ({ $lte: r.toDate(r.addDays(now(), days)) });
     const match = {
       ...r.searchIn(search, ['code', 'name', 'registrationNumber', 'manufacturer', 'model']),
@@ -100,6 +100,7 @@ export function createFleetService({ city }) {
       const school = await actor.models.School.findById(found.schoolId, { city: 1 }).lean();
       if (school && school.city !== activeCity.key) throw new AppError(404, 'NOT_FOUND', 'This bus was not found.');
     }
+    r.assertMayHandle(actor, found.schoolId, 'This bus was not found.');
     const [bus] = await actor.models.Bus.aggregate([{ $match: { _id: r.toId(id) } }, ...JOIN_DRIVER]);
     return toBus(bus, await readSettings(actor.models));
   }
@@ -107,7 +108,7 @@ export function createFleetService({ city }) {
   async function create(actor, { schoolId, ...fields }, request) {
     const activeCity = r.activeCityOf(actor, city);
     const id = await r.transact(actor, request, async (session, models) => {
-      const school = await r.resolveSchool(models, schoolId, session, activeCity?.key);
+      const school = await r.resolveSchool(models, schoolId, session, activeCity?.key, actor);
       const [bus] = await models.Bus.create([{ ...withDates(fields), schoolId: school._id }], { session });
       return { audit: { action: 'bus.created', target: target(bus), changes: { capacity: bus.capacity } }, result: bus._id };
     });
@@ -118,7 +119,7 @@ export function createFleetService({ city }) {
     const activeCity = r.activeCityOf(actor, city);
     await r.transact(actor, request, async (session, models) => {
       const bus = await r.load(models.Bus, id, 'bus', session);
-      if (activeCity?.key) await r.assertSchoolInCity(models, bus.schoolId, activeCity.key, session);
+      if (activeCity?.key) await r.assertSchoolInCity(models, bus.schoolId, activeCity.key, session, actor);
       r.assertVersion(bus, version);
       // Counted again under the lock of this bus: seats that have ended in the meantime no longer count.
       if (fields.capacity !== undefined) bus.occupied = await countBusLoad(models, bus._id, now(), session);
@@ -155,7 +156,7 @@ export function createFleetService({ city }) {
     const activeCity = r.activeCityOf(actor, city);
     await r.transact(actor, request, async (session, models) => {
       const bus = await r.load(models.Bus, id, 'bus', session);
-      if (activeCity?.key) await r.assertSchoolInCity(models, bus.schoolId, activeCity.key, session);
+      if (activeCity?.key) await r.assertSchoolInCity(models, bus.schoolId, activeCity.key, session, actor);
       r.assertVersion(bus, version);
       if (bus.state === state) throw new AppError(409, 'NO_CHANGE', 'The bus already has this status.');
       if (await models.Maintenance.exists({ busId: bus._id, status: 'in_progress' }).session(session))
@@ -188,7 +189,7 @@ export function createFleetService({ city }) {
     const activeCity = r.activeCityOf(actor, city);
     await r.transact(actor, request, async (session, models) => {
       const bus = await r.load(models.Bus, id, 'bus', session);
-      if (activeCity?.key) await r.assertSchoolInCity(models, bus.schoolId, activeCity.key, session);
+      if (activeCity?.key) await r.assertSchoolInCity(models, bus.schoolId, activeCity.key, session, actor);
       r.assertVersion(bus, version);
       const from = bus.driverId && String(bus.driverId);
       const audit = [];

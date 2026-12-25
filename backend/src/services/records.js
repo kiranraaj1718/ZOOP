@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { SUPER_ADMIN } from '../config/permissions.js';
 import { AppError, notFound } from '../utils/errors.js';
 import { recordAudit } from './auditService.js';
 
@@ -41,14 +42,80 @@ export const ofSchool = (schoolId) => (schoolId ? { schoolId: toId(schoolId) } :
 /** Active city for a request: admin city header when set, otherwise the platform's default city. */
 export const activeCityOf = (actor, fallback) => actor?.city ?? fallback;
 
-/** IDs of all schools belonging to a city. */
-export const schoolIdsOfCity = (models, cityKey) => models.School.distinct('_id', { city: cityKey });
+/*
+ * School-level access of office users (DR-09, 25 Dec 2026). An office user assigned to schools (User.schoolIds) reads
+ * and changes only the records of those schools; one without assigned schools works for the whole active city, as
+ * the office of a single transport operator; Super Admin sees everything. The same rule already applied to safety
+ * incidents (safetyService.mayHandleSchool). Records of another school answer "not found", like those of another
+ * city, so nobody can test which ones exist. Drivers, parents and students keep their own rules ("own" records).
+ */
+
+/** The schools an office user is limited to, as strings, or null when the whole city is theirs. */
+export function officeSchools(actor) {
+  if (!actor?.role || actor.role.key === SUPER_ADMIN || actor.role.portal !== 'admin') return null;
+  const assigned = actor.user?.schoolIds ?? [];
+  return assigned.length > 0 ? assigned.map(String) : null;
+}
 
 /**
- * Limits a query to the active city (and optional schoolId). If a requested schoolId belongs to another city,
- * matches nothing instead of leaking cross-city data.
+ * The schools each driver and attendant works for: those of the buses they are assigned to and, for drivers, of the
+ * routes they drive (route periods). Keys are driver or attendant IDs as strings; values are sets of school IDs.
  */
-export async function citySchoolFilter(models, cityKey, schoolId) {
+export async function crewSchools(models, session = null) {
+  const [buses, routes] = await Promise.all([
+    models.Bus.find({}, { schoolId: 1, driverId: 1, attendantId: 1 }).session(session).lean(),
+    models.Route.find({ status: not('archived') }, { schoolId: 1, 'periods.driverId': 1 })
+      .session(session)
+      .lean(),
+  ]);
+  const drivers = new Map();
+  const attendants = new Map();
+  const link = (map, id, schoolId) => {
+    if (!id || !schoolId) return;
+    if (!map.has(String(id))) map.set(String(id), new Set());
+    map.get(String(id)).add(String(schoolId));
+  };
+  for (const bus of buses) {
+    link(drivers, bus.driverId, bus.schoolId);
+    link(attendants, bus.attendantId, bus.schoolId);
+  }
+  for (const route of routes) for (const period of route.periods ?? []) link(drivers, period.driverId, route.schoolId);
+  return { drivers, attendants };
+}
+
+/** A filter on the given field for lists: nothing for unlimited users, the assigned schools otherwise (DR-09). */
+export function schoolScope(actor, field = 'schoolId') {
+  const allowed = officeSchools(actor);
+  return allowed ? { [field]: ids(allowed.map(toId)) } : {};
+}
+
+/** Whether the actor may handle records of this school. A record of no school is for unlimited users only. */
+export function mayHandle(actor, schoolId) {
+  const allowed = officeSchools(actor);
+  return !allowed || (schoolId !== null && schoolId !== undefined && allowed.includes(String(schoolId)));
+}
+
+/** Refuses a record of a school the actor is not assigned to, with the record's own "not found" message. */
+export function assertMayHandle(actor, schoolId, message = 'This address does not exist.') {
+  if (!mayHandle(actor, schoolId)) throw notFound(message);
+}
+
+/** IDs of all schools belonging to a city; with an actor, only those the actor may handle. */
+export async function schoolIdsOfCity(models, cityKey, actor = null) {
+  const found = await models.School.distinct('_id', { city: cityKey });
+  const allowed = officeSchools(actor);
+  return allowed ? found.filter((id) => allowed.includes(String(id))) : found;
+}
+
+/**
+ * Limits a query to the active city (and optional schoolId), and to the actor's schools when given. If a requested
+ * schoolId belongs to another city, or to a school the actor is not assigned to, matches nothing instead of leaking
+ * other schools' data.
+ */
+export async function citySchoolFilter(models, cityKey, schoolId, actor = null) {
+  const allowed = officeSchools(actor);
+  if (schoolId && !mayHandle(actor, schoolId)) return { schoolId: ids([]) };
+  if (!schoolId && allowed && !cityKey) return { schoolId: ids(allowed.map(toId)) };
   if (schoolId) {
     if (!cityKey) return ofSchool(schoolId);
     const school = await models.School.findOne({ _id: schoolId }, { city: 1 }).lean();
@@ -56,17 +123,21 @@ export async function citySchoolFilter(models, cityKey, schoolId) {
     return ofSchool(schoolId);
   }
   if (!cityKey) return {};
-  return { schoolId: ids(await schoolIdsOfCity(models, cityKey)) };
+  return { schoolId: ids(await schoolIdsOfCity(models, cityKey, actor)) };
 }
 
 /** City key filter for documents belonging to one school or city when an admin switches cities. */
-export async function cityIdsFilter(models, cityKey, schoolId, field = 'schoolId') {
-  const filter = await citySchoolFilter(models, cityKey, schoolId);
+export async function cityIdsFilter(models, cityKey, schoolId, field = 'schoolId', actor = null) {
+  const filter = await citySchoolFilter(models, cityKey, schoolId, actor);
   return filter.schoolId ? { [field]: filter.schoolId } : {};
 }
 
-/** True when a school exists and belongs to the active city (when specified). */
-export async function assertSchoolInCity(models, schoolId, cityKey, session = null) {
+/**
+ * Refuses a school that does not exist or belongs to another city (when specified), and, with an actor, a school the
+ * actor is not assigned to.
+ */
+export async function assertSchoolInCity(models, schoolId, cityKey, session = null, actor = null) {
+  assertMayHandle(actor, schoolId, 'This school was not found.');
   if (!cityKey) return;
   const school = await models.School.findById(schoolId, { city: 1 }).session(session).lean();
   if (!school) throw notFound('This school was not found.');
@@ -136,14 +207,20 @@ export async function nextCodes(models, prefix, Model, field, amount, session) {
 }
 
 /** There is usually one school per city. Then nobody has to choose it. */
-export async function resolveSchool(models, schoolId, session = null, cityKey = null) {
+/**
+ * The school a new record belongs to: the one given, or the only active one. With an actor, a school the actor is not
+ * assigned to counts as unknown (DR-09), and without a school given only the actor's schools are considered.
+ */
+export async function resolveSchool(models, schoolId, session = null, cityKey = null, actor = null) {
   if (schoolId) {
     const school = await models.School.findOne({ _id: schoolId, status: 'active' }).session(session).lean();
-    if (!school) throw new AppError(400, 'UNKNOWN_SCHOOL', 'This school does not exist or is not active.');
+    if (!school || !mayHandle(actor, school._id))
+      throw new AppError(400, 'UNKNOWN_SCHOOL', 'This school does not exist or is not active.');
     if (cityKey && school.city !== cityKey) throw new AppError(400, 'CROSS_CITY', 'This school belongs to another city.');
     return school;
   }
-  const filter = { status: 'active', ...(cityKey && { city: cityKey }) };
+  const allowed = officeSchools(actor);
+  const filter = { status: 'active', ...(cityKey && { city: cityKey }), ...(allowed && { _id: ids(allowed.map(toId)) }) };
   const schools = await models.School.find(filter).limit(2).session(session).lean();
   if (schools.length === 0) throw new AppError(409, 'NO_SCHOOL', 'Please register the school first.');
   if (schools.length > 1) throw new AppError(400, 'SCHOOL_REQUIRED', 'Please choose a school.');

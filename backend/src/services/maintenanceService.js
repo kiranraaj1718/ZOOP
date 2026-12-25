@@ -43,7 +43,7 @@ export function createMaintenanceService({ city }) {
     const activeCity = r.activeCityOf(actor, city);
     let busFilter = busId ? { busId: r.toId(busId) } : {};
     if (activeCity?.key) {
-      const schoolIds = await r.schoolIdsOfCity(actor.models, activeCity.key);
+      const schoolIds = await r.schoolIdsOfCity(actor.models, activeCity.key, actor);
       const cityBusIds = await actor.models.Bus.distinct('_id', { schoolId: r.ids(schoolIds) });
       if (busId) {
         busFilter = cityBusIds.some((id) => String(id) === String(busId)) ? { busId: r.toId(busId) } : { busId: r.ids([]) };
@@ -66,6 +66,7 @@ export function createMaintenanceService({ city }) {
       if (school && school.city !== activeCity.key)
         throw new AppError(404, 'NOT_FOUND', 'This maintenance record was not found.');
     }
+    r.assertMayHandle(actor, record.bus?.schoolId, 'This maintenance record was not found.');
     return toRecord(record);
   }
 
@@ -95,7 +96,7 @@ export function createMaintenanceService({ city }) {
     const activeCity = r.activeCityOf(actor, city);
     const id = await r.transact(actor, request, async (session, models) => {
       const bus = await r.load(models.Bus, busId, 'bus', session);
-      if (activeCity?.key) await r.assertSchoolInCity(models, bus.schoolId, activeCity.key, session);
+      if (activeCity?.key) await r.assertSchoolInCity(models, bus.schoolId, activeCity.key, session, actor);
       const fields = { ...dates(input), completedOn: input.status === 'completed' ? r.toDate(input.completedOn ?? now()) : null };
       assertDates(fields);
       const [record] = await models.Maintenance.create([{ ...fields, busId }], { session });
@@ -112,7 +113,7 @@ export function createMaintenanceService({ city }) {
       const record = await r.load(models.Maintenance, id, 'maintenance record', session);
       r.assertVersion(record, version);
       const bus = await r.load(models.Bus, record.busId, 'bus', session);
-      if (activeCity?.key) await r.assertSchoolInCity(models, bus.schoolId, activeCity.key, session);
+      if (activeCity?.key) await r.assertSchoolInCity(models, bus.schoolId, activeCity.key, session, actor);
       const from = record.status;
       const to = input.status ?? from;
       if (NEXT[from].length === 0) throw new AppError(409, 'RECORD_CLOSED', 'This record is closed and stays as it is.');

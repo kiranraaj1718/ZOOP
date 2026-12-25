@@ -51,6 +51,8 @@ export class SeatBoard {
     const options = { session: this.session, returnDocument: 'after', timestamps: false };
     const student = await this.models.Student.findOneAndUpdate({ _id: studentId }, { $inc: { guard: 1 } }, options).lean();
     if (!student) throw notFound('This student was not found.');
+    // Seats and requests of another school's students are not this office user's (DR-09).
+    r.assertMayHandle(this.actor, student.schoolId, 'This student was not found.');
     return student;
   }
 
@@ -62,6 +64,7 @@ export class SeatBoard {
     const options = { session, returnDocument: 'after', timestamps: false };
     const route = await models.Route.findOneAndUpdate({ _id: routeId }, { $inc: { guard: 1 } }, options).lean();
     if (!route) throw notFound('This route was not found.');
+    r.assertMayHandle(this.actor, route.schoolId, 'This route was not found.');
     const busIds = [...new Set(route.periods.map((period) => String(period.busId)))].sort();
     for (const busId of busIds)
       await models.Bus.updateOne({ _id: busId }, { $inc: { guard: 1 } }, { session, timestamps: false });

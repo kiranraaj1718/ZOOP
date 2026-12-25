@@ -466,7 +466,7 @@ export function createTrackService({
   async function live(actor, { schoolId, busId, driverId, direction, status }) {
     if (!seesLocation(actor)) throw forbidden();
     const activeCity = r.activeCityOf(actor, city);
-    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
+    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId, actor);
     const filter = {
       active: true,
       ...schoolFilter,

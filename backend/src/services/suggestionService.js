@@ -65,12 +65,14 @@ export function createSuggestionService({ city, osrmClient, routes }) {
     const { models } = actor;
     const activeCity = r.activeCityOf(actor, city);
     const student = (await r.load(models.Student, studentId, 'student')).toObject();
+    r.assertMayHandle(actor, student.schoolId, 'This student was not found.');
     const stop = student[direction]?.stopId && (await models.Stop.findById(student[direction].stopId).lean());
     if (!student[direction]?.enabled || !stop)
       throw new AppError(409, 'STOP_MISSING', `This student needs transport and a location for the ${direction} first.`);
     const school = await r.load(models.School, student.schoolId, 'school');
     if (activeCity?.key && school.city !== activeCity.key)
       throw new AppError(400, 'CROSS_CITY', 'This student belongs to another city.');
+    r.assertMayHandle(actor, student.schoolId, 'This student was not found.');
     const all = await readRoutes(models, { schoolId: student.schoolId, direction }, now());
     const usable = all.filter((item) => item.problems.length === 0 && runsOn(item, from));
     const neighbours = await models.Student.find({
@@ -143,7 +145,7 @@ export function createSuggestionService({ city, osrmClient, routes }) {
   async function plan(actor, { schoolId, studentIds, directions, from = now(), limit }) {
     const { models } = actor;
     const activeCity = r.activeCityOf(actor, city);
-    const school = await r.resolveSchool(models, schoolId, null, activeCity?.key);
+    const school = await r.resolveSchool(models, schoolId, null, activeCity?.key, actor);
     const of = { schoolId: school._id };
     const all = await readRoutes(models, of, now());
     const usable = all.filter((item) => item.problems.length === 0 && runsOn(item, from));

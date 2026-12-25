@@ -40,8 +40,35 @@ export function createDriverService({ users, city }) {
     problems: driverProblems({ ...driver, availability: driver.availability ?? 'available' }, driver.user, now()),
   });
 
-  async function cityDriverFilter(models, cityKey) {
+  /**
+   * For an office user assigned to schools: drivers of those schools' buses and routes, and drivers of none (the pool
+   * to choose from). A driver who works only for other schools is left out (DR-09).
+   */
+  async function assignedDriverFilter(actor, cityKey) {
+    const { models } = actor;
+    const [{ drivers }, otherCities] = await Promise.all([
+      r.crewSchools(models),
+      models.School.distinct('city', { city: r.not(cityKey) }),
+    ]);
+    const mine = (schools) => [...schools].some((schoolId) => r.mayHandle(actor, schoolId));
+    const entries = [...drivers.entries()];
+    const inCityBusDrivers = entries.filter(([, schools]) => mine(schools)).map(([id]) => r.toId(id));
+    const excludeDriverIds = entries.filter(([, schools]) => !mine(schools)).map(([id]) => r.toId(id));
+    const cleanOthers = otherCities.filter(Boolean);
+    const otherDomain = cleanOthers.length
+      ? new RegExp(`@(${cleanOthers.map((c) => RegExp.escape(c)).join('|')})\\.example\\.com$`, 'i')
+      : null;
+    return { inCityBusDrivers, excludeDriverIds, otherDomain };
+  }
+
+  /**
+   * Drivers of the city's buses and drivers without a bus; not those on buses of another city. Drivers without a bus
+   * are the pool every school assigns from. Office users assigned to schools: see assignedDriverFilter.
+   */
+  async function cityDriverFilter(actor, cityKey) {
+    const { models } = actor;
     if (!cityKey) return null;
+    if (r.officeSchools(actor)) return assignedDriverFilter(actor, cityKey);
     const [citySchools, otherSchools, otherCities] = await Promise.all([
       r.schoolIdsOfCity(models, cityKey),
       models.School.distinct('_id', { city: r.not(cityKey) }),
@@ -63,7 +90,7 @@ export function createDriverService({ users, city }) {
   async function list(actor, { search, status, availability, assigned, attention, ...paging }) {
     const settings = await readSettings(actor.models);
     const activeCity = r.activeCityOf(actor, city);
-    const scope = await cityDriverFilter(actor.models, activeCity?.key);
+    const scope = await cityDriverFilter(actor, activeCity?.key);
     const match = {
       // Records made before this field existed count as available.
       ...(availability && { availability: availability === 'available' ? { $in: ['available', null] } : availability }),
@@ -84,9 +111,22 @@ export function createDriverService({ users, city }) {
     return { ...result, items: result.items.map((driver) => toDriver(driver, settings)) };
   }
 
+  /**
+   * An office user assigned to schools sees drivers of those schools' buses and routes and drivers of none (the pool
+   * to choose from), the same rule as the list. A driver only of other schools is not found (DR-09).
+   */
+  async function assertDriverOf(actor, driverId, session = null) {
+    const allowed = r.officeSchools(actor);
+    if (!allowed) return;
+    const schools = [...((await r.crewSchools(actor.models, session)).drivers.get(String(driverId)) ?? [])];
+    if (schools.length > 0 && !schools.some((schoolId) => allowed.includes(String(schoolId))))
+      throw notFound('This driver was not found.');
+  }
+
   async function read(actor, match) {
     const [driver] = await actor.models.Driver.aggregate([{ $match: match }, ...JOIN]);
     if (!driver) throw notFound('This driver was not found.');
+    await assertDriverOf(actor, driver._id);
     return toDriver(driver, await readSettings(actor.models));
   }
 
@@ -140,6 +180,7 @@ export function createDriverService({ users, city }) {
   async function update(actor, id, { version, name, phone, ...details }, request) {
     await r.transact(actor, request, async (session, models) => {
       const driver = await r.load(models.Driver, id, 'driver', session);
+      await assertDriverOf(actor, driver._id, session);
       r.assertVersion(driver, version);
       const user = await models.User.findById(driver.userId).session(session);
       const contact = { ...(name !== undefined && { name }), ...(phone !== undefined && { phone }) };

@@ -34,8 +34,11 @@ export function createParentService({ auth, city = null }) {
     const cityConds = [];
     if (activeCity?.key) {
       const [citySchools, otherSchools, otherCities] = await Promise.all([
-        r.schoolIdsOfCity(actor.models, activeCity.key),
-        actor.models.School.distinct('_id', { city: r.not(activeCity.key) }),
+        r.schoolIdsOfCity(actor.models, activeCity.key, actor),
+        // For an office user assigned to schools, every other school counts as elsewhere (DR-09).
+        r.officeSchools(actor)
+          ? actor.models.School.distinct('_id', { _id: r.notIn(r.officeSchools(actor).map(r.toId)) })
+          : actor.models.School.distinct('_id', { city: r.not(activeCity.key) }),
         actor.models.School.distinct('city', { city: r.not(activeCity.key) }),
       ]);
       const [inCityStudents, otherStudents] = await Promise.all([
@@ -71,7 +74,9 @@ export function createParentService({ auth, city = null }) {
     const childrenOf = new Map(
       profiles.map((profile) => [
         String(profile.userId),
-        profile.children.map((child) => students.get(String(child.studentId))).filter(Boolean),
+        profile.children
+          .map((child) => students.get(String(child.studentId)))
+          .filter((student) => student && r.mayHandle(actor, student.schoolId)),
       ]),
     );
     return { ...result, items: result.items.map((user) => toParent({ ...user, children: childrenOf.get(String(user._id)) })) };
@@ -100,6 +105,7 @@ export function createParentService({ auth, city = null }) {
     await r.transact(actor, request, async (session, models) => {
       affected.clear();
       const student = await r.load(models.Student, studentId, 'student', session);
+      r.assertMayHandle(actor, student.schoolId, 'This student was not found.');
       const wanted = new Map(guardians.map((guardian) => [guardian.userId, guardian.relationship]));
       if (wanted.size !== guardians.length) throw new AppError(400, 'DUPLICATE_GUARDIAN', 'A guardian can be linked only once.');
       const linked = await models.Parent.find({ 'children.studentId': student._id }).session(session);

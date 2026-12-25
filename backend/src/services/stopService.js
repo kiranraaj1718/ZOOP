@@ -65,7 +65,7 @@ export function createStopService({ city, osrmClient }) {
 
   async function list(actor, { search, schoolId, status, type, ...paging }) {
     const activeCity = r.activeCityOf(actor, city);
-    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
+    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId, actor);
     const match = {
       ...r.searchIn(search, ['code', 'name', 'address']),
       ...schoolFilter,
@@ -90,11 +90,17 @@ export function createStopService({ city, osrmClient }) {
   async function forMap(actor) {
     const activeCity = r.activeCityOf(actor, city);
     const [stops, schools] = await Promise.all([
-      actor.models.Stop.find({ city: activeCity.key }, { code: 1, name: 1, location: 1, morning: 1, evening: 1, status: 1 })
+      actor.models.Stop.find(
+        { city: activeCity.key, ...r.schoolScope(actor) },
+        { code: 1, name: 1, location: 1, morning: 1, evening: 1, status: 1 },
+      )
         .sort({ code: 1 })
         .limit(MAP_LIMIT)
         .lean(),
-      actor.models.School.find({ status: 'active', city: activeCity.key }, { name: 1, location: 1 }).lean(),
+      actor.models.School.find(
+        { status: 'active', city: activeCity.key, ...r.schoolScope(actor, '_id') },
+        { name: 1, location: 1 },
+      ).lean(),
     ]);
     return {
       serviceArea: activeCity.serviceArea,
@@ -111,6 +117,7 @@ export function createStopService({ city, osrmClient }) {
     const found = await r.load(actor.models.Stop, id, 'stop');
     if (activeCity?.key && found.city && found.city !== activeCity.key)
       throw new AppError(404, 'NOT_FOUND', 'This stop was not found.');
+    r.assertMayHandle(actor, found.schoolId, 'This stop was not found.');
     const [stop] = await actor.models.Stop.aggregate([{ $match: { _id: r.toId(id) } }, ...COUNT_STUDENTS]);
     return toStop(stop);
   }
@@ -125,7 +132,12 @@ export function createStopService({ city, osrmClient }) {
           near: r.toPoint([longitude, latitude]),
           distanceField: 'distance',
           maxDistance: meters,
-          query: { status: 'active', city: activeCity.key, ...(exclude && { _id: { $ne: r.toId(exclude) } }) },
+          query: {
+            status: 'active',
+            city: activeCity.key,
+            ...r.schoolScope(actor),
+            ...(exclude && { _id: { $ne: r.toId(exclude) } }),
+          },
           key: 'location',
         },
       },
@@ -144,7 +156,10 @@ export function createStopService({ city, osrmClient }) {
   async function duplicates(actor) {
     const activeCity = r.activeCityOf(actor, city);
     const { duplicateStopMeters } = await readSettings(actor.models);
-    const stops = await actor.models.Stop.find({ status: 'active', city: activeCity.key }, { code: 1, name: 1, location: 1 })
+    const stops = await actor.models.Stop.find(
+      { status: 'active', city: activeCity.key, ...r.schoolScope(actor) },
+      { code: 1, name: 1, location: 1 },
+    )
       .limit(10_000)
       .lean();
     stops.sort((a, b) => a.location.coordinates[1] - b.location.coordinates[1]);
@@ -190,7 +205,7 @@ export function createStopService({ city, osrmClient }) {
     if (!allowDuplicate) await assertNotDuplicate(actor, location);
     const settings = await readSettings(actor.models);
     const id = await r.transact(actor, request, async (session, models) => {
-      const school = await r.resolveSchool(models, schoolId, session, activeCity.key);
+      const school = await r.resolveSchool(models, schoolId, session, activeCity.key, actor);
       const [code] = await r.nextCodes(models, 'STOP', models.Stop, 'code', 1, session);
       const record = { code, city: activeCity.key, ...fields, schoolId: school._id, location: r.toPoint(location) };
       record.geofenceRadius = geofenceRadius ?? settings.defaultGeofenceRadius;
@@ -241,6 +256,7 @@ export function createStopService({ city, osrmClient }) {
       const stop = await r.load(models.Stop, id, 'stop', session);
       if (activeCity?.key && stop.city && stop.city !== activeCity.key)
         throw new AppError(404, 'NOT_FOUND', 'This stop was not found.');
+      r.assertMayHandle(actor, stop.schoolId, 'This stop was not found.');
       r.assertVersion(stop, version);
       const from = stop.status;
       const changed = r.apply(stop, { ...fields, ...(location && { location: r.toPoint(location) }) });
@@ -260,6 +276,8 @@ export function createStopService({ city, osrmClient }) {
       const stops = await models.Stop.find({ _id: r.ids(ids), status: r.not(status) }).session(session);
       if (activeCity?.key && stops.some((stop) => stop.city && stop.city !== activeCity.key))
         throw new AppError(400, 'CROSS_CITY', 'One or more stops belong to another city.');
+      if (stops.some((stop) => !r.mayHandle(actor, stop.schoolId)))
+        throw new AppError(400, 'UNKNOWN_STOP', 'One or more stops do not exist. Reload the list.');
       for (const stop of stops) {
         stop.status = status;
         await assertUnused(models, stop, session);
@@ -274,6 +292,7 @@ export function createStopService({ city, osrmClient }) {
   /** Real road distances to and from the school. Without road routing for the stop's city there is no guess. */
   async function roadDistance(actor, id) {
     const stop = await r.load(actor.models.Stop, id, 'stop');
+    r.assertMayHandle(actor, stop.schoolId, 'This stop was not found.');
     const school = await r.load(actor.models.School, stop.schoolId, 'school');
     const hasCity = osrmClient.hasCity ? osrmClient.hasCity(school.city) : !school.city || school.city === city.key;
     if (!hasCity) {

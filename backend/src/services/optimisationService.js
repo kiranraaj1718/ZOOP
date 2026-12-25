@@ -154,9 +154,10 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
   }
 
   async function options(actor, { schoolId, direction }) {
+    r.assertMayHandle(actor, schoolId, 'This school was not found.');
     const { models } = actor;
     const activeCity = r.activeCityOf(actor, city);
-    const school = await r.resolveSchool(models, schoolId, null, activeCity?.key);
+    const school = await r.resolveSchool(models, schoolId, null, activeCity?.key, actor);
     const day = tomorrow();
     const { vehicles, settings, unusable } = await vehiclesOf(models, school, direction, day);
     const riders = await studentsOf(models, school, direction, day);
@@ -321,6 +322,7 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
 
   async function start(actor, body) {
     const { models } = actor;
+    r.assertMayHandle(actor, body.schoolId, 'This school was not found.');
     const activeCity = r.activeCityOf(actor, city);
     const hasCity = osrmClient.hasCity ? osrmClient.hasCity(activeCity.key) : activeCity.key === city.key;
     if (!hasCity) {
@@ -331,7 +333,7 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
       );
     }
     await recover(models);
-    const school = await r.resolveSchool(models, body.schoolId, null, activeCity.key);
+    const school = await r.resolveSchool(models, body.schoolId, null, activeCity.key, actor);
     const settings = { ...body, schoolId: String(school._id) };
     if (settings.effectiveFrom && settings.effectiveFrom < tomorrow())
       throw refuse(
@@ -632,6 +634,9 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
     await recover(models);
     const activeCity = r.activeCityOf(actor, city);
     const filter = { city: activeCity.key, ...(schoolId && { schoolId: r.toId(schoolId) }), ...(direction && { direction }) };
+    const allowed = r.officeSchools(actor);
+    if (allowed && !schoolId) filter.schoolId = r.ids(allowed.map(r.toId));
+    else if (schoolId && !r.mayHandle(actor, schoolId)) filter.schoolId = r.ids([]);
     const runs = await models.OptimisationRun.find(filter, {
       request: 0,
       'result.shapes': 0,
@@ -666,6 +671,7 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
     const activeCity = r.activeCityOf(actor, city);
     const run = await models.OptimisationRun.findById(id).lean();
     if (!run || (activeCity?.key && run.city !== activeCity.key)) throw notFound('This optimisation was not found.');
+    r.assertMayHandle(actor, run.schoolId, 'This optimisation was not found.');
     const answer = brief(run);
     if (!run.result || !run.request)
       return { ...answer, vehicles: run.vehicles, result: run.result && { status: run.result.status } };
@@ -751,7 +757,7 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
     const activeCity = r.activeCityOf(actor, city);
     await r.transact(actor, request, async (session, models) => {
       const run = await models.OptimisationRun.findOneAndUpdate(
-        { _id: id, ...(activeCity?.key && { city: activeCity.key }), 'decision.status': 'pending' },
+        { _id: id, ...(activeCity?.key && { city: activeCity.key }), ...r.schoolScope(actor), 'decision.status': 'pending' },
         { $set: { decision: { status: 'rejected', reason, byId: actor.id, byName: actor.name, at: new Date() } } },
         { session, returnDocument: 'after' },
       ).lean();
@@ -777,6 +783,7 @@ export function createOptimisationService({ city, routes, osrmClient, aiClient, 
     const activeCity = r.activeCityOf(actor, city);
     const run = await models.OptimisationRun.findById(id).lean();
     if (!run || (activeCity?.key && run.city !== activeCity.key)) throw notFound('This optimisation was not found.');
+    r.assertMayHandle(actor, run.schoolId, 'This optimisation was not found.');
     if (run.decision?.status !== 'pending')
       throw refuse('NOT_PENDING', 'This optimisation has no proposal waiting for a decision.');
     const from = effectiveFrom ?? tomorrow();

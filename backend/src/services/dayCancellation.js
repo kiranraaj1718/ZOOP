@@ -65,7 +65,7 @@ export function createDayCancellation({ trips, notifications, city }) {
     if (date < now || date > r.addDays(now, PLAN_AHEAD_DAYS))
       throw new AppError(422, 'DAY_OUT_OF_RANGE', `A day from today to ${PLAN_AHEAD_DAYS} days ahead can be cancelled.`);
     if (!(await actor.models.School.exists({ _id: r.toId(schoolId) }))) throw notFound('This school was not found.');
-    await r.assertSchoolInCity(actor.models, schoolId, r.activeCityOf(actor, city)?.key);
+    await r.assertSchoolInCity(actor.models, schoolId, r.activeCityOf(actor, city)?.key, null, actor);
     // The trips of the day exist only once planned; planning first means none is missed.
     await trips.ensureDay(actor, date);
     let record;
@@ -142,7 +142,7 @@ export function createDayCancellation({ trips, notifications, city }) {
     await r.transact(actor, request, async (session, models) => {
       record = await models.DayCancellation.findById(id).session(session);
       if (!record) throw notFound('This cancellation was not found.');
-      await r.assertSchoolInCity(models, record.schoolId, r.activeCityOf(actor, city)?.key, session).catch(() => {
+      await r.assertSchoolInCity(models, record.schoolId, r.activeCityOf(actor, city)?.key, session, actor).catch(() => {
         throw notFound('This cancellation was not found.');
       });
       if (record.undoneAt) throw new AppError(409, 'ALREADY_UNDONE', 'This cancellation was already taken back.');
@@ -189,7 +189,7 @@ export function createDayCancellation({ trips, notifications, city }) {
   }
 
   async function listDays(actor, { schoolId } = {}) {
-    const ofCity = await r.cityIdsFilter(actor.models, r.activeCityOf(actor, city)?.key, schoolId);
+    const ofCity = await r.cityIdsFilter(actor.models, r.activeCityOf(actor, city)?.key, schoolId, 'schoolId', actor);
     const items = await actor.models.DayCancellation.find({
       date: trusted({ $gte: r.addDays(r.today(timeZone), -30) }),
       ...ofCity,

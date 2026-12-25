@@ -94,6 +94,7 @@ export function createImportService({ auth, city = null, logger, batchDone = asy
 
   async function assertImportInCity(actor, record) {
     const activeCity = r.activeCityOf(actor, city);
+    r.assertMayHandle(actor, record?.schoolId, 'This import was not found.');
     if (!activeCity?.key || !record?.schoolId) return;
     const school = await actor.models.School.findById(record.schoolId, { city: 1 }).lean();
     if (school && school.city !== activeCity.key) throw new AppError(404, 'NOT_FOUND', 'This import was not found.');
@@ -101,9 +102,10 @@ export function createImportService({ auth, city = null, logger, batchDone = asy
 
   /** Reads and checks a file. Nothing is added yet: that needs a confirmation. */
   async function check(actor, { schoolId }, bytes, request) {
+    if (schoolId) r.assertMayHandle(actor, schoolId, 'This school was not found.');
     const { models } = actor;
     const activeCity = r.activeCityOf(actor, city);
-    const school = await r.resolveSchool(models, schoolId, null, activeCity?.key);
+    const school = await r.resolveSchool(models, schoolId, null, activeCity?.key, actor);
     const lines = readStudentFile(bytes).map((line) => ({ line: line.line, ...checkLine(line, school) }));
     // A link to a child gives a parent access to that child, so it needs the right to manage accounts.
     if (lines.some(({ student }) => student.guardians.length > 0) && !actor.permissions.has('users.manage'))
@@ -304,7 +306,7 @@ export function createImportService({ auth, city = null, logger, batchDone = asy
     const { Import } = actor.models;
     const activeCity = r.activeCityOf(actor, city);
     const filter = activeCity?.key
-      ? { $or: [{ schoolId: r.ids(await r.schoolIdsOfCity(actor.models, activeCity.key)) }, { schoolId: null }] }
+      ? { $or: [{ schoolId: r.ids(await r.schoolIdsOfCity(actor.models, activeCity.key, actor)) }, { schoolId: null }] }
       : {};
     const [items, total] = await Promise.all([
       Import.find(filter)
@@ -338,6 +340,7 @@ export function createImportService({ auth, city = null, logger, batchDone = asy
     const school = await actor.models.School.findOne({
       status: 'active',
       ...(activeCity?.key && { city: activeCity.key }),
+      ...r.schoolScope(actor, '_id'),
     }).lean();
     const stops = await actor.models.Stop.find(
       { status: 'active', morning: true, evening: true, ...(school && { schoolId: school._id }) },

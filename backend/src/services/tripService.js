@@ -117,6 +117,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
       // The office of one city does not see the trips of another, also not by ID.
       const cityKey = r.activeCityOf(actor, city)?.key;
       if (cityKey && trip.city && trip.city !== cityKey) throw notFound('This trip was not found.');
+      r.assertMayHandle(actor, trip.schoolId, 'This trip was not found.');
       return { trip, own: false };
     }
     const driver = await driverOf(actor);
@@ -208,7 +209,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
     if (!isStaff(actor)) throw forbidden();
     await ensureDay(actor, date);
     const activeCity = r.activeCityOf(actor, city);
-    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
+    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId, actor);
     const filter = {
       serviceDate: r.toDate(date),
       ...schoolFilter,
@@ -282,7 +283,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
     await ensureDay(actor, date);
     const { Trip, LatestPosition, TripIncident } = actor.models;
     const activeCity = r.activeCityOf(actor, city);
-    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
+    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId, actor);
     const found = await Trip.find(
       { serviceDate: r.toDate(date), ...schoolFilter },
       { history: 0, corrections: 0, studentIds: 0 },
@@ -334,6 +335,8 @@ export function createTripService({ city, osrmClient, notifications = null, late
       const trip = await models.Trip.findById(id).session(session);
       if (!trip) throw notFound('This trip was not found.');
       const own = driver && same(driver._id, trip.driverId);
+      // A trip of a school the office user is not assigned to looks missing (DR-09).
+      if (!own && !r.mayHandle(actor, trip.schoolId)) throw notFound('This trip was not found.');
       const office = actor.permissions.has('trips.manage');
       if (!(who.includes('driver') && own) && !(who.includes('office') && office)) {
         if (!own && !isStaff(actor)) throw notFound('This trip was not found.');
@@ -623,6 +626,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
     await r.transact(actor, request, async (session, models) => {
       const trip = await models.Trip.findById(id).session(session);
       if (!trip) throw notFound('This trip was not found.');
+      r.assertMayHandle(actor, trip.schoolId, 'This trip was not found.');
       r.assertVersion(trip, version);
       if (!['ready', 'in_progress', 'interrupted'].includes(trip.status)) throw wrongStatus(trip, 'be closed administratively');
       if (
@@ -894,7 +898,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
   async function listIncidents(actor, { status, date, schoolId, urgent }) {
     if (!isStaff(actor)) throw forbidden();
     const activeCity = r.activeCityOf(actor, city);
-    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
+    const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId, actor);
     // A person assigned to schools sees the reports of those schools only.
     const assigned = actor.role?.key === SUPER_ADMIN ? [] : (actor.user?.schoolIds ?? []);
     const filter = {
@@ -965,6 +969,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
   async function reassign(actor, id, { version, busId, driverId, reason }, request) {
     await r.transact(actor, request, async (session, models) => {
       const trip = await r.load(models.Trip, id, 'trip', session);
+      r.assertMayHandle(actor, trip.schoolId, 'This trip was not found.');
       r.assertVersion(trip, version);
       if (!['scheduled', 'ready', 'interrupted'].includes(trip.status)) throw wrongStatus(trip, 'get another bus or driver');
       const changes = {};
@@ -1041,6 +1046,7 @@ export function createTripService({ city, osrmClient, notifications = null, late
   async function correct(actor, id, { version, reason, actualStart, actualEnd, points = [] }, request) {
     await r.transact(actor, request, async (session, models) => {
       const trip = await r.load(models.Trip, id, 'trip', session);
+      r.assertMayHandle(actor, trip.schoolId, 'This trip was not found.');
       r.assertVersion(trip, version);
       if (!ENDED_STATUSES.includes(trip.status))
         throw new AppError(

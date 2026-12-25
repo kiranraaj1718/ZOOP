@@ -44,7 +44,12 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
     if (!trip) throw notFound('This trip was not found.');
     const driver = await driverOf(actor);
     const own = Boolean(driver && same(driver._id, trip.driverId));
-    const office = actor.permissions.has('trips.manage') || actor.permissions.has('tracking.view_all');
+    // Office users: only trips of the active city and of their assigned schools (DR-09); others look missing.
+    const cityKey = r.activeCityOf(actor, city)?.key;
+    const office =
+      (actor.permissions.has('trips.manage') || actor.permissions.has('tracking.view_all')) &&
+      !(cityKey && trip.city && trip.city !== cityKey) &&
+      r.mayHandle(actor, trip.schoolId);
     // The attendant of the trip records attendance and handover like the driver (add-fleet-compliance-operations).
     const attendant = !own && !office && (await isAttendantOf(actor, trip));
     if (!own && !office && !attendant) throw notFound('This trip was not found.');
@@ -239,7 +244,7 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
   async function ofDay(actor, { date, schoolId }) {
     const { models } = actor;
     const activeCity = r.activeCityOf(actor, city);
-    const schoolFilter = await r.citySchoolFilter(models, activeCity?.key, schoolId);
+    const schoolFilter = await r.citySchoolFilter(models, activeCity?.key, schoolId, actor);
     const rows = await models.Attendance.find({ serviceDate: r.toDate(date), ...schoolFilter }).lean();
     const [students, trips] = await Promise.all([
       models.Student.find({ _id: r.ids(rows.map((row) => row.studentId)) }, { name: 1 }).lean(),
@@ -289,6 +294,7 @@ export function createAttendanceService({ notifications = null, cardSecret = nul
     if (!cardSecret) throw new AppError(503, 'CARDS_UNAVAILABLE', 'Transport cards are not set up.');
     const student = await actor.models.Student.findById(r.toId(studentId), { name: 1, class: 1, section: 1, schoolId: 1 }).lean();
     if (!student) throw notFound('This student was not found.');
+    r.assertMayHandle(actor, student.schoolId, 'This student was not found.');
     const school = await actor.models.School.findById(student.schoolId, { name: 1 }).lean();
     return {
       studentId: String(student._id),

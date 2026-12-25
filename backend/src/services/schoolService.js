@@ -1,6 +1,7 @@
 import { AppError } from '../utils/errors.js';
 import * as r from './records.js';
 import { forgetSafety, SAFETY_DEFAULTS } from './schoolSafety.js';
+import { forbidden } from './accessService.js';
 
 const target = (school) => ({ type: 'school', id: school._id, name: school.name });
 const fieldsOf = ({ location, holidays, operatingDays, responders, officials, ...rest }) => ({
@@ -77,6 +78,9 @@ export function createSchoolService({ city }) {
   async function list(actor) {
     const activeCity = r.activeCityOf(actor, city);
     const filter = activeCity?.key ? { city: activeCity.key } : {};
+    // An office user assigned to schools sees only those (DR-09).
+    const allowed = r.officeSchools(actor);
+    if (allowed) filter._id = r.ids(allowed.map(r.toId));
     const schools = await actor.models.School.find(filter).sort({ createdAt: 1, _id: 1 }).lean();
     return { items: schools.map(toSchool) };
   }
@@ -86,6 +90,7 @@ export function createSchoolService({ city }) {
     const school = await r.load(School, id, 'school');
     const activeCity = r.activeCityOf(actor, city);
     if (activeCity?.key && school.city !== activeCity.key) throw new AppError(404, 'NOT_FOUND', 'This school was not found.');
+    r.assertMayHandle(actor, school._id, 'This school was not found.');
     const of = { schoolId: school._id };
     const [students, stops, buses] = await Promise.all([
       Student.countDocuments({ ...of, status: 'active' }),
@@ -107,6 +112,8 @@ export function createSchoolService({ city }) {
   }
 
   async function create(actor, input, request) {
+    // A new school is not among an assigned user's schools: such a user could never see it.
+    if (r.officeSchools(actor)) throw forbidden('Only a user who works for the whole city can register a school.');
     const activeCity = r.activeCityOf(actor, city);
     const id = await r.transact(actor, request, async (session, models) => {
       await checkPeople(models, input, session);
@@ -124,6 +131,7 @@ export function createSchoolService({ city }) {
       const school = await r.load(models.School, id, 'school', session);
       if (activeCity?.key && school.city !== activeCity.key) throw new AppError(404, 'NOT_FOUND', 'This school was not found.');
       r.assertVersion(school, version);
+      r.assertMayHandle(actor, school._id, 'This school was not found.');
       await checkPeople(models, input, session, school);
       // Safety settings that are left out stay as they are.
       if (input.safety) input = { ...input, safety: { ...(school.safety?.toObject?.() ?? {}), ...input.safety } };

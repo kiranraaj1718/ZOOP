@@ -210,7 +210,7 @@ export function createSimulationService({ city, trips, tracking, logger = consol
       ]),
     );
     const activeCity = r.activeCityOf(actor, city);
-    const schoolFilter = await r.citySchoolFilter(models, activeCity?.key, schoolId);
+    const schoolFilter = await r.citySchoolFilter(models, activeCity?.key, schoolId, actor);
     const candidates = await models.Trip.find({
       serviceDate: r.toDate(date),
       status: 'scheduled',

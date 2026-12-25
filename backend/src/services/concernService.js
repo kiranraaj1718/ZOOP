@@ -103,7 +103,7 @@ export function createConcernService({ family, notifications = null, city = null
 
     async list(actor, { status, schoolId }) {
       const activeCity = r.activeCityOf(actor, city);
-      const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId);
+      const schoolFilter = await r.citySchoolFilter(actor.models, activeCity?.key, schoolId, actor);
       const filter = { ...schoolFilter, ...(status && { status }) };
       const concerns = await actor.models.Concern.find(filter).sort({ updatedAt: -1 }).limit(200).lean();
       const names = await namesOf(actor.models, concerns);
@@ -121,6 +121,7 @@ export function createConcernService({ family, notifications = null, city = null
           const school = await models.School.findById(concern.schoolId, { city: 1 }).session(session).lean();
           if (school && school.city !== activeCity.key) throw notFound('This concern was not found.');
         }
+        r.assertMayHandle(actor, concern.schoolId, 'This concern was not found.');
         if (concern.status === 'resolved') throw new AppError(409, 'RESOLVED', 'This concern is already resolved.');
         updated = await models.Concern.findOneAndUpdate(
           { _id: concern._id, status: r.not('resolved') },

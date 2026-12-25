@@ -125,7 +125,7 @@ export function createDashboardService({ city }) {
     };
   }
 
-  async function fleetFigures(models, ofSchool, settings, activeCity) {
+  async function fleetFigures(models, ofSchool, settings, activeCity, allowed = null) {
     const { Bus, Driver, User, Maintenance, Role, School } = models;
     const now = r.today(activeCity.timeZone);
     const statuses = Object.keys(STATUS_FILTER);
@@ -134,8 +134,9 @@ export function createDashboardService({ city }) {
       Role.distinct('key', { portal: 'driver' }),
       ofSchool.schoolId ? Bus.distinct('_id', ofSchool) : Promise.resolve(null),
       Bus.distinct('driverId', { ...ofSchool, driverId: r.trustedNotNull }),
-      School.distinct('_id', { city: r.not(activeCity.key) }).then((otherSchools) =>
-        Bus.distinct('driverId', { schoolId: r.ids(otherSchools), driverId: r.trustedNotNull }),
+      // For an office user assigned to schools, every other school counts as elsewhere (DR-09).
+      School.distinct('_id', allowed ? { _id: r.notIn(allowed.map(r.toId)) } : { city: r.not(activeCity.key) }).then(
+        (otherSchools) => Bus.distinct('driverId', { schoolId: r.ids(otherSchools), driverId: r.trustedNotNull }),
       ),
       School.distinct('city', { city: r.not(activeCity.key) }),
     ]);
@@ -203,20 +204,25 @@ export function createDashboardService({ city }) {
     };
   }
 
-  async function parentFigures({ User, Role, Parent, Student, School }, activeCity, schoolId) {
+  async function parentFigures({ User, Role, Parent, Student, School }, activeCity, schoolId, allowed = null) {
     // Independent reads run together; over the internet every sequential trip to the database adds up.
     const parentsOf = async (schools) =>
       Parent.distinct('userId', {
         'children.studentId': r.ids(await Student.distinct('_id', { schoolId: r.ids(schools) })),
       });
-    const ofCity = schoolId ? Promise.resolve([r.toId(schoolId)]) : School.distinct('_id', { city: activeCity.key });
+    // An office user assigned to schools counts the parents of those schools' children only (DR-09).
+    const ofCity = schoolId
+      ? Promise.resolve(!allowed || allowed.includes(String(schoolId)) ? [r.toId(schoolId)] : [])
+      : allowed
+        ? Promise.resolve(allowed.map(r.toId))
+        : School.distinct('_id', { city: activeCity.key });
     const [roleKeys, inCityUsers] = await Promise.all([
       Role.distinct('key', { portal: 'parent' }),
       ofCity.then((schoolIds) => parentsOf(schoolIds)),
     ]);
     const role = r.ids(roleKeys);
     let scoped = inCityUsers;
-    if (!schoolId) {
+    if (!schoolId && !allowed) {
       const [otherUserIds, rawCities, allAccounts] = await Promise.all([
         School.distinct('_id', { city: r.not(activeCity.key) }).then((otherSchools) => parentsOf(otherSchools)),
         School.distinct('city', { city: r.not(activeCity.key) }),
@@ -254,15 +260,16 @@ export function createDashboardService({ city }) {
         readSettings(models),
         models.School.distinct('_id', { city: activeCity.key }),
       ]);
-      const ofSchool = schoolId
-        ? await r.citySchoolFilter(models, activeCity.key, schoolId)
-        : { schoolId: r.ids(activeCity.key === city.key ? [...citySchoolIds, null] : citySchoolIds) };
+      const ofSchool =
+        schoolId || r.officeSchools(actor)
+          ? await r.citySchoolFilter(models, activeCity.key, schoolId, actor)
+          : { schoolId: r.ids(activeCity.key === city.key ? [...citySchoolIds, null] : citySchoolIds) };
       const only = (permission, read) => (permissions.has(permission) ? read() : null);
       const everyone = permissions.has('audit.read');
       const [students, fleet, parents, activity, openConcerns] = await Promise.all([
         only('students.read', () => studentFigures(models, ofSchool)),
-        only('drivers.read', () => fleetFigures(models, ofSchool, settings, activeCity)),
-        only('users.read', () => parentFigures(models, activeCity, schoolId)),
+        only('drivers.read', () => fleetFigures(models, ofSchool, settings, activeCity, r.officeSchools(actor))),
+        only('users.read', () => parentFigures(models, activeCity, schoolId, r.officeSchools(actor))),
         // Without the right to read the audit log, people see their own activity.
         listAudit(models, everyone ? {} : activityFilter(actor.id), { page: 1, limit: LIST }),
         // Concerns are read with students.read, as on the Parent Concerns page.

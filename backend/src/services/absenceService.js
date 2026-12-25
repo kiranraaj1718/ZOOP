@@ -162,7 +162,7 @@ export function createAbsenceService({ family, city }) {
     async ofDay(actor, { date, schoolId }) {
       const { models } = actor;
       const activeCity = r.activeCityOf(actor, city);
-      const schoolFilter = await r.citySchoolFilter(models, activeCity?.key, schoolId);
+      const schoolFilter = await r.citySchoolFilter(models, activeCity?.key, schoolId, actor);
       const notices = await models.AbsenceNotice.find({ serviceDate: r.toDate(date), cancelledAt: null, ...schoolFilter }).lean();
       const students = await models.Student.find({ _id: r.ids(notices.map((notice) => notice.studentId)) }, { name: 1 }).lean();
       const name = new Map(students.map((student) => [String(student._id), student.name]));

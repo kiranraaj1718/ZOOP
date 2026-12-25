@@ -117,7 +117,7 @@ export function createPrivacyService({ family, notifications = null, city = null
     const activeCity = r.activeCityOf(actor, city);
     const filter = { ...(status && { status }) };
     if (activeCity?.key) {
-      const citySchoolIds = new Set((await r.schoolIdsOfCity(actor.models, activeCity.key)).map(String));
+      const citySchoolIds = new Set((await r.schoolIdsOfCity(actor.models, activeCity.key, actor)).map(String));
       const all = await actor.models.DeletionRequest.find(filter).sort({ status: 1, createdAt: -1 }).limit(200).lean();
       const studentIds = all.map((row) => row.studentId);
       const liveStudents = await actor.models.Student.find({ _id: r.ids(studentIds) }, { schoolId: 1 }).lean();
@@ -151,6 +151,7 @@ export function createPrivacyService({ family, notifications = null, city = null
       const school = await models.School.findById(pending.schoolId, { city: 1 }).lean();
       if (school && school.city !== activeCity.key) throw notFound('This request was not found.');
     }
+    r.assertMayHandle(actor, pending.schoolId, 'This request was not found.');
     if (pending.status !== 'pending') throw new AppError(409, 'NOT_PENDING', 'This request was already decided.');
     if (!approve && !note.trim()) throw new AppError(400, 'REASON_REQUIRED', 'Give a reason for the rejection.');
     const decided = { decidedBy: r.toId(actor.id), decidedByName: actor.name, decidedAt: new Date(), decisionNote: note };
