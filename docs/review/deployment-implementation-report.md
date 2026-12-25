@@ -225,3 +225,31 @@ Unchanged from the review: about USD 20 a month on Railway Pro at the expected u
 usage), Atlas M0 free or Flex USD 8 to 30, R2 and FCM free within their free tiers. The limits in `railway.ts` (1 vCPU
 and 0.25 to 2 GB per service) and Railway's hard usage limit bound a fault. GitHub Actions minutes for a private
 repository depend on the organisation's plan (check). See the review, section 8.
+
+## 10. Addendum: 25 December 2026, evening
+
+Accepted for integration review at `290378e`; `integration/bell-final` merged it (`e7ea853`), keeping
+`HEALTHCHECK_HOSTS` and letting the configured health checker read readiness with DR-21 in place (Window 1). The
+second round of approved preparation, on this branch:
+
+| Item | Result |
+| --- | --- |
+| Docker on this computer (checked without installing anything) | Not available: no Docker, Podman or WSL distribution. GitHub CI stays the place where the images are built and tested |
+| DR-34, found by reading the backup image against the code | Every backup on Railway would have failed ("permission denied" on `/app/.data`). Fixed in `deploy/backup/Dockerfile` (`10e021c`) with a deployment check |
+| Container test after the merge | `deploy/test/containers.sh` checks only what holds both on this branch and on `integration/bell-final`; the non-route `/api/v1/city` replaced by `/api/v1/cities`; HEAD on readiness added |
+| The six services re-read | Base images pinned; every image ends as an ordinary user; private names and ports agree; health paths; startup commands; no production package outside the copied `node_modules`; the backup job imports nothing outside its image; the api writes to disk only in dataset generation, which on Railway answers "no demonstration data" |
+| Trial merge into `integration/bell-final` (`88a3169`), in a throwaway worktree (removed) | No conflict. Lint clean; script tests 86 passed, 4 skipped; backend unit tests 182 passed, 1 skipped; deployment checks 12 of 12; the container test's DR-01 requests in memory 10 of 10 |
+| Secret scan of all 114 commits on every branch | gitleaks 8.30.1: no leaks. Largest file in history: the 2 MB map; no APK, key or `.env` |
+| GitHub, verified in GitHub Docs | No branch protection for a private repository on GitHub Free (DR-35); Actions allowance; the commit identity (DR-36) and the missing tag (DR-37) |
+| Post-deployment performance check | `scripts/load/deployed-site.js` (k6, read-only); syntax and options checked by `k6 inspect`, then run for 8 s against a local Caddy on the test port 8590 (stopped): the five page checks pass; the API checks need the deployed backend (DR-38) |
+| Instructions | [deployment-guide.md](deployment-guide.md): secrets, the personal GitHub repository and push, CI, Atlas, R2, Firebase, email and recovery, Railway, the deployment, post-deployment tests, Android, the time plan, the windows' work, costs and blockers |
+
+Changed in this round: `deploy/backup/Dockerfile`, `deploy/test/containers.sh`, `scripts/tests/deploy.test.mjs`
+(`10e021c`); `deploy/README.md` (GitHub and Integration), `deploy/production.env.example` (two comments),
+`scripts/load/deployed-site.js` (new), `docs/review/deployment-guide.md` (new), `docs/review/deployment-runbook.md`
+(lines away from Window 1's edits), `docs/review/defect-register.md` (DR-34 to DR-38, appended),
+`docs/review/deployment-readiness-review.md` (cost update and sources), this section.
+
+Not verified, unchanged: the images and the container test (GitHub), everything on Railway, Atlas, R2, Firebase,
+email, and real phones. To integrate: `git merge --no-ff enhance/deployment-readiness` in `integration/bell-final`
+(Window 1).

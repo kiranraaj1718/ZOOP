@@ -144,6 +144,16 @@ test('the build context leaves out secrets, local data and tools', () => {
     assert.equal(dockerIgnored(file), false, file);
 });
 
+test('the backup job may write where the MongoDB tools keep their login file', () => {
+  // scripts/lib/mongo-tools.mjs writes a short-lived login file to <root>/.data before every mongodump/mongorestore.
+  assert.match(read('scripts/lib/mongo-tools.mjs'), /fromRoot\('\.data', `tools-/);
+  const backup = read('deploy/backup/Dockerfile');
+  const user = backup.match(/^USER\s+(\S+)/m)?.[1];
+  assert.match(backup, /^WORKDIR \/app$/m);
+  assert.match(backup, new RegExp(`install -d -o ${user} -g ${user} -m 0700 /app/\\.data`));
+  assert.ok(backup.indexOf('/app/.data') < backup.indexOf(`USER ${user}`), 'the folder is made before the user changes');
+});
+
 test('Railway checks the addresses that answer without a login, one replica each', () => {
   const healthPaths = [...railway.matchAll(/healthcheckPath: '([^']+)'/g)].map((match) => match[1]);
   assert.ok(HEALTH_PATHS.includes('/api/v1/health/ready') && healthPaths.includes('/api/v1/health/ready'));
