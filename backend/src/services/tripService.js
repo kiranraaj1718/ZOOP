@@ -93,10 +93,14 @@ export function createTripService({ city, osrmClient, notifications = null, late
     const key = `${actor.environment.name} ${cityKey} ${date}`;
     const last = plannedAt.get(key);
     if (last && Date.now() - last.at < PLAN_MEMORY_MS) return last.promise;
-    const settings = await readSettings(actor.models);
-    const schoolIds = cityKey ? await r.schoolIdsOfCity(actor.models, cityKey) : undefined;
-    const promise = planDay(actor.models, date, { osrmClient, settings, ...(schoolIds && { schoolIds }) }).catch((error) => {
-      plannedAt.delete(key);
+    // Kept before the first wait, so that requests arriving meanwhile share this planning (F-54). With the reads of
+    // the settings first, about 1,000 parents reconnecting after a restart each started a planning of the whole day.
+    const promise = (async () => {
+      const settings = await readSettings(actor.models);
+      const schoolIds = cityKey ? await r.schoolIdsOfCity(actor.models, cityKey) : undefined;
+      return planDay(actor.models, date, { osrmClient, settings, ...(schoolIds && { schoolIds }) });
+    })().catch((error) => {
+      if (plannedAt.get(key)?.promise === promise) plannedAt.delete(key);
       throw error;
     });
     plannedAt.set(key, { at: Date.now(), promise });

@@ -10,7 +10,13 @@
 
 - **1. Done:** `docs/test-results/capacity-2026-12-25.md`, committed before the first run.
 - **2. Partly done:**
-  - parameters, percentiles, failure and disconnection reasons, app-like access renewal and processor and memory figures are in `scripts/gps-load-test.mjs`;
+  - parameters, percentiles, failure and disconnection reasons, app-like access renewal, processor and memory figures,
+    notifications made, database growth, a backend restart (`--restart-at`) and synthetic test data in the local
+    test database only (`--synthetic`) are in `scripts/gps-load-test.mjs`;
   - Atlas operation counts are not.
-- **3. Only locally:** reduced scenario A (12 buses, 589 parents) passed. The deployed run waits for deployment and approval.
-- **4, 5. Open.**
+- **3. Only locally:** reduced scenario A (12 buses, 589 parents) passed; full scenario A (20 buses, 1,000 parent
+  accounts, 10 office screens, 30 min) passed with synthetic test data; the restart run failed on memory, which found
+  F-54, and passed on memory after the fix. B and C, and the deployed run, wait for deployment and approval.
+- **4. Open.**
+- **5. Partly done:** the local report with failures is `docs/test-results/capacity-2026-12-25.md`; the deployed
+  figures and the 500-bus model are not in it.

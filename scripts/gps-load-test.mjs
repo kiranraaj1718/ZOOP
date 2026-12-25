@@ -19,7 +19,10 @@ import { openAccounts } from './lib/accounts.mjs';
 import { loadEnv } from './lib/env.mjs';
 import { createApi, createBus, pointAt } from './lib/gps-drive.mjs';
 import { fromRoot } from './lib/paths.mjs';
+import mongoose from 'mongoose';
 import { ids } from '../backend/src/services/records.js';
+
+const { trusted } = mongoose;
 
 const { values } = parseArgs({
   options: {
@@ -31,6 +34,11 @@ const { values } = parseArgs({
     out: { type: 'string' },
     // Only to check the renewal quickly: a shorter access lifetime than the platform's 15 minutes.
     'access-minutes': { type: 'string' },
+    // Test database only: every trip gets its own synthetic bus and driver ("LOAD-"), and evening trips are moved
+    // to start now when the morning ones are not enough. The demo data alone runs 12 buses at once (F-50).
+    synthetic: { type: 'boolean', default: false },
+    // Ends the backend at this minute and starts it again: recovery time and lost positions are measured.
+    'restart-at': { type: 'string' },
   },
 });
 // Always the local test databases, also when the platform uses Atlas.
@@ -78,18 +86,23 @@ for (const cityKey of ['coimbatore', 'chennai']) {
 console.log('Test databases filled with the demonstration data of both cities');
 
 // 2. A second backend on the test databases.
-const backend = spawn(process.execPath, ['src/server.js'], {
-  cwd: fromRoot('backend'),
-  env: { ...process.env, ...env },
-  stdio: ['ignore', 'ignore', 'pipe'],
-});
 let backendErrors = '';
-backend.stderr.on('data', (chunk) => (backendErrors += chunk));
+let backend;
 const api = createApi(base);
-for (let attempt = 0; attempt < 60; attempt += 1) {
-  if ((await api.call('GET', '/health').catch(() => ({ status: 0 }))).status === 200) break;
-  await sleep(500);
+async function startBackend() {
+  backend = spawn(process.execPath, ['src/server.js'], {
+    cwd: fromRoot('backend'),
+    env: { ...process.env, ...env },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  backend.stderr.on('data', (chunk) => (backendErrors += chunk));
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    if ((await api.call('GET', '/health').catch(() => ({ status: 0 }))).status === 200) return;
+    await sleep(250);
+  }
+  throw new Error('The test backend did not start');
 }
+await startBackend();
 const mongo = spawnSync(
   'powershell',
   ['-NoProfile', '-Command', `(Get-NetTCPConnection -State Listen -LocalPort ${new URL(config.MONGODB_URI).port}).OwningProcess`],
@@ -106,16 +119,99 @@ const sample = async () => {
       `Get-Process -Id ${backend.pid},${mongo} | Select-Object Id,CPU,WorkingSet64 | ConvertTo-Json`,
     ]);
     const [own, database] = [backend.pid, Number(mongo)].map((id) => JSON.parse(stdout).find((item) => item.Id === id));
-    usage.push({ at: Date.now(), cpuSeconds: own.CPU, memoryMb: own.WorkingSet64 / 1024 / 1024, databaseCpu: database.CPU });
+    usage.push({
+      ...{ at: Date.now(), pid: backend.pid, cpuSeconds: own.CPU, memoryMb: own.WorkingSet64 / 1024 / 1024 },
+      databaseCpu: database.CPU,
+    });
   } catch {
     // The process may be ending.
   }
 };
 
+/**
+ * Synthetic test data, only in the test database (owner approval of 25 Dec 2026): each of the chosen trips gets
+ * a bus and a driver of its own, copied from an existing one and marked "LOAD-". Evening trips that are needed to
+ * reach the number of buses are moved, with all their stop times, to start in a few minutes.
+ */
+async function makeIndependent(items) {
+  if (database.simulation.name !== 'bell_test_sim') throw new Error('Refusing: synthetic data only in bell_test_sim');
+  const { models: m } = database.environments.simulation;
+  const open = items.filter((item) => item.status === 'scheduled');
+  const morning = open.filter((item) => item.direction === 'morning');
+  const wanted = Number(values.buses);
+  const chosen = [...morning, ...open.filter((item) => item.direction === 'evening')].slice(0, wanted);
+  const templateBus = await m.Bus.findById(chosen[0].bus.id).lean();
+  const templateDriver = await m.Driver.findById(chosen[0].driver.id).lean();
+  const templateUser = await m.User.findById(templateDriver.userId).lean();
+  const year = new Date(Date.now() + 365 * 86_400_000);
+  const copyOf = (record, ...drop) =>
+    Object.fromEntries(
+      Object.entries(record).filter(([key]) => !['_id', '__v', 'createdAt', 'updatedAt', ...drop].includes(key)),
+    );
+  let moved = 0;
+  for (const [index, item] of chosen.entries()) {
+    const n = String(index + 1).padStart(2, '0');
+    const trip = await m.Trip.findById(item.id).lean();
+    const user = await m.User.create({
+      ...copyOf(templateUser, 'phone', 'link', 'username'),
+      username: `load-driver-${n}`,
+      ...{ passwordHash: hash, status: 'active' },
+      email: `load-driver-${n}@example.com`,
+      name: `Load driver ${n}`,
+    });
+    const driver = await m.Driver.create({
+      ...copyOf(templateDriver),
+      ...{ userId: user._id, licenceNumber: `LOAD-${n}`, licenceExpiry: year, availability: 'available', guard: 0 },
+    });
+    const bus = await m.Bus.create({
+      ...copyOf(templateBus, 'attendantId'),
+      ...{ code: `LOAD-${n}`, name: `Load bus ${n}`, registrationNumber: `LOAD-${n}`, schoolId: trip.schoolId },
+      ...{ insuranceExpiry: year, fitnessExpiry: year, registrationExpiry: year, state: 'available', guard: 0 },
+      driverId: driver._id,
+    });
+    const change = { busId: bus._id, driverId: driver._id };
+    if (trip.direction === 'evening') {
+      const shift = trip.plannedStart.getTime() - (Date.now() + 3 * 60_000);
+      const earlier = (date) => (date ? new Date(date.getTime() - shift) : date);
+      Object.assign(change, {
+        plannedStart: earlier(trip.plannedStart),
+        plannedEnd: earlier(trip.plannedEnd),
+        points: trip.points.map((point) => ({ ...point, plannedArrival: earlier(point.plannedArrival) })),
+      });
+      moved += 1;
+    }
+    await m.Trip.updateOne({ _id: trip._id }, { $set: change });
+  }
+  // Parents: the demo parents of the children on these trips, and synthetic second guardians up to the number asked.
+  const onTrips = await m.Trip.find({ _id: ids(chosen.map((item) => item.id)) }, { studentIds: 1 }).lean();
+  const children = [...new Set(onTrips.flatMap((trip) => trip.studentIds.map(String)))];
+  const guardians = await m.Parent.find({ 'children.studentId': ids(children) }, { userId: 1 }).lean();
+  const active = await m.User.countDocuments({ _id: ids(guardians.map((item) => item.userId)), status: 'active' });
+  const missing = Math.max(0, Number(values.parents) - active);
+  const templateParent = await m.User.findById(guardians[0].userId).lean();
+  for (let index = 0; index < missing; index += 1) {
+    const n = String(index + 1).padStart(4, '0');
+    const user = await m.User.create({
+      ...copyOf(templateParent, 'phone', 'link', 'username'),
+      ...{ email: `load-parent-${n}@example.com`, username: `load-parent-${n}`, name: `Load parent ${n}` },
+      ...{ passwordHash: hash, status: 'active' },
+    });
+    const studentId = children[index % children.length];
+    await m.Parent.create({ userId: user._id, children: [{ studentId, relationship: 'guardian' }] });
+  }
+  console.log(
+    `Synthetic test data: ${chosen.length} trips with their own LOAD- bus and driver, ${moved} evening trips moved to now, ${missing} LOAD- parents added to ${active} demo parents`,
+  );
+}
+
 try {
   // 3. Today's trips with different buses and drivers, and their drivers.
   const admin = await api.login('admin1@example.com', DEMO_PASSWORD);
-  const { items } = (await api.call('GET', '/trips', { token: admin })).body;
+  let { items } = (await api.call('GET', '/trips', { token: admin })).body;
+  if (values.synthetic) {
+    await makeIndependent(items);
+    ({ items } = (await api.call('GET', '/trips', { token: admin })).body);
+  }
   // Buses and drivers already on a running trip, such as the stale one of the demonstration data, are left out.
   const used = new Set(
     items.filter((item) => ['in_progress', 'interrupted'].includes(item.status)).flatMap((item) => [item.bus.id, item.driver.id]),
@@ -182,8 +278,17 @@ try {
       if (closing) return;
       if (reason === 'io server disconnect') {
         renewals += 1;
-        holder.token = await api.login(email, DEMO_PASSWORD);
-        socket.connect();
+        // A renewal that is still on its way when the run ends meets a stopped backend: not a result. During the
+        // run it counts as a disconnection with its reason (25 Dec 2026, the end of the recovery run).
+        try {
+          holder.token = await api.login(email, DEMO_PASSWORD);
+          socket.connect();
+        } catch (error) {
+          if (closing) return;
+          disconnects += 1;
+          const why = `renewal failed: ${error.message}`;
+          disconnectReasons[why] = (disconnectReasons[why] ?? 0) + 1;
+        }
       } else {
         disconnects += 1;
         disconnectReasons[reason] = (disconnectReasons[reason] ?? 0) + 1;
@@ -208,30 +313,51 @@ try {
   // Parents of children on these buses. Most buses have several parents, every parent has an own session.
   const { models: db } = database.environments.simulation;
   const running = await db.Trip.find({ _id: ids(buses.map((item) => item.trip.id)) }, { studentIds: 1 }).lean();
-  const busOfChild = new Map(running.flatMap((trip) => trip.studentIds.map((child) => [String(child), String(trip._id)])));
+  // Every running trip of each child. With --synthetic a moved evening trip carries children of a morning trip that
+  // runs at the same time, and the parent rightly hears both. A message about a trip the child is not on is a leak.
+  const tripsOfChild = new Map();
+  for (const trip of running)
+    for (const child of trip.studentIds)
+      tripsOfChild.set(String(child), [...(tripsOfChild.get(String(child)) ?? []), String(trip._id)]);
+  const busOfChild = new Map([...tripsOfChild].map(([child, [trip]]) => [child, trip]));
   const perBus = new Map(buses.map((item) => [item.trip.id, 0]));
   const guardians = await db.Parent.find({ 'children.studentId': ids([...busOfChild.keys()]) }).lean();
-  const most = Math.ceil(Number(values.parents) / buses.length);
   const parents = [];
-  for (const guardian of guardians) {
-    if (parents.length >= Number(values.parents)) break;
-    const child = guardian.children.find(({ studentId }) => busOfChild.has(String(studentId)));
-    const tripId = busOfChild.get(String(child.studentId));
-    if (perBus.get(tripId) >= most) continue;
-    const user = await db.User.findOne({ _id: guardian.userId, status: 'active' }, { email: 1 }).lean();
-    if (!user) continue;
-    perBus.set(tripId, perBus.get(tripId) + 1);
-    parents.push({ email: user.email, childId: String(child.studentId), tripId, delivery: [], seen: new Set(), strange: 0 });
-  }
+  const taken = new Set();
+  // First an even share per bus, then the rest from wherever there are parents left.
+  for (const most of [Math.ceil(Number(values.parents) / buses.length), Infinity])
+    for (const guardian of guardians) {
+      if (parents.length >= Number(values.parents)) break;
+      if (taken.has(String(guardian._id))) continue;
+      const child = guardian.children.find(({ studentId }) => busOfChild.has(String(studentId)));
+      if (!child) continue;
+      const tripId = busOfChild.get(String(child.studentId));
+      if (perBus.get(tripId) >= most) continue;
+      const user = await db.User.findOne({ _id: guardian.userId, status: 'active' }, { email: 1 }).lean();
+      if (!user) continue;
+      taken.add(String(guardian._id));
+      perBus.set(tripId, perBus.get(tripId) + 1);
+      const trips = tripsOfChild.get(String(child.studentId));
+      parents.push({
+        email: user.email,
+        childId: String(child.studentId),
+        tripId,
+        trips,
+        delivery: [],
+        seen: new Set(),
+        strange: 0,
+      });
+    }
   for (const parent of parents) {
     const socket = await follow(parent.email, (own) => own.emitWithAck('child:subscribe', { childId: parent.childId }));
     socket.on('child:position', (leg) => {
-      if (leg.tripId !== parent.tripId) parent.strange += 1;
+      // Not the trip of the followed child, or about another child: a leak.
+      if (!parent.trips.includes(leg.tripId) || (leg.studentId && String(leg.studentId) !== parent.childId)) parent.strange += 1;
       if (!leg.position) return;
       const at = new Date(leg.freshness.recordedAt).toISOString();
-      if (sentAt.has(`${leg.tripId} ${at}`) && !parent.seen.has(at))
+      if (sentAt.has(`${leg.tripId} ${at}`) && !parent.seen.has(`${leg.tripId} ${at}`))
         parent.delivery.push(performance.now() - sentAt.get(`${leg.tripId} ${at}`));
-      parent.seen.add(at);
+      parent.seen.add(`${leg.tripId} ${at}`);
     });
     watchers.push(socket);
   }
@@ -244,10 +370,24 @@ try {
   const results = {};
   let failures = 0;
   const failureReasons = {};
+  const recovery = {};
+  for (const item of buses) item.queue = [];
+  const before = await db.Notification.countDocuments({});
+  const sizeBefore = await database.simulation.db.stats();
   const rounds = Number(values.minutes) * 6;
   await sample();
   const sampler = setInterval(sample, 10_000);
   const begin = Date.now();
+  const restart =
+    values['restart-at'] &&
+    sleep(Number(values['restart-at']) * 60_000).then(async () => {
+      recovery.stoppedAt = Date.now();
+      backend.kill();
+      await new Promise((resolve) => (backend.exitCode !== null ? resolve() : backend.once('exit', resolve)));
+      await startBackend();
+      recovery.restartedAt = Date.now();
+      console.log(`Backend restarted in ${((recovery.restartedAt - recovery.stoppedAt) / 1000).toFixed(1)} s`);
+    });
   await Promise.all(
     buses.map(async (item, index) => {
       // A fixed timetable. Waiting 10 seconds after each answer would lose a few milliseconds in every round, and
@@ -262,9 +402,10 @@ try {
         const point = pointAt(location, speed, new Date(now));
         const started = performance.now();
         sentAt.set(`${item.trip.id} ${point.recordedAt}`, started);
+        // Like the app's queue: positions that could not be sent go first with the next one.
+        const points = [...item.queue, point];
         try {
-          const post = () =>
-            api.call('POST', `/trips/${item.trip.id}/positions`, { token: item.token, body: { points: [point] } });
+          const post = () => api.call('POST', `/trips/${item.trip.id}/positions`, { token: item.token, body: { points } });
           let answer = await post();
           // The app renews an expired access and sends the queued point again.
           if (answer.status === 401) {
@@ -274,15 +415,19 @@ try {
           }
           if (answer.status !== 200) throw new Error(String(answer.status));
           latency.push(answer.ms);
-          const { result, reason } = answer.body.results[0];
-          results[reason ?? result] = (results[reason ?? result] ?? 0) + 1;
+          for (const { result, reason } of answer.body.results) results[reason ?? result] = (results[reason ?? result] ?? 0) + 1;
+          if (item.queue.length && !recovery.firstStoredAfter && recovery.restartedAt) recovery.firstStoredAfter = Date.now();
+          item.queue = [];
         } catch (error) {
           failures += 1;
-          failureReasons[error.message] = (failureReasons[error.message] ?? 0) + 1;
+          const why = error.name === 'TypeError' || error.name === 'TimeoutError' ? 'no connection' : error.message;
+          failureReasons[why] = (failureReasons[why] ?? 0) + 1;
+          item.queue = points;
         }
       }
     }),
   );
+  await restart;
   clearInterval(sampler);
   await sample();
   await sleep(2000);
@@ -294,9 +439,22 @@ try {
     String(point.tripId),
   );
   const seconds = (usage.at(-1).at - usage[0].at) / 1000;
-  const cpu = usage
+  // Processor time per backend process: a restarted backend starts again from 0.
+  const pairs = usage
     .slice(1)
-    .map((entry, index) => ((entry.cpuSeconds - usage[index].cpuSeconds) / ((entry.at - usage[index].at) / 1000)) * 100);
+    .map((entry, index) => [usage[index], entry])
+    .filter(([a, b]) => a.pid === b.pid);
+  const cpu = pairs.map(([a, b]) => ((b.cpuSeconds - a.cpuSeconds) / ((b.at - a.at) / 1000)) * 100);
+  const cpuSecondsUsed = pairs.reduce((sum, [a, b]) => sum + (b.cpuSeconds - a.cpuSeconds), 0);
+  // Notifications made during the run, and how fast those for connected people were delivered in the app.
+  const made = await db.Notification.find(
+    { createdAt: trusted({ $gte: new Date(begin) }) },
+    { kind: 1, delivery: 1, createdAt: 1 },
+  ).lean();
+  const kinds = {};
+  for (const item of made) kinds[item.kind] = (kinds[item.kind] ?? 0) + 1;
+  const deliveredIn = made.filter((item) => item.delivery?.deliveredAt).map((item) => item.delivery.deliveredAt - item.createdAt);
+  const sizeAfter = await database.simulation.db.stats();
   const summary = {
     buses: buses.length,
     minutes: Number(values.minutes),
@@ -315,13 +473,13 @@ try {
     expectedMessages: latency.length * Number(values.watchers),
     parentDeliveryMs: times(parents.flatMap((parent) => parent.delivery)),
     parentPositionsReceived: parents.reduce((sum, parent) => sum + parent.delivery.length, 0),
-    parentPositionsExpected: parents.reduce((sum, parent) => sum + stored.filter((id) => id === parent.tripId).length, 0),
+    parentPositionsExpected: parents.reduce((sum, parent) => sum + stored.filter((id) => parent.trips.includes(id)).length, 0),
     parentMessagesAboutOtherBuses: parents.reduce((sum, parent) => sum + parent.strange, 0),
     parentsOver5Seconds: parents.flatMap((parent) => parent.delivery).filter((ms) => ms > 5000).length,
     socketDisconnects: disconnects,
     positionsStoredInTestDatabase: stored.length,
     backendCpuPercentOfOneCore: {
-      average: Math.round(((usage.at(-1).cpuSeconds - usage[0].cpuSeconds) / seconds) * 1000) / 10,
+      average: Math.round((cpuSecondsUsed / seconds) * 1000) / 10,
       highest10s: Math.round(Math.max(...cpu) * 10) / 10,
     },
     databaseCpuPercentOfOneCore: Math.round(((usage.at(-1).databaseCpu - usage[0].databaseCpu) / seconds) * 1000) / 10,
@@ -331,6 +489,28 @@ try {
       end: Math.round(usage.at(-1).memoryMb),
     },
     backendErrorOutput: backendErrors.trim().split('\n').filter(Boolean).length,
+    notifications: {
+      before,
+      madeDuringRun: made.length,
+      perMinute: Math.round((made.length / Number(values.minutes)) * 10) / 10,
+      kinds,
+      deliveredInAppMs: times(deliveredIn),
+    },
+    databaseGrowthMb: {
+      data: Math.round(((sizeAfter.dataSize - sizeBefore.dataSize) / 1024 / 1024) * 10) / 10,
+      storage: Math.round(((sizeAfter.storageSize - sizeBefore.storageSize) / 1024 / 1024) * 10) / 10,
+      indexes: Math.round(((sizeAfter.indexSize - sizeBefore.indexSize) / 1024 / 1024) * 10) / 10,
+      dataAfter: Math.round((sizeAfter.dataSize / 1024 / 1024) * 10) / 10,
+    },
+    ...(recovery.stoppedAt && {
+      recovery: {
+        backendDownSeconds: Math.round((recovery.restartedAt - recovery.stoppedAt) / 100) / 10,
+        firstQueuedPositionStoredAfterSeconds: recovery.firstStoredAfter
+          ? Math.round((recovery.firstStoredAfter - recovery.stoppedAt) / 100) / 10
+          : null,
+        stillQueuedAtEnd: buses.reduce((sum, item) => sum + item.queue.length, 0),
+      },
+    }),
   };
   console.log(JSON.stringify(summary, null, 2));
   if (values.out) writeFileSync(values.out, JSON.stringify(summary, null, 2));
