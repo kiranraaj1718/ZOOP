@@ -14,16 +14,24 @@ export const shifted = ([longitude, latitude], north) => [longitude, latitude + 
 /**
  * A school whose day allows a trip at any hour, with its own bus, driver account, two locations and a route
  * that starts in about 20 minutes, so a trip can be started whenever the tests run. Everything is named E2E.
+ * An evening route leaves the school in about 25 minutes instead.
  */
-export async function prepareTrip(request, info) {
+export async function prepareTrip(request, info, { direction = 'morning' } = {}) {
   const id = unique(info);
   const superAdmin = await apiOf(request, PEOPLE.superAdmin);
   const api = await apiOf(request, PEOPLE.admin);
   const location = shifted(city.demoSchool.location, 300);
   const school = await superAdmin('POST', '/schools', {
     ...{ code: `E2E-${id}`.slice(0, 20), name: `E2E ${id} School`, address: 'Test road' },
-    ...{ location, openingTime: '00:00', closingTime: '23:59', morningArrival: '23:58' },
-    ...{ eveningDeparture: '23:59', operatingDays: EVERY_DAY, classes: ['5'], sections: ['A'] },
+    // An evening bus may not leave before the school's evening departure, which must follow the morning arrival: an
+    // evening route's school has both just after midnight, so that its bus can leave at any time of the day.
+    ...{ location, openingTime: '00:00', closingTime: '23:59', morningArrival: direction === 'evening' ? '00:00' : '23:58' },
+    ...{
+      eveningDeparture: direction === 'evening' ? '00:01' : '23:59',
+      operatingDays: EVERY_DAY,
+      classes: ['5'],
+      sections: ['A'],
+    },
   });
   const dates = { insuranceExpiry: inDays(400), fitnessExpiry: inDays(400), registrationExpiry: inDays(400) };
   const code = `E2E-${id}`.slice(0, 20);
@@ -53,7 +61,7 @@ export async function prepareTrip(request, info) {
         allowDuplicate: true,
       }),
     );
-  const route = await api('POST', '/routes', { schoolId: school.id, name: `E2E ${id}`, direction: 'morning' });
+  const route = await api('POST', '/routes', { schoolId: school.id, name: `E2E ${id}`, direction });
   // No earliest time: the route starts in about 20 minutes, never before midnight. A floor of 03:00 (until Phase 8.1)
   // made the trip too early to get ready when the tests ran between midnight and about 02:00.
   const schoolTime = Math.min(secondsNow() + 25 * 60, 86_400 - 600);

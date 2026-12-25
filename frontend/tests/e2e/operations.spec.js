@@ -1,4 +1,4 @@
-import { apiOf, DEMO_PASSWORD, expect, expectGoodLayout, expectHeading, login, PEOPLE, test } from './helpers.js';
+import { apiOf, DEMO_PASSWORD, expect, expectGoodLayout, expectHeading, inDays, login, PEOPLE, test } from './helpers.js';
 import { prepareFamily, prepareTrip } from './trip.js';
 
 /**
@@ -40,6 +40,8 @@ test('the driver records boarding and drop-off; the parent is told and stops see
 
   await page.getByRole('button', { name: `Got off: ${child.name}` }).click();
   await expect(row.getByText('Got off', { exact: true })).toBeVisible();
+  // In the morning the child gets off at the school: the record says so (F-53).
+  await expect(row.getByText(/handed over at the school/)).toBeVisible();
   await parent.goto('/#/track');
   await expect(parent.getByText('Got off the bus').first()).toBeVisible();
   await parent.goto('/#/notifications');
@@ -361,5 +363,106 @@ test('the office gives a bus an attendant, who sees the trip on a phone and the 
   await expect(phone.getByText('Attendance opens when the driver starts the trip.')).toBeVisible();
   await expect(phone.getByRole('button', { name: /Start/ })).toHaveCount(0);
   await expectGoodLayout(phone);
+  await own.close();
+});
+
+/**
+ * Evening handover by the attendant (F-41, F-44): an evening trip leaves the school in about 25 minutes, so it can
+ * run at any time of day. One child goes to a parent, one to an adult the family allowed (remembered by name), and
+ * one stays on the bus because no adult is at the stop: the office is alerted and the trip cannot simply end.
+ */
+test('the attendant hands children over in the evening: to a parent, to a named adult, or keeps one on the bus', async ({
+  browser,
+  page,
+  request,
+}, info) => {
+  test.setTimeout(180_000);
+  const world = await prepareTrip(request, info, { direction: 'evening' });
+  const { id, api, trip, stops, school, name } = world;
+  const children = [];
+  for (const number of [1, 2, 3])
+    children.push(
+      await api('POST', '/students', {
+        ...{ admissionNumber: `E2E-${id}-${number}`, name: `E2E ${id} Child ${number}`, class: '5', section: 'A' },
+        ...{ schoolId: school.id, evening: { enabled: true, stopId: stops[number % 2].id } },
+      }),
+    );
+  await api('POST', '/allocations', {
+    items: children.map((child) => ({ studentId: child.id, direction: 'evening', routeId: trip.route.id })),
+    from: inDays(0),
+  });
+  const superAdmin = await apiOf(request, PEOPLE.superAdmin);
+  const email = `e2e-att-${id}@example.com`.toLowerCase();
+  const created = await superAdmin('POST', '/users', {
+    ...{ email, name: `E2E ${id} attendant`, role: 'attendant' },
+    profile: { type: 'attendant', gender: 'male' },
+  });
+  await request.post('/api/v1/auth/set-password', {
+    headers: { 'X-Requested-With': 'bell' },
+    data: { token: created.link.token, password: DEMO_PASSWORD },
+  });
+  const bus = await api('GET', `/buses/${trip.bus.id}`);
+  // A bus names the attendant's profile, which the account's details give.
+  const account = await superAdmin('GET', `/users/${created.user.id}`);
+  await api('PUT', `/buses/${trip.bus.id}/attendant`, { version: bus.version, attendantId: account.profile.id });
+  const driver = await apiOf(request, world.email);
+  await driver('POST', `/trips/${trip.id}/ready`);
+  await driver('POST', `/trips/${trip.id}/start`);
+
+  // The attendant records attendance only: no positions. The attendant is fixed once the trip has started.
+  const attendant = await apiOf(request, email);
+  const point = { eventId: crypto.randomUUID(), location: stops[0].location, recordedAt: new Date().toISOString(), accuracy: 8 };
+  await expect(attendant('POST', `/trips/${trip.id}/positions`, { points: [point] })).rejects.toThrow(/"code":"FORBIDDEN"/);
+  await expect(
+    api('PUT', `/trips/${trip.id}/attendant`, { attendantId: null, reason: 'Substitute test after the start' }),
+  ).rejects.toThrow(/"code":"WRONG_STATUS"/);
+
+  await login(page, email, { password: DEMO_PASSWORD, path: `/attend/${trip.id}` });
+  await expectHeading(page, name);
+  const list = page.getByRole('list', { name: 'Students of this trip' });
+  const row = (child) => list.getByRole('listitem').filter({ hasText: child.name });
+  for (const child of children) {
+    await page.getByRole('button', { name: `Boarded: ${child.name}` }).click();
+    await expect(row(child).getByText('On the bus')).toBeVisible();
+  }
+
+  const [first, second, third] = children;
+  await page.getByRole('button', { name: `Got off: ${first.name}` }).click();
+  const asked = (child) => page.getByRole('group', { name: `Who received ${child.name}?` });
+  await expect(asked(first)).toBeVisible();
+  await expectGoodLayout(page);
+  await asked(first).getByRole('button', { name: 'A parent or guardian' }).click();
+  await expect(row(first).getByText(/handed to a parent or guardian/)).toBeVisible();
+
+  await page.getByRole('button', { name: `Got off: ${second.name}` }).click();
+  const handTo = asked(second).getByRole('button', { name: 'Handed to this person' });
+  await expect(handTo).toBeDisabled();
+  await asked(second).getByLabel('Or another adult the family allowed: name').fill('Aunt Meena');
+  await handTo.click();
+  await expect(row(second).getByText(/received by Aunt Meena/)).toBeVisible();
+
+  await page.getByRole('button', { name: `Got off: ${third.name}` }).click();
+  await asked(third).getByRole('button', { name: 'No adult at the stop: keep on the bus' }).click();
+  await expect(row(third).getByText(/kept on the bus: no adult at the stop/)).toBeVisible();
+  await expect(row(third).getByText('On the bus', { exact: true })).toBeVisible();
+
+  // The name is remembered for the next time, the office is told once, and the trip cannot end normally.
+  // The attendance list offers the name again for this child.
+  const offered = await attendant('GET', `/trips/${trip.id}/attendance`);
+  expect(offered.items.find((item) => item.studentId === second.id).handoverNames).toEqual(['Aunt Meena']);
+  const office = await apiOf(request, PEOPLE.admin);
+  const alerts = (await office('GET', '/notifications?limit=50')).items.filter(
+    (item) => item.kind === 'no_adult' && item.title.includes(third.name),
+  );
+  expect(alerts).toHaveLength(1);
+  await expect(driver('POST', `/trips/${trip.id}/complete`)).rejects.toThrow(/UNACCOUNTED/);
+  await expectGoodLayout(page);
+
+  // The office sees the handover on the trip page.
+  const own = await browser.newContext({ ...info.project.use });
+  const officePage = await own.newPage();
+  await login(officePage, PEOPLE.admin, { path: `/trips/${trip.id}` });
+  await expect(officePage.getByText(/received by Aunt Meena/)).toBeVisible();
+  await expect(officePage.getByText(/kept on the bus: no adult at the stop/)).toBeVisible();
   await own.close();
 });
