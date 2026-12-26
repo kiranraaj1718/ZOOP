@@ -321,6 +321,7 @@ export const NOTIFICATION_KIND_LABELS = {
   early_recovered: 'Early arrival resolved',
   early_departure: 'Early departure (office)',
   notice_early_departure: 'Bus left stop early',
+  departure_exception_requested: 'Early departure requested',
   overdue_unverified: 'Overdue trip attendance not verified',
   trip_overdue: 'Trip overdue for completion',
 };

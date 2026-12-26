@@ -523,7 +523,8 @@ export function createNotificationService({ logger = null, savedPushChoices = 'h
     tripEvent,
     studentsAt,
     resolveFamilyRecipients,
-    officeWatchers: (models, schoolId) => officeWatchers(models, schoolId),
+    /** The office of a school that holds a permission: by default everyone who tracks all buses. */
+    officeWatchers: (models, schoolId, permission) => officeWatchers(models, schoolId, permission),
 
     /** After a change of status: started, completed or cancelled. */
     afterStatus(models, trip, action, { at = new Date(), reason } = {}) {
@@ -606,7 +607,7 @@ export function createNotificationService({ logger = null, savedPushChoices = 'h
    * Office users who follow the buses. For a trip of a school, people assigned only to other schools are left out:
    * they must not learn about another school's buses and children.
    */
-  async function officeWatchers(models, schoolId = null) {
+  async function officeWatchers(models, schoolId = null, permission = WATCH_PERMISSION) {
     const roles = new Map((await models.Role.find({}).lean()).map((role) => [role.key, role]));
     const users = await models.User.find(
       { status: 'active', role: r.ids([...roles.keys()]) },
@@ -615,7 +616,7 @@ export function createNotificationService({ logger = null, savedPushChoices = 'h
     const ofSchool = (user) =>
       !schoolId || !(user.schoolIds ?? []).length || user.schoolIds.some((other) => String(other) === String(schoolId));
     return users
-      .filter((user) => effectivePermissions(roles.get(user.role), user.grants ?? []).has(WATCH_PERMISSION))
+      .filter((user) => effectivePermissions(roles.get(user.role), user.grants ?? []).has(permission))
       .filter(ofSchool)
       .map((user) => user._id);
   }

@@ -212,6 +212,11 @@ export const SERVER_TEMPLATES = [
   },
   { code: 'WRONG_ORDER', en: '{1} is already {2}.', ta: '{1} ஏற்கெனவே {2}.' },
   {
+    code: 'WAIT_UNTIL',
+    en: 'The bus is waiting at {1} until its pickup time. Leave that stop first.',
+    ta: 'அழைத்துச் செல்லும் நேரம் வரை பேருந்து {1} நிறுத்தத்தில் காத்திருக்கிறது. முதலில் அந்த நிறுத்தத்திலிருந்து புறப்படவும்.',
+  },
+  {
     code: 'NO_SEATS',
     en: '{1} has {2} seats, but {3} students travel.',
     ta: '{1} இல் {2} இருக்கைகள் உள்ளன, ஆனால் {3} மாணவர்கள் பயணிக்கின்றனர்.',

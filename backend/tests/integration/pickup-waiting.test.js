@@ -227,6 +227,150 @@ describe('pickup waiting (PICKUP_WAITING=true)', () => {
   });
 });
 
+describe('task 6.6: no bypass through a later point (D2) and the office told of a request', () => {
+  const later = (driver, trip, index, action, body = {}) =>
+    driver.send('post', `/trips/${trip.id}/points/${index}/${action}`, body);
+  const storedTrip = (trip) => system.models.Trip.findById(trip.id).lean();
+
+  it('refuses arrive, depart and skip at a later point while the bus waits at a pickup stop, and changes nothing', async () => {
+    const morning = await world.route(admin, { schoolId: school, stops, direction: 'morning' });
+    await family(morning, 1);
+    const { trip, driver } = await world.running(admin, morning);
+    await setPlanned(trip.id, 1, 600);
+    expect((await later(driver, trip, 1, 'arrive')).status).toBe(200);
+
+    for (const [action, body] of [
+      ['arrive', {}],
+      ['depart', {}],
+      ['skip', { reason: 'Road works at this stop' }],
+    ]) {
+      const refused = await later(driver, trip, 2, action, body);
+      expect(refused.status, action).toBe(409);
+      expect(refused.body.error.code).toBe('WAIT_UNTIL');
+      expect(refused.body.error.details).toContainEqual({ field: 'stopIndex', message: '1' });
+    }
+    // The school point too, and the office through the same API.
+    expect((await later(driver, trip, 3, 'arrive')).body.error.code).toBe('WAIT_UNTIL');
+    expect((await later(admin, trip, 2, 'arrive')).body.error.code).toBe('WAIT_UNTIL');
+
+    const stored = await storedTrip(trip);
+    expect(stored.points.map((point) => point.state)).toEqual(['passed', 'arrived', 'pending', 'pending']);
+    expect(stored.points[1].departedEarly ?? null).toBeNull();
+    expect(await system.models.Notification.countDocuments({ kind: 'early_departure', tripId: trip.id })).toBe(0);
+    expect(await system.models.AuditLog.countDocuments({ action: 'trip.early_departure' })).toBe(0);
+  });
+
+  it('lets a later point end the wait with an approved exception, recorded, audited and reported once', async () => {
+    const morning = await world.route(admin, { schoolId: school, stops, direction: 'morning' });
+    const waiting = await family(morning, 1);
+    const { trip, driver } = await world.running(admin, morning);
+    await setPlanned(trip.id, 1, 600);
+    await later(driver, trip, 1, 'arrive');
+    const granted = await admin.send('post', `/trips/${trip.id}/departure-exceptions/grant`, {
+      stopIndex: 1,
+      reason: 'road_closure',
+      text: 'Flooded road ahead',
+    });
+    expect(granted.status).toBe(200);
+    const grantId = granted.body.departureExceptions.at(-1).id;
+
+    expect((await later(driver, trip, 2, 'arrive')).status).toBe(200);
+    expect((await later(driver, trip, 2, 'arrive')).status).toBe(200); // repeated tap: nothing more
+    const stored = await storedTrip(trip);
+    expect(stored.points[1].state).toBe('departed');
+    expect(stored.points[1].departedEarly.seconds).toBeGreaterThan(500);
+    expect(String(stored.points[1].departedEarly.exceptionId)).toBe(grantId);
+    expect(stored.points[2].state).toBe('arrived');
+    expect(await system.models.AuditLog.countDocuments({ action: 'trip.early_departure' })).toBe(1);
+    expect(await system.models.Notification.countDocuments({ kind: 'early_departure', tripId: trip.id })).toBe(1);
+    const told = (await waiting.parent.send('get', '/notifications')).body.items;
+    expect(told.filter((item) => item.kind === 'notice_early_departure')).toHaveLength(1);
+  });
+
+  it('lets a later point end the wait when everybody of the stop is accounted for, without an office alert', async () => {
+    const morning = await world.route(admin, { schoolId: school, stops, direction: 'morning' });
+    const only = await family(morning, 1);
+    const { trip, driver } = await world.running(admin, morning);
+    await setPlanned(trip.id, 1, 600);
+    await later(driver, trip, 1, 'arrive');
+    await driver.send('post', `/trips/${trip.id}/attendance`, { studentId: only.child, event: 'boarded' });
+
+    expect((await later(driver, trip, 2, 'skip', { reason: 'Nobody booked at this stop today' })).status).toBe(200);
+    const stored = await storedTrip(trip);
+    expect(stored.points.map((point) => point.state)).toEqual(['passed', 'departed', 'skipped', 'pending']);
+    const auto = stored.departureExceptions.find((entry) => entry.reason === 'all_accounted');
+    expect(auto?.outcome).toBe('approved');
+    expect(String(stored.points[1].departedEarly.exceptionId)).toBe(String(auto._id));
+    expect(await system.models.AuditLog.countDocuments({ action: 'trip.departure_exception_granted' })).toBe(1);
+    expect(await system.models.Notification.countDocuments({ kind: 'early_departure', tripId: trip.id })).toBe(0);
+  });
+
+  it('allows a later point at or after the pickup time, without an early record', async () => {
+    const morning = await world.route(admin, { schoolId: school, stops, direction: 'morning' });
+    await family(morning, 1);
+    const { trip, driver } = await world.running(admin, morning);
+    await setPlanned(trip.id, 1, 600);
+    await later(driver, trip, 1, 'arrive');
+    await setPlanned(trip.id, 1, -1);
+    expect((await later(driver, trip, 2, 'arrive')).status).toBe(200);
+    const stored = await storedTrip(trip);
+    expect(stored.points[1].state).toBe('departed');
+    expect(stored.points[1].departedEarly ?? null).toBeNull();
+  });
+
+  it("tells the trip's school office once per request, keeps the bus waiting, and no other school or role", async () => {
+    const morning = await world.route(admin, { schoolId: school, stops, direction: 'morning' });
+    await family(morning, 1);
+    const staffAcc = await system.addUser('transport_staff', { schoolIds: [school] });
+    const otherSchool = await world.school();
+    const otherAdmin = await system.loginAs(await system.addUser('transport_admin', { schoolIds: [otherSchool] }));
+    const { trip, driver } = await world.running(admin, morning);
+    await setPlanned(trip.id, 1, 600);
+    await later(driver, trip, 1, 'arrive');
+
+    const ask = (text) =>
+      driver.send('post', `/trips/${trip.id}/departure-exceptions`, { stopIndex: 1, reason: 'road_closure', text });
+    expect((await ask('Police diverting traffic')).status).toBe(200);
+    expect((await ask('Police diverting traffic')).status).toBe(200); // asked again while open
+    expect((await storedTrip(trip)).departureExceptions).toHaveLength(1);
+    const requested = { kind: 'departure_exception_requested', tripId: trip.id };
+    expect(await system.models.Notification.countDocuments(requested)).toBe(1);
+    expect(await system.models.AuditLog.countDocuments({ action: 'trip.departure_exception_requested' })).toBe(1);
+
+    const mine = (await admin.send('get', '/notifications')).body.items.filter((item) => item.kind === requested.kind);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].title).toBe('Early departure requested');
+    expect(mine[0].text).toContain('The bus waits until you approve or refuse');
+    expect((await otherAdmin.send('get', '/notifications')).body.items.some((item) => item.kind === requested.kind)).toBe(false);
+    expect(await system.models.Notification.countDocuments({ ...requested, userId: staffAcc.id })).toBe(0);
+
+    // A request allows nothing: the bus keeps waiting until the office decides.
+    expect((await later(driver, trip, 1, 'depart')).body.error.code).toBe('WAIT_UNTIL');
+    expect((await later(driver, trip, 2, 'arrive')).body.error.code).toBe('WAIT_UNTIL');
+
+    // Refused, then asked again: a new request and a new alert.
+    const pending = (await storedTrip(trip)).departureExceptions[0];
+    await admin.send('post', `/trips/${trip.id}/departure-exceptions/decide`, {
+      exceptionId: String(pending._id),
+      outcome: 'refused',
+      reason: 'Children still coming',
+    });
+    expect((await later(driver, trip, 1, 'depart')).body.error.code).toBe('WAIT_UNTIL');
+    expect((await ask('Road now closed completely')).status).toBe(200);
+    expect(await system.models.Notification.countDocuments(requested)).toBe(2);
+
+    // A stop the bus has left takes no request.
+    await setPlanned(trip.id, 1, -1);
+    expect((await later(driver, trip, 1, 'depart')).status).toBe(200);
+    const late = await driver.send('post', `/trips/${trip.id}/departure-exceptions`, {
+      stopIndex: 1,
+      reason: 'road_closure',
+      text: 'too late',
+    });
+    expect(late.status).toBe(409);
+  });
+});
+
 describe('PICKUP_WAITING=false keeps legacy behaviour', () => {
   it('allows early departure without WAIT_UNTIL when PICKUP_WAITING is false', async () => {
     const offSystem = await startTestSystem({ osrmClient: roads.client, PICKUP_WAITING: false });
@@ -246,6 +390,16 @@ describe('PICKUP_WAITING=false keeps legacy behaviour', () => {
       expect((await driver.send('get', '/me')).body.features).toEqual({ notices: true, pickupWaiting: false });
       await driver.send('post', `/trips/${trip.id}/points/1/arrive`, {});
       expect((await driver.send('post', `/trips/${trip.id}/points/1/depart`, {})).status).toBe(200);
+      // A later point's action is not checked either (D2 changes nothing with the switch off).
+      await offSystem.models.Trip.updateOne(
+        { _id: trip.id },
+        { $set: { 'points.2.plannedArrival': new Date(Date.now() + 600_000) } },
+      );
+      await driver.send('post', `/trips/${trip.id}/points/2/arrive`, {});
+      expect((await driver.send('post', `/trips/${trip.id}/points/3/arrive`, {})).status).toBe(200);
+      const stored = await offSystem.models.Trip.findById(trip.id).lean();
+      expect(stored.points[2].state).toBe('departed');
+      expect(stored.points[2].departedEarly ?? null).toBeNull();
     } finally {
       await offSystem.stop();
     }

@@ -14,6 +14,11 @@ At every scheduled pickup stop the system SHALL treat the stop's planned arrival
 - **WHEN** an evening bus arrives early at a drop-off stop and the driver presses depart
 - **THEN** the departure is recorded at once
 
+#### Scenario: An action at a later point while the bus waits
+
+- **WHEN** the bus stands at a pickup stop before its pickup time and an arrival, departure or skip is recorded for a later point through the API, by the driver or the office, without an authorised exception for the waiting stop
+- **THEN** the action is refused with `WAIT_UNTIL` naming the waiting stop, and nothing on the trip changes; with an authorised exception the waiting stop is recorded as left early and reported like any early departure
+
 ### Requirement: The driver sees the pickup time and the waiting time
 
 The driver's stop card SHALL show the scheduled pickup time, the actual arrival time and the remaining waiting time on the trip's clock, and SHALL show "Wait until HH:MM" while the bus is early at a pickup stop.
@@ -42,6 +47,11 @@ An early departure from a pickup stop SHALL be allowed only when every student o
 - **WHEN** the office has not answered
 - **THEN** the depart action stays refused until the pickup time
 
+#### Scenario: The office is told of a request
+
+- **WHEN** a driver asks to leave a pickup stop early
+- **THEN** the users with `trips.manage` for the trip's school receive one office-only notification `departure_exception_requested` (none for other schools or roles), asking again while the request is open adds nothing, and the bus keeps waiting until the request is approved or the pickup time comes
+
 ### Requirement: Early departures are recorded and reported
 
 A departure from a pickup stop before the pickup time, detected by GPS or recorded otherwise, SHALL be stored with its real time and the seconds it was early and SHALL be reported to the trip's office once per stop. The families of students of that stop who had not boarded SHALL be told that the bus left before the pickup time.
@@ -58,7 +68,12 @@ The estimate SHALL use a departure no earlier than the pickup time at each pendi
 #### Scenario: Early bus with later stops
 
 - **WHEN** the bus is predicted at stop 2 eight minutes before its 07:42 pickup time
-- **THEN** stop 2 keeps its early arrival estimate, stops 3 onward are estimated from a departure at 07:42 plus the dwell, and those points are marked held
+- **THEN** stop 2 keeps its early arrival estimate, stops 3 onward are estimated from a departure no earlier than 07:42 (the later of the arrival plus the dwell and 07:42), and those points are marked held
+
+#### Scenario: Bus standing at the stop
+
+- **WHEN** the bus arrived at stop 2 at 07:34, eight minutes before its 07:42 pickup time, and estimates are made while it waits
+- **THEN** every estimate during the wait gives stops 3 onward the same times, from a departure at 07:42; the waiting is counted once and no later stop is reported late
 
 #### Scenario: No false delay
 

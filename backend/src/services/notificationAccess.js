@@ -23,6 +23,8 @@ const KIND_PERMISSION = Object.freeze({
   storage_alert: 'system.recovery',
   backup_alert: 'system.recovery',
   document_expiry: 'fleet.manage',
+  // A driver's early departure request goes to those who may decide it (task 6.6).
+  departure_exception_requested: 'trips.manage',
   // Deviations and signal alerts go to the office that tracks the buses (notificationService.officeWatchers).
   ...Object.fromEntries(WATCH_KINDS.map((kind) => [kind, 'tracking.view_all'])),
 });
@@ -32,8 +34,9 @@ export const OFFICE_KINDS = new Set([
   ...['system_alert', 'storage_alert', 'backup_alert', 'document_expiry'],
   // Window 1's escalation of unreliable tracking, to the school's responders only.
   'tracking_unreliable',
-  // Phase B: office-only alert when a bus leaves a pickup stop early.
+  // Phase B: office-only alert when a bus leaves a pickup stop early, and a driver's request to leave early.
   'early_departure',
+  'departure_exception_requested',
   // Overdue running trip reminder (overdue_unverified is included via URGENT_KINDS).
   'trip_overdue',
 ]);
@@ -44,7 +47,11 @@ export const OFFICE_KINDS = new Set([
  * driver without a bus is told to every fleet manager, on purpose with no school (complianceService.sweep); a bus
  * document names its school in the audience, which is checked below like any other.
  */
-const SCHOOL_KINDS = new Set([...WATCH_KINDS, ...URGENT_KINDS, 'tracking_unreliable', 'trip_overdue']);
+const SCHOOL_KINDS = new Set([
+  ...WATCH_KINDS,
+  ...URGENT_KINDS,
+  ...['tracking_unreliable', 'trip_overdue', 'departure_exception_requested'],
+]);
 
 const same = (a, b) => String(a) === String(b);
 
@@ -124,7 +131,7 @@ const PLAIN_TITLE_KINDS = new Set([
   ...['offline', 'back_online', 'speeding', 'prolonged_stop', 'incident_family', 'new_device'],
   ...['storage_alert', 'backup_alert', 'system_alert'],
   ...['notice_delayed', 'notice_early', 'notice_on_time', 'notice_traffic', 'notice_breakdown', 'announcement'],
-  ...['running_early', 'early_recovered', 'notice_early_departure'],
+  ...['running_early', 'early_recovered', 'notice_early_departure', 'departure_exception_requested'],
   ...['overdue_unverified', 'trip_overdue'],
 ]);
 const WORDS = {

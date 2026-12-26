@@ -66,6 +66,8 @@ export const NOTIFICATION_KINDS = [
   'early_recovered',
   'early_departure',
   'notice_early_departure',
+  // Task 6.6: a driver asks the office to leave a pickup stop early.
+  'departure_exception_requested',
   // Overdue running trips (add-overdue-trip-safety-alert): urgent unverified attendance, and normal reminder.
   'overdue_unverified',
   'trip_overdue',
