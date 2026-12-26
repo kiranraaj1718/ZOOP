@@ -1,11 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { routesOf } from '../../src/simulation/dataset.js';
 import { startTestSystem } from '../helpers/accounts.js';
 import { fakeRoads } from '../helpers/roads.js';
-import { createTripWorld, eventually, secondsNow } from '../helpers/trips.js';
+import { createTripWorld, eventually } from '../helpers/trips.js';
 
 const roads = fakeRoads();
 const datasetsDir = mkdtempSync(path.join(tmpdir(), 'bell-datasets-'));
@@ -141,14 +141,7 @@ describe('a live run', () => {
   it('pauses, goes faster, and stops: running trips end, waiting ones go back to the plan', { timeout: 60_000 }, async () => {
     // The run starts 5 minutes before the early trip, so about 25 minutes ahead of the real time. The late trip
     // may be made ready from 60 minutes before its start: on the clock of the run that is now, in reality not yet.
-    // Routes end at 23:58 in Kolkata (helpers/trips.js). With less than 80 minutes of the day left, both routes would
-    // start at 23:58 and the late trip would not be late (CI on 26 Dec 2026 at 23:29). Then this test's clock is put
-    // 3 hours back: Date only, still advancing in real time, so the timers and the database work as before.
-    if (secondsNow() + 80 * 60 > 86_400 - 120) {
-      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
-      vi.setSystemTime(Date.now() - 3 * 3600 * 1000);
-      onTestFinished(() => vi.useRealTimers());
-    }
+    // Late in the evening there would be no room for the late trip before midnight: tests/setup/evening-clock.js.
     await simulatedRoute('Early', 30);
     await simulatedRoute('Late', 78);
     const { body } = await admin.send('post', '/simulations', {
