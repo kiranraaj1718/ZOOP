@@ -3,7 +3,7 @@
 # (scripts/backup-job.mjs), run by Railway cron.
 # It needs mongodump, mongorestore and mongod (from the official MongoDB image) and Node.js with the mongodb driver.
 # It exits when done, as Railway cron requires (deploy/README.md). Build context: the repository root.
-FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS deps
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY backend/package.json backend/package.json
@@ -14,13 +14,21 @@ RUN npm ci --workspace backend --omit=dev --ignore-scripts --no-audit --no-fund
 FROM mongo:9.0.8@sha256:f3ab7aaf2a3e69494655e418eb450569a0bb6a1a913c3dc624245a0000bfaf4b
 # The MongoDB image is Ubuntu 26.04 and builds as root. It has libc6, libgcc-s1 and libstdc++6, but not libatomic1,
 # which the Node.js binary copied below needs (libatomic.so.1). The job still runs as mongodb (USER below).
-# gosu is only for the image's own entrypoint, which this job replaces (ENTRYPOINT [] below). Its Go runtime had a
-# critical finding with a fix (CVE-2025-68121, Trivy in CI on 26 Dec 2026), so it is removed rather than kept unused.
+# Ubuntu's security updates for the packages the image scan found behind (glibc and shadow, Trivy, 27 Dec 2026). Named
+# one by one, so MongoDB's own packages stay at the image's 9.0.8.
+# The job runs only node, mongodump, mongorestore and mongod (scripts/lib/backup-run.mjs, temp-mongod.mjs). What the
+# image has for its own entrypoint (gosu, js-yaml; this job replaces it, ENTRYPOINT [] below), the rock's service
+# manager pebble and the other database tools are never run here. They carried 80 of the base image's 99 scan
+# findings, including a critical one with a fix in gosu (CVE-2025-68121), so they are removed rather than kept unused.
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends libatomic1; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --only-upgrade \
+      libc6 libc-bin libc-gconv-modules-extra login.defs passwd; \
     rm -rf /var/lib/apt/lists/*; \
-    rm /usr/local/bin/gosu
+    rm /usr/local/bin/gosu /usr/bin/pebble /usr/bin/bsondump /usr/bin/mongoexport \
+      /usr/bin/mongofiles /usr/bin/mongoimport /usr/bin/mongostat /usr/bin/mongotop; \
+    rm -r /opt/js-yaml
 COPY --from=deps /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules

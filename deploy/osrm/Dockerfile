@@ -18,7 +18,12 @@ RUN echo "${MAP_SHA256}  map.osm.pbf" | sha256sum -c - \
 # all. They stay owned by root, so the server cannot change the map.
 
 FROM ghcr.io/project-osrm/osrm-backend:v26.10.0-debian@sha256:55dbfd47d984c2cacd64e32901b4321c86b5ec761438e69aa053dc78698a786f
-RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin osrm
+# Debian 13's security updates for the image's own packages (glibc, OpenSSL, zlib, PCRE2, zstd, shadow, apt): the
+# image scan found them behind (Trivy, 27 Dec 2026). Same Debian release; OSRM itself stays 26.10.0.
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin osrm
 COPY --from=build /map /map
 WORKDIR /map
 USER osrm

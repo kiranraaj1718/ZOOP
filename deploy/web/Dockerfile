@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # web: the built app, served by Caddy, which forwards /api and /socket.io to the private api service. The only
 # public service (deploy/README.md). Build context: the repository root (see .dockerignore).
-FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS build
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY backend/package.json backend/package.json
@@ -15,7 +15,10 @@ RUN npm run build --workspace frontend && test -f frontend/dist/index.html && te
 
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 # The port is above 1024, so Caddy needs no privilege: drop the binary's capability and run as an ordinary user.
-RUN setcap -r /usr/bin/caddy \
+# Alpine's security updates first (busybox, ssl_client and OpenSSL, Trivy, 27 Dec 2026), within the same Alpine release.
+# Caddy itself is a binary in the image, not an Alpine package, so it stays 2.11.9.
+RUN apk upgrade --no-cache \
+ && setcap -r /usr/bin/caddy \
  && addgroup -S -g 10001 web && adduser -S -D -H -u 10001 -G web web \
  && chown -R web:web /data /config
 COPY deploy/web/Caddyfile /etc/caddy/Caddyfile

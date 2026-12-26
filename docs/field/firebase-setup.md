@@ -3,13 +3,18 @@
 For the owner. Nothing here has been done: no Firebase project exists for ZOOP, and none is created or changed
 without your approval. Firebase Cloud Messaging is free (Spark plan, no card). Use your personal Google account (`<personal-google-account>`) for this project.
 
-Phone alerts are one channel among several. Without Firebase, alerts still reach open apps, the office screens show
-every incident, and unanswered incidents escalate. Leaving all of this unset is safe.
+**Production needs it.** With `NODE_ENV=production`, the api counts phone push as a required service: without
+`FCM_SERVICE_ACCOUNT_JSON`, `GET /api/v1/health/ready` answers 503 and Railway never puts the deployment live
+(section 3). So the production project and its server key come before the first deployment.
+
+On a development computer or a test deployment (not production), push is optional and off without the key. Phone
+alerts are one channel among several there: alerts still reach open apps, the office screens show every incident, and
+unanswered incidents escalate.
 
 ## 1. The project
 
-1. <https://console.firebase.google.com> → "Create a project", name `zoop-test` (a second project `zoop` follows
-   for the real pilot, never mixed with tests).
+1. <https://console.firebase.google.com> → "Create a project", name `zoop-test` for the field tests. Production uses a
+   separate project `zoop`, needed before the first deployment and never mixed with tests.
 2. Turn **Google Analytics off** when asked. ZOOP sends no analytics to Firebase.
 
 ## 2. The Android apps
@@ -58,5 +63,7 @@ follow `docs/field/alert-delivery-test-plan.md`, in a session you approve.
 
 ## 7. Undo
 
-Delete the `api` variables, revoke the key in Project settings → Service accounts, and delete `google-services.json`.
+On a test deployment: delete the `api` variables, revoke the key in Project settings → Service accounts, and delete
+`google-services.json`. In production the key cannot simply be removed: a deployment without it never goes live. To
+replace a leaked key, make a new one, put it into `FCM_SERVICE_ACCOUNT_JSON`, redeploy `api`, then revoke the old one.
 Registered tokens expire on the server after 60 days without use.

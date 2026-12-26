@@ -18,6 +18,10 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ai
 COPY --from=build /opt/venv /opt/venv
+# The service runs from /opt/venv, which uv made without pip. The system Python's pip is never used, and its vendored
+# packages (urllib3, msgpack, pkg_resources from setuptools 70.3.0) were the image's only scan findings (Trivy,
+# 27 Dec 2026), so it is uninstalled.
+RUN python -m pip uninstall --yes --root-user-action=ignore pip
 ENV PATH=/opt/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # The repository's layout: prediction/eta_baseline.py reads ../shared/eta-baseline.json, shared with the backend.
 WORKDIR /app/ai-ml

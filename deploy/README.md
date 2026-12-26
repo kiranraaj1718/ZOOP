@@ -17,7 +17,7 @@ has a public address. The others are reached on Railway's private network by the
 | -------- | -------------------------- | ----------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `web`    | `deploy/web/Dockerfile`    | `$PORT` (8080)    | `/healthz` (answered by Caddy)        | Caddy 2.11.9 serves the built app with the shared security headers and forwards `/api/*` and `/socket.io/*` to `api`                                                               |
 | `api`    | `deploy/api/Dockerfile`    | `::` port 4100    | `/api/v1/health/ready`                | Node.js 26 backend. One replica. Static outbound IPs (Atlas allows only those)                                                                                                     |
-| `ai`     | `deploy/ai/Dockerfile`     | `::` port 8000    | `/livez` (no key needed)              | FastAPI, OR-Tools, LightGBM, one worker; the registered model `eta-lgbm-1.0.0` is in the image                                                                                     |
+| `ai`     | `deploy/ai/Dockerfile`     | all, port 8000    | `/livez` (no key needed)              | FastAPI, OR-Tools, LightGBM, one worker; the registered model `eta-lgbm-1.0.0` is in the image                                                                                     |
 | `osrm`   | `deploy/osrm/Dockerfile`   | `::` port 5000    | `/nearest/v1/driving/76.9558,11.0168` | OSRM 26.10.0 with the Coimbatore road network built into the image (no volume)                                                                                                     |
 | `redis`  | `deploy/redis/Dockerfile`  | `*` and `::` 6379 | none (the api's readiness reports it) | Redis 8.12.2, memory only, password, only the commands the backend uses                                                                                                            |
 | `backup` | `deploy/backup/Dockerfile` | nothing           | none (cron)                           | Twice a day, 05:00 and 17:00 UTC (10:30 and 22:30 in India; `BACKUP_TIMES_UTC`, DR-47): encrypted backup to Cloudflare R2, retried once, weekly restore check. Static outbound IPs |
@@ -25,6 +25,11 @@ has a public address. The others are reached on Railway's private network by the
 MongoDB stays on the existing Atlas cluster, outside Railway.
 
 Every base image is pinned to a version and a digest. Every image runs as an ordinary user, never as root.
+
+- Where a base image lags behind its distribution's security updates (`osrm`, `redis`, `web`, `backup`), the image
+  applies them at build time, within the same release. The services' own versions stay as pinned.
+- Programs a service never runs are left out of its image: npm in `api`; pip in `ai`; and in `backup`, the MongoDB
+  image's entrypoint helpers (gosu, js-yaml), pebble, and every database tool except mongodump and mongorestore.
 
 ### How a request travels
 
@@ -68,7 +73,7 @@ creates, changes or removes one.
 ## Railway set-up (owner, after approval)
 
 1. Railway Pro plan; a usage alert and a hard limit in Billing (for example USD 30 and USD 50).
-2. `.railway/railway.ts` names the private repository `kiranraaj1718/ZOOP` (see GitHub below). Check it, then:
+2. `.railway/railway.ts` names the repository `kiranraaj1718/ZOOP` (see GitHub below). Check it, then:
 
    ```sh
    cd .railway
@@ -94,9 +99,11 @@ creates, changes or removes one.
 
 ## Behaviour on Railway
 
-- **Ports and addresses:** every service listens on `::`, which on Linux also accepts IPv4, so it works on old
-  (IPv6 only) and new (dual-stack) private networks. The api takes its port from `PORT` (4100, fixed so that
-  `API_UPSTREAM` stays right); an explicit `BACKEND_PORT` still wins on a development computer.
+- **Ports and addresses:** every service accepts IPv4 and IPv6, so it works on old (IPv6 only) and new (dual-stack)
+  private networks. `api` and `osrm` listen on `::`, which on Linux also takes IPv4. `ai` listens on every address
+  (uvicorn `--host ''`): uvicorn on `::` would be IPv6 only, because asyncio sets `IPV6_V6ONLY`. The api takes its
+  port from `PORT` (4100, fixed so that `API_UPSTREAM` stays right); an explicit `BACKEND_PORT` still wins on a
+  development computer.
 - **Start-up checks:** the api refuses to start with incomplete production settings (TLS to the database, the second
   factor key, the client address header, a strong password hash cost) and stops at once with a database user that
   has administrative roles. Error messages name the setting, never its value.
@@ -115,28 +122,20 @@ creates, changes or removes one.
 
 ## GitHub
 
-Railway deploys from GitHub. The repository is a **private repository under the owner's personal GitHub account**,
-never a work account, organisation or credentials. The owner creates it and pushes by hand; no window adds a
-remote, changes a credential or pushes. The exact commands are in
-[docs/review/deployment-guide.md, section 4](../docs/review/deployment-guide.md#4-github-private-repository-under-the-personal-account-and-the-manual-push).
-In short:
+Railway deploys from GitHub. The repository is `kiranraaj1718/ZOOP` under the owner's personal account, never a work
+account, organisation or credentials. It is **public**: the owner's decision of 26 December 2026. The verified code is on
+the branch `ci/zoop-freeze-20261226`; GitHub's `main` has an unrelated, README-only history. Only the owner pushes,
+and each push needs the owner's approval.
 
-1. Freeze both windows once `integration/bell-final` holds the verified integration; `main` stays at `398a941`.
-2. Make a publishing copy of `integration/bell-final` and `main` with no remote back to this repository, tag
-   `baseline-2026-12-23` at `398a941` (no tag exists yet), and, if chosen, rewrite the commit identity: every commit
-   today names the work account, from this repository's own `.git/config`.
-3. Check the identity, the model and map checksums, then set `REPOSITORY` in `.railway/railway.ts`.
-4. `git remote add origin https://<username>@github.com/<username>/bell.git`, then push `main`,
-   `integration/bell-final` and the tag, and open a pull request into `main` without merging it: the workflows run
-   on it. Never `--force`; no other branch.
-5. Branch protection and rulesets on a private repository need **GitHub Pro**; with Pro, protect `main` (pull
-   request with 0 approvals, the checks `javascript`, `python`, `secrets` and `images`, no force push) and
-   `production` (the same checks, no force push).
-6. Install Railway's GitHub app with access to this one repository only.
+1. Protect `production`, free on a public repository: Settings → Rules → Rulesets, target `production`, required
+   checks `javascript`, `python`, `secrets` and `images`, no force push, no deletion. The same can protect `main`.
+2. Install Railway's GitHub app with access to this one repository only.
+3. Deploy only a commit on which both workflows are green, by moving `production` to it:
+   `git push origin <green commit>:refs/heads/production`. Railway waits for the checks on `production`, then builds.
+   Never force-push `production`; roll back in Railway instead (docs/review/deployment-runbook.md, section 6).
 
-From the push on, the GitHub repository is the source of truth: new work starts from a clone of it. Deploy by moving
-`production` to an approved `main` commit (`git push origin main:production`). Dependabot proposes updates weekly
-as pull requests; none merges or deploys by itself.
+Dependabot proposes updates weekly as pull requests (npm, uv, the Docker base images and the GitHub Actions). None
+merges or deploys by itself.
 
 ## Continuous integration
 
@@ -144,7 +143,8 @@ as pull requests; none merges or deploys by itself.
   scan of every commit (gitleaks; the few made-up test values it allows are listed one by one in `.gitleaks.toml`).
 - `.github/workflows/containers.yml`: builds the six images, runs `deploy/test/containers.sh` (production mode, TLS
   to MongoDB, a readWrite-only user, health checks, headers, WebSocket through Caddy, private names, graceful stop,
-  restart, one backup run with its restore check) and scans the images with Trivy. Nothing is pushed or deployed.
+  restart, one backup run with its restore check) and scans the images with Trivy: it reports high findings and fails
+  on a critical finding that has a fix. Nothing is pushed or deployed.
 - Third-party actions and images are pinned by commit or digest. No workflow can deploy.
 
 ## Integration
