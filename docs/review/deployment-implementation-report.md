@@ -111,7 +111,7 @@ Caddy 8590), never on the ports or databases of the integration session, and wer
 | Redis through `deploy/redis/start.sh` | No password: NOAUTH; wrong: WRONGPASS; PING, GET, MGET, SET EX, DEL, MULTI/EXEC allowed; FLUSHALL, FLUSHDB, CONFIG, KEYS, SCAN, DEBUG, CLIENT LIST/KILL, SHUTDOWN, ACL, EVAL, SAVE, INFO refused; weak, missing or unsafe passwords stop the start |
 | Backup job (`node scripts/backup-job.mjs`, no `.env`, backup role over TLS) | `backup ok … 28 documents`; `restore check ok (overdue)` in a temporary mongod; exit 0 |
 | `prepare-database` | Dry run as the app user lists what is missing and changes nothing; `--apply` as administrator prepares `bell` |
-| uvicorn `--host ::` on Windows | IPv6 only (Windows default); on Linux, as in the images, `::` also takes IPv4. The CI test reaches the AI service over Docker's IPv4 network |
+| uvicorn `--host ::` | IPv6 only on Windows and on Linux: asyncio sets `IPV6_V6ONLY`. Corrected 26 Dec 2026, when the first CI container test was refused over Docker's IPv4 network: the image now starts uvicorn with `--host ''`, which listens on IPv4 and IPv6 (checked with uvicorn 0.58.0 on 127.0.0.1 and ::1) |
 
 ### 4.4 Full backend suite
 

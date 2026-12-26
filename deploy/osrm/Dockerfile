@@ -12,7 +12,10 @@ RUN echo "${MAP_SHA256}  map.osm.pbf" | sha256sum -c - \
  && osrm-extract -p /opt/car.lua map.osm.pbf \
  && osrm-partition map.osrm \
  && osrm-customize map.osrm \
- && rm map.osm.pbf
+ && rm map.osm.pbf \
+ && chmod -R a+rX /map
+# osrm-extract writes some files (map.osrm.fileIndex) readable by root only; the chmod lets the osrm user read them
+# all. They stay owned by root, so the server cannot change the map.
 
 FROM ghcr.io/project-osrm/osrm-backend:v26.10.0-debian@sha256:55dbfd47d984c2cacd64e32901b4321c86b5ec761438e69aa053dc78698a786f
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin osrm

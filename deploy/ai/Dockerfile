@@ -31,5 +31,7 @@ COPY ai-ml/artifacts/eta-lgbm-1.0.0 artifacts/eta-lgbm-1.0.0
 RUN python -c "import api.main; from prediction import eta_model; eta_model.load('eta-lgbm-1.0.0'); print(eta_model.loaded_versions())"
 USER ai
 EXPOSE 8000
-# One worker: the model and the solver stay in one process. "::" also accepts IPv4 (Railway private network).
-CMD ["sh", "-c", "exec uvicorn api.main:app --host :: --port \"${PORT:-8000}\" --workers 1 --no-access-log --no-server-header --timeout-graceful-shutdown 10"]
+# One worker: the model and the solver stay in one process. An empty host listens on every address, IPv4 and IPv6
+# (Railway's private network is IPv6). "::" alone would be IPv6 only: asyncio sets IPV6_V6ONLY, so the api's IPv4
+# connections were refused in the container test (26 Dec 2026).
+CMD ["sh", "-c", "exec uvicorn api.main:app --host '' --port \"${PORT:-8000}\" --workers 1 --no-access-log --no-server-header --timeout-graceful-shutdown 10"]
