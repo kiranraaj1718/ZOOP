@@ -129,12 +129,18 @@ probe() { curl -sf --max-time 5 -H 'Host: healthcheck.railway.app' "http://127.0
 wait_for "api ready on Railway's health check (Host healthcheck.railway.app)" 120 probe /api/v1/health/ready
 wait_for "web health check answered by Caddy" 30 curl -sf --max-time 5 http://127.0.0.1:8080/healthz
 
+# Push is "off" here (PUSH_REQUIRED=false above): a rehearsal has no Firebase project.
+not_up() { node -e 'const r=JSON.parse(process.argv[1]);console.log(r.services.filter(s=>s.status!=="up"&&!(s.name==="push"&&s.status==="off")).map(s=>s.name).join(",")||"all")' "$1"; }
+# Readiness answers 200 once the required services are up. An optional one (routing, ai) that starts a moment later is
+# seen at the api's next health check: in CI on 26 Dec 2026 ai listened 0.8 s after that check. So wait for all, as
+# after an outage below, and then check the answer itself.
+all_up() { [ "$(not_up "$(probe /api/v1/health/ready)")" = all ]; }
+wait_for "every service reported up within 90 s of the api's start" 90 all_up || true
 ready=$(probe /api/v1/health/ready)
 for name in database cache routing ai; do
   contains "api reaches $name by its private name" "\"name\":\"$name\",\"required\":" "$ready"
 done
-# Push is "off" here (PUSH_REQUIRED=false above): a rehearsal has no Firebase project.
-services_up=$(node -e 'const r=JSON.parse(process.argv[1]);console.log(r.services.filter(s=>s.status!=="up"&&!(s.name==="push"&&s.status==="off")).map(s=>s.name).join(",")||"all")' "$ready")
+services_up=$(not_up "$ready")
 expect "every service in the readiness answer is up" all "$services_up"
 expect "readiness status" ready "$(node -e 'console.log(JSON.parse(process.argv[1]).status)' "$ready")"
 
