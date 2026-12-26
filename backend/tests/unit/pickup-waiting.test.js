@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { estimate } from '../../src/services/etaBaseline.js';
-import { lockScreenWords, OFFICE_KINDS } from '../../src/services/notificationAccess.js';
+import { lockScreenWords, notActionableReason, OFFICE_KINDS } from '../../src/services/notificationAccess.js';
 import { earliesOf, earlyEventId, delaysOf } from '../../src/services/notificationService.js';
 import { applyScheduleFloor, waitUntilSeconds } from '../../src/services/pickupWaiting.js';
+import { createPushPolicy } from '../../src/services/pushPolicy.js';
+import { realTimeOf } from '../../src/services/simClock.js';
 import { createRandom } from '../../src/simulation/random.js';
 import { simulateTrip } from '../../src/simulation/engine.js';
 
@@ -309,5 +311,70 @@ describe('simulator pickup waiting', () => {
       pickupWaiting: false,
     });
     expect(noWait.visits[0].departedAt).toBeLessThan(trip.points[0].plannedArrival);
+  });
+});
+
+describe('task 6.6 review fix RV-3: an early-departure request alert ends when it can no longer be acted on', () => {
+  const policy = createPushPolicy();
+  const queued = at(0);
+
+  it('caps the phone lifetime at actionableUntil and leaves other alerts with their own lifetime', () => {
+    const request = { kind: 'departure_exception_requested', urgent: false, actionableUntil: at(600) };
+    expect(policy.secondsLeft(request, queued, at(0).getTime())).toBe(600);
+    expect(policy.secondsLeft(request, queued, at(599).getTime() + 500)).toBe(0);
+    expect(policy.secondsLeft(request, queued, at(600).getTime())).toBe(0);
+    expect(policy.secondsLeft(request, queued, at(900).getTime())).toBe(0);
+    // Normal priority: the normal lifetime, only shorter; never the urgent channel.
+    expect(policy.categoryOf(request)).toBe('normal');
+    expect(policy.channelOf(request)).toBe('updates');
+    expect(policy.secondsLeft({ ...request, actionableUntil: at(200_000) }, queued, at(0).getTime())).toBe(86_400);
+    expect(policy.secondsLeft({ kind: 'delayed' }, queued, at(0).getTime())).toBe(86_400);
+    expect(policy.secondsLeft({ kind: 'delayed', actionableUntil: null }, queued, at(100).getTime())).toBe(86_300);
+  });
+
+  it('finds the real time of the pickup time on a simulated clock, none while it is paused', () => {
+    expect(realTimeOf({}, at(600))).toEqual(at(600));
+    const clock = { speed: 4, simStart: at(0), realStart: new Date('2026-12-27T10:00:00Z'), paused: false };
+    expect(realTimeOf({ clock }, at(600))).toEqual(new Date('2026-12-27T10:02:30Z'));
+    expect(realTimeOf({ clock: { ...clock, paused: true } }, at(600))).toBeNull();
+    expect(realTimeOf({}, 'not a date')).toBeNull();
+  });
+
+  it('says why a request alert is stale: past its deadline, answered, bus gone, trip over, pickup time on the trip clock', async () => {
+    const requestId = '64b000000000000000000001';
+    const tripOf = (change = {}) => ({
+      status: 'in_progress',
+      clock: null,
+      points: [
+        { kind: 'stop', state: 'passed', plannedArrival: at(0) },
+        { kind: 'stop', state: 'arrived', plannedArrival: at(600) },
+      ],
+      departureExceptions: [{ _id: requestId, stopIndex: 1, outcome: 'pending' }],
+      ...change,
+    });
+    const modelsOf = (trip) => ({ Trip: { findById: () => ({ lean: async () => trip }) } });
+    const item = {
+      kind: 'departure_exception_requested',
+      tripId: 'trip-1',
+      eventId: `departure_exception_requested:trip-1:${requestId}`,
+      actionableUntil: at(600),
+    };
+    const now = at(60);
+    expect(await notActionableReason(modelsOf(tripOf()), item, now)).toBeNull();
+    expect(await notActionableReason(modelsOf(tripOf()), item, at(600))).toBe('pickup time passed');
+    expect(await notActionableReason(modelsOf(tripOf()), { ...item, actionableUntil: null }, at(601))).toBe('pickup time passed');
+    const answered = tripOf({ departureExceptions: [{ _id: requestId, stopIndex: 1, outcome: 'refused' }] });
+    expect(await notActionableReason(modelsOf(answered), item, now)).toBe('request already answered');
+    const gone = tripOf();
+    gone.points[1].state = 'departed';
+    expect(await notActionableReason(modelsOf(gone), item, now)).toBe('bus already left the stop');
+    expect(await notActionableReason(modelsOf(tripOf({ status: 'completed' })), item, now)).toBe('trip no longer running');
+    expect(await notActionableReason(modelsOf(null), item, now)).toBe('trip no longer running');
+    expect(await notActionableReason(modelsOf(tripOf({ departureExceptions: [] })), item, now)).toBe('request not found');
+    // A simulated trip whose clock has reached the pickup time, though real time has not.
+    const fast = tripOf({ clock: { speed: 10, simStart: at(0), realStart: at(0), paused: false } });
+    expect(await notActionableReason(modelsOf(fast), { ...item, actionableUntil: null }, at(60))).toBe('pickup time passed');
+    // Other kinds are never looked up, and without a deadline they stay deliverable.
+    expect(await notActionableReason(modelsOf(null), { kind: 'delayed', tripId: 'trip-1' }, now)).toBeNull();
   });
 });

@@ -114,7 +114,8 @@ export const notificationSchema = new Schema(
     readAt: { type: Date, default: null },
     delivery: {
       type: sub({
-        // withdrawn: not sent to the open apps, because the incident was resolved or the person may no longer see it.
+        // withdrawn: not sent to the open apps, because the incident was resolved, the person may no longer see it,
+        // or it can no longer be acted on (actionableUntil passed, or the request it asks about was settled).
         state: { type: String, enum: ['pending', 'delivered', 'not_connected', 'withdrawn'], default: 'pending' },
         attempts: { type: Number, default: 0 },
         nextAttemptAt: { type: Date, default: Date.now },
@@ -156,6 +157,11 @@ export const notificationSchema = new Schema(
       }),
       default: null,
     },
+    /**
+     * Real time after which it can no longer be acted on (an early-departure request after the stop's pickup time,
+     * task 6.6 RV-3): not sent live or by phone after it, and its phone lifetime ends there. It stays in the list.
+     */
+    actionableUntil: { type: Date, default: null },
     expireAt: { type: Date, required: true },
   },
   { strict: 'throw', versionKey: false, timestamps: true },

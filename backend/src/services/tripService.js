@@ -7,7 +7,7 @@ import { busProblems, driverProblems } from './eligibility.js';
 import { safetyOf } from './schoolSafety.js';
 import * as r from './records.js';
 import { dayAt } from './schoolClock.js';
-import { tripDate, tripNow } from './simClock.js';
+import { realTimeOf, tripDate, tripNow } from './simClock.js';
 import { periodOn } from './seatRules.js';
 import { readSettings } from './settingsService.js';
 import { PLAN_AHEAD_DAYS, planDay, travellersOn } from './tripPlanner.js';
@@ -92,16 +92,20 @@ export function approvedExceptionFor(trip, stopIndex) {
   );
 }
 
-/** True when every student assigned to `stopIndex` has boarded, been marked absent, or announced absent. */
-export async function allAccountedFor(models, trip, stopIndex, session = null) {
+/**
+ * The students of the trip assigned to `stopIndex`, and those of them already accounted for: boarded, marked absent,
+ * or announced absent (an active absence notice for this day and direction). Null when the point is no stop.
+ * Shared by the all-accounted exception and the families' early-departure alert (task 6.6, RV-2).
+ */
+export async function accountedAt(models, trip, stopIndex, session = null) {
   const point = trip?.points?.[stopIndex];
-  if (!point?.stopId) return false;
+  if (!point?.stopId) return null;
   const onTrip = new Set((trip.studentIds ?? []).map(String));
   const seats = (await travellersOn(models, [trip.routeId], r.day(trip.serviceDate), session)).filter(
     (seat) => onTrip.has(String(seat.studentId)) && same(seat.stopId, point.stopId),
   );
-  if (seats.length === 0) return false;
   const studentIds = seats.map((seat) => seat.studentId);
+  if (studentIds.length === 0) return { studentIds, accounted: new Set() };
   const [rows, notices] = await Promise.all([
     models.Attendance.find({ tripId: trip._id, studentId: r.ids(studentIds) }, { studentId: 1, boarded: 1, absent: 1 })
       .session(session)
@@ -113,14 +117,25 @@ export async function allAccountedFor(models, trip, stopIndex, session = null) {
       .session(session)
       .lean(),
   ]);
-  const done = new Set([
+  const accounted = new Set([
     ...rows.filter((row) => row.boarded || row.absent).map((row) => String(row.studentId)),
     ...notices.map((notice) => String(notice.studentId)),
   ]);
-  return studentIds.every((id) => done.has(String(id)));
+  return { studentIds, accounted };
 }
 
-/** Tells the office (`early_departure`) and families of unboarded students (`notice_early_departure`) once per stop. */
+/** True when every student assigned to `stopIndex` has boarded, been marked absent, or announced absent. */
+export async function allAccountedFor(models, trip, stopIndex, session = null) {
+  const found = await accountedAt(models, trip, stopIndex, session);
+  if (!found || found.studentIds.length === 0) return false;
+  return found.studentIds.every((id) => found.accounted.has(String(id)));
+}
+
+/**
+ * Tells the office (`early_departure`) and the families of students not yet accounted for (`notice_early_departure`)
+ * once per stop. A child who boarded, was marked absent or was announced absent is not waiting at the stop: the
+ * family is not told (task 6.6, RV-2).
+ */
 export async function notifyEarlyDeparture(notifications, models, trip, stopIndex, { at, seconds, reason = '' }) {
   if (!notifications) return;
   const point = trip.points[stopIndex];
@@ -146,25 +161,15 @@ export async function notifyEarlyDeparture(notifications, models, trip, stopInde
     })
     .catch(() => {});
 
-  // Families of students assigned to this stop who have NOT boarded yet.
-  const onTrip = new Set((trip.studentIds ?? []).map(String));
-  const seats = (await travellersOn(models, [trip.routeId], r.day(trip.serviceDate))).filter(
-    (seat) => onTrip.has(String(seat.studentId)) && same(seat.stopId, point.stopId),
-  );
-  if (seats.length === 0) return;
-  const stopStudentIds = seats.map((s) => s.studentId);
-  const boardedRows = await models.Attendance.find(
-    { tripId: trip._id, studentId: r.ids(stopStudentIds), boarded: r.trustedNotNull },
-    { studentId: 1 },
-  ).lean();
-  const boarded = new Set(boardedRows.map((row) => String(row.studentId)));
-  const unboarded = stopStudentIds.filter((id) => !boarded.has(String(id)));
-  if (unboarded.length === 0) return;
+  // Families of students assigned to this stop who are still unaccounted for: not boarded, not absent.
+  const found = await accountedAt(models, trip, stopIndex);
+  const waiting = (found?.studentIds ?? []).filter((id) => !found.accounted.has(String(id)));
+  if (waiting.length === 0) return;
   await notifications
     .publish(models, {
       eventId: `notice_early_departure:${trip._id}:${stopIndex}`,
       kind: 'notice_early_departure',
-      studentIds: unboarded,
+      studentIds: waiting,
       tripId: trip._id,
       occurredAt: at,
       source: 'automatic',
@@ -194,9 +199,13 @@ export async function notifyDepartureRequest(notifications, models, trip, except
   if (!notifications) return;
   const point = trip.points[exception.stopIndex];
   if (!point) return;
+  // Actionable only until the pickup time (RV-3): then the bus may leave anyway. A request made at or after it
+  // alerts nobody; before it, the alert carries the deadline, its phone lifetime ends there and it is not sent later.
+  const pickupAt = new Date(point.plannedArrival);
+  if (!Number.isFinite(pickupAt.getTime()) || new Date(at).getTime() >= pickupAt.getTime()) return;
   const deciders = await notifications.officeWatchers(models, trip.schoolId, 'trips.manage');
   if (!deciders.length) return;
-  const pickup = new Date(point.plannedArrival).toLocaleTimeString('en-GB', {
+  const pickup = pickupAt.toLocaleTimeString('en-GB', {
     timeZone: trip.timeZone,
     hour: '2-digit',
     minute: '2-digit',
@@ -211,6 +220,8 @@ export async function notifyDepartureRequest(notifications, models, trip, except
       occurredAt: at,
       tripId: trip._id,
       audience: { permission: 'trips.manage', schoolIds: [trip.schoolId] },
+      // Real time of the pickup time: a simulated trip's clock may run faster or at another hour (simClock.js).
+      actionableUntil: realTimeOf(trip, pickupAt),
       title: 'Early departure requested',
       text: `${trip.routeName} (${trip.direction}): the driver asks to leave ${point.name} before the pickup time ${pickup}. Reason: ${why.en}. The bus waits until you approve or refuse on the trip page.`,
       ta: {
@@ -1092,14 +1103,19 @@ export function createTripService({
         details: [{ field: 'text', message: 'is required' }],
       });
     }
-    if (!['pending', 'arrived'].includes(point.state))
+    // With pickup waiting switched off (PICKUP_WAITING=false, production) the request is stored and audited as
+    // before task 6.6: no stop-state check, no one-open-request rule and no office alert (RV-1).
+    if (pickupWaiting && !['pending', 'arrived'].includes(point.state))
       throw new AppError(409, 'WRONG_ORDER', `${point.name} is already ${point.state}.`);
     const exceptionId = new mongoose.Types.ObjectId();
     const created = await r.transact(actor, request, async (session, models) => {
       const fresh = await models.Trip.findById(trip._id).session(session);
       if (!fresh || fresh.status !== 'in_progress') throw wrongStatus(fresh ?? trip, 'request an early departure exception');
       // One open request per stop: asking again while the office has not answered changes nothing and alerts nobody.
-      if (fresh.departureExceptions.some((entry) => entry.outcome === 'pending' && entry.stopIndex === stopIndex))
+      if (
+        pickupWaiting &&
+        fresh.departureExceptions.some((entry) => entry.outcome === 'pending' && entry.stopIndex === stopIndex)
+      )
         return { result: null };
       const entry = {
         _id: exceptionId,
@@ -1123,7 +1139,7 @@ export function createTripService({
         },
       };
     });
-    if (created) await notifyDepartureRequest(notifications, actor.models, trip, created, tripDate(trip));
+    if (pickupWaiting && created) await notifyDepartureRequest(notifications, actor.models, trip, created, tripDate(trip));
     return get(actor, trip._id);
   }
 

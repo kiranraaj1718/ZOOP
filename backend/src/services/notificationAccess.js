@@ -1,6 +1,7 @@
 import { SUPER_ADMIN } from '../config/permissions.js';
 import { URGENT_KINDS } from '../models/operations.js';
 import { effectivePermissions } from './accessService.js';
+import { tripNow } from './simClock.js';
 
 /**
  * Checks made when a stored notification is about to leave the server (release review 26 Dec 2026, findings 1, 2
@@ -110,6 +111,29 @@ export async function withdrawnReason(models, item) {
     if (!schools.length && SCHOOL_KINDS.has(item.kind)) return 'school unknown';
     if (schools.length && !schools.some((id) => user.schoolIds.some((own) => same(own, id)))) return 'school no longer assigned';
   }
+  return null;
+}
+
+/**
+ * Why a notification can no longer be acted on, so sending it live or to a phone would only mislead (task 6.6, RV-3);
+ * null while it still can. Past its actionableUntil (an early-departure request after the stop's pickup time), or,
+ * for an early-departure request, once it is settled: answered by the office, the bus gone from the stop, the trip
+ * over, or the pickup time reached on the trip's own clock. The notification stays in the person's list.
+ */
+export async function notActionableReason(models, item, now = new Date()) {
+  if (item?.actionableUntil && new Date(item.actionableUntil).getTime() <= now.getTime()) return 'pickup time passed';
+  if (item?.kind !== 'departure_exception_requested' || !item.tripId) return null;
+  // The event ID names the request: departure_exception_requested:<trip>:<request> (tripService.notifyDepartureRequest).
+  const requestId = String(item.eventId ?? '').split(':')[2];
+  const trip = await models.Trip.findById(item.tripId, { status: 1, clock: 1, points: 1, departureExceptions: 1 }).lean();
+  if (!trip || trip.status !== 'in_progress') return 'trip no longer running';
+  const entry = (trip.departureExceptions ?? []).find((each) => String(each._id) === requestId);
+  if (!entry) return 'request not found';
+  if (entry.outcome !== 'pending') return 'request already answered';
+  const point = trip.points?.[entry.stopIndex];
+  if (!point || !['pending', 'arrived'].includes(point.state)) return 'bus already left the stop';
+  const pickupMs = new Date(point.plannedArrival).getTime();
+  if (Number.isFinite(pickupMs) && tripNow(trip, now.getTime()) >= pickupMs) return 'pickup time passed';
   return null;
 }
 

@@ -167,6 +167,21 @@ office notice ─────┘                                                
 - Trips generated before this change stay as they are. Retraining is not part of this change; whether to retrain on
   data with waiting is decided later from the live accuracy.
 
+**Retraining risk (task 6.6 review, 27 Dec 2026; recorded, nothing changed):**
+
+- The floor is correct only while the model, like the baseline, predicts departures without the waiting: it adds the
+  wait still to come at each pickup stop on top of the prediction.
+- Trips with waiting (simulated trips since this change, live trips with `PICKUP_WAITING` on) carry the wait in their
+  travel times. A model retrained on them would already predict the later stops after the pickup time, and the floor
+  would add the same wait again: later stops estimated too late, possibly with false `delayed` alerts (the same double
+  count as defect D1, but inside the model).
+- Before any retraining on such data, one of these SHALL be decided and tested with an early bus (6 and 8 minutes):
+  - leave the waiting out of the training labels (time from the departure, not the arrival, at pickup stops);
+  - give the model the waiting as a feature and stop flooring model points (the baseline keeps the floor);
+  - train only on trips without waiting.
+- The live accuracy keeps held points apart (`heldEstimates` in the AI performance report); compare them before and
+  after any retraining.
+
 **Route timing:**
 
 - Plans already carry each stop's dwell and the route's buffer, and the planned times are the commitment. Waiting
@@ -384,6 +399,6 @@ and read as automatic. Notices are kept a year; notifications keep their 90 days
 - **Saved choices:** setting `SAVED_PUSH_CHOICES=honour` applies them again without a deploy of code.
 - **Notices:** `NOTICES_ENABLED=false` hides the send pages and answers 404 on the endpoints. Automatic notifications,
   SOS and trip actions are not affected.
-- **Waiting:** `PICKUP_WAITING=false` turns the waiting rule, its refusal and the ETA floor off. Departures and
-  `early_departure` records stay.
+- **Waiting:** `PICKUP_WAITING=false` turns the waiting rule, its refusal, the ETA floor and the office alert of a
+  driver's request off; a request is then stored and audited as before. Departures and `early_departure` records stay.
 - **Backend:** reverting removes the endpoints. `notices` and the optional fields can stay; nothing else reads them.

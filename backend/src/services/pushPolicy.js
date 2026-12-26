@@ -24,10 +24,16 @@ export function createPushPolicy({ urgentTtlSeconds = MAX_TTL_SECONDS.urgent, no
     categoryOf,
     channelOf: (item) => ANDROID_CHANNELS[categoryOf(item)],
     lifetimeSeconds: (item) => ttl[categoryOf(item)],
-    /** Seconds the alert may still wait: its lifetime minus the time since it was queued, never below 0. */
+    /**
+     * Seconds the alert may still wait: its lifetime minus the time since it was queued, and never past the moment it
+     * can no longer be acted on (actionableUntil, task 6.6 RV-3); never below 0.
+     */
     secondsLeft(item, queuedAt, now = Date.now()) {
       const waited = Math.floor((now - new Date(queuedAt).getTime()) / 1000);
-      return Math.max(0, ttl[categoryOf(item)] - Math.max(0, waited));
+      let left = ttl[categoryOf(item)] - Math.max(0, waited);
+      const until = item?.actionableUntil ? new Date(item.actionableUntil).getTime() : NaN;
+      if (Number.isFinite(until)) left = Math.min(left, Math.floor((until - now) / 1000));
+      return Math.max(0, left);
     },
   });
 }

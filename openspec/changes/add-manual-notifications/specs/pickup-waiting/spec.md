@@ -52,14 +52,29 @@ An early departure from a pickup stop SHALL be allowed only when every student o
 - **WHEN** a driver asks to leave a pickup stop early
 - **THEN** the users with `trips.manage` for the trip's school receive one office-only notification `departure_exception_requested` (none for other schools or roles), asking again while the request is open adds nothing, and the bus keeps waiting until the request is approved or the pickup time comes
 
+#### Scenario: The request alert ends at the pickup time
+
+- **WHEN** a driver asks at 07:36 to leave a stop whose pickup time is 07:42
+- **THEN** the office alert has normal priority (no SOS channel, email or text message), its phone alert lasts until 07:42 at the latest, and it is not sent to an open app or a phone after 07:42, after the office answered the request, or after the bus left the stop; it stays in the office user's list; a request made at or after the pickup time alerts nobody
+
+#### Scenario: Waiting switched off
+
+- **WHEN** `PICKUP_WAITING` is false and an early-departure request reaches the API
+- **THEN** it is stored and audited as before the waiting rule, and nobody is notified
+
 ### Requirement: Early departures are recorded and reported
 
-A departure from a pickup stop before the pickup time, detected by GPS or recorded otherwise, SHALL be stored with its real time and the seconds it was early and SHALL be reported to the trip's office once per stop. The families of students of that stop who had not boarded SHALL be told that the bus left before the pickup time.
+A departure from a pickup stop before the pickup time, detected by GPS or recorded otherwise, SHALL be stored with its real time and the seconds it was early and SHALL be reported to the trip's office once per stop. The families of students of that stop who are not accounted for (not boarded, not marked absent and not announced absent) SHALL be told that the bus left before the pickup time; the families of the others SHALL NOT.
 
 #### Scenario: Bus leaves without an exception
 
 - **WHEN** GPS records the departure from a pickup stop at 07:38, four minutes early, with one student not boarded
 - **THEN** the trip shows the departure at 07:38 marked early by 240 seconds, the office receives `early_departure`, and that student's family is told
+
+#### Scenario: Absent and boarded children's families are not told
+
+- **WHEN** the bus leaves a pickup stop early where one child boarded, one was marked absent, one was announced absent and one is still waiting
+- **THEN** only the family of the child still waiting receives `notice_early_departure`
 
 ### Requirement: Estimates account for waiting without changing the model
 
