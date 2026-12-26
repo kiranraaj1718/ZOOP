@@ -1,6 +1,7 @@
 /**
  * Tamil notification texts for families (add-tamil-and-driver-mode 2.3). DRAFT: written without a native-speaker
- * review; every text is listed for review in docs/26-tamil-review.md. Office notifications stay English for now.
+ * review; every text is listed for review in docs/26-tamil-review.md. Office notifications stay English for now,
+ * except the alert of a driver's early-departure request (departureRequestTa).
  *
  * Each function answers { title, text } like its English counterpart, or null when there is no Tamil text, in which
  * case the English one is used.
@@ -151,3 +152,15 @@ export function overdueTripTa(kind, { where, at, minutes: mins, missingAttendanc
     ),
   };
 }
+
+/** Tamil words of a driver's reason for leaving a pickup stop early (task 6.6); "other" uses the driver's own text. */
+export const DEPARTURE_REASON_TA = { road_closure: 'சாலை மூடல் அல்லது ஆபத்து', office_instruction: 'அலுவலக அறிவுறுத்தல்' };
+
+/**
+ * The office alert of a driver's early-departure request (task 6.6): the only office notification with Tamil, for
+ * office users who chose Tamil. `pickup` is the stop's pickup time, `why` the reason in Tamil.
+ */
+export const departureRequestTa = ({ routeName, stopName, pickup, why }) => ({
+  title: 'முன்கூட்டியே புறப்பட அனுமதி கோரிக்கை',
+  text: `${routeName}: ${stopName} நிறுத்தத்திலிருந்து அழைத்துச் செல்லும் நேரம் ${pickup}-க்கு முன்பே புறப்பட ஓட்டுநர் அனுமதி கேட்கிறார். காரணம்: ${why}. பயணப் பக்கத்தில் நீங்கள் அனுமதிக்கும் அல்லது மறுக்கும் வரை பேருந்து காத்திருக்கும்.`,
+});

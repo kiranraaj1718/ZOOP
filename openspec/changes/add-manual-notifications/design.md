@@ -402,3 +402,30 @@ and read as automatic. Notices are kept a year; notifications keep their 90 days
 - **Waiting:** `PICKUP_WAITING=false` turns the waiting rule, its refusal, the ETA floor and the office alert of a
   driver's request off; a request is then stored and audited as before. Departures and `early_departure` records stay.
 - **Backend:** reverting removes the endpoints. `notices` and the optional fields can stay; nothing else reads them.
+- **Rollback to a release before task 6.6's fixes (for example `9144e16`), checked 27 Dec 2026:** the older code was
+  run over a database written by this change (request alerts withdrawn, delivered and pending, a queued phone retry,
+  `actionableUntil` on request alerts and null on the other notifications, refused, pending, granted and automatic
+  exceptions, early departures, audit entries, estimates).
+  - **Functional:** no failure. Listing, filters, mark read, mark all read, live delivery and its acknowledgement,
+    phone retries, privacy erasure, the trip page, decisions and point actions on that trip, and the audit list and
+    export all work. Records need no change to be read or updated. The older code never loads a notification as a
+    full document to save it, which would fail on the unknown kind.
+  - **Behaviour:** the older code does not know `actionableUntil`, so a request alert still pending is sent late. Before
+    starting the older release, on the live and the simulation database:
+
+    ```js
+    db.notifications.countDocuments({ kind: 'departure_exception_requested' }); // 0 while PICKUP_WAITING stayed false
+    db.notifications.updateMany(
+      { kind: 'departure_exception_requested', 'delivery.state': 'pending' },
+      { $set: { 'delivery.state': 'withdrawn', 'delivery.lastError': 'rollback: request alert withdrawn' } },
+    );
+    db.channelDeliveries.updateMany(
+      { notificationId: /^departure_exception_requested:/, state: 'queued' },
+      { $set: { state: 'expired', error: 'rollback: request alert withdrawn' } },
+    );
+    ```
+
+  - **Cosmetic:** the older Notifications page shows the kind's key (`departure_exception_requested`) instead of
+    "Early departure requested" under such alerts and does not offer it in the kind filter. Their title and text are
+    stored and show as written. A filter on that kind typed into the API answers 400. Phone alerts get the general
+    lock-screen title. The records expire with the 90-day retention.

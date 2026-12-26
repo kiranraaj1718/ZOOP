@@ -17,6 +17,7 @@ import { trackingOf } from './tripView.js';
 import { childOutcomes, unaccountedError, unaccountedIncidents, unaccountedOf } from './tripAccounting.js';
 import { watchAudience } from './notificationService.js';
 import { isPickupStop, waitUntilSeconds } from './pickupWaiting.js';
+import { DEPARTURE_REASON_TA, departureRequestTa } from './wordsTa.js';
 import { ENDED_STATUSES } from '../models/tracking.js';
 
 const { trusted } = mongoose;
@@ -183,11 +184,8 @@ export async function notifyEarlyDeparture(notifications, models, trip, stopInde
     .catch(() => {});
 }
 
-/** Words of a driver's reason for leaving early, for the office alert. */
-const REQUEST_REASON = {
-  road_closure: { en: 'road closure or hazard', ta: 'சாலை மூடல் அல்லது ஆபத்து' },
-  office_instruction: { en: 'office instruction', ta: 'அலுவலக அறிவுறுத்தல்' },
-};
+/** Words of a driver's reason for leaving early, for the office alert; the Tamil ones are in wordsTa.js. */
+const REQUEST_REASON = { road_closure: 'road closure or hazard', office_instruction: 'office instruction' };
 
 /**
  * Tells the trip's school office, everyone who may decide it (`trips.manage`), that a driver asks to leave a pickup
@@ -211,8 +209,10 @@ export async function notifyDepartureRequest(notifications, models, trip, except
     minute: '2-digit',
     hourCycle: 'h23',
   });
-  const words = REQUEST_REASON[exception.reason];
-  const why = { en: words?.en ?? exception.text, ta: words?.ta ?? exception.text };
+  const why = {
+    en: REQUEST_REASON[exception.reason] ?? exception.text,
+    ta: DEPARTURE_REASON_TA[exception.reason] ?? exception.text,
+  };
   await notifications
     .toUsers(models, deciders, {
       eventId: `departure_exception_requested:${trip._id}:${exception._id}`,
@@ -224,10 +224,7 @@ export async function notifyDepartureRequest(notifications, models, trip, except
       actionableUntil: realTimeOf(trip, pickupAt),
       title: 'Early departure requested',
       text: `${trip.routeName} (${trip.direction}): the driver asks to leave ${point.name} before the pickup time ${pickup}. Reason: ${why.en}. The bus waits until you approve or refuse on the trip page.`,
-      ta: {
-        title: 'முன்கூட்டியே புறப்பட அனுமதி கோரிக்கை',
-        text: `${trip.routeName}: ${point.name} நிறுத்தத்திலிருந்து அழைத்துச் செல்லும் நேரம் ${pickup}-க்கு முன்பே புறப்பட ஓட்டுநர் அனுமதி கேட்கிறார். காரணம்: ${why.ta}. பயணப் பக்கத்தில் நீங்கள் அனுமதிக்கும் அல்லது மறுக்கும் வரை பேருந்து காத்திருக்கும்.`,
-      },
+      ta: departureRequestTa({ routeName: trip.routeName, stopName: point.name, pickup, why: why.ta }),
     })
     .catch(() => {});
 }

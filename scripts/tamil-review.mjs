@@ -15,6 +15,8 @@ import { coverage } from './lib/tamil-coverage.mjs';
 import {
   ATTENDANCE_WORDS_TA,
   concernReplyTa,
+  DEPARTURE_REASON_TA,
+  departureRequestTa,
   incidentFamilyTa,
   noticeWordsTa,
   overdueTripTa,
@@ -76,6 +78,19 @@ const examples = [
     overdueTripTa('overdue_unverified', { where: 'Route 4 (morning), bus BUS-04', at: '08:15', missingAttendance: true }),
   ],
   ['trip_overdue', overdueTripTa('trip_overdue', { where: 'Route 4 (morning), bus BUS-04', at: '08:15', minutes: 25 })],
+  [
+    'departure_exception_requested (office)',
+    departureRequestTa({ routeName: 'Route 4', stopName: 'Gandhipuram', pickup: '07:42', why: DEPARTURE_REASON_TA.road_closure }),
+  ],
+  [
+    'departure_exception_requested (office, office instruction)',
+    departureRequestTa({
+      routeName: 'Route 4',
+      stopName: 'Gandhipuram',
+      pickup: '07:42',
+      why: DEPARTURE_REASON_TA.office_instruction,
+    }),
+  ],
 ];
 const serverTexts = examples.flatMap(([, words]) => [words.title, words.text]);
 
@@ -95,8 +110,9 @@ the app says "தமிழ் உரைகள் வரைவு நிலைய
 checked). Before any real-world use, a native Tamil speaker named by the owner checks every line below.
 
 - Screen texts: ${Object.keys(ta).length}, of which reviewed: ${reviewedCount}.
-- Family notification kinds (server, \`backend/src/services/wordsTa.js\`): ${examples.length}, all draft; shown below with made-up values.
-- Not translated yet, so shown in English: messages that come from the server (errors, refusals, office
+- Notification kinds (server, \`backend/src/services/wordsTa.js\`): ${examples.length}, all draft; shown below with made-up values.
+  All are for families, except the office alert of a driver's early-departure request (marked "office").
+- Not translated yet, so shown in English: messages that come from the server (errors, refusals, other office
   notifications), names and data typed by people, and the names of cities and permissions stored in the database.
 
 ## How to review
@@ -108,7 +124,7 @@ checked). Before any real-world use, a native Tamil speaker named by the owner c
    or in \`backend/src/services/wordsTa.js\`, then add the English key to
    \`frontend/src/i18n/reviewed.json\` as \`"<English>": { "by": "<reviewer>", "on": "<date>" }\`.
 
-## Family notifications (server)
+## Notifications (server)
 
 | Kind | Title | Text |
 | --- | --- | --- |

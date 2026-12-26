@@ -6,9 +6,10 @@ All Tamil texts in Bell are a **draft** written without a native speaker (add-ta
 the app says "தமிழ் உரைகள் வரைவு நிலையில் உள்ளன; சரிபார்க்கப்பட்டு வருகின்றன" (the Tamil texts are a draft and are being
 checked). Before any real-world use, a native Tamil speaker named by the owner checks every line below.
 
-- Screen texts: 2492, of which reviewed: 0.
-- Family notification kinds (server, `backend/src/services/wordsTa.js`): 28, all draft; shown below with made-up values.
-- Not translated yet, so shown in English: messages that come from the server (errors, refusals, office
+- Screen texts: 2493, of which reviewed: 0.
+- Notification kinds (server, `backend/src/services/wordsTa.js`): 30, all draft; shown below with made-up values.
+  All are for families, except the office alert of a driver's early-departure request (marked "office").
+- Not translated yet, so shown in English: messages that come from the server (errors, refusals, other office
   notifications), names and data typed by people, and the names of cities and permissions stored in the database.
 
 ## How to review
@@ -20,7 +21,7 @@ checked). Before any real-world use, a native Tamil speaker named by the owner c
    or in `backend/src/services/wordsTa.js`, then add the English key to
    `frontend/src/i18n/reviewed.json` as `"<English>": { "by": "<reviewer>", "on": "<date>" }`.
 
-## Family notifications (server)
+## Notifications (server)
 
 | Kind | Title | Text |
 | --- | --- | --- |
@@ -52,6 +53,8 @@ checked). Before any real-world use, a native Tamil speaker named by the owner c
 | notice_early_departure | பேருந்து முன்கூட்டியே புறப்பட்டது | பேருந்து 07:38 மணிக்கு, அழைத்துச் செல்லும் நேரத்திற்கு முன்பே Gandhipuram நிறுத்தத்திலிருந்து புறப்பட்டது. போக்குவரத்து அலுவலகத்தைத் தொடர்பு கொள்ளவும். சாலை மூடப்பட்டது |
 | overdue_unverified | தாமதமான பயணத்தின் வருகைப் பதிவு சரிபார்க்கப்படவில்லை | Route 4 (morning), bus BUS-04 திட்டமிட்ட முடிவைக் கடந்தும் (08:15) திறந்திருக்கிறது: வருகைப் பதிவு இல்லை அல்லது ஒத்திசைக்கப்படவில்லை. ஓட்டுநர்/உதவியாளரை அழைத்து, பயணத்தை முடிக்கும் முன் ஒவ்வொரு இருக்கையையும் நேரில் சரிபார்க்கவும். |
 | trip_overdue | பயணம் இன்னும் முடிக்கப்படவில்லை | Route 4 (morning), bus BUS-04 திட்டமிட்ட முடிவைக் (08:15) கடந்து 25 நிமிடமாக திறந்திருக்கிறது. பதிவு செய்யப்பட்ட குழந்தைகள் இறங்கியதாகத் தெரிகிறது. ஓட்டுநர்/உதவியாளரை அழைத்து, ஒவ்வொரு இருக்கையையும் நேரில் சரிபார்த்து பயணத்தை முடிக்கவும். |
+| departure_exception_requested (office) | முன்கூட்டியே புறப்பட அனுமதி கோரிக்கை | Route 4: Gandhipuram நிறுத்தத்திலிருந்து அழைத்துச் செல்லும் நேரம் 07:42-க்கு முன்பே புறப்பட ஓட்டுநர் அனுமதி கேட்கிறார். காரணம்: சாலை மூடல் அல்லது ஆபத்து. பயணப் பக்கத்தில் நீங்கள் அனுமதிக்கும் அல்லது மறுக்கும் வரை பேருந்து காத்திருக்கும். |
+| departure_exception_requested (office, office instruction) | முன்கூட்டியே புறப்பட அனுமதி கோரிக்கை | Route 4: Gandhipuram நிறுத்தத்திலிருந்து அழைத்துச் செல்லும் நேரம் 07:42-க்கு முன்பே புறப்பட ஓட்டுநர் அனுமதி கேட்கிறார். காரணம்: அலுவலக அறிவுறுத்தல். பயணப் பக்கத்தில் நீங்கள் அனுமதிக்கும் அல்லது மறுக்கும் வரை பேருந்து காத்திருக்கும். |
 
 ## Screen texts
 
@@ -158,6 +161,7 @@ checked). Before any real-world use, a native Tamil speaker named by the owner c
 | Early departure approved: {reason} | முன்கூட்டியே புறப்பட அனுமதி: {reason} | draft | frontend/src/pages/DriverTripPage.svelte |
 | Early departure refused: {reason} | முன்கூட்டியே புறப்பட மறுப்பு: {reason} | draft | frontend/src/pages/DriverTripPage.svelte |
 | Request early departure | முன்கூட்டியே புறப்பட அனுமதி கோரு | draft | frontend/src/pages/DriverTripPage.svelte |
+| Early departure requested | முன்கூட்டியே புறப்பட அனுமதி கோரப்பட்டது | draft | through a shared component (title, label or status) |
 | Details (required for other) | விவரங்கள் (மற்றவற்றிற்குக் கட்டாயம்) | draft | frontend/src/pages/DriverTripPage.svelte |
 | Early departure exceptions | முன்கூட்டியே புறப்படும் விலக்குகள் | draft | frontend/src/pages/TripPage.svelte |
 | Authorise rest of trip in advance | மீதமுள்ள பயணத்திற்கு முன்கூட்டியே அனுமதி அளி | draft | frontend/src/pages/TripPage.svelte |
