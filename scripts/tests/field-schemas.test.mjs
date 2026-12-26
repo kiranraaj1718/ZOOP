@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fieldRecordsOf } from '../lib/field-records.mjs';
 import { formatTrace } from '../lib/gps-trace.mjs';
-import { fromRoot } from '../lib/paths.mjs';
+import { fromRoot, programs } from '../lib/paths.mjs';
 
 /**
  * What the code writes matches the published formats (datasets/schemas, D10 and D11). A small checker of the JSON
@@ -80,11 +80,12 @@ test('every line of the synthetic datasets is a valid zoop-gps-trace line', () =
   }
 });
 
-test('exported field records and the benchmark result match their schemas', () => {
+/** Three days of one synthetic trip, as the field export writes them (the trace, observations and predictions). */
+function syntheticRecords() {
   const key = randomBytes(32);
   const start = Date.parse('2026-12-21T01:30:00Z');
   const at = (seconds, day = 0) => new Date(start + day * 86_400_000 + seconds * 1000);
-  const lines = [];
+  const days = [];
   for (const day of [0, 1, 2]) {
     const trip = {
       _id: `6b2f5d446d5e27818db4a14${day}`,
@@ -150,25 +151,45 @@ test('exported field records and the benchmark result match their schemas', () =
         ],
       },
     ];
-    const records = fieldRecordsOf({ trip, gps, predictions, key, label: 'synthetic' });
+    days.push(fieldRecordsOf({ trip, gps, predictions, key, label: 'synthetic' }));
+  }
+  return days;
+}
+
+test('exported field records match their schemas', () => {
+  for (const records of syntheticRecords()) {
     for (const line of formatTrace(records.trace).trim().split('\n'))
       assert.deepEqual(errorsOf(JSON.parse(line), schemaOf('zoop-gps-trace')), []);
     for (const item of records.observations) assert.deepEqual(errorsOf(item, schemaOf('zoop-eta-observation')), []);
     for (const item of records.predictions) assert.deepEqual(errorsOf(item, schemaOf('zoop-eta-prediction')), []);
-    lines.push(...records.observations, ...records.predictions);
   }
-  const run = spawnSync(
-    process.execPath,
-    [fromRoot('scripts', 'python.mjs'), '-m', 'evaluation.field_benchmark', '--input', '-', '--samples', '200'],
-    {
-      input: lines.map((line) => JSON.stringify(line)).join('\n'),
-      encoding: 'utf8',
-    },
-  );
-  assert.equal(run.status, 0, run.stderr);
-  const result = JSON.parse(run.stdout);
-  assert.deepEqual(errorsOf(result, schemaOf('zoop-eta-benchmark-result')), []);
-  assert.equal(result.label, 'synthetic');
-  assert.equal(result.paired.pairs, 6);
-  assert.equal(result.methods.model.count, 6);
 });
+
+/**
+ * The benchmark is the project's Python (ai-ml/evaluation/field_benchmark.py). Without it set up this check is
+ * skipped with a note, as on a computer that has not run "npm run setup" or in CI's JavaScript job. CI's Python job
+ * sets BELL_REQUIRE_PYTHON=true and runs this file there, so in CI it always runs and a missing Python fails it.
+ */
+const pythonMissing = !existsSync(programs.python) && process.env.BELL_REQUIRE_PYTHON !== 'true';
+
+test(
+  'the field benchmark reads the exported records and its result matches its schema',
+  { skip: pythonMissing && `the project's Python is not set up (${programs.python}); CI's Python job runs this check` },
+  () => {
+    const lines = syntheticRecords().flatMap((records) => [...records.observations, ...records.predictions]);
+    const run = spawnSync(
+      process.execPath,
+      [fromRoot('scripts', 'python.mjs'), '-m', 'evaluation.field_benchmark', '--input', '-', '--samples', '200'],
+      {
+        input: lines.map((line) => JSON.stringify(line)).join('\n'),
+        encoding: 'utf8',
+      },
+    );
+    assert.equal(run.status, 0, run.stderr);
+    const result = JSON.parse(run.stdout);
+    assert.deepEqual(errorsOf(result, schemaOf('zoop-eta-benchmark-result')), []);
+    assert.equal(result.label, 'synthetic');
+    assert.equal(result.paired.pairs, 6);
+    assert.equal(result.methods.model.count, 6);
+  },
+);

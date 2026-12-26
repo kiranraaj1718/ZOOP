@@ -12,6 +12,12 @@ COPY driver-app/package.json driver-app/package.json
 RUN npm ci --workspace backend --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM mongo:9.0.8@sha256:f3ab7aaf2a3e69494655e418eb450569a0bb6a1a913c3dc624245a0000bfaf4b
+# The MongoDB image is Ubuntu 26.04 and builds as root. It has libc6, libgcc-s1 and libstdc++6, but not libatomic1,
+# which the Node.js binary copied below needs (libatomic.so.1). The job still runs as mongodb (USER below).
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends libatomic1; \
+    rm -rf /var/lib/apt/lists/*
 COPY --from=deps /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules

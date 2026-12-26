@@ -21,7 +21,11 @@ export const programs = {
   redisDir: path.join(toolDir('redis'), 'Memurai'),
   osrmDir: path.join(toolDir('osrm'), 'binding_napi_v8'),
   osrmProfile: path.join(toolDir('osrm-profiles'), 'package', 'profiles', 'car.lua'),
-  python: fromRoot('ai-ml', '.venv', 'Scripts', 'python.exe'),
+  // uv puts a virtual environment's Python in Scripts\ on Windows and in bin/ elsewhere (the Linux CI runner).
+  python:
+    process.platform === 'win32'
+      ? fromRoot('ai-ml', '.venv', 'Scripts', 'python.exe')
+      : fromRoot('ai-ml', '.venv', 'bin', 'python'),
 };
 
 /**

@@ -79,6 +79,13 @@ jobs:
       - name: Audit the Python packages (DR-23)
         working-directory: .
         run: BELL_UV="$(command -v uv)" npm run audit:python
+      # The JavaScript job has no Python, so there the benchmark check of this file is skipped with a note. Here it
+      # runs against the environment made above, and BELL_REQUIRE_PYTHON makes a missing Python a failure, not a skip.
+      - name: Check the field records and the ETA benchmark result against their schemas
+        working-directory: .
+        env:
+          BELL_REQUIRE_PYTHON: 'true'
+        run: node --test scripts/tests/field-schemas.test.mjs
 
   secrets:
     runs-on: ubuntu-latest
