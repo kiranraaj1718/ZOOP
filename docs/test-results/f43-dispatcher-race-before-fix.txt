@@ -1,0 +1,42 @@
+
+ RUN  v5.1.2 C:/project/bell/.claude/worktrees/safety/backend
+
+stdout | tests/integration/f43-diagnostic.test.js > F-43: a state written while the dispatcher waits for an acknowledgement
+{
+  "between": "delivered",
+  "after": {
+    "state": "pending",
+    "attempts": 2,
+    "deliveredAt": null,
+    "lastError": "operation has timed out",
+    "nextAttemptAt": "2026-12-25T13:41:29.656Z"
+  }
+}
+
+ ❯ tests/integration/f43-diagnostic.test.js (1 test | 1 failed) 8797ms
+   × F-43: a state written while the dispatcher waits for an acknowledgement 6629ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/integration/f43-diagnostic.test.js > F-43: a state written while the dispatcher waits for an acknowledgement
+AssertionError: expected 'pending' to be 'delivered' // Object.is equality
+
+Expected: "delivered"
+Received: "pending"
+
+ ❯ tests/integration/f43-diagnostic.test.js:41:32
+     39|   live.socket.close();
+     40|   expect(between).toBe('delivered');
+     41|   expect(after.delivery.state).toBe('delivered');
+       |                                ^
+     42| }, 20_000);
+     43|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  19:10:49
+   Duration  10.73s (tests 83%, import 13%, transform 4%)
+

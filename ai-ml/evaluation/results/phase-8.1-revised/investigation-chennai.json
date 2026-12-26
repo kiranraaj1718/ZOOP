@@ -1,0 +1,1150 @@
+{
+ "note": "Chennai five-bus investigation, configurations of ai-ml/evaluation/revised-method.json. Diagnostic only; the optimiser of the evaluation is unchanged (bell-cvrp 1.1.0). I1 is in results/phase-8.1/diagnostics-chennai.json.",
+ "directions": {
+  "morning": {
+   "I2": {
+    "PATH_CHEAPEST_ARC": {
+     "placed": 150,
+     "km": 417.3,
+     "routeMinutes": [
+      198.9,
+      199.5,
+      199.8,
+      200.3,
+      200.9
+     ],
+     "longest": 200.9,
+     "totalMinutes": 999.4
+    },
+    "SAVINGS": {
+     "placed": 150,
+     "km": 397.6,
+     "routeMinutes": [
+      192.4,
+      192.6,
+      192.8,
+      192.8,
+      193.6
+     ],
+     "longest": 193.6,
+     "totalMinutes": 964.2
+    },
+    "PARALLEL_CHEAPEST_INSERTION": {
+     "placed": 150,
+     "km": 393.1,
+     "routeMinutes": [
+      189.7,
+      190.4,
+      190.9,
+      191.0,
+      191.4
+     ],
+     "longest": 191.4,
+     "totalMinutes": 953.4
+    }
+   },
+   "I4": {
+    "boundMinutes": 874.2,
+    "availableMinutes": 900.0,
+    "cuts": 54,
+    "final": "OPTIMAL",
+    "seconds": 736
+   },
+   "I5": {
+    "boundMinutes": 875.2,
+    "availableMinutes": 900.0,
+    "cuts": 64,
+    "limitCuts": 16,
+    "final": "TIME",
+    "seconds": 2700,
+    "lastRoutesMinutes": [
+     42.8,
+     254.6,
+     364.6,
+     137.7,
+     75.6
+    ]
+   },
+   "I7": {
+    "configuration": "I7",
+    "routeSeconds": 1.0,
+    "finalSeconds": 300.0,
+    "limitMinutes": 180.0,
+    "sectors": [
+     {
+      "start": 0,
+      "minutes": [
+       188.6,
+       191.7,
+       191.9,
+       213.6,
+       180.5
+      ]
+     },
+     {
+      "start": 5,
+      "minutes": [
+       193.6,
+       206.9,
+       207.8,
+       185.4,
+       178.5
+      ]
+     },
+     {
+      "start": 10,
+      "minutes": [
+       179.1,
+       200.6,
+       193.6,
+       178.2,
+       185.4
+      ]
+     },
+     {
+      "start": 15,
+      "minutes": [
+       175.4,
+       197.2,
+       203.4,
+       177.3,
+       190.2
+      ]
+     },
+     {
+      "start": 20,
+      "minutes": [
+       178.3,
+       196.2,
+       207.6,
+       182.0,
+       185.5
+      ]
+     },
+     {
+      "start": 25,
+      "minutes": [
+       180.2,
+       193.0,
+       206.6,
+       174.8,
+       185.0
+      ]
+     },
+     {
+      "start": 30,
+      "minutes": [
+       191.7,
+       191.9,
+       213.6,
+       180.5,
+       188.6
+      ]
+     },
+     {
+      "start": 35,
+      "minutes": [
+       206.9,
+       207.8,
+       184.9,
+       178.5,
+       193.6
+      ]
+     },
+     {
+      "start": 40,
+      "minutes": [
+       200.6,
+       193.6,
+       178.2,
+       185.4,
+       178.9
+      ]
+     },
+     {
+      "start": 45,
+      "minutes": [
+       197.2,
+       203.4,
+       177.3,
+       190.2,
+       175.4
+      ]
+     },
+     {
+      "start": 50,
+      "minutes": [
+       196.2,
+       207.6,
+       182.0,
+       185.5,
+       178.3
+      ]
+     },
+     {
+      "start": 55,
+      "minutes": [
+       193.0,
+       206.6,
+       174.8,
+       185.0,
+       180.2
+      ]
+     },
+     {
+      "start": 60,
+      "minutes": [
+       191.9,
+       213.6,
+       180.5,
+       188.6,
+       191.7
+      ]
+     },
+     {
+      "start": 65,
+      "minutes": [
+       207.8,
+       184.9,
+       178.5,
+       193.6,
+       206.9
+      ]
+     },
+     {
+      "start": 70,
+      "minutes": [
+       193.6,
+       178.2,
+       185.4,
+       178.9,
+       200.6
+      ]
+     },
+     {
+      "start": 75,
+      "minutes": [
+       203.4,
+       177.3,
+       190.2,
+       175.4,
+       197.2
+      ]
+     },
+     {
+      "start": 80,
+      "minutes": [
+       207.6,
+       182.0,
+       185.5,
+       178.3,
+       196.2
+      ]
+     },
+     {
+      "start": 85,
+      "minutes": [
+       207.4,
+       174.8,
+       185.0,
+       180.2,
+       193.0
+      ]
+     },
+     {
+      "start": 90,
+      "minutes": [
+       213.6,
+       180.5,
+       188.6,
+       191.7,
+       191.9
+      ]
+     },
+     {
+      "start": 95,
+      "minutes": [
+       185.4,
+       178.5,
+       193.6,
+       206.9,
+       207.8
+      ]
+     },
+     {
+      "start": 100,
+      "minutes": [
+       178.2,
+       185.4,
+       179.1,
+       200.6,
+       193.6
+      ]
+     },
+     {
+      "start": 105,
+      "minutes": [
+       177.3,
+       190.2,
+       175.4,
+       197.2,
+       203.4
+      ]
+     },
+     {
+      "start": 110,
+      "minutes": [
+       182.0,
+       185.5,
+       178.3,
+       196.2,
+       207.6
+      ]
+     },
+     {
+      "start": 115,
+      "minutes": [
+       174.8,
+       185.0,
+       180.2,
+       193.0,
+       206.6
+      ]
+     },
+     {
+      "start": 120,
+      "minutes": [
+       180.5,
+       188.6,
+       191.7,
+       191.9,
+       213.6
+      ]
+     },
+     {
+      "start": 125,
+      "minutes": [
+       178.5,
+       193.6,
+       206.9,
+       207.8,
+       184.9
+      ]
+     },
+     {
+      "start": 130,
+      "minutes": [
+       185.4,
+       178.9,
+       200.6,
+       193.6,
+       178.2
+      ]
+     },
+     {
+      "start": 135,
+      "minutes": [
+       190.2,
+       175.4,
+       197.2,
+       203.4,
+       177.3
+      ]
+     },
+     {
+      "start": 140,
+      "minutes": [
+       185.5,
+       178.3,
+       196.2,
+       207.6,
+       182.0
+      ]
+     },
+     {
+      "start": 145,
+      "minutes": [
+       185.0,
+       180.2,
+       193.0,
+       206.6,
+       174.8
+      ]
+     }
+    ],
+    "sectorsBestLongest": 200.6,
+    "balanced": {
+     "minutes": [
+      176.6,
+      185.4,
+      186.8,
+      186.9,
+      187.9
+     ],
+     "sizes": [
+      31,
+      27,
+      31,
+      31,
+      30
+     ]
+    },
+    "final": {
+     "minutes": [
+      182.9,
+      183.8,
+      184.3,
+      184.6,
+      184.7
+     ],
+     "placed": 150,
+     "withinLimit": false,
+     "withinSeats": true,
+     "routes": {
+      "BUS-01": [
+       "STOP-134",
+       "STOP-032",
+       "STOP-103",
+       "STOP-061",
+       "STOP-117",
+       "STOP-109",
+       "STOP-158",
+       "STOP-076",
+       "STOP-058",
+       "STOP-140",
+       "STOP-034",
+       "STOP-002",
+       "STOP-024",
+       "STOP-014",
+       "STOP-028",
+       "STOP-122",
+       "STOP-088",
+       "STOP-049",
+       "STOP-124",
+       "STOP-053",
+       "STOP-128",
+       "STOP-064",
+       "STOP-149",
+       "STOP-043",
+       "STOP-048",
+       "STOP-082",
+       "STOP-132",
+       "STOP-046",
+       "STOP-001",
+       "STOP-060"
+      ],
+      "BUS-02": [
+       "STOP-143",
+       "STOP-026",
+       "STOP-052",
+       "STOP-139",
+       "STOP-045",
+       "STOP-130",
+       "STOP-062",
+       "STOP-033",
+       "STOP-017",
+       "STOP-093",
+       "STOP-121",
+       "STOP-112",
+       "STOP-021",
+       "STOP-106",
+       "STOP-144",
+       "STOP-040",
+       "STOP-054",
+       "STOP-118",
+       "STOP-020",
+       "STOP-029",
+       "STOP-146",
+       "STOP-078",
+       "STOP-090",
+       "STOP-069",
+       "STOP-012",
+       "STOP-125",
+       "STOP-016",
+       "STOP-137",
+       "STOP-089"
+      ],
+      "BUS-03": [
+       "STOP-068",
+       "STOP-155",
+       "STOP-094",
+       "STOP-097",
+       "STOP-042",
+       "STOP-063",
+       "STOP-019",
+       "STOP-059",
+       "STOP-120",
+       "STOP-047",
+       "STOP-095",
+       "STOP-007",
+       "STOP-010",
+       "STOP-148",
+       "STOP-008",
+       "STOP-003",
+       "STOP-136",
+       "STOP-104",
+       "STOP-157",
+       "STOP-126",
+       "STOP-160",
+       "STOP-115",
+       "STOP-152",
+       "STOP-006",
+       "STOP-098",
+       "STOP-057",
+       "STOP-081",
+       "STOP-141"
+      ],
+      "BUS-04": [
+       "STOP-070",
+       "STOP-004",
+       "STOP-038",
+       "STOP-127",
+       "STOP-123",
+       "STOP-135",
+       "STOP-030",
+       "STOP-072",
+       "STOP-154",
+       "STOP-044",
+       "STOP-037",
+       "STOP-129",
+       "STOP-101",
+       "STOP-005",
+       "STOP-041",
+       "STOP-119",
+       "STOP-075",
+       "STOP-099",
+       "STOP-091",
+       "STOP-151",
+       "STOP-159",
+       "STOP-039",
+       "STOP-153",
+       "STOP-142",
+       "STOP-077",
+       "STOP-025",
+       "STOP-156",
+       "STOP-050",
+       "STOP-086",
+       "STOP-071",
+       "STOP-100"
+      ],
+      "BUS-05": [
+       "STOP-051",
+       "STOP-011",
+       "STOP-067",
+       "STOP-110",
+       "STOP-055",
+       "STOP-079",
+       "STOP-107",
+       "STOP-111",
+       "STOP-087",
+       "STOP-105",
+       "STOP-147",
+       "STOP-036",
+       "STOP-145",
+       "STOP-108",
+       "STOP-065",
+       "STOP-009",
+       "STOP-074",
+       "STOP-102",
+       "STOP-023",
+       "STOP-031",
+       "STOP-131",
+       "STOP-138",
+       "STOP-150",
+       "STOP-084",
+       "STOP-018",
+       "STOP-114",
+       "STOP-066",
+       "STOP-092",
+       "STOP-056",
+       "STOP-073",
+       "STOP-035",
+       "STOP-083"
+      ]
+     },
+     "totalMinutes": 920.3
+    },
+    "found": false,
+    "seconds": 486
+   },
+   "I3": {
+    "boundMinutes": 822.1,
+    "availableMinutes": 900.0,
+    "cuts": 109,
+    "final": "OPTIMAL"
+   },
+   "I6": {
+    "status": "NOT_SOLVED",
+    "seconds": 900,
+    "note": "SCIP found no solution; its bound (about 810 minutes) is weaker than I3"
+   }
+  },
+  "evening": {
+   "I2": {
+    "PATH_CHEAPEST_ARC": {
+     "placed": 150,
+     "km": 388.5,
+     "routeMinutes": [
+      189.5,
+      191.6,
+      192.1,
+      192.3,
+      192.6
+     ],
+     "longest": 192.6,
+     "totalMinutes": 958.1
+    },
+    "SAVINGS": {
+     "placed": 150,
+     "km": 375.5,
+     "routeMinutes": [
+      184.3,
+      186.9,
+      187.6,
+      189.2,
+      189.5
+     ],
+     "longest": 189.5,
+     "totalMinutes": 937.5
+    },
+    "PARALLEL_CHEAPEST_INSERTION": {
+     "placed": 150,
+     "km": 369.0,
+     "routeMinutes": [
+      184.0,
+      186.2,
+      186.8,
+      187.1,
+      187.5
+     ],
+     "longest": 187.5,
+     "totalMinutes": 931.6
+    }
+   },
+   "I4": {
+    "boundMinutes": 880.6,
+    "availableMinutes": 900.0,
+    "cuts": 60,
+    "final": "OPTIMAL",
+    "seconds": 1076
+   },
+   "I5": {
+    "boundMinutes": 880.9,
+    "availableMinutes": 900.0,
+    "cuts": 66,
+    "limitCuts": 8,
+    "final": "TIME",
+    "seconds": 2700,
+    "lastRoutesMinutes": [
+     120.2,
+     518.8,
+     13.9,
+     214.3,
+     13.7
+    ]
+   },
+   "I7": {
+    "configuration": "I7",
+    "routeSeconds": 1.0,
+    "finalSeconds": 300.0,
+    "limitMinutes": 180.0,
+    "sectors": [
+     {
+      "start": 0,
+      "minutes": [
+       187.9,
+       192.9,
+       197.9,
+       197.6,
+       183.3
+      ]
+     },
+     {
+      "start": 5,
+      "minutes": [
+       194.0,
+       203.2,
+       208.1,
+       194.0,
+       179.7
+      ]
+     },
+     {
+      "start": 10,
+      "minutes": [
+       181.6,
+       200.2,
+       186.0,
+       176.7,
+       188.9
+      ]
+     },
+     {
+      "start": 15,
+      "minutes": [
+       180.2,
+       197.8,
+       209.3,
+       179.8,
+       176.1
+      ]
+     },
+     {
+      "start": 20,
+      "minutes": [
+       185.8,
+       206.1,
+       209.7,
+       176.6,
+       178.4
+      ]
+     },
+     {
+      "start": 25,
+      "minutes": [
+       179.2,
+       201.4,
+       198.1,
+       183.0,
+       181.9
+      ]
+     },
+     {
+      "start": 30,
+      "minutes": [
+       192.9,
+       197.9,
+       197.6,
+       183.3,
+       187.9
+      ]
+     },
+     {
+      "start": 35,
+      "minutes": [
+       203.2,
+       208.1,
+       194.0,
+       179.7,
+       194.0
+      ]
+     },
+     {
+      "start": 40,
+      "minutes": [
+       200.2,
+       186.0,
+       176.7,
+       188.9,
+       181.6
+      ]
+     },
+     {
+      "start": 45,
+      "minutes": [
+       197.8,
+       209.3,
+       179.8,
+       176.1,
+       180.2
+      ]
+     },
+     {
+      "start": 50,
+      "minutes": [
+       206.1,
+       209.7,
+       176.6,
+       178.4,
+       185.8
+      ]
+     },
+     {
+      "start": 55,
+      "minutes": [
+       201.4,
+       198.1,
+       183.0,
+       181.9,
+       179.2
+      ]
+     },
+     {
+      "start": 60,
+      "minutes": [
+       197.9,
+       197.6,
+       183.3,
+       187.9,
+       192.9
+      ]
+     },
+     {
+      "start": 65,
+      "minutes": [
+       208.1,
+       194.0,
+       179.7,
+       194.0,
+       203.2
+      ]
+     },
+     {
+      "start": 70,
+      "minutes": [
+       186.0,
+       176.7,
+       188.9,
+       181.6,
+       200.2
+      ]
+     },
+     {
+      "start": 75,
+      "minutes": [
+       209.3,
+       179.8,
+       176.1,
+       180.2,
+       197.8
+      ]
+     },
+     {
+      "start": 80,
+      "minutes": [
+       209.7,
+       176.6,
+       178.4,
+       185.8,
+       206.1
+      ]
+     },
+     {
+      "start": 85,
+      "minutes": [
+       198.1,
+       183.0,
+       181.9,
+       180.0,
+       201.4
+      ]
+     },
+     {
+      "start": 90,
+      "minutes": [
+       197.6,
+       183.3,
+       187.9,
+       192.9,
+       197.9
+      ]
+     },
+     {
+      "start": 95,
+      "minutes": [
+       194.0,
+       179.7,
+       194.0,
+       203.2,
+       208.1
+      ]
+     },
+     {
+      "start": 100,
+      "minutes": [
+       176.7,
+       188.9,
+       181.6,
+       200.2,
+       186.0
+      ]
+     },
+     {
+      "start": 105,
+      "minutes": [
+       179.8,
+       176.1,
+       180.2,
+       197.8,
+       209.3
+      ]
+     },
+     {
+      "start": 110,
+      "minutes": [
+       176.6,
+       178.4,
+       185.8,
+       206.1,
+       209.7
+      ]
+     },
+     {
+      "start": 115,
+      "minutes": [
+       183.0,
+       181.9,
+       179.2,
+       201.4,
+       198.1
+      ]
+     },
+     {
+      "start": 120,
+      "minutes": [
+       183.3,
+       187.9,
+       192.9,
+       197.9,
+       197.6
+      ]
+     },
+     {
+      "start": 125,
+      "minutes": [
+       179.7,
+       194.0,
+       203.2,
+       208.1,
+       194.0
+      ]
+     },
+     {
+      "start": 130,
+      "minutes": [
+       188.9,
+       181.6,
+       200.2,
+       186.0,
+       176.7
+      ]
+     },
+     {
+      "start": 135,
+      "minutes": [
+       176.1,
+       180.2,
+       197.8,
+       209.3,
+       179.8
+      ]
+     },
+     {
+      "start": 140,
+      "minutes": [
+       178.4,
+       185.8,
+       206.1,
+       209.7,
+       176.6
+      ]
+     },
+     {
+      "start": 145,
+      "minutes": [
+       181.9,
+       179.2,
+       201.4,
+       198.1,
+       183.0
+      ]
+     }
+    ],
+    "sectorsBestLongest": 197.9,
+    "balanced": {
+     "minutes": [
+      184.5,
+      187.9,
+      194.1,
+      195.6,
+      197.0
+     ],
+     "sizes": [
+      30,
+      31,
+      29,
+      29,
+      31
+     ]
+    },
+    "final": {
+     "minutes": [
+      184.6,
+      186.4,
+      187.2,
+      187.3,
+      187.8
+     ],
+     "placed": 150,
+     "withinLimit": false,
+     "withinSeats": true,
+     "routes": {
+      "BUS-01": [
+       "STOP-149",
+       "STOP-137",
+       "STOP-016",
+       "STOP-118",
+       "STOP-054",
+       "STOP-040",
+       "STOP-106",
+       "STOP-144",
+       "STOP-128",
+       "STOP-064",
+       "STOP-053",
+       "STOP-124",
+       "STOP-021",
+       "STOP-112",
+       "STOP-121",
+       "STOP-049",
+       "STOP-134",
+       "STOP-032",
+       "STOP-103",
+       "STOP-150",
+       "STOP-138",
+       "STOP-084",
+       "STOP-018",
+       "STOP-131",
+       "STOP-023",
+       "STOP-031",
+       "STOP-102",
+       "STOP-074",
+       "STOP-085",
+       "STOP-065",
+       "STOP-108",
+       "STOP-145"
+      ],
+      "BUS-02": [
+       "STOP-057",
+       "STOP-081",
+       "STOP-141",
+       "STOP-100",
+       "STOP-154",
+       "STOP-044",
+       "STOP-037",
+       "STOP-129",
+       "STOP-101",
+       "STOP-070",
+       "STOP-004",
+       "STOP-127",
+       "STOP-038",
+       "STOP-123",
+       "STOP-135",
+       "STOP-030",
+       "STOP-072",
+       "STOP-036",
+       "STOP-147",
+       "STOP-105",
+       "STOP-087",
+       "STOP-009",
+       "STOP-107",
+       "STOP-111",
+       "STOP-055",
+       "STOP-079",
+       "STOP-110",
+       "STOP-067",
+       "STOP-051",
+       "STOP-011"
+      ],
+      "BUS-03": [
+       "STOP-060",
+       "STOP-043",
+       "STOP-048",
+       "STOP-082",
+       "STOP-132",
+       "STOP-046",
+       "STOP-001",
+       "STOP-083",
+       "STOP-035",
+       "STOP-073",
+       "STOP-056",
+       "STOP-092",
+       "STOP-066",
+       "STOP-114",
+       "STOP-061",
+       "STOP-117",
+       "STOP-109",
+       "STOP-158",
+       "STOP-076",
+       "STOP-058",
+       "STOP-140",
+       "STOP-034",
+       "STOP-002",
+       "STOP-024",
+       "STOP-014",
+       "STOP-028",
+       "STOP-122",
+       "STOP-088",
+       "STOP-062",
+       "STOP-033",
+       "STOP-017"
+      ],
+      "BUS-04": [
+       "STOP-089",
+       "STOP-071",
+       "STOP-086",
+       "STOP-050",
+       "STOP-156",
+       "STOP-025",
+       "STOP-077",
+       "STOP-041",
+       "STOP-005",
+       "STOP-142",
+       "STOP-119",
+       "STOP-075",
+       "STOP-099",
+       "STOP-153",
+       "STOP-019",
+       "STOP-094",
+       "STOP-063",
+       "STOP-042",
+       "STOP-097",
+       "STOP-039",
+       "STOP-151",
+       "STOP-027",
+       "STOP-068",
+       "STOP-155",
+       "STOP-148",
+       "STOP-010",
+       "STOP-008",
+       "STOP-003",
+       "STOP-136",
+       "STOP-104",
+       "STOP-157"
+      ],
+      "BUS-05": [
+       "STOP-125",
+       "STOP-020",
+       "STOP-012",
+       "STOP-069",
+       "STOP-090",
+       "STOP-078",
+       "STOP-029",
+       "STOP-146",
+       "STOP-098",
+       "STOP-006",
+       "STOP-152",
+       "STOP-115",
+       "STOP-143",
+       "STOP-126",
+       "STOP-026",
+       "STOP-093",
+       "STOP-052",
+       "STOP-139",
+       "STOP-130",
+       "STOP-045",
+       "STOP-047",
+       "STOP-095",
+       "STOP-007",
+       "STOP-120",
+       "STOP-059",
+       "STOP-096"
+      ]
+     },
+     "totalMinutes": 933.3
+    },
+    "found": false,
+    "seconds": 476
+   }
+  }
+ }
+}

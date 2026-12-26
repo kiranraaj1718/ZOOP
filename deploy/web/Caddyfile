@@ -1,0 +1,66 @@
+# The web service (deploy/README.md). Railway's edge ends HTTPS and forwards plain HTTP to $PORT. Caddy serves the
+# built app and forwards the API and the live updates to the private api service. It is the only public service.
+#
+# Settings (environment): PORT (Railway sets it), API_UPSTREAM, for example api.railway.internal:4100.
+{
+	admin off
+	auto_https off
+	persist_config off
+	# On SIGTERM open requests may finish for 10 s (Railway: RAILWAY_DEPLOYMENT_DRAINING_SECONDS=15 on web).
+	grace_period 10s
+	servers {
+		timeouts {
+			read_header 10s
+			# Railway's edge closes idle HTTP connections after 60 s; keep ours open a little longer.
+			idle 75s
+		}
+	}
+	log {
+		output stdout
+		format json
+		level INFO
+	}
+}
+
+:{$PORT:8080} {
+	# Every answer, the api's included, without the server's name and version.
+	header -Server
+
+	# Railway's health check of this service. Caddy answers it itself, so a slow api never stops the pages.
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	# The API and the live updates (WebSocket). Host and Origin pass unchanged: the api's own-clients check compares
+	# them with CORS_ORIGINS. X-Real-IP, set by Railway's edge, also passes unchanged (CLIENT_IP_HEADER=x-real-ip).
+	# The api sends its own security headers (helmet, shared/csp.js API_POLICY).
+	@api path /api/* /socket.io/*
+	handle @api {
+		reverse_proxy {$API_UPSTREAM} {
+			# Railway private addresses resolve when the api starts; retry briefly during its redeploy.
+			lb_try_duration 10s
+			lb_try_interval 500ms
+			fail_duration 5s
+		}
+	}
+
+	# The app. The policy is shared/csp.js APP_POLICY; scripts/tests/deploy.test.mjs keeps them equal.
+	handle {
+		# /srv in the image; WEB_ROOT only for a test outside a container.
+		root * {$WEB_ROOT:/srv}
+		header {
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self'; connect-src 'self' https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+			Strict-Transport-Security "max-age=31536000"
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "no-referrer"
+		}
+		# Built files carry their content in their name; the page and the service worker must always be checked.
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@fresh not path /assets/*
+		header @fresh Cache-Control "no-cache"
+		encode zstd gzip
+		try_files {path} /index.html
+		file_server
+	}
+}

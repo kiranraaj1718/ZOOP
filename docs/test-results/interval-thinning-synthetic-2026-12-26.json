@@ -1,0 +1,63 @@
+{
+  "label": "synthetic",
+  "evidence": "synthetic: not field evidence",
+  "scenario": "normal_urban",
+  "intervals": [
+    {
+      "intervalSeconds": 5,
+      "sendEverySeconds": 10,
+      "fixesPerHour": 303,
+      "positionAge": {
+        "meanSeconds": 4.5,
+        "p95Seconds": 9,
+        "maxSeconds": 9,
+        "over30SecondsShare": 0
+      },
+      "arrivalSeenLaterMeanSeconds": 0,
+      "arrivalSeenLaterMaxSeconds": 0,
+      "stopsMissed": 0
+    },
+    {
+      "intervalSeconds": 10,
+      "sendEverySeconds": 10,
+      "fixesPerHour": 152,
+      "positionAge": {
+        "meanSeconds": 4.5,
+        "p95Seconds": 9,
+        "maxSeconds": 9,
+        "over30SecondsShare": 0
+      },
+      "arrivalSeenLaterMeanSeconds": 2.2,
+      "arrivalSeenLaterMaxSeconds": 5,
+      "stopsMissed": 0
+    },
+    {
+      "intervalSeconds": 15,
+      "sendEverySeconds": 15,
+      "fixesPerHour": 101,
+      "positionAge": {
+        "meanSeconds": 7,
+        "p95Seconds": 14,
+        "maxSeconds": 14,
+        "over30SecondsShare": 0
+      },
+      "arrivalSeenLaterMeanSeconds": 5,
+      "arrivalSeenLaterMaxSeconds": 10,
+      "stopsMissed": 0
+    },
+    {
+      "intervalSeconds": 30,
+      "sendEverySeconds": 30,
+      "fixesPerHour": 51,
+      "positionAge": {
+        "meanSeconds": 14.4,
+        "p95Seconds": 28,
+        "maxSeconds": 29,
+        "over30SecondsShare": 0
+      },
+      "arrivalSeenLaterMeanSeconds": 10,
+      "arrivalSeenLaterMaxSeconds": 20,
+      "stopsMissed": 0
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+.tools/
+.data/
+dist/
+package-lock.json
+ai-ml/
+data/demo/
+docs/
+test-results/
+playwright-report/
+driver-app/android/
+driver-app/capacitor.config.json
+# Kept byte for byte: its sha256 is checked by npm run setup (DR-32)
+config/maps/

@@ -1,0 +1,46 @@
+name: Containers
+
+# Builds the six deployment images and tests them together as Railway runs them (deploy/test/containers.sh), then
+# scans them. Nothing is pushed to a registry and nothing is deployed: Railway builds its own images from the
+# `production` branch, after these checks pass on that commit (.railway/railway.ts, checkSuites).
+on:
+  push:
+    # ci/**, enhance/** and integration/** let the owner run CI on a branch of their choice (DR-39): GitHub's main has
+    # an unrelated history, and nothing deploys from these branches (Railway deploys production only).
+    branches: [main, production, 'ci/**', 'enhance/**', 'integration/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      # prepare-database runs from the repository, as in the runbook.
+      - run: npm ci --workspace backend --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Build and test the images together
+        run: bash deploy/test/containers.sh
+      - name: Scan the images (Trivy; reports high findings and secrets, fails on a critical finding that has a fix)
+        run: |
+          for image in web api ai osrm redis backup; do
+            echo "::group::bell-$image"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --no-progress --scanners vuln,secret --ignore-unfixed --severity HIGH,CRITICAL "bell-$image:test"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --no-progress --scanners vuln --ignore-unfixed --severity CRITICAL --exit-code 1 "bell-$image:test"
+            echo "::endgroup::"
+          done

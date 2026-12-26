@@ -1,0 +1,6 @@
+** MEMINFO in pid 4321 [transport.bell.driver.fieldtest] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+        TOTAL    92160    61440    20480        0   153600
+ App Summary
+           TOTAL PSS:    92160            TOTAL RSS:   153600       TOTAL SWAP PSS:        0

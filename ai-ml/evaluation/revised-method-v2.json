@@ -1,0 +1,70 @@
+{
+  "registered": "2026-12-20",
+  "fileVersion": 2,
+  "scopeChange": "On 2026-12-20, after the revised evaluation of Chennai had run under file version 1, the reviewer made Coimbatore the only demonstration city of the project: further Chennai optimisation experiments stopped; Chennai data and results are kept. This version judges the same classes for Coimbatore only. File version 1 (both cities) and its verdict are kept and reported unchanged, as is the original criterion of scenarios.json.",
+  "basedOn": "revised-method.json, file version 1: identical except acceptance.cities and this note",
+  "approvedBy": "The reviewer, 2026-12-20 (Phase 8.1, option B), on the proposal of docs/phase-8.1-report.md section 9 with the classes below",
+  "note": "Written and committed before the revised evaluation of Coimbatore is run. A change needs a new file version and is reported.",
+  "scenarios": "ai-ml/evaluation/scenarios.json, file version 1: the same scenarios, data, rules, solver time limit (30 s), repetitions (3) and baseline (naive 1.0.0). Nothing is added, removed or relaxed.",
+  "measure": "Phase 8.1: a bus does not turn round at a stop (contract schema 1.2, optimiser bell-cvrp 1.1.0), the same for baseline and optimiser. Every plan offered as valid is also calculated again as publishing does (OSRM route and timetable).",
+  "validPlan": "A plan with status FEASIBLE, no constraint violation found by the checks, every student placed, every route within its scenario's limit by the publishing calculation, and every route with a road shape.",
+  "classes": [
+    {
+      "class": "COMPARABLE",
+      "when": "Baseline and optimiser both have a valid plan with the same students",
+      "passes": "The optimiser's total distance is lower",
+      "reported": "Distance and time saving in per cent"
+    },
+    {
+      "class": "FEASIBILITY_IMPROVEMENT",
+      "when": "The baseline has no valid plan; the optimiser has one",
+      "passes": "Always",
+      "reported": "Distance of the optimiser's plan only; never a percentage saving"
+    },
+    {
+      "class": "INFEASIBILITY_HANDLED",
+      "when": "Neither has a plan, and infeasibility is proven",
+      "passes": "Always",
+      "reported": "The proof"
+    },
+    {
+      "class": "UNRESOLVED",
+      "when": "Neither has a plan, and infeasibility is not proven",
+      "passes": "Never",
+      "reported": "Every approach tried"
+    },
+    {
+      "class": "OPTIMISATION_FAILURE",
+      "when": "The baseline has a valid plan; the optimiser has none",
+      "passes": "Never",
+      "reported": "The baseline's plan and the optimiser's reason"
+    },
+    {
+      "class": "FAILED_VALIDATION",
+      "when": "A plan the optimiser offers has a capacity or duration violation, by the checks or by the publishing calculation, or fails any other check (stricter than capacity and duration alone). Takes precedence over every other class",
+      "passes": "Never",
+      "reported": "The violations"
+    }
+  ],
+  "proof": {
+    "accepted": [
+      "The service itself answers INFEASIBLE (for example TOO_FEW_SEATS)",
+      "An exact search committed in the repository (ai-ml/evaluation/feasibility.py) that, on the scenario's own request, either has no solution or a lower bound above the time the buses have; its log is kept with the results"
+    ],
+    "notAccepted": "A time-limited search that finds nothing (NO_SOLUTION_FOUND) is never a proof. A plan found only by the exact search shows that the scenario is feasible; it is reported, validated as publishing calculates it, and does not change the class of the optimiser's own result."
+  },
+  "acceptance": {
+    "scenarios": [
+      "full-morning",
+      "full-evening",
+      "five-buses-morning",
+      "five-buses-evening"
+    ],
+    "cities": [
+      "coimbatore"
+    ],
+    "criterion": "Met only if, in every repetition, every acceptance comparison is COMPARABLE (and passes), FEASIBILITY_IMPROVEMENT or INFEASIBILITY_HANDLED; none is UNRESOLVED, OPTIMISATION_FAILURE or FAILED_VALIDATION. Totals and percentage savings are given over COMPARABLE comparisons only.",
+    "otherScenarios": "tight-capacity-morning, unavailable-buses-morning and too-few-seats-morning are classified the same way and reported, but are not part of the criterion, as in scenarios.json."
+  },
+  "chennaiInvestigation": "Ended (scope change). Kept in revised-method.json file version 1 and results/phase-8.1-revised/investigation-chennai.json."
+}

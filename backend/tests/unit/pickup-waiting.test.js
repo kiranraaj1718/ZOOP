@@ -1,0 +1,223 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { estimate } from '../../src/services/etaBaseline.js';
+import { lockScreenWords, OFFICE_KINDS } from '../../src/services/notificationAccess.js';
+import { earliesOf, earlyEventId, delaysOf } from '../../src/services/notificationService.js';
+import { applyScheduleFloor, waitUntilSeconds } from '../../src/services/pickupWaiting.js';
+import { createRandom } from '../../src/simulation/random.js';
+import { simulateTrip } from '../../src/simulation/engine.js';
+
+const T0 = Date.parse('2026-12-26T02:00:00Z'); // 07:30 IST
+const at = (sec) => new Date(T0 + sec * 1000);
+
+it('does not release a scheduled pickup during the last partial second', () => {
+  const point = { kind: 'stop', plannedArrival: at(300) };
+  const pickup = { direction: 'morning' };
+  expect(waitUntilSeconds(pickup, point, at(300).getTime() - 1)).toBe(1);
+  expect(waitUntilSeconds(pickup, point, at(300).getTime())).toBe(0);
+  expect(waitUntilSeconds({ direction: 'evening' }, point, T0)).toBe(0);
+});
+
+describe('ETA schedule floor (outside the model)', () => {
+  const trip = {
+    direction: 'morning',
+    points: [
+      { kind: 'stop', plannedArrival: at(300), dwellSeconds: 60 }, // 07:35
+      { kind: 'stop', plannedArrival: at(720), dwellSeconds: 60 }, // 07:42 (stop 2, index 1)
+      { kind: 'stop', plannedArrival: at(1080), dwellSeconds: 60 }, // 07:48 (stop 3, index 2)
+      { kind: 'school', plannedArrival: at(1500), dwellSeconds: 0 }, // 07:55
+    ],
+  };
+
+  it('keeps stop 2 early arrival, shifts stops 3+ from planned departure + dwell, marks held, preserves method', () => {
+    // Stop 2 predicted 8 min early (at +240 instead of +720); dwell 60s -> departs +300 without waiting, floored to +720 (+420s shift).
+    const points = [
+      { index: 1, planned: at(720), estimated: at(240), method: 'model' },
+      { index: 2, planned: at(1080), estimated: at(600), method: 'model' },
+      { index: 3, planned: at(1500), estimated: at(1020), method: 'baseline' },
+    ];
+    const floored = applyScheduleFloor(points, trip, { enabled: true });
+    expect(floored[0].estimated.getTime()).toBe(at(240).getTime());
+    expect(floored[0].held).toBeUndefined();
+    expect(floored[0].method).toBe('model');
+
+    expect(floored[1].estimated.getTime()).toBe(at(1020).getTime()); // 600 + 420
+    expect(floored[1].held).toBe(true);
+    expect(floored[1].method).toBe('model');
+
+    expect(floored[2].estimated.getTime()).toBe(at(1440).getTime()); // 1020 + 420
+    expect(floored[2].held).toBe(true);
+    expect(floored[2].method).toBe('baseline');
+  });
+
+  it('changes nothing when bus is on time or when PICKUP_WAITING is disabled', () => {
+    const points = [
+      { index: 1, planned: at(720), estimated: at(720), method: 'model' },
+      { index: 2, planned: at(1080), estimated: at(1080), method: 'baseline' },
+    ];
+    const onTime = applyScheduleFloor(points, trip, { enabled: true });
+    expect(onTime.map((p) => [p.estimated.getTime(), p.held])).toEqual([
+      [at(720).getTime(), undefined],
+      [at(1080).getTime(), undefined],
+    ]);
+
+    const early = [
+      { index: 1, planned: at(720), estimated: at(200), method: 'model' },
+      { index: 2, planned: at(1080), estimated: at(560), method: 'model' },
+    ];
+    expect(applyScheduleFloor(early, trip, { enabled: false })).toBe(early);
+  });
+
+  it('never floors evening drop-off stops', () => {
+    const evening = { ...trip, direction: 'evening' };
+    const early = [
+      { index: 1, planned: at(720), estimated: at(240), method: 'model' },
+      { index: 2, planned: at(1080), estimated: at(600), method: 'model' },
+    ];
+    const result = applyScheduleFloor(early, evening, { enabled: true });
+    expect(result[1].estimated.getTime()).toBe(at(600).getTime());
+    expect(result[1].held).toBeUndefined();
+  });
+
+  it('keeps shared eta-baseline vectors unchanged', () => {
+    const vectors = JSON.parse(readFileSync(new URL('../../../shared/eta-baseline-vectors.json', import.meta.url), 'utf8'));
+    for (const vector of vectors.cases) {
+      const result = estimate(vector.input);
+      result.arrivals.forEach((value, idx) => {
+        const expected = vector.expected.arrivals[idx];
+        if (expected === null) expect(value).toBeNull();
+        else expect(Math.abs(value - expected)).toBeLessThanOrEqual(vectors.tolerance);
+      });
+    }
+  });
+
+  it('causes no false delayed event when waiting until the pickup time and following the plan', () => {
+    // Stop 2 planned 07:42 (+720), predicted 8 min early (+240), dwell 60s; stop 3 planned 07:48 (+1080), drive 300s from departure.
+    // Unfloored stop 3: 240 + 60 + 300 = 600. Floored stop 3: 720 + 300 = 1020 (still 60s early, never late!).
+    const points = [
+      { index: 1, planned: at(720), estimated: at(240), method: 'baseline' },
+      { index: 2, planned: at(1080), estimated: at(600), method: 'baseline' },
+    ];
+    const floored = applyScheduleFloor(points, trip, { enabled: true });
+    const fullTrip = {
+      _id: '66f0000000000000000000a2',
+      direction: 'morning',
+      points: trip.points.map((p, i) => ({ ...p, stopId: `s${i}`, state: 'pending' })),
+    };
+    const { events } = delaysOf(fullTrip, [], { basedOn: at(0), points: floored });
+    expect(events).toEqual([]);
+  });
+});
+
+describe('early-running episodes and access rules', () => {
+  const trip = (direction = 'evening') => ({
+    _id: '66f0000000000000000000a1',
+    direction,
+    timeZone: 'Asia/Kolkata',
+    routeName: 'Route 1',
+    points: [
+      { kind: 'stop', stopId: 's1', name: 'Gandhi Park', state: 'pending', plannedArrival: at(720) },
+      { kind: 'school', stopId: null, name: 'School', state: 'pending', plannedArrival: at(1500) },
+    ],
+  });
+  const est = (earlySec, index = 0) => ({
+    basedOn: at(0),
+    points: [{ index, planned: at(720), estimated: at(720 - earlySec) }],
+  });
+
+  it('uses hysteresis (>300 s early, <=240 s recovered): 6, 4.5, 6, 3 min early', () => {
+    const t = trip('evening');
+    let state = [];
+    const step = (min) => {
+      const res = earliesOf(t, state, est(min * 60));
+      state = res.early;
+      return res.events.map((e) => [e.kind, e.eventId]);
+    };
+    expect(step(6)).toEqual([['running_early', earlyEventId(t._id, 's1', 1)]]);
+    expect(step(4.5)).toEqual([]);
+    expect(step(6)).toEqual([]);
+    expect(step(3)).toEqual([['early_recovered', `early_recovered_${earlyEventId(t._id, 's1', 1).slice(6)}`]]);
+    // School points never trigger family early notices.
+    expect(earliesOf(trip('morning'), [], est(600, 1)).events).toEqual([]);
+  });
+
+  it('keeps early_departure strictly in OFFICE_KINDS and plain lock-screen titles', () => {
+    expect(OFFICE_KINDS.has('early_departure')).toBe(true);
+    expect(OFFICE_KINDS.has('notice_early_departure')).toBe(false);
+    expect(
+      lockScreenWords({ kind: 'notice_early_departure', title: 'Bus left stop early', text: 'Secret stop', urgent: false }),
+    ).toEqual({
+      title: 'Bus left stop early',
+      text: 'Open ZOOP to see the details.',
+    });
+  });
+});
+
+describe('simulator pickup waiting', () => {
+  it('waits at morning pickup stops until plannedArrival when pickupWaiting is true', () => {
+    const coordinates = [
+      [76.95, 11.0],
+      [76.955, 11.0],
+      [76.96, 11.0],
+    ];
+    const startMs = Date.parse('2026-12-26T02:00:00Z');
+    const trip = {
+      direction: 'morning',
+      coordinates,
+      plannedStart: startMs,
+      points: [
+        {
+          location: coordinates[0],
+          dwellSeconds: 10,
+          segmentMeters: 0,
+          segmentSeconds: 0,
+          students: 1,
+          plannedArrival: startMs + 600_000,
+        },
+        {
+          location: coordinates[1],
+          dwellSeconds: 10,
+          segmentMeters: 500,
+          segmentSeconds: 60,
+          students: 1,
+          plannedArrival: startMs + 900_000,
+        },
+        {
+          location: coordinates[2],
+          dwellSeconds: 0,
+          segmentMeters: 500,
+          segmentSeconds: 60,
+          students: 0,
+          plannedArrival: startMs + 1_200_000,
+        },
+      ],
+    };
+    const scenario = {
+      lateStart: 0,
+      congestion: 0,
+      traffic: { morning: 1, evening: 1, day: 1, night: 1 },
+      faults: { breakdown: 0 },
+    };
+    const weather = { rain: 0, intensity: 0 };
+    const withWait = simulateTrip(trip, {
+      random: createRandom(42),
+      scenario,
+      weather,
+      dayOfWeek: 1,
+      notBefore: startMs,
+      pickupWaiting: true,
+    });
+    expect(withWait.visits[0].departedAt).toBeGreaterThanOrEqual(trip.points[0].plannedArrival);
+    expect(withWait.visits[1].departedAt).toBeGreaterThanOrEqual(trip.points[1].plannedArrival);
+
+    const noWait = simulateTrip(trip, {
+      random: createRandom(42),
+      scenario,
+      weather,
+      dayOfWeek: 1,
+      notBefore: startMs,
+      pickupWaiting: false,
+    });
+    expect(noWait.visits[0].departedAt).toBeLessThan(trip.points[0].plannedArrival);
+  });
+});

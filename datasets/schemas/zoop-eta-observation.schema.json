@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zoop.local/schemas/zoop-eta-observation.schema.json",
+  "title": "zoop-eta-observation v1",
+  "description": "One stop visit of a trip (infrastructure verification D11). Pseudonyms instead of identifiers.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "version",
+    "label",
+    "trip",
+    "route",
+    "direction",
+    "serviceDate",
+    "stopIndex",
+    "stop",
+    "plannedArrival",
+    "actualArrival",
+    "actualSource",
+    "departure",
+    "dwellSeconds",
+    "plannedDwellSeconds",
+    "timeBand",
+    "networkShare",
+    "gpsMedianAccuracy",
+    "gpsLongestGapSeconds",
+    "segmentMeanSpeedKmh"
+  ],
+  "properties": {
+    "schema": {
+      "const": "zoop-eta-observation"
+    },
+    "version": {
+      "const": 1
+    },
+    "label": {
+      "enum": ["synthetic", "field"],
+      "description": "synthetic results are never field evidence; the two are never mixed"
+    },
+    "trip": {
+      "type": "string",
+      "pattern": "^trip_[0-9a-f]{12}$"
+    },
+    "route": {
+      "type": "string",
+      "pattern": "^route_[0-9a-f]{12}$"
+    },
+    "direction": {
+      "enum": ["morning", "evening"]
+    },
+    "serviceDate": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "stopIndex": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stop": {
+      "type": "string",
+      "pattern": "^(school|stop_[0-9a-f]{12})$"
+    },
+    "plannedArrival": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "actualArrival": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "actualSource": {
+      "enum": ["gps", "driver", "office", "observer", null]
+    },
+    "detectedArrival": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "departure": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "dwellSeconds": {
+      "type": ["number", "null"]
+    },
+    "plannedDwellSeconds": {
+      "type": ["number", "null"]
+    },
+    "timeBand": {
+      "enum": ["morning_peak", "school_day", "evening_peak", "other"]
+    },
+    "networkShare": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "gpsMedianAccuracy": {
+      "type": ["number", "null"]
+    },
+    "gpsLongestGapSeconds": {
+      "type": "number",
+      "minimum": 0
+    },
+    "segmentMeanSpeedKmh": {
+      "type": ["number", "null"]
+    }
+  }
+}

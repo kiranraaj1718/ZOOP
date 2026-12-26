@@ -1,0 +1,98 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+// Release signing (DR-11): from android/keystore.properties, which Git ignores (see keystore.properties.example).
+// Without it a release build stays unsigned. No key or password is ever stored in the repository.
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
+android {
+    // Lint's SARIF writer crashes on this project (AGP 9, SarifReporter.computeContext, 25 Dec 2026); the text,
+    // HTML and XML reports and every check stay on, and an error still fails the build.
+    lint {
+        sarifReport false
+        abortOnError true
+    }
+    namespace = "transport.bell.driver"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "transport.bell.driver"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode 1
+        versionName "1.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // The name shown under the icon; the field-test build has its own (below).
+        manifestPlaceholders = [appLabel: "@string/app_name"]
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        // Field tests on real phones (docs/field/android-test-plan.md): installs next to the release app, debug-signed,
+        // WebView inspection on. Never given to drivers for real trips. Test sending intervals apply only on simulated
+        // trips (frontend/src/stores/nativeTracker.svelte.js).
+        fieldtest {
+            initWith debug
+            applicationIdSuffix ".fieldtest"
+            versionNameSuffix "-fieldtest"
+            matchingFallbacks = ['debug']
+            manifestPlaceholders = [appLabel: "ZOOP Driver (field test)"]
+        }
+        release {
+            if (keystorePropertiesFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    // The field-test build may reach a development computer on the local network over http, as the debug build may.
+    sourceSets {
+        fieldtest.res.srcDirs = ['src/debug/res']
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    // Native trip tracking (transport.bell.driver.tracking): the fused location provider.
+    implementation "com.google.android.gms:play-services-location:21.4.0"
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

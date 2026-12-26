@@ -1,0 +1,63 @@
+{
+  "name": "school-transport-platform",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "description": "School transport operations, route optimisation and live ETA platform",
+  "workspaces": [
+    "backend",
+    "frontend",
+    "driver-app"
+  ],
+  "engines": {
+    "node": ">=24.2"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "node scripts/services.mjs start",
+    "stop": "node scripts/services.mjs stop",
+    "restart": "node scripts/services.mjs restart",
+    "status": "node scripts/services.mjs status",
+    "watch": "node scripts/services.mjs watch",
+    "demo-data": "node scripts/generate-demo-data.mjs",
+    "preview-external-demo": "node scripts/import-external-demo.mjs",
+    "seed": "node scripts/seed-demo.mjs",
+    "prepare-database": "node scripts/prepare-database.mjs",
+    "create-admin": "node scripts/create-admin.mjs",
+    "check-atlas": "node scripts/check-atlas.mjs",
+    "transfer-to-atlas": "node scripts/transfer-to-atlas.mjs",
+    "backup": "node scripts/backup.mjs",
+    "restore-check": "node scripts/restore-check.mjs",
+    "backup-job": "node scripts/backup-job.mjs",
+    "test-records-report": "node scripts/test-records-report.mjs",
+    "storage-report": "node scripts/storage-report.mjs",
+    "test": "npm run test:scripts && npm run test:backend && npm run test:frontend && npm run test:ai",
+    "test:scripts": "node --test \"scripts/tests/*.test.mjs\"",
+    "test:backend": "npm test -w backend",
+    "test:frontend": "npm test -w frontend",
+    "test:ai": "node scripts/python.mjs -m pytest",
+    "test:e2e": "playwright test",
+    "test:load": "node scripts/load-test.mjs",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "gps-sender": "node scripts/gps-sender.mjs",
+    "test:gps-load": "node scripts/gps-load-test.mjs",
+    "dataset": "node scripts/generate-dataset.mjs",
+    "evaluate-optimisation": "node scripts/evaluate-optimisation.mjs",
+    "restore": "node scripts/restore.mjs",
+    "check-client-address": "node scripts/check-client-address.mjs",
+    "audit:python": "node scripts/audit-python.mjs",
+    "tamil-review": "node scripts/tamil-review.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.0",
+    "eslint": "10.17.0",
+    "eslint-plugin-svelte": "3.24.1",
+    "globals": "17.15.0",
+    "mongodb": "7.9.1",
+    "prettier": "3.10.3",
+    "prettier-plugin-svelte": "4.2.0"
+  }
+}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Release builds: encrypted connections only (DR-11). Debug builds use src/debug/res/xml/network_security_config.xml,
+  which also allows plain http to a development computer. driver-app/build.mjs writes this file again after
+  "cap sync", because Capacitor's cleartext option for a debug sync would otherwise change it here.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

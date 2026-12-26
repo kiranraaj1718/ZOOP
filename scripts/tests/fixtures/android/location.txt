@@ -1,0 +1,7 @@
+Location Manager State:
+  gps provider:
+    service: LocationProviderManager
+      user 0:
+        last location=Location[gps ...]
+      client 10123/transport.bell.driver.fieldtest/listener: Request[@+10s0ms HIGH_ACCURACY, minUpdateInterval=+10s0ms, interval=+10s0ms]
+      client 10456/com.example.other/listener: Request[@+1s0ms HIGH_ACCURACY, interval=+1s0ms]

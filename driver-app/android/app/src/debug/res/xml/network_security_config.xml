@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug builds only: plain http is allowed, so the app can open the development server on this computer (the
+  emulator reaches it as 10.0.2.2) or on the local network. Release builds use src/main and allow https only.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

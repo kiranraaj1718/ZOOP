@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zoop.local/schemas/zoop-eta-benchmark-result.schema.json",
+  "title": "zoop-eta-benchmark-result v1",
+  "description": "The result of ai-ml/evaluation/field_benchmark.py (D11). Aggregates and pseudonyms only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "label",
+    "evidence",
+    "stopVisits",
+    "serviceDays",
+    "estimates",
+    "leftOutForTraining",
+    "leftOut",
+    "methods",
+    "versions",
+    "byRoute",
+    "byStop",
+    "byTimeOfDay",
+    "byLookAhead",
+    "paired",
+    "arrivalDetectionAgainstObserver"
+  ],
+  "properties": {
+    "format": {
+      "const": "zoop-eta-benchmark-result"
+    },
+    "version": {
+      "const": 1
+    },
+    "label": {
+      "enum": ["synthetic", "field"],
+      "description": "synthetic results are never field evidence; the two are never mixed"
+    },
+    "evidence": {
+      "type": "string"
+    },
+    "stopVisits": {
+      "type": "integer"
+    },
+    "serviceDays": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "estimates": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "every estimate read, before any was left out"
+    },
+    "leftOutForTraining": {
+      "type": "integer"
+    },
+    "leftOut": {
+      "type": "object",
+      "description": "estimates left out, by reason: no arrival to compare (unpaired), made or positioned at or after the arrival, time made not recorded, method per stop not known, a training day",
+      "additionalProperties": false,
+      "required": ["unpaired", "afterArrival", "missingTime", "unknownMethod", "leftOutForTraining"],
+      "properties": {
+        "unpaired": { "type": "integer", "minimum": 0 },
+        "afterArrival": { "type": "integer", "minimum": 0 },
+        "missingTime": { "type": "integer", "minimum": 0 },
+        "unknownMethod": { "type": "integer", "minimum": 0 },
+        "leftOutForTraining": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "methods": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/summary"
+      }
+    },
+    "versions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "byRoute": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/summary"
+        }
+      }
+    },
+    "byStop": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/summary"
+        }
+      }
+    },
+    "byTimeOfDay": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/summary"
+        }
+      }
+    },
+    "byLookAhead": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/summary"
+        }
+      }
+    },
+    "paired": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["first", "second", "pairs", "serviceDays", "meanDifferenceSeconds", "ci95Seconds", "verdict"],
+      "properties": {
+        "first": {
+          "type": "string"
+        },
+        "second": {
+          "type": "string"
+        },
+        "pairs": {
+          "type": "integer"
+        },
+        "serviceDays": {
+          "type": "integer"
+        },
+        "meanDifferenceSeconds": {
+          "type": "number"
+        },
+        "ci95Seconds": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "verdict": {
+          "type": "string"
+        }
+      }
+    },
+    "arrivalDetectionAgainstObserver": {
+      "$ref": "#/$defs/summary"
+    }
+  },
+  "$defs": {
+    "summary": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["count", "maeSeconds", "medianAbsoluteErrorSeconds", "p90Seconds", "p95Seconds", "biasSeconds", "rmseSeconds"],
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "maeSeconds": {
+          "type": "number"
+        },
+        "medianAbsoluteErrorSeconds": {
+          "type": "number"
+        },
+        "p90Seconds": {
+          "type": "number"
+        },
+        "p95Seconds": {
+          "type": "number"
+        },
+        "biasSeconds": {
+          "type": "number"
+        },
+        "rmseSeconds": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}

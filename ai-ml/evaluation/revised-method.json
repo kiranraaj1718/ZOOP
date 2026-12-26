@@ -1,0 +1,104 @@
+{
+  "registered": "2026-12-20",
+  "approvedBy": "The reviewer, 2026-12-20 (Phase 8.1, option B), on the proposal of docs/phase-8.1-report.md section 9 with the classes below",
+  "note": "Written and committed before the revised evaluation is run. It does not replace scenarios.json (file version 1): the original criterion stays registered and is reported unchanged, with its own verdict. A change to this file needs a new file version and is reported.",
+  "fileVersion": 1,
+  "scenarios": "ai-ml/evaluation/scenarios.json, file version 1: the same scenarios, data, rules, solver time limit (30 s), repetitions (3) and baseline (naive 1.0.0). Nothing is added, removed or relaxed.",
+  "measure": "Phase 8.1: a bus does not turn round at a stop (contract schema 1.2, optimiser bell-cvrp 1.1.0), the same for baseline and optimiser. Every plan offered as valid is also calculated again as publishing does (OSRM route and timetable).",
+  "validPlan": "A plan with status FEASIBLE, no constraint violation found by the checks, every student placed, every route within its scenario's limit by the publishing calculation, and every route with a road shape.",
+  "classes": [
+    {
+      "class": "COMPARABLE",
+      "when": "Baseline and optimiser both have a valid plan with the same students",
+      "passes": "The optimiser's total distance is lower",
+      "reported": "Distance and time saving in per cent"
+    },
+    {
+      "class": "FEASIBILITY_IMPROVEMENT",
+      "when": "The baseline has no valid plan; the optimiser has one",
+      "passes": "Always",
+      "reported": "Distance of the optimiser's plan only; never a percentage saving"
+    },
+    {
+      "class": "INFEASIBILITY_HANDLED",
+      "when": "Neither has a plan, and infeasibility is proven",
+      "passes": "Always",
+      "reported": "The proof"
+    },
+    {
+      "class": "UNRESOLVED",
+      "when": "Neither has a plan, and infeasibility is not proven",
+      "passes": "Never",
+      "reported": "Every approach tried"
+    },
+    {
+      "class": "OPTIMISATION_FAILURE",
+      "when": "The baseline has a valid plan; the optimiser has none",
+      "passes": "Never",
+      "reported": "The baseline's plan and the optimiser's reason"
+    },
+    {
+      "class": "FAILED_VALIDATION",
+      "when": "A plan the optimiser offers has a capacity or duration violation, by the checks or by the publishing calculation, or fails any other check (stricter than capacity and duration alone). Takes precedence over every other class",
+      "passes": "Never",
+      "reported": "The violations"
+    }
+  ],
+  "proof": {
+    "accepted": [
+      "The service itself answers INFEASIBLE (for example TOO_FEW_SEATS)",
+      "An exact search committed in the repository (ai-ml/evaluation/feasibility.py) that, on the scenario's own request, either has no solution or a lower bound above the time the buses have; its log is kept with the results"
+    ],
+    "notAccepted": "A time-limited search that finds nothing (NO_SOLUTION_FOUND) is never a proof. A plan found only by the exact search shows that the scenario is feasible; it is reported, validated as publishing calculates it, and does not change the class of the optimiser's own result."
+  },
+  "acceptance": {
+    "scenarios": [
+      "full-morning",
+      "full-evening",
+      "five-buses-morning",
+      "five-buses-evening"
+    ],
+    "cities": [
+      "coimbatore",
+      "chennai"
+    ],
+    "criterion": "Met only if, in every repetition, every acceptance comparison is COMPARABLE (and passes), FEASIBILITY_IMPROVEMENT or INFEASIBILITY_HANDLED; none is UNRESOLVED, OPTIMISATION_FAILURE or FAILED_VALIDATION. Totals and percentage savings are given over COMPARABLE comparisons only.",
+    "otherScenarios": "tight-capacity-morning, unavailable-buses-morning and too-few-seats-morning are classified the same way and reported, but are not part of the criterion, as in scenarios.json."
+  },
+  "chennaiInvestigation": {
+    "purpose": "One final, time-limited investigation of chennai five-buses-morning and five-buses-evening (aligned requests). Diagnostic only: it does not change the optimiser that the evaluation runs.",
+    "unchanged": "5 buses (60, 50, 60, 50, 60 seats), 180 minutes per route, 150 students at 150 locations, every location kept, no turning at a stop, baseline naive 1.0.0",
+    "configurations": [
+      {
+        "id": "I1",
+        "what": "OR-Tools with the arc cost by distance at 30, 120 and 300 s; first solutions SAVINGS and PARALLEL_CHEAPEST_INSERTION; cost by time; start from the exact seat packing (run before this registration, results in diagnostics-chennai.json)"
+      },
+      {
+        "id": "I2",
+        "what": "Balance first: OR-Tools minimising the longest route (global span cost 1000 on time), limit relaxed to 360 minutes, 300 s each with PATH_CHEAPEST_ARC, SAVINGS and PARALLEL_CHEAPEST_INSERTION; a plan whose longest route is within 180 minutes would start the distance search"
+      },
+      {
+        "id": "I3",
+        "what": "Lower bound by stop, no cycles (SCIP with cuts): cheapest direction pair for each pair of stops"
+      },
+      {
+        "id": "I4",
+        "what": "Lower bound with directions (SCIP with cuts): each stop entered and left in one of its directions"
+      },
+      {
+        "id": "I5",
+        "what": "Exact search (feasibility.py): I4 plus, for every route over 180 minutes, a cut forbidding the shortest part of it that touches the school and is already over the limit, timed exactly over its directions. Ends with a plan (FOUND), a proof (INFEASIBLE, or bound above 900 minutes) or the time limit (45 minutes each direction)"
+      },
+      {
+        "id": "I6",
+        "what": "Per-route limit by time and seat counters (MTZ, SCIP, 15 minutes): tried, no solution and a weak bound; reported, not used"
+      },
+      {
+        "id": "I7",
+        "what": "Cluster first (clusters.py): compass sectors around the school with equal numbers of stops from every 5th starting stop, each routed for one bus by OR-Tools (1 s), the longest sector balanced by moving its end stops to neighbours, then OR-Tools on the whole problem from that start minimising the longest route (300 s)"
+      }
+    ],
+    "exit": "No further experiments after I7. A plan found by I5 or I7 is validated as publishing calculates it. If no plan and no proof, the scenarios are reported UNRESOLVED with every approach above.",
+    "order": "I1 to I6 were run on 2026-12-19 and 2026-12-20 before this file was written; I7 was added before it was committed. The revised evaluation itself runs after the commit."
+  }
+}

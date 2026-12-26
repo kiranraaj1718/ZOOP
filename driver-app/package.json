@@ -1,0 +1,20 @@
+{
+  "name": "bell-driver-app",
+  "private": true,
+  "type": "module",
+  "description": "ZOOP driver app: Android shell for the driver pages, with native trip tracking and phone alerts (add-android-background-tracking, verify-infrastructure-and-field-readiness).",
+  "scripts": {
+    "sync": "cap sync android",
+    "build:debug": "node build.mjs debug",
+    "build:fieldtest": "node build.mjs fieldtest",
+    "build:release": "node build.mjs release"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/push-notifications": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  }
+}

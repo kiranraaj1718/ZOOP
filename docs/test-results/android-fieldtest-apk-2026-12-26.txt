@@ -1,0 +1,35 @@
+ZOOP Driver, native tracking and phone alerts (enhance/infrastructure-verification, uncommitted, 26 Dec 2026)
+Toolchain: Temurin JDK 21.0.13.1+2, Android SDK build-tools 37.0.0, Gradle 9.8.2, Capacitor 9.2.1,
+@capacitor/push-notifications 9.0.2, play-services-location 21.4.0 (project-local .tools).
+Built on this computer only. No phone or emulator has run these APKs: nothing here is device evidence.
+
+Builds (working tree unchanged after all three)
+- Field test: BELL_APP_URL=http://10.0.2.2:5690 node driver-app/build.mjs fieldtest -> BUILD SUCCESSFUL
+  app-fieldtest.apk, 6856075 bytes, SHA-256 abfb9557dfbbb42533e3a4a69efefcace898d377b60b7288b295535e20faf65e
+  Package transport.bell.driver.fieldtest 1.0-fieldtest, label "ZOOP Driver (field test)", target SDK 37,
+  user agent suffix ZOOPFieldTest, WebView debugging on, server http://10.0.2.2:5690 (emulator address; rebuild
+  with the test deployment's address for phones, docs/field/android-test-plan.md section 3).
+- Release: BELL_APP_URL=https://zoop-placeholder.up.railway.app node driver-app/build.mjs release -> BUILD SUCCESSFUL
+  app-release-unsigned.apk, 1643648 bytes, SHA-256 24a11ca82b88b3dde6d6eef296fee70a03c2d11c2e06fcd78f2efee1bb0a6d1e
+  Package transport.bell.driver 1.0, label "ZOOP Driver". Unsigned on purpose (no signing key, DR-11).
+  R8 kept the tracking plugin (ZoopTracking, TrackingService present in the shrunk dex).
+  No google-services file, keystore or .jks inside.
+
+Gradle checks: ./gradlew --rerun-tasks testDebugUnitTest lintDebug -> BUILD SUCCESSFUL
+- testDebugUnitTest: TrackingLogicTest 18/18, ExampleUnitTest 1/1.
+- compileDebugAndroidTestJavaWithJavac: SqlitePositionQueueTest compiles; it runs only on a phone or emulator
+  (./gradlew connectedDebugAndroidTest).
+- lintDebug: 0 errors, 20 warnings, none in the tracking code (two from this change, a redundant activity label and
+  an obsolete version check, were corrected). The rest are the template's and were present before.
+
+Shipped manifest of the field-test APK (aapt2 dump)
+- Permissions: INTERNET, ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION, FOREGROUND_SERVICE,
+  FOREGROUND_SERVICE_LOCATION, POST_NOTIFICATIONS; from Firebase Messaging: ACCESS_NETWORK_STATE, WAKE_LOCK,
+  com.google.android.c2dm.permission.RECEIVE, <package>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION.
+  No ACCESS_BACKGROUND_LOCATION.
+- TrackingService: exported=false, foregroundServiceType=location (0x8).
+- Exported: MainActivity (launcher); FirebaseInstanceIdReceiver, guarded by com.google.android.c2dm.permission.SEND
+  (held by Google Play services); androidx ProfileInstallReceiver, guarded by android.permission.DUMP.
+  Every other service, receiver and provider exported=false.
+- Meta-data: default notification channel "updates"; firebase_messaging_auto_init_enabled=false (no token until the
+  person turns alerts on); firebase_analytics_collection_deactivated=true.

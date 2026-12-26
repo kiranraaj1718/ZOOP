@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zoop.local/schemas/zoop-gps-trace.schema.json",
+  "title": "zoop-gps-trace v1",
+  "description": "One line of a GPS trace (D10): the header on line 1, then events. JSON Lines.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/header"
+    },
+    {
+      "$ref": "#/$defs/fix"
+    },
+    {
+      "$ref": "#/$defs/network"
+    },
+    {
+      "$ref": "#/$defs/restart"
+    }
+  ],
+  "$defs": {
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "version",
+        "label",
+        "scenario",
+        "city",
+        "route",
+        "seed",
+        "generator",
+        "createdAt",
+        "intervalSeconds",
+        "description"
+      ],
+      "properties": {
+        "format": {
+          "const": "zoop-gps-trace"
+        },
+        "version": {
+          "const": 1
+        },
+        "label": {
+          "enum": ["synthetic", "field"],
+          "description": "synthetic results are never field evidence; the two are never mixed"
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "city": {
+          "type": ["string", "null"]
+        },
+        "route": {
+          "type": "string"
+        },
+        "seed": {
+          "type": ["integer", "null"]
+        },
+        "generator": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "intervalSeconds": {
+          "type": ["number", "null"]
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "fix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "t", "lon", "lat", "accuracy", "speed", "heading", "mock"],
+      "properties": {
+        "type": {
+          "const": "fix"
+        },
+        "id": {
+          "type": "string"
+        },
+        "t": {
+          "type": "number"
+        },
+        "queuedAt": {
+          "type": "number"
+        },
+        "receivedAfter": {
+          "type": "number"
+        },
+        "lon": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "accuracy": {
+          "type": ["number", "null"]
+        },
+        "speed": {
+          "type": ["number", "null"]
+        },
+        "heading": {
+          "type": ["number", "null"]
+        },
+        "mock": {
+          "type": ["boolean", "null"]
+        },
+        "quality": {
+          "enum": ["live", "late", "inaccurate", "after_end"]
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "t", "state"],
+      "properties": {
+        "type": {
+          "const": "network"
+        },
+        "t": {
+          "type": "number"
+        },
+        "state": {
+          "enum": ["online", "offline", "slow"]
+        },
+        "delaySeconds": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "restart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "t", "queue"],
+      "properties": {
+        "type": {
+          "const": "restart"
+        },
+        "t": {
+          "type": "number"
+        },
+        "queue": {
+          "enum": ["kept", "lost"]
+        }
+      }
+    }
+  }
+}

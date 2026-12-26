@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    # production: Railway deploys a commit only after these checks pass on it (.railway/railway.ts, checkSuites).
+    # ci/**, enhance/** and integration/** let the owner run CI on a branch of their choice (DR-39): GitHub's main has
+    # an unrelated history, and nothing deploys from these branches (Railway deploys production only).
+    branches: [main, production, 'ci/**', 'enhance/**', 'integration/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  javascript:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      redis:
+        image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+        ports: ['6379:6379']
+    env:
+      CITY: coimbatore
+      CORS_ORIGINS: http://127.0.0.1:5173
+      # Throwaway login for a database that exists only while this job runs.
+      MONGODB_URI: mongodb://bell_app:ci-only@127.0.0.1:27018/?replicaSet=bell-rs&authSource=admin
+      REDIS_ENABLED: 'true'
+      JWT_SECRET: ci-only-jwt-0123456789-0123456789-01234
+      REDIS_URL: redis://127.0.0.1:6379
+      AI_SERVICE_URL: http://127.0.0.1:8000
+      AI_INTERNAL_KEY: ci-only-key-0123456789-0123456789-0123
+      OSRM_URL: http://127.0.0.1:5001
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run lint
+      - run: npm run test:scripts
+      - run: npm run test:frontend
+      - run: npm run build -w frontend
+      - name: Start MongoDB as a replica set with a login, as on a developer's computer
+        run: |
+          docker run -d --name mongo -p 27018:27018 mongo:9.0.8@sha256:f3ab7aaf2a3e69494655e418eb450569a0bb6a1a913c3dc624245a0000bfaf4b bash -c \
+            'openssl rand -base64 512 > /tmp/key && chmod 400 /tmp/key && exec mongod --port 27018 --bind_ip_all --replSet bell-rs --keyFile /tmp/key'
+          timeout 60 bash -c 'until docker exec mongo mongosh --quiet --port 27018 --eval "db.hello().ok"; do sleep 1; done'
+          docker exec mongo mongosh --quiet --port 27018 admin --eval '
+            rs.initiate({ _id: "bell-rs", members: [{ _id: 0, host: "127.0.0.1:27018" }] });
+            while (!db.hello().isWritablePrimary) sleep(200);
+            db.createUser({ user: "admin", pwd: "ci-only", roles: ["root"] });
+            db.auth("admin", "ci-only");
+            db.createUser({ user: "bell_app", pwd: "ci-only", roles: [{ role: "readWrite", db: "bell_test" }, { role: "dbAdmin", db: "bell_test" }, { role: "readWrite", db: "bell_test_sim" }, { role: "dbAdmin", db: "bell_test_sim" }] });'
+      - run: npm run test:backend
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ai-ml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.16
+      - run: uv sync --frozen --no-group maps
+      - run: uv run --no-sync pytest
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Audit the Python packages (DR-23)
+        working-directory: .
+        run: BELL_UV="$(command -v uv)" npm run audit:python
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Look for credentials in every commit (gitleaks, rules in .gitleaks.toml)
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git /repo --config /repo/.gitleaks.toml --redact --no-banner

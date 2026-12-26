@@ -1,0 +1,13 @@
+{
+  "name": "bell-railway",
+  "private": true,
+  "type": "module",
+  "description": "Railway infrastructure as code for Bell (deploy/README.md). Kept apart from the application's packages.",
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "railway": "3.26.0",
+    "typescript": "7.1.2"
+  }
+}

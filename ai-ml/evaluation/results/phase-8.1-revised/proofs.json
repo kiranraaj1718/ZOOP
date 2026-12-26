@@ -1,0 +1,18 @@
+{
+ "chennai": {
+  "five-buses-morning": {
+   "final": "TIME",
+   "boundMinutes": 875.2,
+   "availableMinutes": 900.0,
+   "seconds": 2700,
+   "note": "feasibility.py (I5) ended at its time limit: no plan and no proof"
+  },
+  "five-buses-evening": {
+   "final": "TIME",
+   "boundMinutes": 880.9,
+   "availableMinutes": 900.0,
+   "seconds": 2700,
+   "note": "feasibility.py (I5) ended at its time limit: no plan and no proof"
+  }
+ }
+}

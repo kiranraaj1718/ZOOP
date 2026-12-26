@@ -1,0 +1,199 @@
+{
+ "version": "eta-lgbm-weather 1.0.0",
+ "method": "ai-ml/evaluation/eta-method-weather.json",
+ "simulated": true,
+ "notice": "Trained and tested on simulated trips whose speed depends on simulated weather. Says nothing reliable about real roads or real weather.",
+ "trainedAt": "2026-12-21T05:31:29+00:00",
+ "modelSha256": "9f163e904758e278c68e79724bf0620134a1f833badc752adef730f8386c4aee",
+ "rowsSha256": "de1166efdbec00b7aefbfeebbff49fbdcb96b3b1dae55c92012d8ae9e499a725",
+ "features": [
+  "baseline_seconds",
+  "remaining_meters",
+  "remaining_osrm_seconds",
+  "points_between",
+  "dwell_between",
+  "students_between",
+  "at_point",
+  "lateness_seconds",
+  "last_delay_seconds",
+  "recent_speed_mps",
+  "recent_speed_ratio",
+  "history_ratio",
+  "local_hour",
+  "day_of_week",
+  "evening",
+  "position_age_seconds",
+  "accuracy_m",
+  "elapsed_seconds",
+  "start_delay_seconds",
+  "share_done",
+  "rain_level"
+ ],
+ "parameters": {
+  "objective": "l1",
+  "learning_rate": 0.05,
+  "feature_fraction": 0.8,
+  "bagging_fraction": 0.8,
+  "bagging_freq": 1,
+  "seed": 42,
+  "deterministic": true,
+  "force_row_wise": true,
+  "num_threads": 4,
+  "verbose": -1,
+  "num_leaves": 15,
+  "min_data_in_leaf": 100,
+  "bestIteration": 80
+ },
+ "rows": {
+  "train": 274898,
+  "validation": 55397,
+  "test": 52853
+ },
+ "testTripsByWeather": {
+  "clear": 111,
+  "rain": 0,
+  "heavy_rain": 0
+ },
+ "tuning": [
+  {
+   "num_leaves": 15,
+   "min_data_in_leaf": 100,
+   "bestIteration": 80,
+   "validationMaeSeconds": 97.6
+  },
+  {
+   "num_leaves": 15,
+   "min_data_in_leaf": 500,
+   "bestIteration": 80,
+   "validationMaeSeconds": 97.6
+  },
+  {
+   "num_leaves": 63,
+   "min_data_in_leaf": 100,
+   "bestIteration": 39,
+   "validationMaeSeconds": 99.5
+  },
+  {
+   "num_leaves": 63,
+   "min_data_in_leaf": 500,
+   "bestIteration": 48,
+   "validationMaeSeconds": 99.1
+  }
+ ],
+ "test": {
+  "baseline": {
+   "maeSeconds": 81.6,
+   "rmseSeconds": 126.6,
+   "pooledMaeSeconds": 101.9,
+   "pooledRmseSeconds": 151.3,
+   "biasSeconds": 82.8
+  },
+  "model": {
+   "maeSeconds": 56.9,
+   "rmseSeconds": 95.1,
+   "pooledMaeSeconds": 67.0,
+   "pooledRmseSeconds": 106.7,
+   "biasSeconds": 34.5
+  },
+  "previousModel": {
+   "version": "eta-lgbm 1.0.0",
+   "maeSeconds": 79.0,
+   "rmseSeconds": 133.3,
+   "pooledMaeSeconds": 91.3,
+   "pooledRmseSeconds": 149.7,
+   "biasSeconds": 67.1
+  },
+  "improvementOverBaselinePercent": 30.3,
+  "improvementOverPreviousPercent": 28.0,
+  "byRemaining": [
+   {
+    "remaining": "0-5 min",
+    "rows": 9017,
+    "baseline": {
+     "maeSeconds": 19.9,
+     "rmseSeconds": 29.0,
+     "pooledMaeSeconds": 20.5,
+     "pooledRmseSeconds": 29.4,
+     "biasSeconds": 15.5
+    },
+    "model": {
+     "maeSeconds": 13.5,
+     "rmseSeconds": 22.6,
+     "pooledMaeSeconds": 13.0,
+     "pooledRmseSeconds": 22.1,
+     "biasSeconds": 2.8
+    }
+   },
+   {
+    "remaining": "5-15 min",
+    "rows": 15227,
+    "baseline": {
+     "maeSeconds": 54.6,
+     "rmseSeconds": 73.3,
+     "pooledMaeSeconds": 57.8,
+     "pooledRmseSeconds": 73.9,
+     "biasSeconds": 40.9
+    },
+    "model": {
+     "maeSeconds": 35.8,
+     "rmseSeconds": 56.6,
+     "pooledMaeSeconds": 35.4,
+     "pooledRmseSeconds": 53.0,
+     "biasSeconds": 8.4
+    }
+   },
+   {
+    "remaining": "over 15 min",
+    "rows": 28609,
+    "baseline": {
+     "maeSeconds": 122.0,
+     "rmseSeconds": 165.5,
+     "pooledMaeSeconds": 151.1,
+     "pooledRmseSeconds": 197.7,
+     "biasSeconds": 126.4
+    },
+    "model": {
+     "maeSeconds": 87.6,
+     "rmseSeconds": 126.4,
+     "pooledMaeSeconds": 100.9,
+     "pooledRmseSeconds": 139.2,
+     "biasSeconds": 58.4
+    }
+   }
+  ],
+  "uncertaintyAgainstBaseline": {
+   "days": 3,
+   "resamples": 2000,
+   "differenceSeconds95": [
+    13.8,
+    31.3
+   ]
+  },
+  "criterion": "MAE (trips weighted equally) lower than eta-lgbm 1.0.0's on the same held-out test days",
+  "met": true
+ },
+ "featureImportanceGain": {
+  "baseline_seconds": 73527.6,
+  "remaining_meters": 79000.1,
+  "remaining_osrm_seconds": 171150.1,
+  "points_between": 16002.6,
+  "dwell_between": 1034.1,
+  "students_between": 82843.5,
+  "at_point": 3583.0,
+  "lateness_seconds": 211376.1,
+  "last_delay_seconds": 41181.1,
+  "recent_speed_mps": 6999.1,
+  "recent_speed_ratio": 88815.7,
+  "history_ratio": 90646.1,
+  "local_hour": 88793.3,
+  "day_of_week": 83817.1,
+  "evening": 5114.9,
+  "position_age_seconds": 6068.7,
+  "accuracy_m": 0.0,
+  "elapsed_seconds": 29835.1,
+  "start_delay_seconds": 96918.4,
+  "share_done": 37510.6,
+  "rain_level": 825480.7
+ },
+ "seconds": 13.8
+}

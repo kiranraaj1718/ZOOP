@@ -1,0 +1,87 @@
+{
+  "buses": 20,
+  "minutes": 10,
+  "positionsPlanned": 1200,
+  "officeScreens": 10,
+  "parents": 972,
+  "positionsSent": 1200,
+  "results": {
+    "accepted": 1199,
+    "duplicate": 1
+  },
+  "requestFailures": 4,
+  "failureReasons": {
+    "no connection": 4
+  },
+  "accessRenewals": 379,
+  "disconnectReasons": {
+    "transport close": 982
+  },
+  "storeMs": {
+    "median": 26,
+    "p95": 284,
+    "p99": 6659,
+    "max": 9497
+  },
+  "officeDeliveryMs": {
+    "median": 23,
+    "p95": 399,
+    "p99": 6787,
+    "max": 9630
+  },
+  "messagesReceived": 12560,
+  "expectedMessages": 11960,
+  "parentDeliveryMs": {
+    "median": 27,
+    "p95": 380,
+    "p99": 7416,
+    "max": 9794
+  },
+  "parentPositionsReceived": 71237,
+  "parentPositionsExpected": 72000,
+  "parentMessagesAboutOtherBuses": 0,
+  "parentsOver5Seconds": 1077,
+  "socketDisconnects": 982,
+  "positionsStoredInTestDatabase": 1200,
+  "backendCpuPercentOfOneCore": {
+    "average": 40.6,
+    "highest10s": 152.2
+  },
+  "databaseCpuPercentOfOneCore": 16.8,
+  "backendMemoryMb": {
+    "start": 235,
+    "highest": 598,
+    "end": 267
+  },
+  "backendErrorOutput": 0,
+  "notifications": {
+    "before": 1514,
+    "madeDuringRun": 2184,
+    "perMinute": 218.4,
+    "kinds": {
+      "delayed": 1262,
+      "approaching": 410,
+      "arrived": 204,
+      "stop_missed": 108,
+      "gps_recovered": 100,
+      "back_online": 100
+    },
+    "deliveredInAppMs": {
+      "median": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    }
+  },
+  "databaseGrowthMb": {
+    "data": 2.8,
+    "storage": 2,
+    "indexes": 3.7,
+    "dataAfter": 13.3
+  },
+  "recovery": {
+    "backendDownSeconds": 2,
+    "firstQueuedPositionStoredAfterSeconds": 17.9,
+    "stillQueuedAtEnd": 0
+  }
+}

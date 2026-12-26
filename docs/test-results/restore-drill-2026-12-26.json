@@ -1,0 +1,42 @@
+{
+  "label": "synthetic: local drill on this computer, not deployed evidence",
+  "at": "2026-12-26T06:21:30.390Z",
+  "host": {
+    "platform": "win32",
+    "node": "v26.13.1"
+  },
+  "documents": 230150,
+  "bytes": 4537704,
+  "backup": {
+    "seconds": 2,
+    "encrypted": true,
+    "uploaded": true
+  },
+  "recoveryTime": {
+    "seconds": 3,
+    "steps": "download, decrypt, restore into a temporary mongod, compare every collection with the signed manifest",
+    "targetHours": 2,
+    "withinTarget": true
+  },
+  "recoveryPoint": {
+    "backupAt": "2026-12-26T06:21:26.939Z",
+    "writtenAfterBackup": 25,
+    "recordsInSourceNow": 230125,
+    "recordsRestored": 230100,
+    "lostAfterBackup": 25,
+    "meaning": "Everything written after the newest good backup is lost. With one backup a day this is up to 24 hours.",
+    "targetHours": 24
+  },
+  "collections": {
+    "bell_recovery_drill": {
+      "collections": 4,
+      "documents": 230100,
+      "differences": []
+    },
+    "bell_recovery_drill_sim": {
+      "collections": 1,
+      "documents": 50,
+      "differences": []
+    }
+  }
+}

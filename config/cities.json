@@ -1,0 +1,97 @@
+{
+  "comment": "Supported cities. CITY in .env selects one. demoSchool is fictional: no school is mapped within 600 m of it. To add a city, add an entry and run: npm run setup",
+  "extracts": {
+    "india-southern-zone": {
+      "name": "OpenStreetMap, India southern zone, 15 December 2026",
+      "publisher": "Geofabrik",
+      "url": "https://download.geofabrik.de/asia/india/southern-zone/southern-zone-261215.osm.pbf",
+      "algorithm": "md5",
+      "checksum": "08d23d8f8001c4c1a0de063d733c0124"
+    }
+  },
+  "cities": {
+    "coimbatore": {
+      "name": "Coimbatore",
+      "state": "Tamil Nadu",
+      "country": "India",
+      "timeZone": "Asia/Kolkata",
+      "extract": "india-southern-zone",
+      "center": [76.9558, 11.0168],
+      "serviceArea": [76.845, 10.905, 77.075, 11.13],
+      "bundledMap": {
+        "comment": "Road map and places that npm run setup cut on 16 December 2026 from the extract below, which Geofabrik no longer offers (DR-32). Used instead of the download while extract, serviceArea and margin are unchanged and both checksums match. The routing image uses the same road map.",
+        "extract": "08d23d8f8001c4c1a0de063d733c0124",
+        "serviceArea": [76.845, 10.905, 77.075, 11.13],
+        "margin": 0.03,
+        "roads": "deploy/osrm/coimbatore.osm.pbf",
+        "roadsSha256": "dd4b224990b1de51794bc976bcf869f49527c69499171ee8965899fce5fd1123",
+        "places": "config/maps/coimbatore-places.json",
+        "placesSha256": "8beae6bdeb1b6b46b8be11d39c1638ff3113bd8892c6e612778315be0ffc71f2",
+        "summary": "50651 roads, 133 named places, 217 schools"
+      },
+      "demoSchool": {
+        "name": "Neem Grove Demo School",
+        "location": [76.966105, 11.034405]
+      },
+      "trafficPoints": [
+        {
+          "name": "Avinashi Road",
+          "location": [76.9806178, 11.0096288]
+        },
+        {
+          "name": "Trichy Road",
+          "location": [77.0667504, 11.0050923]
+        },
+        {
+          "name": "Mettupalayam Road",
+          "location": [76.9550733, 11.0114292]
+        },
+        {
+          "name": "Pollachi Road",
+          "location": [76.9630392, 10.9738074]
+        },
+        {
+          "name": "Sathyamangalam Road",
+          "location": [76.9786124, 11.0366471]
+        }
+      ],
+      "trafficPointsSource": "OpenStreetMap via Nominatim, looked up once on 2026-12-21; [longitude, latitude]"
+    },
+    "chennai": {
+      "name": "Chennai",
+      "state": "Tamil Nadu",
+      "country": "India",
+      "timeZone": "Asia/Kolkata",
+      "extract": "india-southern-zone",
+      "center": [80.2302, 13.0604],
+      "serviceArea": [80.1, 12.94, 80.33, 13.165],
+      "demoSchool": {
+        "name": "Coral Bay Demo School",
+        "location": [80.230239, 13.082984]
+      },
+      "trafficPoints": [
+        {
+          "name": "Anna Salai",
+          "location": [80.2699028, 13.0667011]
+        },
+        {
+          "name": "GST Road",
+          "location": [80.1742744, 12.986067]
+        },
+        {
+          "name": "Poonamallee High Road",
+          "location": [80.2423493, 13.0776771]
+        },
+        {
+          "name": "Rajiv Gandhi Salai (OMR)",
+          "location": [80.2487696, 12.9685277]
+        },
+        {
+          "name": "Jawaharlal Nehru Road (100 Feet Road)",
+          "location": [80.2113828, 13.0564279]
+        }
+      ],
+      "trafficPointsSource": "OpenStreetMap via Nominatim, looked up and verified against TomTom Flow v4 on 2026-12-23; [longitude, latitude]"
+    }
+  }
+}

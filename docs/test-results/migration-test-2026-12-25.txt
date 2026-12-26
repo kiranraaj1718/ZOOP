@@ -1,0 +1,46 @@
+Migration test on isolated copies (25 Dec 2026)
+Source: read-only Atlas snapshot atlas-snapshot-2026-12-24T11-20-06-485Z, restored on the local test server (port 27038) as bell_migtest and bell_migtest_sim.
+Steps: reset copies, restore, missingParts, prepareDatabase (first run), prepareDatabase (second run); per-document sha256 of canonical EJSON, index and validator hashes compared after each run.
+
+bell_migtest: collections before 34, documents 274 -> 275
+  missing before: users index schoolIds,status, buses index attendantId, fuelRecords, tripIncidents index urgent,acknowledgedAt,reportedAt, tripIncidents index tripId,requestKey, notifications index incidentId, notifications index urgent,delivery.state,delivery.nextAttemptAt, deviceTokens, channelDeliveries, dayCancellations, attendants, backupRuns, healthChecks, privacyNotices, privacyAcknowledgements, role attendant
+  missing after first run: nothing
+  first run: buses documents 0 -> 0, new indexes attendantId_1
+  first run: roles documents 6 -> 7, added 1, changed 1 (super_admin permissions)
+  first run: tripIncidents documents 0 -> 0, new indexes urgent_1_acknowledgedAt_1_reportedAt_1 one_per_request
+  first run: users documents 0 -> 0, new indexes schoolIds_1_status_1
+  first run: notifications documents 0 -> 0, new indexes incidentId_1 urgent_1_delivery.state_1_delivery.nextAttemptAt_1
+  first run: deviceTokens collection added (0 documents, indexes _id_ token_1 userId_1 expireAt_1)
+  first run: attendants collection added (0 documents, indexes _id_ userId_1)
+  first run: backupRuns collection added (0 documents, indexes _id_ kind_1_at_-1 expireAt_1)
+  first run: healthChecks collection added (0 documents, indexes _id_ at_-1 expireAt_1)
+  first run: privacyAcknowledgements collection added (0 documents, indexes _id_ userId_1_schoolId_1_version_1 schoolId_1_version_1)
+  first run: privacyNotices collection added (0 documents, indexes _id_ schoolId_1_version_-1)
+  first run: dayCancellations collection added (0 documents, indexes _id_ schoolId_1_date_-1)
+  first run: fuelRecords collection added (0 documents, indexes _id_ busId_1_odometerKm_-1)
+  first run: channelDeliveries collection added (0 documents, indexes _id_ state_1_nextAttemptAt_1 notificationId_1 expireAt_1)
+  second run: no change
+  roles after: super_admin 22 permissions, grantable []; transport_admin 16 permissions, grantable []; transport_staff 1 permissions, grantable [students.read students.manage drivers.read fleet.manage allocations.manage trips.manage users.read tracking.view_all reports.read]; driver 1 permissions, grantable []; parent 1 permissions, grantable []; student 1 permissions, grantable []; attendant 1 permissions, grantable []
+
+bell_migtest_sim: collections before 35, documents 110049 -> 110050
+  missing before: users index schoolIds,status, buses index attendantId, fuelRecords, tripIncidents index urgent,acknowledgedAt,reportedAt, tripIncidents index tripId,requestKey, notifications index incidentId, notifications index urgent,delivery.state,delivery.nextAttemptAt, deviceTokens, channelDeliveries, dayCancellations, attendants, backupRuns, healthChecks, privacyNotices, privacyAcknowledgements, role attendant
+  missing after first run: nothing
+  first run: roles documents 6 -> 7, added 1, changed 1 (super_admin permissions)
+  first run: tripIncidents documents 12 -> 12, new indexes urgent_1_acknowledgedAt_1_reportedAt_1 one_per_request
+  first run: buses documents 40 -> 40, new indexes attendantId_1
+  first run: notifications documents 1306 -> 1306, new indexes incidentId_1 urgent_1_delivery.state_1_delivery.nextAttemptAt_1
+  first run: users documents 3709 -> 3709, new indexes schoolIds_1_status_1
+  first run: fuelRecords collection added (0 documents, indexes _id_ busId_1_odometerKm_-1)
+  first run: dayCancellations collection added (0 documents, indexes _id_ schoolId_1_date_-1)
+  first run: deviceTokens collection added (0 documents, indexes _id_ token_1 userId_1 expireAt_1)
+  first run: channelDeliveries collection added (0 documents, indexes _id_ state_1_nextAttemptAt_1 notificationId_1 expireAt_1)
+  first run: backupRuns collection added (0 documents, indexes _id_ kind_1_at_-1 expireAt_1)
+  first run: healthChecks collection added (0 documents, indexes _id_ at_-1 expireAt_1)
+  first run: attendants collection added (0 documents, indexes _id_ userId_1)
+  first run: privacyNotices collection added (0 documents, indexes _id_ schoolId_1_version_-1)
+  first run: privacyAcknowledgements collection added (0 documents, indexes _id_ userId_1_schoolId_1_version_1 schoolId_1_version_1)
+  second run: no change
+  roles after: super_admin 22 permissions, grantable []; transport_admin 15 permissions, grantable []; transport_staff 1 permissions, grantable [students.read students.manage drivers.read fleet.manage allocations.manage trips.manage users.read tracking.view_all reports.read]; driver 1 permissions, grantable []; parent 1 permissions, grantable []; student 1 permissions, grantable []; attendant 1 permissions, grantable []
+
+Before the prepare.js fix of 25 Dec 2026 the second run re-stamped updatedAt on all 7 roles in each database (Mongoose timestamps); after it the second run changes nothing.
+Transport Admin on the bell copy still holds audit.read (16 permissions): the deferred live role correction, not changed by the migration. No Transport Admin holds trips.close_exception; the stored grantable list is empty.

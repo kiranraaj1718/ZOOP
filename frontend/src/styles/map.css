@@ -1,0 +1,151 @@
+/* Markers on maps and in their legends. The shape tells the kinds apart without colour. */
+.map-marker {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 55%));
+}
+
+.map-marker::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--marker);
+  clip-path: var(--shape, none);
+}
+
+.map-marker-school {
+  --marker: var(--color-bad-700);
+
+  width: 26px;
+  height: 26px;
+  border: 3px solid #fff;
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.map-marker-both {
+  --marker: var(--color-brand-600);
+  --shape: circle(44%);
+}
+
+.map-marker-pickup {
+  --marker: #b85f0e;
+  --shape: polygon(50% 4%, 100% 94%, 0 94%);
+}
+
+.map-marker-drop_off {
+  --marker: var(--color-good-700);
+  --shape: polygon(0 6%, 100% 6%, 50% 96%);
+}
+
+.map-marker-inactive {
+  --marker: var(--color-muted);
+  --shape: polygon(20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%, 0 20%);
+}
+
+.map-cluster {
+  display: grid;
+  place-items: center;
+  border: 3px solid #fff;
+  border-radius: 999px;
+  background: var(--color-brand-700);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 45%);
+}
+
+.map-symbol {
+  display: grid;
+  place-items: center;
+}
+
+/* Numbered locations of a route. Round in the morning, square in the evening, with a ring at the first or last. */
+.route-stop {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: var(--color-brand-600);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 50%);
+}
+
+.route-stop-evening {
+  border-radius: 6px;
+  background: #a3520b;
+}
+
+.route-start,
+.route-end {
+  outline: 3px solid var(--color-ink);
+}
+
+/*
+ * Buses. A live position is a filled bus with an arrow for the heading. An old position is hollow and dashed
+ * with a clock mark, so the difference does not depend on colour alone.
+ */
+.bus-marker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 3px solid #fff;
+  border-radius: 10px;
+  background: var(--color-brand-700);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 55%);
+}
+
+.bus-marker-selected {
+  outline: 3px solid var(--color-ink);
+}
+
+.bus-marker-stale {
+  border: 3px dashed var(--color-muted);
+  background: #fff;
+  color: var(--color-ink);
+}
+
+.bus-marker-stale::after {
+  content: '!';
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--color-bad-700);
+  color: #fff;
+  font-size: 12px;
+}
+
+.bus-heading {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  width: 0;
+  height: 0;
+  margin-left: -6px;
+  border-right: 6px solid transparent;
+  border-bottom: 10px solid var(--color-brand-700);
+  border-left: 6px solid transparent;
+  transform-origin: 6px 29px;
+}
+
+/* Points of a running trip that are behind the bus. */
+.route-stop-done {
+  background: #8a9aa6;
+}

@@ -1,0 +1,529 @@
+{
+ "city": "coimbatore",
+ "ranOn": "2026-12-19T18:45:44.379Z",
+ "results": [
+  {
+   "scenario": "five-buses-morning",
+   "method": "original",
+   "requestId": "diag-coimbatore-five-buses-morning-original",
+   "schemaVersion": "1.1",
+   "direction": "morning",
+   "capacity": {
+    "students": 150,
+    "seats": 280,
+    "buses": 5,
+    "limitMinutes": 180,
+    "packing": "FITS"
+   },
+   "geography": {
+    "stops": 150,
+    "groups": 150,
+    "schoolMinutes": {
+     "min": 2.3,
+     "median": 12.7,
+     "max": 28.4
+    },
+    "nearestStopMinutes": {
+     "median": 2.8,
+     "max": 8
+    },
+    "largestEmptySectorDegrees": 20.9,
+    "serviceMinutesPerStop": 0.8
+   },
+   "lowerBound": [
+    {
+     "vehicles": 5,
+     "drivingMinutes": 523.6,
+     "serviceMinutes": 112.5,
+     "boundMinutes": 636.1,
+     "availableMinutes": 900,
+     "share": 0.707,
+     "proves": "NOTHING"
+    }
+   ],
+   "baseline": {
+    "status": "NOT_FOUND",
+    "method": "packing",
+    "reasons": [
+     "The grouping by seats gives routes that break a rule: BUS-01: takes 399.7 minutes, the limit is 180; BUS-02: takes 390.4 minutes, the limit is 180; BUS-03: takes 485.5 minutes, the limit is 180"
+    ]
+   },
+   "sweeps": {
+    "sweeps": 300,
+    "fewestBuses": 6,
+    "sweepsWithFive": 0,
+    "busesNeeded": {
+     "6": 300
+    },
+    "fewestSweep": {
+     "start": 0,
+     "clockwise": true,
+     "routes": [
+      {
+       "stops": 28,
+       "students": 28,
+       "seats": 60,
+       "minutes": 156.5,
+       "km": 81
+      },
+      {
+       "stops": 28,
+       "students": 28,
+       "seats": 60,
+       "minutes": 179,
+       "km": 74.5
+      },
+      {
+       "stops": 25,
+       "students": 25,
+       "seats": 60,
+       "minutes": 160.3,
+       "km": 76.8
+      },
+      {
+       "stops": 27,
+       "students": 27,
+       "seats": 50,
+       "minutes": 177.7,
+       "km": 89.9
+      },
+      {
+       "stops": 24,
+       "students": 24,
+       "seats": 50,
+       "minutes": 179.8,
+       "km": 80.1
+      },
+      {
+       "stops": 18,
+       "students": 18,
+       "seats": 60,
+       "minutes": 124.2,
+       "km": 60.2
+      }
+     ]
+    }
+   },
+   "solver": []
+  },
+  {
+   "scenario": "five-buses-evening",
+   "method": "original",
+   "requestId": "diag-coimbatore-five-buses-evening-original",
+   "schemaVersion": "1.1",
+   "direction": "evening",
+   "capacity": {
+    "students": 150,
+    "seats": 280,
+    "buses": 5,
+    "limitMinutes": 180,
+    "packing": "FITS"
+   },
+   "geography": {
+    "stops": 150,
+    "groups": 150,
+    "schoolMinutes": {
+     "min": 2.2,
+     "median": 14.1,
+     "max": 31.5
+    },
+    "nearestStopMinutes": {
+     "median": 2.7,
+     "max": 8
+    },
+    "largestEmptySectorDegrees": 20.9,
+    "serviceMinutesPerStop": 0.8
+   },
+   "lowerBound": [
+    {
+     "vehicles": 5,
+     "drivingMinutes": 514,
+     "serviceMinutes": 112.5,
+     "boundMinutes": 626.5,
+     "availableMinutes": 900,
+     "share": 0.696,
+     "proves": "NOTHING"
+    }
+   ],
+   "baseline": {
+    "status": "FEASIBLE",
+    "method": "sweep",
+    "reasons": []
+   },
+   "sweeps": {
+    "sweeps": 300,
+    "fewestBuses": 5,
+    "sweepsWithFive": 153,
+    "busesNeeded": {
+     "5": 153,
+     "6": 147
+    },
+    "fewestSweep": {
+     "start": 0,
+     "clockwise": true,
+     "routes": [
+      {
+       "stops": 30,
+       "students": 30,
+       "seats": 60,
+       "minutes": 177,
+       "km": 77.3
+      },
+      {
+       "stops": 33,
+       "students": 33,
+       "seats": 60,
+       "minutes": 171.4,
+       "km": 64.3
+      },
+      {
+       "stops": 32,
+       "students": 32,
+       "seats": 60,
+       "minutes": 177.8,
+       "km": 83.7
+      },
+      {
+       "stops": 28,
+       "students": 28,
+       "seats": 50,
+       "minutes": 176.6,
+       "km": 76.4
+      },
+      {
+       "stops": 27,
+       "students": 27,
+       "seats": 50,
+       "minutes": 166.5,
+       "km": 65.4
+      }
+     ]
+    }
+   },
+   "solver": []
+  },
+  {
+   "scenario": "five-buses-morning",
+   "method": "aligned",
+   "requestId": "diag-coimbatore-five-buses-morning-aligned",
+   "schemaVersion": "1.2",
+   "direction": "morning",
+   "capacity": {
+    "students": 150,
+    "seats": 280,
+    "buses": 5,
+    "limitMinutes": 180,
+    "packing": "FITS"
+   },
+   "geography": {
+    "stops": 150,
+    "groups": 150,
+    "schoolMinutes": {
+     "min": 2.3,
+     "median": 12.7,
+     "max": 28.4
+    },
+    "nearestStopMinutes": {
+     "median": 2.8,
+     "max": 8
+    },
+    "largestEmptySectorDegrees": 20.9,
+    "serviceMinutesPerStop": 0.8
+   },
+   "lowerBound": [
+    {
+     "vehicles": 5,
+     "drivingMinutes": 523.6,
+     "serviceMinutes": 112.5,
+     "boundMinutes": 636.1,
+     "availableMinutes": 900,
+     "share": 0.707,
+     "proves": "NOTHING"
+    }
+   ],
+   "baseline": {
+    "status": "NOT_FOUND",
+    "method": "packing",
+    "reasons": [
+     "The grouping by seats gives routes that break a rule: BUS-01: takes 437.1 minutes, the limit is 180; BUS-02: takes 472.3 minutes, the limit is 180; BUS-03: takes 509.8 minutes, the limit is 180"
+    ]
+   },
+   "sweeps": {
+    "sweeps": 300,
+    "fewestBuses": 6,
+    "sweepsWithFive": 0,
+    "busesNeeded": {
+     "6": 149,
+     "7": 151
+    },
+    "fewestSweep": {
+     "start": 0,
+     "clockwise": true,
+     "routes": [
+      {
+       "stops": 28,
+       "students": 28,
+       "seats": 60,
+       "minutes": 177.6,
+       "km": 84.8
+      },
+      {
+       "stops": 22,
+       "students": 22,
+       "seats": 60,
+       "minutes": 170,
+       "km": 69.1
+      },
+      {
+       "stops": 27,
+       "students": 27,
+       "seats": 60,
+       "minutes": 158,
+       "km": 65.7
+      },
+      {
+       "stops": 26,
+       "students": 26,
+       "seats": 50,
+       "minutes": 160.9,
+       "km": 68.9
+      },
+      {
+       "stops": 23,
+       "students": 23,
+       "seats": 50,
+       "minutes": 169.9,
+       "km": 70.8
+      },
+      {
+       "stops": 24,
+       "students": 24,
+       "seats": 60,
+       "minutes": 167.4,
+       "km": 73.8
+      }
+     ]
+    }
+   },
+   "solver": [
+    {
+     "seconds": 30,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": false,
+     "found": false,
+     "elapsed": 30
+    },
+    {
+     "seconds": 120,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": false,
+     "found": false,
+     "elapsed": 120
+    },
+    {
+     "seconds": 300,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": false,
+     "found": false,
+     "elapsed": 300
+    },
+    {
+     "seconds": 120,
+     "strategy": "SAVINGS",
+     "cost": "distance",
+     "fromPacking": false,
+     "found": false,
+     "elapsed": 8
+    },
+    {
+     "seconds": 120,
+     "strategy": "PARALLEL_CHEAPEST_INSERTION",
+     "cost": "distance",
+     "fromPacking": false,
+     "found": false,
+     "elapsed": 0.7
+    },
+    {
+     "seconds": 120,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "time",
+     "fromPacking": false,
+     "found": false,
+     "elapsed": 120
+    },
+    {
+     "seconds": 120,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": true,
+     "found": false,
+     "elapsed": 0
+    }
+   ]
+  },
+  {
+   "scenario": "five-buses-evening",
+   "method": "aligned",
+   "requestId": "diag-coimbatore-five-buses-evening-aligned",
+   "schemaVersion": "1.2",
+   "direction": "evening",
+   "capacity": {
+    "students": 150,
+    "seats": 280,
+    "buses": 5,
+    "limitMinutes": 180,
+    "packing": "FITS"
+   },
+   "geography": {
+    "stops": 150,
+    "groups": 150,
+    "schoolMinutes": {
+     "min": 2.2,
+     "median": 14.1,
+     "max": 31.5
+    },
+    "nearestStopMinutes": {
+     "median": 2.7,
+     "max": 8
+    },
+    "largestEmptySectorDegrees": 20.9,
+    "serviceMinutesPerStop": 0.8
+   },
+   "lowerBound": [
+    {
+     "vehicles": 5,
+     "drivingMinutes": 514,
+     "serviceMinutes": 112.5,
+     "boundMinutes": 626.5,
+     "availableMinutes": 900,
+     "share": 0.696,
+     "proves": "NOTHING"
+    }
+   ],
+   "baseline": {
+    "status": "NOT_FOUND",
+    "method": "packing",
+    "reasons": [
+     "The grouping by seats gives routes that break a rule: BUS-01: takes 383.5 minutes, the limit is 180; BUS-02: takes 500.2 minutes, the limit is 180; BUS-03: takes 512.7 minutes, the limit is 180"
+    ]
+   },
+   "sweeps": {
+    "sweeps": 300,
+    "fewestBuses": 6,
+    "sweepsWithFive": 0,
+    "busesNeeded": {
+     "6": 300
+    },
+    "fewestSweep": {
+     "start": 0,
+     "clockwise": true,
+     "routes": [
+      {
+       "stops": 28,
+       "students": 28,
+       "seats": 60,
+       "minutes": 155.5,
+       "km": 60.6
+      },
+      {
+       "stops": 29,
+       "students": 29,
+       "seats": 60,
+       "minutes": 178.3,
+       "km": 64.9
+      },
+      {
+       "stops": 28,
+       "students": 28,
+       "seats": 60,
+       "minutes": 175,
+       "km": 76.1
+      },
+      {
+       "stops": 29,
+       "students": 29,
+       "seats": 50,
+       "minutes": 175.3,
+       "km": 72.9
+      },
+      {
+       "stops": 22,
+       "students": 22,
+       "seats": 50,
+       "minutes": 165.7,
+       "km": 65.5
+      },
+      {
+       "stops": 14,
+       "students": 14,
+       "seats": 60,
+       "minutes": 79.6,
+       "km": 35.2
+      }
+     ]
+    }
+   },
+   "solver": [
+    {
+     "seconds": 30,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": false,
+     "found": false,
+     "elapsed": 30
+    },
+    {
+     "seconds": 120,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": false,
+     "found": false,
+     "elapsed": 120
+    },
+    {
+     "seconds": 300,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": false,
+     "found": false,
+     "elapsed": 300
+    },
+    {
+     "seconds": 120,
+     "strategy": "SAVINGS",
+     "cost": "distance",
+     "fromPacking": false,
+     "found": false,
+     "elapsed": 10.1
+    },
+    {
+     "seconds": 120,
+     "strategy": "PARALLEL_CHEAPEST_INSERTION",
+     "cost": "distance",
+     "fromPacking": false,
+     "found": false,
+     "elapsed": 0.6
+    },
+    {
+     "seconds": 120,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "time",
+     "fromPacking": false,
+     "found": false,
+     "elapsed": 120
+    },
+    {
+     "seconds": 120,
+     "strategy": "PATH_CHEAPEST_ARC",
+     "cost": "distance",
+     "fromPacking": true,
+     "found": false,
+     "elapsed": 0
+    }
+   ]
+  }
+ ]
+}

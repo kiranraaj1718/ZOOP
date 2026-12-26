@@ -1,0 +1,25 @@
+# Weekly update proposals as pull requests. Nothing merges or deploys by itself: each one goes through CI and review.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: uv
+    directory: /ai-ml
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+  - package-ecosystem: docker
+    directories: [/deploy/web, /deploy/api, /deploy/ai, /deploy/osrm, /deploy/redis, /deploy/backup]
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+  - package-ecosystem: npm
+    directory: /.railway
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 1

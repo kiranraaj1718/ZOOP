@@ -1,0 +1,15 @@
+{
+  "name": "shared-eta-baseline",
+  "version": "1.0.0",
+  "approved": "2026-12-18",
+  "description": "Estimated arrival from the remaining road distance, the road network's speed times a factor, and the remaining planned stop times. Used for live estimates and as the reference every later model is judged against.",
+  "units": { "distance": "metres", "time": "seconds", "speed": "metres per second" },
+  "minimumSpeedMps": 1.5,
+  "factor": "1 / (1 + bufferPercent / 100), so 0.8 for the usual 25 percent. Replaced by learned time-of-day factors only by a new version of this file.",
+  "rounding": "Each estimated time is rounded to the nearest whole second, halves upwards.",
+  "freshness": {
+    "liveSeconds": 20,
+    "staleAfterSeconds": 60,
+    "noEstimateAfterSeconds": 300
+  }
+}

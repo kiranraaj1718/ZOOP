@@ -1,0 +1,27 @@
+name: Uptime
+
+# The outside availability check of the deployed site (infrastructure verification D9): every hour, read-only and
+# without a login (scripts/load/uptime-check.mjs). GitHub runs schedules only from the default branch, so this runs
+# once the owner has made a branch with this file the default; until then any free uptime service can call the same
+# addresses. Set the repository variable ZOOP_SITE_URL to the site's address; without it the job does nothing.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    if: ${{ vars.ZOOP_SITE_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: node scripts/load/uptime-check.mjs "$ZOOP_SITE_URL"
+        env:
+          ZOOP_SITE_URL: ${{ vars.ZOOP_SITE_URL }}

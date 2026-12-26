@@ -1,0 +1,149 @@
+{
+  "label": "synthetic: local drill on this computer, not deployed evidence",
+  "at": "2026-12-26T07:37:43.880Z",
+  "host": {
+    "platform": "win32",
+    "node": "v26.13.1"
+  },
+  "schedule": {
+    "timesUtc": [
+      "05:00",
+      "17:00"
+    ],
+    "maxGapHours": 12,
+    "nextAt": "2026-12-26T17:00:00.000Z",
+    "lastDueAt": "2026-12-25T17:00:00.000Z",
+    "graceMinutes": 120,
+    "cron": "0 5,17 * * *",
+    "railwayCron": "0 5,17 * * *",
+    "railwayMatches": true,
+    "indiaTimes": [
+      "10:30",
+      "22:30"
+    ]
+  },
+  "day": {
+    "morning": {
+      "slot": "05:00",
+      "attempts": 1,
+      "encrypted": true,
+      "offsiteVerified": true,
+      "restoreCheck": "passed",
+      "seconds": 0
+    },
+    "evening": {
+      "slot": "17:00",
+      "attempts": 2,
+      "earlierErrors": [
+        "upload: S3 PUT zoop-drill/daily/2026-12-26T07-37-45-146Z/bell_recovery_drill_twice.archive.gz.enc: 503 SlowDown"
+      ],
+      "encrypted": true,
+      "offsiteVerified": true,
+      "restoreCheck": "not due",
+      "seconds": 0
+    },
+    "completeBackupsInBucket": 2,
+    "recordsWritten": {
+      "morning": 10000,
+      "evening": 10000,
+      "afterEveningBackup": 400
+    },
+    "safetyRecordsInSourceNow": 20400,
+    "restore": {
+      "ok": true,
+      "seconds": 1,
+      "liveDocumentsRestored": 20002,
+      "differences": 0
+    },
+    "lostWithTwiceDaily": 400,
+    "lostWithOldDailyRun": 20400,
+    "meaning": "Restoring the newest backup loses only what was written after 17:00 UTC (22:30 IST). With the old single run at 20:30 UTC (02:00 IST), the whole school day would have been lost.",
+    "worstCaseHours": 12,
+    "note": "the restored count also holds the backupRuns records the drill made before the evening backup",
+    "judged": {
+      "at1830Utc": {
+        "level": "ok",
+        "reason": null,
+        "dueAt": null
+      },
+      "at1915Utc": {
+        "level": "ok",
+        "reason": null,
+        "dueAt": null
+      }
+    }
+  },
+  "integrity": {
+    "storedFilesReadable": false,
+    "changedArchive": {
+      "refused": true,
+      "reason": "bell_recovery_drill_twice.archive.gz.enc was changed or damaged (SHA-256 differs)."
+    },
+    "changedManifest": {
+      "refused": true,
+      "reason": "The manifest signature does not match: the manifest was changed."
+    },
+    "wrongKey": {
+      "refused": true,
+      "reason": "This backup was made with another BACKUP_ENCRYPTION_KEY."
+    },
+    "originalAfterwards": {
+      "ok": true
+    }
+  },
+  "failures": {
+    "bucketDown": {
+      "jobOk": false,
+      "attempts": 2,
+      "failedStage": "upload",
+      "recorded": true,
+      "newCompleteBackups": 0,
+      "judged": {
+        "level": "critical",
+        "reason": "backup_failed",
+        "dueAt": null
+      },
+      "newestStillRestorable": true
+    },
+    "recoveredNextRun": {
+      "jobOk": true,
+      "judged": {
+        "level": "ok",
+        "reason": null,
+        "dueAt": null
+      }
+    },
+    "databaseUnreachable": {
+      "jobOk": false,
+      "attempts": 2,
+      "failedStage": "dump",
+      "recorded": false,
+      "judgedBeforeGrace": {
+        "level": "ok",
+        "reason": null,
+        "dueAt": null
+      },
+      "judgedAfterGrace": {
+        "level": "warn",
+        "reason": "backup_missing",
+        "dueAt": "2026-12-28T05:00:00.000Z"
+      },
+      "judgedNextDay": {
+        "level": "critical",
+        "reason": "backup_missing",
+        "dueAt": "2026-12-29T05:00:00.000Z"
+      }
+    },
+    "missingKey": {
+      "jobOk": false,
+      "attempts": 1,
+      "failedStage": "settings",
+      "filesWritten": 0,
+      "judged": {
+        "level": "critical",
+        "reason": "backup_failed",
+        "dueAt": null
+      }
+    }
+  }
+}

@@ -1,0 +1,231 @@
+{
+  "label": "synthetic: generated records on an isolated local database",
+  "at": "2026-12-26T06:23:35.649Z",
+  "ok": true,
+  "results": [
+    {
+      "name": "trips of a day by status (live board)",
+      "source": "tripService",
+      "collection": "trips",
+      "stages": [
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 1,
+      "keysExamined": 1,
+      "docsExamined": 1,
+      "ms": 0,
+      "ok": true,
+      "problem": null
+    },
+    {
+      "name": "running trips (monitoring)",
+      "source": "monitoringService",
+      "collection": "trips",
+      "hint": "one_active_trip_per_bus",
+      "stages": [
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 20,
+      "keysExamined": 20,
+      "docsExamined": 20,
+      "ms": 0,
+      "ok": true,
+      "problem": null
+    },
+    {
+      "name": "GPS history of a trip",
+      "source": "trackService.history",
+      "collection": "gpsHistory",
+      "sort": {
+        "recordedAt": 1
+      },
+      "stages": [
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 1080,
+      "keysExamined": 1080,
+      "docsExamined": 1080,
+      "ms": 6,
+      "ok": true,
+      "problem": null
+    },
+    {
+      "name": "latest positions of a school",
+      "source": "trackService.live",
+      "collection": "latestBusPositions",
+      "stages": [
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 20,
+      "keysExamined": 20,
+      "docsExamined": 20,
+      "ms": 0,
+      "ok": true,
+      "problem": null
+    },
+    {
+      "name": "a person’s notifications",
+      "source": "notificationService",
+      "collection": "notifications",
+      "sort": {
+        "occurredAt": -1
+      },
+      "limit": 50,
+      "stages": [
+        "LIMIT",
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 50,
+      "keysExamined": 50,
+      "docsExamined": 50,
+      "ms": 0,
+      "ok": true,
+      "problem": null
+    },
+    {
+      "name": "a person’s unread notifications",
+      "source": "notificationService",
+      "collection": "notifications",
+      "stages": [
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 67,
+      "keysExamined": 67,
+      "docsExamined": 67,
+      "ms": 0,
+      "ok": true,
+      "problem": null
+    },
+    {
+      "name": "due deliveries (dispatcher)",
+      "source": "channelDelivery.deliverDue",
+      "collection": "channelDeliveries",
+      "limit": 50,
+      "stages": [
+        "LIMIT",
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 50,
+      "keysExamined": 50,
+      "docsExamined": 50,
+      "ms": 0,
+      "ok": true,
+      "problem": null
+    },
+    {
+      "name": "deliveries of 15 minutes (monitoring)",
+      "source": "monitoringService",
+      "collection": "channelDeliveries",
+      "stages": [
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 15,
+      "keysExamined": 15,
+      "docsExamined": 15,
+      "ms": 0,
+      "ok": true,
+      "problem": null
+    },
+    {
+      "name": "open sessions (monitoring)",
+      "source": "monitoringService",
+      "collection": "sessions",
+      "stages": [
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 1250,
+      "keysExamined": 1250,
+      "docsExamined": 1250,
+      "ms": 3,
+      "ok": true,
+      "problem": null
+    },
+    {
+      "name": "logins of an hour (monitoring)",
+      "source": "monitoringService",
+      "collection": "auditLogs",
+      "stages": [
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 12,
+      "keysExamined": 12,
+      "docsExamined": 12,
+      "ms": 0,
+      "ok": true,
+      "problem": null
+    },
+    {
+      "name": "open urgent incidents",
+      "source": "safetyService",
+      "collection": "tripIncidents",
+      "stages": [
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 3,
+      "keysExamined": 5,
+      "docsExamined": 5,
+      "ms": 0,
+      "ok": true,
+      "problem": null
+    },
+    {
+      "name": "unacknowledged urgent incidents (escalation)",
+      "source": "safetyService",
+      "collection": "tripIncidents",
+      "stages": [
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 2,
+      "keysExamined": 2,
+      "docsExamined": 2,
+      "ms": 0,
+      "ok": true,
+      "problem": null
+    },
+    {
+      "name": "attendance of a trip and child",
+      "source": "attendanceService",
+      "collection": "attendance",
+      "stages": [
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 1,
+      "keysExamined": 1,
+      "docsExamined": 1,
+      "ms": 0,
+      "ok": true,
+      "problem": null
+    },
+    {
+      "name": "health history of a day",
+      "source": "healthHistory",
+      "collection": "healthChecks",
+      "sort": {
+        "at": 1
+      },
+      "stages": [
+        "FETCH",
+        "IXSCAN"
+      ],
+      "returned": 1440,
+      "keysExamined": 1440,
+      "docsExamined": 1440,
+      "ms": 2,
+      "ok": true,
+      "problem": null
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+Android driver app, integrated build (integration/bell-final, 25 Dec 2026)
+Toolchain: Temurin JDK 21.0.13.1+2, Android SDK build-tools 37.0.0, Gradle 9.8.2, Capacitor 9.2.1, @capacitor-community/background-geolocation 2.0.1 (project-local .tools).
+
+Builds
+- Debug:   BELL_APP_URL=http://10.0.2.2:5383 npm run build:debug --workspace driver-app -> BUILD SUCCESSFUL, app-debug.apk (5270367 bytes)
+- Release: BELL_APP_URL=https://bell-placeholder.up.railway.app node build.mjs release -> BUILD SUCCESSFUL, app-release-unsigned.apk (1387775 bytes)
+  Unsigned on purpose: no keystore.properties exists and no production signing key was created (DR-11).
+- Working tree unchanged after both builds (the release network rules kept in Git are restored after cap sync).
+
+Gradle checks: ./gradlew --rerun-tasks testDebugUnitTest lintDebug -> BUILD SUCCESSFUL
+- testDebugUnitTest: 1 test, 0 failures. This is only the template test: the app has no own native code
+  besides the stock MainActivity. The tracking logic (queue, duplicates, lifecycle, permissions, recovery)
+  runs in the shared web code and is tested in frontend/tests/unit/androidTracking.test.js (9 tests).
+- lintDebug: 0 errors, 20 warnings (unused template resources, icon variants, newer Gradle/AndroidX available,
+  uses-permission after application, and the expected InsecureBaseConfiguration on the debug-only network file).
+- Fixed: the generated local.properties left the drive colon unescaped (lint PropertyEscape error).
+- Worked around: lint's SARIF writer crashes (ArrayIndexOutOfBoundsException in SarifReporter.computeContext,
+  a lint tool fault after analysis); only the SARIF report is off, every check and abortOnError stay on.
+
+Shipped manifest (aapt2 dump), identical in debug and release unless noted
+- Permissions: INTERNET, ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION, FOREGROUND_SERVICE,
+  FOREGROUND_SERVICE_LOCATION, POST_NOTIFICATIONS. No ACCESS_BACKGROUND_LOCATION: location is taken by a
+  visible foreground service during a trip only.
+- application: allowBackup=false; debuggable=true only in debug.
+- BackgroundGeolocationService: exported=false, foregroundServiceType=location (0x8).
+- Providers and the Google API activity: exported=false. MainActivity: exported=true (launcher).
+- Network rules: release cleartextTrafficPermitted=false (res/8G.xml); debug cleartextTrafficPermitted=true.
+- Server: release {"url":"https://bell-placeholder.up.railway.app"}; debug {"url":"http://10.0.2.2:5383","cleartext":true}.
+- No .jks, keystore or google-services file inside the release APK.
+
+Not verified here (needs a real phone): installation, permission dialogs, the foreground notification, GPS
+while the screen is off or the app is in the background, IndexedDB queue persistence after the system kills the
+app, battery behaviour, and push delivery (needs the approved Firebase project).

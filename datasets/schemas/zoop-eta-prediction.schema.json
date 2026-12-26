@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zoop.local/schemas/zoop-eta-prediction.schema.json",
+  "title": "zoop-eta-prediction v1",
+  "description": "One stored estimate for one stop (D11): the one shown (live) or the other method from the same position (shadow, DR-44).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "version",
+    "label",
+    "trip",
+    "stopIndex",
+    "method",
+    "methodVersion",
+    "madeAt",
+    "positionTime",
+    "predictedArrival",
+    "leadSeconds",
+    "source"
+  ],
+  "properties": {
+    "schema": {
+      "const": "zoop-eta-prediction"
+    },
+    "version": {
+      "const": 1
+    },
+    "label": {
+      "enum": ["synthetic", "field"],
+      "description": "synthetic results are never field evidence; the two are never mixed"
+    },
+    "trip": {
+      "type": "string",
+      "pattern": "^trip_[0-9a-f]{12}$"
+    },
+    "stopIndex": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "method": {
+      "enum": ["baseline", "model"]
+    },
+    "methodVersion": {
+      "type": ["string", "null"]
+    },
+    "madeAt": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "positionTime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "predictedArrival": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "leadSeconds": {
+      "type": "number"
+    },
+    "source": {
+      "enum": ["live", "shadow", "shadow-replay"]
+    },
+    "held": {
+      "type": "boolean",
+      "description": "True when the pickup waiting schedule floor shifted this estimate forward."
+    }
+  }
+}
