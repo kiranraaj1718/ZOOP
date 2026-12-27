@@ -11,27 +11,35 @@ defect IDs refer to the [defect register](defect-register.md).
 Roles used below: **Owner** (accounts, payments, Atlas, approvals), **Developer** (code, builds, checks).
 
 **The step-by-step order with exact commands, times and the work of each window is
-[deployment-guide.md](deployment-guide.md) (25 December evening); where the two differ, the guide is newer.** This
+[deployment-guide.md](deployment-guide.md) (25 December evening); where the two differ, the guide is newer, except
+its section 4 (GitHub), which section 1 below replaces (27 December 2026).** This
 runbook keeps the checklists it refers to.
 
 ## 0. Preconditions (must all be true before step 1)
 
-- [ ] Integration finished and approved: `integration/bell-final` merged into `main` by the procedure of docs/27, with the full regression green; the integration changes re-reviewed (DR-27).
-- [ ] `enhance/deployment-readiness` in `integration/bell-final` (its first commit since merge `e7ea853`; the later ones by a merge without conflict, guide section 14), then in `main`; both workflows green on GitHub, including the container test that could not run locally **[approval: merge]**.
-- [ ] DR-11 Android configuration (done on `integration/bell-final`: release https only, signing from an ignored `keystore.properties`); the owner's signing key made (guide section 13) **[approval]**.
+- [ ] Release candidate green on GitHub: both workflows (CI and Containers) passed on the exact commit to deploy. On 27 December 2026 that is the merge of the independently verified Task 6.6 into `9144e16` on `integration/zoop-release` (after its approved push), or `9144e16` itself on `ci/zoop-freeze-20261226` **[approval: push]**.
+- [ ] DR-11 Android configuration (done: release https only, signing from an ignored `keystore.properties`); the owner's signing key made (guide section 13) **[approval]**.
 - [ ] Owner has checked Atlas Network Access and removed `0.0.0.0/0` (DR-07).
 - [ ] Owner decisions recorded: demo or real mode (`SIMULATION_ENABLED`), custom domain or `*.up.railway.app` (DR-31), single operator or per-school isolation (DR-09), Atlas tier (DR-15).
 - [ ] Two people available for the deployment window (one operates, one checks); 3–4 hours; not during school travel times (avoid 06:30–09:30 and 14:30–18:00 IST).
 
-## 1. GitHub: safe push and pull-request procedure
+## 1. GitHub: repository, branches and the deployment push
 
-A **private repository under the owner's personal GitHub account**, never a work account or organisation; the owner pushes by hand. The exact commands, including the commit identity and the missing `baseline-2026-12-23` tag, are in [deployment-guide.md, section 4](deployment-guide.md#4-github-private-repository-under-the-personal-account-and-the-manual-push), which replaces the short list below. In short:
+The repository is the **public** `kiranraaj1718/ZOOP` under the owner's personal account (the owner's decision of
+26 December 2026), never a work account, organisation or credentials. Branch protection and the Railway connection are
+in [deploy/README.md, GitHub](../../deploy/README.md#github). The earlier plan (a private repository, a merge into
+`main`, the `baseline-2026-12-23` tag, GitHub Pro) is superseded: GitHub's `main` has an unrelated, README-only
+history and is not used for releases. In short:
 
-1. **[approval]** Owner creates a **private**, empty repository in an organisation they control; members need two-factor login. Developer gets write access, not admin.
-2. Before the first push, in the main checkout: `git status` clean; `git log --oneline main -1` shows the approved commit; `gitleaks git . --config .gitleaks.toml --log-opts="--all" --redact` prints "no leaks found" (run on 25 December 2026 over this branch's 101 commits: none). `.claude/`, `*.jks`, `*.keystore` and `keystore.properties` are ignored on this branch (DR-11, DR-29); `google-services.json` and `GoogleService-Info.plist` are ignored as well (integration, 25 Dec 2026): keep them with the signing key, outside Git.
-3. **[approval: push]** `git remote add origin <url>`; `git push origin main`; `git push origin baseline-2026-12-23` (tag at `398a941`). Do not push `draft/*` or `review/*` unless asked. Never `--force`.
-4. Protect `main` (needs **GitHub Pro** for a private repository; GitHub Free offers no protection there): pull requests only, 0 approvals (a single owner cannot approve their own pull request), required checks `javascript`, `python`, `secrets` and `images`, no force-push, no deletion. Protect `production` with the same checks, no force-push, no deletion.
-5. Every later change: branch from `main` → commit → push the branch → PR with description and test evidence → CI green → review → merge commit. **Deploying is a separate, approved step:** `git push origin main:production`. Railway builds only `production`, and only after the checks pass on that commit.
+1. Only the owner pushes, and each push needs approval. Never `--force`.
+2. Before a push: `git status` clean; `gitleaks git . --config .gitleaks.toml --redact` prints "no leaks found".
+3. Work goes on its own branch (`enhance/**`, `ci/**` or `integration/**`). Both workflows run on every push there;
+   nothing deploys from these branches. A release is built by merge commits, so every verified commit keeps its ID.
+4. Protect `production` with a ruleset (free on a public repository): required checks `javascript`, `python`,
+   `secrets` and `images`, no force push, no deletion.
+5. **Deploying is a separate, approved step:** `git push origin <green commit>:refs/heads/production`, only for a
+   commit on which both workflows passed. Railway builds only `production`, and only after the checks pass on that
+   commit.
 
 ## 2. Accounts and services (Owner)
 
@@ -117,10 +125,35 @@ Decide quickly; rollback is cheaper than debugging in production while buses run
 | A new deployment of one service misbehaves | Railway → service → Deployments → previous successful deployment → *Redeploy*. Services are independent; roll back only the one that changed |
 | Frontend broken, backend fine | Roll back `web` only |
 | Backend broken after a code change | Roll back `api`; if the change added collections/indexes they are harmless to the older code (docs/27 section 3.1) |
-| Whole Railway deployment unusable during school hours | Announce to the office (phone); drivers use the fallback procedure of the pilot checklist; run the demo again from the local setup at `398a941`/`cf6e3bc` with `MONGODB_TARGET=atlas` (needs the laptop IP in Atlas) or `local` |
+| Whole Railway deployment unusable during school hours | Announce to the office (phone); drivers use the fallback procedure of the pilot checklist; run the previous release locally (`9144e16`, branch `ci/zoop-freeze-20261226`, until a later release is green) with `MONGODB_TARGET=atlas` (needs the laptop IP in Atlas) or `local` |
 | Data damaged | Stop writes (scale `api` to 0); **[approval]** restore the last verified backup into **new** databases (`npm run restore -- --suffix restored_<date> --from s3`, target `RESTORE_MONGODB_URI`), verify, then point `MONGODB_DB_LIVE`/`MONGODB_DB_SIMULATION` at them and redeploy `api`. Never restore over the running databases. Check Atlas storage first (two copies need twice the space) |
 | Secret leaked | Rotate in this order: Atlas user password → `MONGODB_ATLAS_URI`; `JWT_SECRET` (ends every session); `AI_INTERNAL_KEY`; R2 token; redeploy. `MFA_ENCRYPTION_KEY` cannot be rotated without re-enrolling every factor |
-| Git | Do not move `production` backwards (its protection forbids force-push). Redeploy the previous Railway deployment, then fix forward: a revert commit on `main` by pull request, then `git push origin main:production` with approval. `main` back to the previous merge only with explicit approval; `398a941` (tag `baseline-2026-12-23`) stays reachable |
+| Git | Do not move `production` backwards (its ruleset forbids force-push). Redeploy the previous Railway deployment first, then move `production` forward to a commit with the previous release's files, as in "Rolling back a merged release" below |
+
+### Rolling back a merged release
+
+For example from the Task 6.6 release (`integration/zoop-release`) back to `9144e16`. Nothing is force-pushed and no
+verified commit is rewritten.
+
+1. **Service, at once:** Railway → each changed service → Deployments → the last deployment of the previous release →
+   *Redeploy*.
+2. **Git, so that `production` matches**, in a new worktree:
+
+   ```sh
+   git fetch origin
+   git worktree add -b rollback/to-<previous> ../zoop-rollback origin/production
+   cd ../zoop-rollback
+   git restore --source=<previous> --staged --worktree :/     # every file as in the previous release
+   git commit -m "Roll back to <previous>"
+   [ "$(git rev-parse HEAD^{tree})" = "$(git rev-parse <previous>^{tree})" ] && echo same-files   # must print same-files
+   git push origin rollback/to-<previous>                  # [approval]; wait for both workflows to pass on it
+   git push origin HEAD:refs/heads/production             # [approval: deploy]; a fast-forward
+   ```
+
+3. **Data:** what the release wrote stays, and the older code reads it. Task 6.6 only: if `PICKUP_WAITING` was ever
+   on, run the data step in `openspec/changes/add-manual-notifications/design.md` ("Rollback") so that no pending
+   request alert is delivered after the rollback. A restore is only for damaged data (the row "Data damaged" above).
+4. Record the incident, and the commit `production` now points to.
 
 ## 7. Post-deployment smoke tests
 

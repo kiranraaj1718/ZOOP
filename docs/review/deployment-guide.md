@@ -84,6 +84,12 @@ into chat, an issue, a commit, a screenshot or a file inside a repository.
 
 ## 4. GitHub: private repository under the personal account, and the manual push
 
+> **Superseded on 27 December 2026; do not follow this section.** The repository is the public `kiranraaj1718/ZOOP`
+> under the personal account, published from a fresh copy with one initial commit by the personal identity (no
+> rewrite of the old history). GitHub's `main` is not used for releases. The current procedure is in
+> [deploy/README.md, GitHub](../../deploy/README.md#github) and [deployment-runbook.md](deployment-runbook.md),
+> sections 1 and 6. The text below is kept as the record of the earlier plan.
+
 The repository goes only to a **private repository under the owner's personal GitHub account**, never a work
 account, organisation or credentials. The windows do not push, add remotes, change credentials or change Git
 settings; every command here is the owner's.

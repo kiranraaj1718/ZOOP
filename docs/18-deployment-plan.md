@@ -341,7 +341,7 @@ Atlas stays on the Free tier (0). With the new retention (audit 90 days, GPS 30 
 4. Deploy; run `npm run check-client-address -- --url <address>` (must PASS); check `/api/v1/health/ready`, the role logins, a trip with GPS, an optimisation and the ETA; run the browser suite against the address and record the page times.
 5. Remove the temporary `0.0.0.0/0` Atlas entry.
 
-**Rollback:** redeploy the previous Railway deployment (Railway keeps earlier deployments), or stop the services and keep using the local setup at commit `398a941` with `MONGODB_TARGET=local`. Atlas data is not changed by a rollback; the new `absenceNotices` collection and indexes are ignored by the older code.
+**Rollback:** redeploy the previous Railway deployment (Railway keeps earlier deployments), or run the previous release locally (`9144e16` on `ci/zoop-freeze-20261226`, until a later release is green) with `MONGODB_TARGET=local`; the Git side is in `docs/review/deployment-runbook.md` section 6. Atlas data is not changed by a rollback; the new `absenceNotices` collection and indexes are ignored by the older code.
 
 ### Off-site encrypted backups (owner decision, 24 December 2026; not provisioned)
 

@@ -123,8 +123,9 @@ creates, changes or removes one.
 ## GitHub
 
 Railway deploys from GitHub. The repository is `kiranraaj1718/ZOOP` under the owner's personal account, never a work
-account, organisation or credentials. It is **public**: the owner's decision of 26 December 2026. The verified code is on
-the branch `ci/zoop-freeze-20261226`; GitHub's `main` has an unrelated, README-only history. Only the owner pushes,
+account, organisation or credentials. It is **public**: the owner's decision of 26 December 2026. The hardened candidate
+`9144e16` is on `ci/zoop-freeze-20261226`; its merge with the independently verified Task 6.6 is on
+`integration/zoop-release` (see Integration). GitHub's `main` has an unrelated, README-only history. Only the owner pushes,
 and each push needs the owner's approval.
 
 1. Protect `production`, free on a public repository: Settings → Rules → Rulesets, target `production`, required
@@ -135,7 +136,9 @@ and each push needs the owner's approval.
    Never force-push `production`; roll back in Railway instead (docs/review/deployment-runbook.md, section 6).
 
 Dependabot proposes updates weekly as pull requests (npm, uv, the Docker base images and the GitHub Actions). None
-merges or deploys by itself.
+merges or deploys by itself. GitHub runs Dependabot only for the default branch, which on 27 December 2026 is still
+`integration/bell-final`, an older snapshot. Until the release branch is the default, check for updates by hand every
+week (the image register in `docs/review/image-security-register.md` lists the dates).
 
 ## Continuous integration
 
@@ -149,7 +152,12 @@ merges or deploys by itself.
 
 ## Integration
 
-`integration/bell-final` merged this branch's first commit `290378e` (merge `e7ea853`), keeping this branch's
-`HEALTHCHECK_HOSTS` check and letting the configured health checker read readiness (DR-21). The commits of
-25 December evening merge into it without a conflict (trial merge on `88a3169`: lint, script and backend unit tests
-green); see [docs/review/deployment-guide.md](../docs/review/deployment-guide.md#1-where-things-stand).
+Releases are built by merge commits, never by rebase or cherry-pick, so that every verified commit keeps its ID:
+
+- `ci/zoop-freeze-20261226`: the hardened candidate `9144e16` (both workflows green on 26 December 2026). It stays
+  where it is, as the rollback point.
+- `integration/zoop-release`: `9144e16` merged with Task 6.6 at `43a566d`, verified independently on 27 December 2026
+  (no conflict; the two share no file).
+
+Commits named in older documents (for example `290378e`, `e7ea853` and `88a3169`) belong to the earlier, unpublished
+history and are not part of this one. Rolling back a merged release: `docs/review/deployment-runbook.md` section 6.
