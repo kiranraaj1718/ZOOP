@@ -7,7 +7,7 @@ import { busProblems, driverProblems } from './eligibility.js';
 import { safetyOf } from './schoolSafety.js';
 import * as r from './records.js';
 import { dayAt } from './schoolClock.js';
-import { tripDate, tripNow } from './simClock.js';
+import { realTimeOf, tripDate, tripNow } from './simClock.js';
 import { periodOn } from './seatRules.js';
 import { readSettings } from './settingsService.js';
 import { PLAN_AHEAD_DAYS, planDay, travellersOn } from './tripPlanner.js';
@@ -17,6 +17,7 @@ import { trackingOf } from './tripView.js';
 import { childOutcomes, unaccountedError, unaccountedIncidents, unaccountedOf } from './tripAccounting.js';
 import { watchAudience } from './notificationService.js';
 import { isPickupStop, waitUntilSeconds } from './pickupWaiting.js';
+import { DEPARTURE_REASON_TA, departureRequestTa } from './wordsTa.js';
 import { ENDED_STATUSES } from '../models/tracking.js';
 
 const { trusted } = mongoose;
@@ -92,16 +93,20 @@ export function approvedExceptionFor(trip, stopIndex) {
   );
 }
 
-/** True when every student assigned to `stopIndex` has boarded, been marked absent, or announced absent. */
-export async function allAccountedFor(models, trip, stopIndex, session = null) {
+/**
+ * The students of the trip assigned to `stopIndex`, and those of them already accounted for: boarded, marked absent,
+ * or announced absent (an active absence notice for this day and direction). Null when the point is no stop.
+ * Shared by the all-accounted exception and the families' early-departure alert (task 6.6, RV-2).
+ */
+export async function accountedAt(models, trip, stopIndex, session = null) {
   const point = trip?.points?.[stopIndex];
-  if (!point?.stopId) return false;
+  if (!point?.stopId) return null;
   const onTrip = new Set((trip.studentIds ?? []).map(String));
   const seats = (await travellersOn(models, [trip.routeId], r.day(trip.serviceDate), session)).filter(
     (seat) => onTrip.has(String(seat.studentId)) && same(seat.stopId, point.stopId),
   );
-  if (seats.length === 0) return false;
   const studentIds = seats.map((seat) => seat.studentId);
+  if (studentIds.length === 0) return { studentIds, accounted: new Set() };
   const [rows, notices] = await Promise.all([
     models.Attendance.find({ tripId: trip._id, studentId: r.ids(studentIds) }, { studentId: 1, boarded: 1, absent: 1 })
       .session(session)
@@ -113,14 +118,25 @@ export async function allAccountedFor(models, trip, stopIndex, session = null) {
       .session(session)
       .lean(),
   ]);
-  const done = new Set([
+  const accounted = new Set([
     ...rows.filter((row) => row.boarded || row.absent).map((row) => String(row.studentId)),
     ...notices.map((notice) => String(notice.studentId)),
   ]);
-  return studentIds.every((id) => done.has(String(id)));
+  return { studentIds, accounted };
 }
 
-/** Tells the office (`early_departure`) and families of unboarded students (`notice_early_departure`) once per stop. */
+/** True when every student assigned to `stopIndex` has boarded, been marked absent, or announced absent. */
+export async function allAccountedFor(models, trip, stopIndex, session = null) {
+  const found = await accountedAt(models, trip, stopIndex, session);
+  if (!found || found.studentIds.length === 0) return false;
+  return found.studentIds.every((id) => found.accounted.has(String(id)));
+}
+
+/**
+ * Tells the office (`early_departure`) and the families of students not yet accounted for (`notice_early_departure`)
+ * once per stop. A child who boarded, was marked absent or was announced absent is not waiting at the stop: the
+ * family is not told (task 6.6, RV-2).
+ */
 export async function notifyEarlyDeparture(notifications, models, trip, stopIndex, { at, seconds, reason = '' }) {
   if (!notifications) return;
   const point = trip.points[stopIndex];
@@ -146,25 +162,15 @@ export async function notifyEarlyDeparture(notifications, models, trip, stopInde
     })
     .catch(() => {});
 
-  // Families of students assigned to this stop who have NOT boarded yet.
-  const onTrip = new Set((trip.studentIds ?? []).map(String));
-  const seats = (await travellersOn(models, [trip.routeId], r.day(trip.serviceDate))).filter(
-    (seat) => onTrip.has(String(seat.studentId)) && same(seat.stopId, point.stopId),
-  );
-  if (seats.length === 0) return;
-  const stopStudentIds = seats.map((s) => s.studentId);
-  const boardedRows = await models.Attendance.find(
-    { tripId: trip._id, studentId: r.ids(stopStudentIds), boarded: r.trustedNotNull },
-    { studentId: 1 },
-  ).lean();
-  const boarded = new Set(boardedRows.map((row) => String(row.studentId)));
-  const unboarded = stopStudentIds.filter((id) => !boarded.has(String(id)));
-  if (unboarded.length === 0) return;
+  // Families of students assigned to this stop who are still unaccounted for: not boarded, not absent.
+  const found = await accountedAt(models, trip, stopIndex);
+  const waiting = (found?.studentIds ?? []).filter((id) => !found.accounted.has(String(id)));
+  if (waiting.length === 0) return;
   await notifications
     .publish(models, {
       eventId: `notice_early_departure:${trip._id}:${stopIndex}`,
       kind: 'notice_early_departure',
-      studentIds: unboarded,
+      studentIds: waiting,
       tripId: trip._id,
       occurredAt: at,
       source: 'automatic',
@@ -174,6 +180,51 @@ export async function notifyEarlyDeparture(notifications, models, trip, stopInde
         title: 'பேருந்து முன்கூட்டியே புறப்பட்டது',
         text: `பேருந்து ${timeText} மணிக்கு, அழைத்துச் செல்லும் நேரத்திற்கு முன்பே ${point.name} நிறுத்தத்திலிருந்து புறப்பட்டது. போக்குவரத்து அலுவலகத்தைத் தொடர்பு கொள்ளவும்.${suffix}`,
       },
+    })
+    .catch(() => {});
+}
+
+/** Words of a driver's reason for leaving early, for the office alert; the Tamil ones are in wordsTa.js. */
+const REQUEST_REASON = { road_closure: 'road closure or hazard', office_instruction: 'office instruction' };
+
+/**
+ * Tells the trip's school office, everyone who may decide it (`trips.manage`), that a driver asks to leave a pickup
+ * stop early (task 6.6). Once per request: the event ID names the request, and a notification is stored once per
+ * event and person. The audience (permission and school) is checked again before every delivery. The request
+ * allows nothing by itself: the bus keeps waiting until the office approves or the pickup time comes.
+ */
+export async function notifyDepartureRequest(notifications, models, trip, exception, at) {
+  if (!notifications) return;
+  const point = trip.points[exception.stopIndex];
+  if (!point) return;
+  // Actionable only until the pickup time (RV-3): then the bus may leave anyway. A request made at or after it
+  // alerts nobody; before it, the alert carries the deadline, its phone lifetime ends there and it is not sent later.
+  const pickupAt = new Date(point.plannedArrival);
+  if (!Number.isFinite(pickupAt.getTime()) || new Date(at).getTime() >= pickupAt.getTime()) return;
+  const deciders = await notifications.officeWatchers(models, trip.schoolId, 'trips.manage');
+  if (!deciders.length) return;
+  const pickup = pickupAt.toLocaleTimeString('en-GB', {
+    timeZone: trip.timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  const why = {
+    en: REQUEST_REASON[exception.reason] ?? exception.text,
+    ta: DEPARTURE_REASON_TA[exception.reason] ?? exception.text,
+  };
+  await notifications
+    .toUsers(models, deciders, {
+      eventId: `departure_exception_requested:${trip._id}:${exception._id}`,
+      kind: 'departure_exception_requested',
+      occurredAt: at,
+      tripId: trip._id,
+      audience: { permission: 'trips.manage', schoolIds: [trip.schoolId] },
+      // Real time of the pickup time: a simulated trip's clock may run faster or at another hour (simClock.js).
+      actionableUntil: realTimeOf(trip, pickupAt),
+      title: 'Early departure requested',
+      text: `${trip.routeName} (${trip.direction}): the driver asks to leave ${point.name} before the pickup time ${pickup}. Reason: ${why.en}. The bus waits until you approve or refuse on the trip page.`,
+      ta: departureRequestTa({ routeName: trip.routeName, stopName: point.name, pickup, why: why.ta }),
     })
     .catch(() => {});
 }
@@ -870,6 +921,122 @@ export function createTripService({
     throw new AppError(409, 'CONFLICT', 'The trip changed at the same moment. Please try again.');
   }
 
+  /**
+   * The pickup stops this action would leave before their pickup time (PICKUP_WAITING), each with the exception that
+   * allows it. The action leaves the point it departs, and every earlier point the bus is still standing at: an
+   * arrival, a departure or a skip further along the trip means the bus left those (task 6.6, defect D2: a later
+   * point's action must not end a pickup wait without the same check). Refused with WAIT_UNTIL when any has no
+   * approved exception and not everybody of that stop is accounted for.
+   */
+  async function earlyDeparturesOf(actor, trip, index, action, now) {
+    const leaving = trip.points
+      .map((point, at) => ({ point, at }))
+      .filter(({ point, at }) => (at < index ? point.state === 'arrived' : at === index && action === 'depart'))
+      .filter(({ point }) => ['pending', 'arrived'].includes(point.state) && isPickupStop(trip, point));
+    const early = [];
+    for (const { point, at } of leaving) {
+      const waitSec = waitUntilSeconds(trip, point, now.getTime());
+      if (waitSec <= 0) continue;
+      const approved = approvedExceptionFor(trip, at);
+      if (approved) {
+        early.push({ index: at, waitSec, exception: approved, autoGranted: false });
+        continue;
+      }
+      if (await allAccountedFor(actor.models, trip, at)) {
+        const exception = {
+          _id: new mongoose.Types.ObjectId(),
+          stopIndex: at,
+          reason: 'all_accounted',
+          text: 'All students at this stop are boarded or announced absent.',
+          outcome: 'approved',
+          requestedById: r.toId(actor.id),
+          requestedByName: actor.name,
+          requestedAt: new Date(),
+          decidedById: null,
+          decidedByName: 'System',
+          decidedAt: new Date(),
+          decisionReason: 'all accounted for',
+        };
+        early.push({ index: at, waitSec, exception, autoGranted: true });
+        continue;
+      }
+      throw new AppError(
+        409,
+        'WAIT_UNTIL',
+        at === index
+          ? 'Wait until the scheduled pickup time before leaving this stop.'
+          : `The bus is waiting at ${point.name} until its pickup time. Leave that stop first.`,
+        {
+          details: [
+            { field: 'waitSeconds', message: String(waitSec) },
+            { field: 'waitUntil', message: new Date(point.plannedArrival).toISOString() },
+            { field: 'stopIndex', message: String(at) },
+          ],
+        },
+      );
+    }
+    return early;
+  }
+
+  /** Records an action that leaves pickup stops early, with their exceptions, in one transaction; then the alerts. */
+  async function actWithEarlyDepartures(actor, trip, index, action, { reason, source, now, early }, request) {
+    const byIndex = new Map(early.map((entry) => [entry.index, entry]));
+    const saved = await r.transact(actor, request, async (session, models) => {
+      const fresh = await models.Trip.findById(trip._id).session(session);
+      if (!fresh || fresh.status !== 'in_progress') throw wrongStatus(fresh ?? trip, 'record stops');
+      const point = fresh.points[index];
+      const allowed = { arrive: ['pending'], depart: ['pending', 'arrived'], skip: ['pending'] }[action];
+      if (!allowed.includes(point.state)) {
+        if ((action === 'arrive' && point.state === 'arrived') || (action === 'depart' && point.state === 'departed'))
+          return { result: null };
+        throw new AppError(409, 'WRONG_ORDER', `${point.name} is already ${point.state}.`);
+      }
+      const leftEarly = (at) => {
+        const entry = byIndex.get(at);
+        return entry ? { departedEarly: { seconds: entry.waitSec, exceptionId: entry.exception._id } } : {};
+      };
+      fresh.points.slice(0, index).forEach((earlier, at) => {
+        if (earlier.state === 'pending') Object.assign(earlier, { state: 'passed', source });
+        if (earlier.state !== 'arrived') return;
+        // A stop the bus reached in the meantime (GPS) that was not checked: the driver taps again.
+        if (!byIndex.has(at) && isPickupStop(fresh, earlier) && waitUntilSeconds(fresh, earlier, now.getTime()) > 0)
+          throw new AppError(409, 'CONFLICT', 'The trip changed at the same moment. Please try again.');
+        Object.assign(earlier, { state: 'departed', departedAt: now, source, ...leftEarly(at) });
+      });
+      if (action === 'arrive') Object.assign(point, { state: 'arrived', arrivedAt: now, source });
+      if (action === 'depart')
+        Object.assign(point, {
+          state: 'departed',
+          arrivedAt: point.arrivedAt ?? now,
+          departedAt: now,
+          source,
+          ...leftEarly(index),
+        });
+      if (action === 'skip') Object.assign(point, { state: 'skipped', source, note: reason });
+      for (const entry of early) if (entry.autoGranted) fresh.departureExceptions.push(entry.exception);
+      await fresh.save({ session });
+      return {
+        result: fresh.toObject(),
+        audit: early.map((entry) => ({
+          action: entry.autoGranted ? 'trip.departure_exception_granted' : 'trip.early_departure',
+          target: target(fresh),
+          changes: { stopIndex: entry.index, seconds: entry.waitSec, reason: entry.exception.reason, by: action, at: index },
+          reason: entry.exception.decisionReason || entry.exception.text || entry.exception.reason,
+        })),
+      };
+    });
+    if (!saved) return;
+    await notifications?.afterPoints(actor.models, trip, saved);
+    for (const entry of early) {
+      if (entry.autoGranted) continue;
+      await notifyEarlyDeparture(notifications, actor.models, saved, entry.index, {
+        at: now,
+        seconds: entry.waitSec,
+        reason: entry.exception.decisionReason || entry.exception.text || '',
+      });
+    }
+  }
+
   async function stopAction(actor, id, index, action, { reason } = {}, request = null) {
     const { trip, own } = await visible(actor, id);
     if (!own && !actor.permissions.has('trips.manage')) throw forbidden();
@@ -878,78 +1045,10 @@ export function createTripService({
     if (action === 'skip' && !reason) throw needsReason();
     const source = own ? 'driver' : 'office';
     const now = tripDate(trip);
-    let earlyAlert = null;
-    if (pickupWaiting && action === 'depart' && isPickupStop(trip, trip.points[index])) {
-      const waitSec = waitUntilSeconds(trip, trip.points[index], now.getTime());
-      if (waitSec > 0) {
-        const approved = approvedExceptionFor(trip, index);
-        let exception = approved;
-        let autoGranted = false;
-        if (!exception) {
-          if (await allAccountedFor(actor.models, trip, index)) {
-            autoGranted = true;
-            const exceptionId = new mongoose.Types.ObjectId();
-            exception = {
-              _id: exceptionId,
-              stopIndex: index,
-              reason: 'all_accounted',
-              text: 'All students at this stop are boarded or announced absent.',
-              outcome: 'approved',
-              requestedById: r.toId(actor.id),
-              requestedByName: actor.name,
-              requestedAt: new Date(),
-              decidedById: null,
-              decidedByName: 'System',
-              decidedAt: new Date(),
-              decisionReason: 'all accounted for',
-            };
-          } else {
-            throw new AppError(409, 'WAIT_UNTIL', 'Wait until the scheduled pickup time before leaving this stop.', {
-              details: [
-                { field: 'waitSeconds', message: String(waitSec) },
-                { field: 'waitUntil', message: new Date(trip.points[index].plannedArrival).toISOString() },
-              ],
-            });
-          }
-        }
-        await r.transact(actor, request, async (session, models) => {
-          const fresh = await models.Trip.findById(trip._id).session(session);
-          if (!fresh || fresh.status !== 'in_progress') throw wrongStatus(fresh ?? trip, 'record stops');
-          const point = fresh.points[index];
-          if (point.state === 'departed') return { result: null };
-          if (!['pending', 'arrived'].includes(point.state)) {
-            throw new AppError(409, 'WRONG_ORDER', `${point.name} is already ${point.state}.`);
-          }
-          for (const earlier of fresh.points.slice(0, index)) {
-            if (earlier.state === 'pending') Object.assign(earlier, { state: 'passed', source });
-            if (earlier.state === 'arrived') Object.assign(earlier, { state: 'departed', departedAt: now, source });
-          }
-          Object.assign(point, {
-            state: 'departed',
-            arrivedAt: point.arrivedAt ?? now,
-            departedAt: now,
-            source,
-            departedEarly: { seconds: waitSec, exceptionId: exception._id },
-          });
-          if (autoGranted) fresh.departureExceptions.push(exception);
-          await fresh.save({ session });
-          return {
-            audit: {
-              action: autoGranted ? 'trip.departure_exception_granted' : 'trip.early_departure',
-              target: target(fresh),
-              changes: { stopIndex: index, seconds: waitSec, reason: exception.reason },
-              reason: exception.decisionReason || exception.text || exception.reason,
-            },
-          };
-        });
-        if (!autoGranted) {
-          earlyAlert = {
-            at: now,
-            seconds: waitSec,
-            reason: exception.decisionReason || exception.text || '',
-          };
-        }
-        if (earlyAlert) await notifyEarlyDeparture(notifications, actor.models, trip, index, earlyAlert);
+    if (pickupWaiting) {
+      const early = await earlyDeparturesOf(actor, trip, index, action, now);
+      if (early.length) {
+        await actWithEarlyDepartures(actor, trip, index, action, { reason, source, now, early }, request);
         return get(actor, trip._id);
       }
     }
@@ -961,6 +1060,19 @@ export function createTripService({
         if ((action === 'arrive' && point.state === 'arrived') || (action === 'depart' && point.state === 'departed'))
           return null;
         throw new AppError(409, 'WRONG_ORDER', `${point.name} is already ${point.state}.`);
+      }
+      // A pickup stop the bus stands at that the check above did not see (GPS arrival in the meantime) is never left
+      // here before its pickup time: the driver taps again and the check runs on the current trip (D2).
+      if (pickupWaiting) {
+        const waiting = points
+          .slice(0, index + (action === 'depart' ? 1 : 0))
+          .some(
+            (earlier, at) =>
+              (earlier.state === 'arrived' || (at === index && earlier.state === 'pending')) &&
+              isPickupStop(current, earlier) &&
+              waitUntilSeconds(current, earlier, now.getTime()) > 0,
+          );
+        if (waiting) throw new AppError(409, 'CONFLICT', 'The trip changed at the same moment. Please try again.');
       }
       // Earlier points that were never confirmed have been passed.
       for (const earlier of points.slice(0, index))
@@ -988,11 +1100,21 @@ export function createTripService({
         details: [{ field: 'text', message: 'is required' }],
       });
     }
+    // With pickup waiting switched off (PICKUP_WAITING=false, production) the request is stored and audited as
+    // before task 6.6: no stop-state check, no one-open-request rule and no office alert (RV-1).
+    if (pickupWaiting && !['pending', 'arrived'].includes(point.state))
+      throw new AppError(409, 'WRONG_ORDER', `${point.name} is already ${point.state}.`);
     const exceptionId = new mongoose.Types.ObjectId();
-    await r.transact(actor, request, async (session, models) => {
+    const created = await r.transact(actor, request, async (session, models) => {
       const fresh = await models.Trip.findById(trip._id).session(session);
       if (!fresh || fresh.status !== 'in_progress') throw wrongStatus(fresh ?? trip, 'request an early departure exception');
-      fresh.departureExceptions.push({
+      // One open request per stop: asking again while the office has not answered changes nothing and alerts nobody.
+      if (
+        pickupWaiting &&
+        fresh.departureExceptions.some((entry) => entry.outcome === 'pending' && entry.stopIndex === stopIndex)
+      )
+        return { result: null };
+      const entry = {
         _id: exceptionId,
         stopIndex,
         reason,
@@ -1001,9 +1123,11 @@ export function createTripService({
         requestedById: r.toId(actor.id),
         requestedByName: actor.name,
         requestedAt: new Date(),
-      });
+      };
+      fresh.departureExceptions.push(entry);
       await fresh.save({ session });
       return {
+        result: entry,
         audit: {
           action: 'trip.departure_exception_requested',
           target: target(fresh),
@@ -1012,6 +1136,7 @@ export function createTripService({
         },
       };
     });
+    if (pickupWaiting && created) await notifyDepartureRequest(notifications, actor.models, trip, created, tripDate(trip));
     return get(actor, trip._id);
   }
 

@@ -538,14 +538,16 @@ export function createTrackService({
       etaModels && quality === 'on_route'
         ? await etaModels.predict({ models, trip, city: city?.key, point, next, remainingMeters, remainingSeconds, progress })
         : null;
-    const flooredBaseline = applyScheduleFloor(points, trip, { enabled: pickupWaiting });
+    // The position's own time: the bus cannot leave a stop it is standing at before it (D1).
+    const floor = { enabled: pickupWaiting, positionTime: new Date(point.recordedAt) };
+    const flooredBaseline = applyScheduleFloor(points, trip, floor);
     if (learned) {
       const byModel = points.map((item) => {
         const value = learned.arrivals[item.index];
         if (value === null || value === undefined) return item;
         return { ...item, estimated: new Date(value * 1000), method: learned.methods?.[item.index] ?? 'model' };
       });
-      const flooredModel = applyScheduleFloor(byModel, trip, { enabled: pickupWaiting });
+      const flooredModel = applyScheduleFloor(byModel, trip, floor);
       return {
         ...base,
         method: 'model',

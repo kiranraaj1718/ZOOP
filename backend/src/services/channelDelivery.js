@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import mongoose from 'mongoose';
 import { MUTABLE_KINDS } from '../models/operations.js';
 import { sign } from '../utils/secrets.js';
-import { incidentOver, lockScreenWords, looksTamil, withdrawnReason } from './notificationAccess.js';
+import { incidentOver, lockScreenWords, looksTamil, notActionableReason, withdrawnReason } from './notificationAccess.js';
 import { defaultPushPolicy, MAX_TTL_SECONDS } from './pushPolicy.js';
 import * as r from './records.js';
 
@@ -231,7 +231,11 @@ async function attempt(models, channels, delivery, item, options) {
   // The person may have lost the right to see it while it waited: unlinked child, account off, school changed.
   const withdrawn = await withdrawnReason(models, item);
   if (withdrawn) return done({ state: 'expired', error: `withdrawn: ${withdrawn}` });
+  // A request that can no longer be acted on is not sent (task 6.6 RV-3): pickup time passed, answered, bus left.
+  const stale = await notActionableReason(models, item);
+  if (stale) return done({ state: 'expired', error: `no longer actionable: ${stale}` });
   const queuedAt = delivery.createdAt ?? new Date();
+  // Capped at actionableUntil as well: the phone alert ends there even if the phone was off until then.
   const secondsLeft = policy.secondsLeft(item, queuedAt);
   if (secondsLeft <= 0) return done({ state: 'expired', error: 'past its lifetime' });
   const answer = await channel.send(target, messageOf(delivery, item, options, secondsLeft));

@@ -1,7 +1,7 @@
 import { serialRounds } from '../utils/rounds.js';
 import { createHash } from 'node:crypto';
 import { deliverDue, deliverNow, retractResolved } from './channelDelivery.js';
-import { incidentOver, OFFICE_KINDS, withdrawnReason } from './notificationAccess.js';
+import { incidentOver, notActionableReason, OFFICE_KINDS, withdrawnReason } from './notificationAccess.js';
 import { tripWordsTa } from './wordsTa.js';
 import mongoose from 'mongoose';
 import * as r from './records.js';
@@ -491,6 +491,7 @@ export function createNotificationService({ logger = null, savedPushChoices = 'h
       audience = null,
       source = 'automatic',
       noticeId = null,
+      actionableUntil = null,
     },
   ) {
     const expireAt = new Date(Date.now() + RETENTION_DAYS * DAY_MS);
@@ -506,6 +507,7 @@ export function createNotificationService({ logger = null, savedPushChoices = 'h
             ...{ tripId: tripId ? r.toId(tripId) : null, urgent, incidentId: incidentId ? r.toId(incidentId) : null },
             source,
             noticeId: noticeId ? r.toId(noticeId) : null,
+            actionableUntil: actionableUntil ? new Date(actionableUntil) : null,
             // Given, or carried by a recipient list from safetyService.recipientsOf.
             audience: audienceOf(audience ?? userIds.audience),
             delivery: { state: 'pending', attempts: 0, nextAttemptAt: new Date(), deliveredAt: null, lastError: null },
@@ -523,7 +525,8 @@ export function createNotificationService({ logger = null, savedPushChoices = 'h
     tripEvent,
     studentsAt,
     resolveFamilyRecipients,
-    officeWatchers: (models, schoolId) => officeWatchers(models, schoolId),
+    /** The office of a school that holds a permission: by default everyone who tracks all buses. */
+    officeWatchers: (models, schoolId, permission) => officeWatchers(models, schoolId, permission),
 
     /** After a change of status: started, completed or cancelled. */
     afterStatus(models, trip, action, { at = new Date(), reason } = {}) {
@@ -606,7 +609,7 @@ export function createNotificationService({ logger = null, savedPushChoices = 'h
    * Office users who follow the buses. For a trip of a school, people assigned only to other schools are left out:
    * they must not learn about another school's buses and children.
    */
-  async function officeWatchers(models, schoolId = null) {
+  async function officeWatchers(models, schoolId = null, permission = WATCH_PERMISSION) {
     const roles = new Map((await models.Role.find({}).lean()).map((role) => [role.key, role]));
     const users = await models.User.find(
       { status: 'active', role: r.ids([...roles.keys()]) },
@@ -615,7 +618,7 @@ export function createNotificationService({ logger = null, savedPushChoices = 'h
     const ofSchool = (user) =>
       !schoolId || !(user.schoolIds ?? []).length || user.schoolIds.some((other) => String(other) === String(schoolId));
     return users
-      .filter((user) => effectivePermissions(roles.get(user.role), user.grants ?? []).has(WATCH_PERMISSION))
+      .filter((user) => effectivePermissions(roles.get(user.role), user.grants ?? []).has(permission))
       .filter(ofSchool)
       .map((user) => user._id);
   }
@@ -673,8 +676,9 @@ export async function sendPhoneAlert(models, fcm, item, logger = null) {
  * only delays it. Without an open app it is retried with growing pauses, then left in the person's history.
  *
  * Before each attempt it is checked again (release review findings 2 and 5): an alert of an incident resolved
- * meanwhile, or one the person may no longer see (child unlinked, account off, school or role changed), is
- * "withdrawn": not sent live, not by phone. The person's history still filters what they may read (ownFilter).
+ * meanwhile, one the person may no longer see (child unlinked, account off, school or role changed), or one that can
+ * no longer be acted on (task 6.6 RV-3: past its actionableUntil, or its request settled) is "withdrawn": not sent
+ * live, not by phone. The person's history still filters what they may read (ownFilter).
  */
 export function startDispatcher(
   io,
@@ -732,7 +736,9 @@ export function startDispatcher(
           // Urgent safety alerts go first, whatever else is waiting.
           const item = (await claim(true)) ?? (await claim(false));
           if (!item) break;
-          const withdrawn = (await incidentOver(models, item)) ? 'incident resolved' : await withdrawnReason(models, item);
+          const withdrawn = (await incidentOver(models, item))
+            ? 'incident resolved'
+            : ((await withdrawnReason(models, item)) ?? (await notActionableReason(models, item, now)));
           if (withdrawn) {
             await models.Notification.updateOne(
               { _id: item._id, 'delivery.state': 'pending', 'delivery.attempts': item.delivery.attempts },

@@ -140,6 +140,7 @@ export default {
   'Early departure approved: {reason}': 'முன்கூட்டியே புறப்பட அனுமதி: {reason}',
   'Early departure refused: {reason}': 'முன்கூட்டியே புறப்பட மறுப்பு: {reason}',
   'Request early departure': 'முன்கூட்டியே புறப்பட அனுமதி கோரு',
+  'Early departure requested': 'முன்கூட்டியே புறப்பட அனுமதி கோரப்பட்டது',
   'Details (required for other)': 'விவரங்கள் (மற்றவற்றிற்குக் கட்டாயம்)',
   'Early departure exceptions': 'முன்கூட்டியே புறப்படும் விலக்குகள்',
   'Authorise rest of trip in advance': 'மீதமுள்ள பயணத்திற்கு முன்கூட்டியே அனுமதி அளி',
